@@ -121,6 +121,52 @@ describe('aprobar_envio', () => {
     expect((tomados.data as { datos: { envio_id: string } }[]).filter((e) => e.datos.envio_id === id)).toHaveLength(5);
   });
 
+  /** La publicación de la semilla en la cuenta de mateo (publicada_en = la hora del db reset), movida a `min` minutos. */
+  const PUB_SEMILLA = '01JPUBHUGOMATEO000000000';
+  const moverSemilla = async (min: number) => {
+    const u = await clienteServicio().from('publicacion').update({ publicada_en: new Date(Date.now() + min * 60_000).toISOString() }).eq('id', PUB_SEMILLA);
+    expect(u.error).toBeNull();
+  };
+  const aprobarYHoras = async () => {
+    const id = await enviarDeMateo();
+    const navarro = await entrarComo('navarro@prueba.local');
+    const r = await navarro.rpc('aprobar_envio', { envio: id });
+    expect(r.error).toBeNull();
+    const encargos = r.data as { datos: { version_id: string; programada_para?: string } }[];
+    expect(encargos.map((e) => e.datos.version_id)).toEqual(VERSIONES);
+    for (const e of encargos.slice(1)) expect(e.datos.programada_para).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/);
+    return encargos.map((e) => e.datos.programada_para);
+  };
+  const huecosEntre = (ms: number[]) => ms.slice(1).map((m, i) => (m - ms[i]) / 60_000);
+
+  it('escalona los encargos: el 1.º sin hora y cada siguiente 30–45 min después del anterior (UTC, ISO)', async () => {
+    await moverSemilla(-120); // la cuenta no tiene subidas recientes
+    const antes = Date.now();
+    const horas = await aprobarYHoras();
+    expect(horas[0]).toBeUndefined();
+    const huecos = huecosEntre([antes, ...horas.slice(1).map((h) => new Date(h!).getTime())]);
+    // El 1.º hueco se mide desde antes de llamar (unos ms de margen por arriba).
+    huecos.forEach((h, i) => {
+      expect(h).toBeGreaterThanOrEqual(30);
+      expect(h).toBeLessThanOrEqual(i === 0 ? 45.5 : 45);
+    });
+  });
+
+  it('si la cuenta tiene una subida hace menos de 30 min (o una programada), el 1.º también va 30–45 min después de ella', async () => {
+    for (const min of [-10, 20]) {
+      await moverSemilla(min);
+      const ultima = Date.now() + min * 60_000;
+      const horas = await aprobarYHoras();
+      expect(horas[0]).toMatch(/Z$/);
+      const huecos = huecosEntre([ultima, ...horas.map((h) => new Date(h!).getTime())]);
+      huecos.forEach((h) => {
+        expect(h).toBeGreaterThanOrEqual(30);
+        expect(h).toBeLessThanOrEqual(45.5);
+      });
+    }
+    await moverSemilla(-120);
+  });
+
   it('un clipper que llama a aprobar_envio recibe 42501, y no se crea ningún encargo', async () => {
     const id = await enviarDeMateo();
     const mateo = await entrarComo('mateo@prueba.local');

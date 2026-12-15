@@ -3,6 +3,7 @@
 // No modifica la app: usa la carpeta MCLIPS_APP_DIR (por defecto, app/ de este repositorio) tal como está.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -14,6 +15,28 @@ export const APP = path.resolve(process.env.MCLIPS_APP_DIR ?? path.join(RAIZ, 'a
 const MCLIPS = path.resolve(AQUI, '../mclips.ts');
 // `sin-red.ts` sustituye el fetch global en cada prueba; el arnés habla solo con 127.0.0.1, así que guarda el real al importarse.
 const fetchReal = globalThis.fetch;
+
+/** Una petición HTTP sin keep-alive (conexión nueva cada vez). Con fetch, el socket se reutilizaba entre peticiones; con
+ *  `spawnSync` de mclips en medio (bloquean el bucle de eventos) y la máquina cargada, la siguiente petición iba por un
+ *  socket que next start ya había cerrado y salía con ECONNRESET (FR-025 de contrato-app-noche, 3 de 3 veces). */
+export function pedirSinKeepAlive(
+  url: string,
+  metodo: string,
+  cabeceras: Record<string, string>,
+  cuerpo?: string,
+): Promise<{ status: number; texto: string }> {
+  return new Promise((resolve, reject) => {
+    const q = httpRequest(url, { method: metodo, headers: cabeceras, agent: false }, (res) => {
+      let texto = '';
+      res.setEncoding('utf8');
+      res.on('data', (t: string) => (texto += t));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, texto }));
+      res.on('error', reject);
+    });
+    q.on('error', reject);
+    q.end(cuerpo);
+  });
+}
 
 /** Por qué no se puede arrancar la app (null si se puede). */
 export function motivoSinApp(): string | null {
@@ -82,12 +105,9 @@ export async function arrancarApp(desplazamiento = 0): Promise<AppArrancada> {
   hijo.stderr?.on('data', (d) => (registro += d));
 
   const pedir: AppArrancada['pedir'] = async (metodo, ruta, cuerpo, cabeceras = {}) => {
-    const r = await fetchReal(url + ruta, {
-      method: metodo,
-      headers: { 'content-type': 'application/json', ...cabeceras },
-      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
-    });
-    const texto = await r.text();
+    const r = await pedirSinKeepAlive(url + ruta, metodo, { 'content-type': 'application/json', ...cabeceras },
+      cuerpo === undefined ? undefined : JSON.stringify(cuerpo));
+    const texto = r.texto;
     let d: unknown = texto;
     try {
       d = JSON.parse(texto);

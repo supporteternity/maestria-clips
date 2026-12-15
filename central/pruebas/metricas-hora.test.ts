@@ -60,6 +60,12 @@ beforeAll(async () => {
   if (error) throw new Error(error.message);
 });
 
+// La semilla no trae métricas: lo que escriben aquí la función y el cron se quita al acabar, para no cambiar los números
+// de otras pruebas (clippers.test suma la última lectura de estas mismas publicaciones).
+afterAll(async () => {
+  await clienteServicio().from('metrica').delete().in('publicacion_id', [PUB_MATEO, PUB_LUCIA, PUB_ANA]);
+});
+
 describe('metricas-hora contra el central local', () => {
   it('dos clippers: una metrica por publicación; Ana sin clave deja un error_app con su persona', async () => {
     const { url, servicio } = claves();

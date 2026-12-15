@@ -1,6 +1,6 @@
 // F5a (A6): kpis(cliente, desde, hasta) y metricas_por(...) cuadran con los datos y respetan la RLS por rol.
 // Datos propios (con service_role) sobre la semilla: 3 publicaciones (Mateo y Lucía en Hugo, Ana en Fernando).
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { clienteAnonimo, clienteServicio, entrarComo, HUGO } from './ayuda';
 
 const MATEO = '00000000-0000-4000-a000-000000000005';
@@ -67,6 +67,13 @@ beforeAll(async () => {
     ev('EV66VIEJO', LUCIA, 'subido', 48), // fuera de la ventana
   ]);
   if (r2.error) throw new Error(r2.error.message);
+});
+
+// Lo que deja esta prueba no puede cambiar los números de otras (clippers.test cuenta clips y vistas del mismo tramo).
+afterAll(async () => {
+  const s = clienteServicio();
+  await s.from('metrica').delete().like('id', 'MET66%');
+  await s.from('evento_clip').delete().like('id', 'EV66%');
 });
 
 describe('kpis', () => {

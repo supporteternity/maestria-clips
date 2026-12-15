@@ -116,6 +116,10 @@ describe.skipIf(!URL_CENTRAL || !ANON)("Revisión y brutos compartidos contra el
 
   it("«Aprobar y publicar» crea 5 encargos para mateo, y su app los hace (Zernio simulado)", async () => {
     const id = envios[1];
+    // La semilla deja una publicación de mateo en esta cuenta a la hora del db reset: se mueve a hace 2 h para que el
+    // 1.º encargo salga ya (con una subida reciente, el central también lo programa: central/pruebas/revision.test.ts).
+    const semilla = await sb.from("publicacion").update({ publicada_en: new Date(Date.now() - 2 * 3_600_000).toISOString() }).eq("id", "01JPUBHUGOMATEO000000000");
+    expect(semilla.error).toBeNull();
     const r = await accion(navarro.cookie, id, { accion: "aprobar" });
     expect(r.status).toBe(200);
     expect((await r.json()).encargos).toBe(5);
@@ -125,11 +129,18 @@ describe.skipIf(!URL_CENTRAL || !ANON)("Revisión y brutos compartidos contra el
     const token = (await tokenCentralDe(mateo.tokenLocal))!;
     expect(await atenderEncargos(db, token)).toBe(5);
     const { data } = await sb.from("encargo").select("estado, resultado, datos").eq("datos->>envio_id", id);
-    // Los 5 se atienden. Uno se publica; los demás, de la misma cuenta y a la vez, los para la regla FR-031 de 30-45 min
-    // entre subidas (el encargo queda fallido con su motivo, como cualquier publicación).
-    expect(data!.filter((e) => e.estado === "hecho")).toHaveLength(1);
-    expect((data!.find((e) => e.estado === "hecho")!.resultado as { zernio_post_id?: string }).zernio_post_id).toBeTruthy();
-    expect(data!.filter((e) => e.estado === "fallido").map((e) => (e.resultado as { codigo: string }).codigo)).toEqual(Array(4).fill("regla_30_minutos"));
+    // B3: el central los escalona (el 1.º ya, cada siguiente 30–45 min después del anterior) y la regla FR-031 mira la
+    // hora de publicación: los 5 se publican, el 1.º ya y los demás programados en Zernio. Ninguno fallido.
+    const orden = data!.slice().sort((a, b) => String(a.datos.programada_para ?? "").localeCompare(String(b.datos.programada_para ?? "")));
+    expect(orden[0].datos.programada_para).toBeUndefined();
+    const horas = orden.slice(1).map((e) => new Date(String(e.datos.programada_para)).getTime());
+    for (let i = 1; i < horas.length; i++) {
+      expect((horas[i] - horas[i - 1]) / 60_000).toBeGreaterThanOrEqual(30);
+      expect((horas[i] - horas[i - 1]) / 60_000).toBeLessThanOrEqual(45);
+    }
+    expect(data!.map((e) => e.estado), JSON.stringify(orden.map((e) => [e.datos.programada_para, e.resultado]))).toEqual(Array(5).fill("hecho"));
+    for (const e of data!) expect((e.resultado as { zernio_post_id?: string }).zernio_post_id).toBeTruthy();
+    expect(orden.map((e) => (e.resultado as { estado: string }).estado)).toEqual(["publicada", "pendiente", "pendiente", "pendiente", "pendiente"]);
   });
 
   it("«Dar el check»: mateo deja de estar en prueba y ya publica sin revisión", async () => {

@@ -254,3 +254,33 @@ describe("Clipper en prueba (V2-FR-030/031)", () => {
     expect(doble.tabla("encargo").get(id)!.estado).toBe("hecho");
   });
 });
+
+describe("Encargos escalonados de «Aprobar y publicar» (B3): las reglas miran la hora de publicación", () => {
+  const dentro = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+  const encargo = (programada_para?: string) => {
+    const { version } = crearVersion(db, datos, ids);
+    const id = nuevoId();
+    const d: Record<string, unknown> = { version_id: version, cuenta_social_id: cuenta, tipo: "trial" };
+    if (programada_para) d.programada_para = programada_para;
+    doble.poner("encargo", { id, cliente_id: ID_HUGO, pedido_por: LUCIA, ejecuta: MATEO.id, tipo: "publicar", datos: d, estado: "pendiente", resultado: null, actualizado_en: new Date().toISOString() });
+    return id;
+  };
+
+  it("5 encargos a la misma cuenta, el 1.º ya y los demás a 30–45 min del anterior: los 5 quedan hechos", async () => {
+    const encargos = [encargo(), encargo(dentro(31)), encargo(dentro(31 + 45)), encargo(dentro(31 + 45 + 30.5)), encargo(dentro(31 + 45 + 30.5 + 38))];
+    expect(await atenderEncargos(db, token)).toBe(5);
+    expect(encargos.map((id) => doble.tabla("encargo").get(id)!.estado)).toEqual(Array(5).fill("hecho"));
+    const estados = db.prepare("SELECT estado FROM publicacion ORDER BY publicada_en").all() as { estado: string }[];
+    expect(estados.map((e) => e.estado)).toEqual(["publicada", "pendiente", "pendiente", "pendiente", "pendiente"]);
+  });
+
+  it("uno programado a menos de 30 min de otro programado sigue parado (regla_30_minutos)", async () => {
+    const a = encargo(dentro(60));
+    const b = encargo(dentro(80));
+    expect(await atenderEncargos(db, token)).toBe(2);
+    expect(doble.tabla("encargo").get(a)!.estado).toBe("hecho");
+    const parado = doble.tabla("encargo").get(b)!;
+    expect(parado.estado).toBe("fallido");
+    expect((parado.resultado as { codigo: string }).codigo).toBe("regla_30_minutos");
+  });
+});

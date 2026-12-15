@@ -32,6 +32,9 @@ async function crear(tabla: string, fila: Record<string, unknown>): Promise<stri
 }
 
 beforeAll(async () => {
+  // Independiente de otras pruebas: la semilla no trae métricas en estas publicaciones; se empieza sin ninguna.
+  const limpia = await clienteServicio().from('metrica').delete().in('publicacion_id', [PUB_MATEO_SEMILLA, PUB_LUCIA_SEMILLA]);
+  if (limpia.error) throw new Error(limpia.error.message);
   // Clips editados: 3 de mateo en el tramo, 1 fuera; 1 «subido» (no cuenta); 2 de lucia.
   for (const [persona, tipo, cuando] of [
     [ID.mateo, 'editado', ahora - HORA],

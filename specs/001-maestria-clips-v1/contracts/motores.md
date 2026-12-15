@@ -121,6 +121,9 @@ Todos los `error.codigo` que puede escribir un motor en `resultado.json`. «comu
 | `sin_frame` | fijado_youtube | Ni `entradas.frame` (foto) ni `entradas.video` (v2, F8) | Mensaje; sin Reintentar |
 | `frame_ilegible` | fijado_youtube | ffmpeg no lee la foto del frame (v2, F8) | Mensaje; sin Reintentar |
 | `segundo_fuera` | fijado_youtube | `opciones.segundo` está en o más allá del final de la imagen del vídeo (v2, F8) | Mensaje con lo que dura; sin Reintentar |
+| `drive_no_publico` | descargar | El enlace de Google Drive no es público: Drive responde 403/404, devuelve una página (inicia sesión) o repite el aviso de virus (v2) | Mensaje con cómo compartirlo («Cualquier persona con el enlace»); sin Reintentar |
+| `tramos_invalidos` | versiones | `opciones.tramos` no son de 3 a 8 tramos `[inicio, fin]` seguidos desde el segundo 0, de al menos 0,5 s y dentro del clip (v2) | Mensaje; sin Reintentar |
+| `ganchos_invalidos` | versiones | `opciones.ganchos` no son 5 textos distintos de 1 a 120 caracteres (v2) | Mensaje; sin Reintentar |
 
 ### reelkit · `entradas.musica` (música de la marca, diseño 2026-12-14 parte B)
 
