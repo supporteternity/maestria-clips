@@ -1,10 +1,13 @@
 // A11 · F1b contra el Supabase LOCAL: «Preparar mi Supabase» aplica de verdad todas las migraciones del central, en orden,
 // sobre un esquema public vacío. La «API de gestión» es la simulada, pero cada consulta va a Postgres del local por
-// pg-meta (/pg/query, como Studio). Nunca la API de gestión real. Se salta sin MCLIPS_CENTRAL_URL.
-// DEJA EL LOCAL SIN SEMILLA: se ejecuta solo, dentro del candado y con `supabase db reset` antes y después:
+// pg-meta (/pg/query, como Studio). Nunca la API de gestión real.
+// VACÍA public Y DEJA EL LOCAL SIN SEMILLA: por eso se salta salvo con MCLIPS_PRUEBA_SERVIDOR_VACIO=1 (y
+// MCLIPS_CENTRAL_URL / MCLIPS_CENTRAL_ANON). Así la suite de la app con el central puesto no rompe la base de los demás.
+// Se corre sola, dentro del candado y con `supabase db reset` antes y después (el de después, aunque falle):
 //   bash central/scripts/candado.sh bash -c 'cd central && supabase db reset && cd ../app && \
 //     eval "$(cd ../central && supabase status -o env | sed -n "s/^API_URL=/export MCLIPS_CENTRAL_URL=/p; s/^ANON_KEY=/export MCLIPS_CENTRAL_ANON=/p")" && \
-//     npx vitest run pruebas/central/servidor-integracion.test.ts; cd ../central && supabase db reset'
+//     MCLIPS_PRUEBA_SERVIDOR_VACIO=1 npx vitest run pruebas/central/servidor-integracion.test.ts; r=$?; \
+//     cd ../central && supabase db reset; exit $r'
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { describe, it, expect, beforeAll } from "vitest";
@@ -14,6 +17,8 @@ import { leerPaquete, preparar, vistaPrevia, hayPersonas } from "@/lib/central/s
 
 const URL_CENTRAL = process.env.MCLIPS_CENTRAL_URL;
 const ANON = process.env.MCLIPS_CENTRAL_ANON;
+// Permiso explícito para vaciar public del local (ver cabecera).
+const VACIO_PERMITIDO = process.env.MCLIPS_PRUEBA_SERVIDOR_VACIO === "1";
 const CARPETA_CENTRAL = path.resolve(__dirname, "../../../central");
 const REF = "localsupabaseprueba";
 const REF20 = `${REF}x`; // 20 letras, como una referencia de verdad
@@ -47,7 +52,7 @@ alter default privileges in schema public grant all on tables to postgres, anon,
 alter default privileges in schema public grant all on functions to postgres, anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to postgres, anon, authenticated, service_role;`;
 
-describe.skipIf(!URL_CENTRAL || !ANON)("Preparar contra el Supabase local", () => {
+describe.skipIf(!URL_CENTRAL || !ANON || !VACIO_PERMITIDO)("Preparar contra el Supabase local", () => {
   let api: ApiSimulada;
   const paquete = leerPaquete(path.join(CARPETA_CENTRAL, "supabase"));
   const cliente = () => crearClienteGestion({ token: TOKEN, fetch: api.fetch });

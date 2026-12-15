@@ -59,7 +59,7 @@ export function EquipoVista({
           personas.length === 0 ? (
             <p className="sub">{t("v2.f2.sin_personas")}</p>
           ) : (
-            <table>
+            <table className="min-w-[560px]">
               <thead>
                 <tr>
                   <th scope="col">{t("v2.f2.col_persona")}</th>

@@ -92,6 +92,16 @@ describe("InicioEquipo (modo central)", () => {
     expect(obj).toContain("4 / 10");
   });
 
+  // B8 (pasada visual, 375 px): la tabla «Por plataforma» salía de su tarjeta y la página medía 533 px de ancho.
+  it("cada tabla va dentro de una caja con desplazamiento horizontal (no se sale en móvil)", () => {
+    for (const filtro of ["resumen", "plataforma", "clipper", "cuenta"] as const) {
+      const html = pintar(createElement(InicioEquipoVista, { datos: PANEL, filtroInicial: filtro }));
+      const tablas = html.match(/<table/g)?.length ?? 0;
+      expect(tablas).toBeGreaterThan(0);
+      expect(html.match(/<div class="overflow-x-auto"><table/g)?.length ?? 0).toBe(tablas);
+    }
+  });
+
   it("el usuario ve el aviso de solo lectura y ningún botón de editar ni publicar", () => {
     const html = pintar(createElement(InicioEquipoVista, { datos: { ...PANEL, rol: "usuario" } }));
     expect(html).toContain("Solo lectura: ves todas las métricas, pero no puedes editar ni publicar.");

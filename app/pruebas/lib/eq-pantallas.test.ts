@@ -82,6 +82,12 @@ describe("Equipo y roles", () => {
     expect((html.match(/>Editar<\/button>/g) ?? []).length).toBe(2);
   });
 
+  // B8 (pasada visual, 375 px): la tabla se aplastaba y el email salía letra a letra («ana / @pr / ueba…»).
+  it("en móvil la tabla tiene un ancho mínimo y se desplaza dentro de su tarjeta", () => {
+    const html = pintar(createElement(EquipoVista, { ...props, rol: "director", pestana: "personas", alPestana: nada }));
+    expect(html).toMatch(/<div class="[^"]*overflow-x-auto[^"]*"><table class="[^"]*min-w-\[\d+px\]/);
+  });
+
   it("pestaña Solicitudes: aprobar como (roles que puede dar) y rechazar", () => {
     const html = pintar(createElement(EquipoVista, { ...props, rol: "director", pestana: "solicitudes", alPestana: nada }));
     expect(html).toContain("Nuevo");

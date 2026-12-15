@@ -85,7 +85,7 @@ export function ClipTabla({ datos, filas, alVer }: { datos: ResumenClippers; fil
   const { t, idioma } = useIdioma();
   return (
     <div className="relative overflow-x-auto">
-      <table>
+      <table className="min-w-[840px]">
         <caption className="sr-only">{t("v2.f3b.tabla")}</caption>
         <thead>
           <tr>

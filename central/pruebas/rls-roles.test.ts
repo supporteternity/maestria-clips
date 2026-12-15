@@ -194,7 +194,7 @@ describe('publicacion y evento_clip', () => {
 });
 
 describe('bruto_enlace', () => {
-  it('navarro comparte un bruto: los de Hugo lo ven, ana no, hugo (usuario) no comparte', async () => {
+  it('navarro comparte un bruto: los de Hugo lo ven, ana no; hugo (usuario) también comparte (V2-FR-029)', async () => {
     const navarro = await entrarComo('navarro@prueba.local');
     const id = nuevoId('01JBRUTO');
     const r = await navarro
@@ -205,10 +205,22 @@ describe('bruto_enlace', () => {
     expect(await ids('mateo@prueba.local', 'bruto_enlace')).toContain(id);
     expect(await ids('ana@prueba.local', 'bruto_enlace')).not.toContain(id);
     const hugo = await entrarComo('hugo@prueba.local');
+    const idHugo = nuevoId('01JBRUTOJ');
     const rj = await hugo
       .from('bruto_enlace')
-      .insert({ id: nuevoId('01JBRUTOJ'), cliente_id: HUGO, persona_id: ID.hugo, url: 'https://x' });
-    expect(rj.error).not.toBeNull();
+      .insert({ id: idHugo, cliente_id: HUGO, persona_id: ID.hugo, url: 'https://x' });
+    expect(rj.error).toBeNull();
+    creados.push({ tabla: 'bruto_enlace', id: idHugo });
+    expect(await ids('mateo@prueba.local', 'bruto_enlace')).toContain(idHugo);
+    // Pero a su nombre y en su cliente: ni a nombre de otro ni en un cliente ajeno.
+    const rOtro = await hugo
+      .from('bruto_enlace')
+      .insert({ id: nuevoId('01JBRUTOJO'), cliente_id: HUGO, persona_id: ID.navarro, url: 'https://x' });
+    expect(rOtro.error).not.toBeNull();
+    const rAjeno = await hugo
+      .from('bruto_enlace')
+      .insert({ id: nuevoId('01JBRUTOJC'), cliente_id: CRIS, persona_id: ID.hugo, url: 'https://x' });
+    expect(rAjeno.error).not.toBeNull();
   });
 });
 

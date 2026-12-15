@@ -350,7 +350,7 @@ function CuentasCentral({
         </div>
       )}
       <div className="fila">
-        <div className="pestanas" role="group" aria-label={t("v2.f3a.filtro")} data-filtro-red>
+        <div className="pestanas max-w-full flex-wrap" role="group" aria-label={t("v2.f3a.filtro")} data-filtro-red>
           {[null, ...REDES].map((r) => (
             <button key={r ?? "todas"} type="button" aria-pressed={filtro === r} className={filtro === r ? "on" : undefined} onClick={() => setFiltro(r)}>
               {r ? redTexto(r) : t("v2.f3a.todas")}
@@ -364,7 +364,7 @@ function CuentasCentral({
           <p className="vacio">{t(filtro ? "v2.f3a.vacio_red" : "v2.f3a.vacio")}</p>
         ) : (
           <div className="relative overflow-x-auto">
-            <table>
+            <table className="min-w-[760px]">
               <thead>
                 <tr>
                   <th scope="col">{t("v2.f3a.col_cuenta")}</th>
@@ -400,7 +400,7 @@ function CuentasCentral({
                               maxLength={100}
                               autoComplete="off"
                               spellCheck={false}
-                              className="!py-1.5"
+                              className="min-w-[180px] !py-1.5"
                             />
                             <button type="submit" className="btn btn-borde btn-peq" disabled={!(zernioDe[c.id] ?? "").trim()}>{t("v2.f3a.zernio_guardar")}</button>
                           </form>

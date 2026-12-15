@@ -72,7 +72,10 @@ Todos los `error.codigo` que puede escribir un motor en `resultado.json`. «comu
 | `url_invalida` | descargar, carrusel | El enlace no es http(s) con servidor, tiene espacios, empieza por «-» o pasa de 2048 caracteres (carrusel: o no es de instagram.com) | Mensaje; sin Reintentar |
 | `sin_conexion` | descargar | yt-dlp falla porque el equipo no tiene red (no resuelve el nombre, red inalcanzable, sin ruta) | Texto común de sin conexión **con Reintentar** |
 | `descarga_fallida` | descargar | yt-dlp falla por otro motivo (enlace caducado, privado o que no es de un vídeo) | Mensaje con la ayuda de subirlo a mano; sin Reintentar |
+| `drive_no_publico` | descargar | El enlace de Google Drive no es público: Drive responde 401/403/404, con una página (inicia sesión) o repite su aviso de virus (V2-FR-062) | Mensaje con cómo compartirlo («Cualquier persona con el enlace»); sin Reintentar |
 | `video_corto` | huella, versiones | La imagen dura 8 s o menos (huella) o menos de 11 s (versiones) | Mensaje; sin Reintentar |
+| `tramos_invalidos` | versiones | `opciones.tramos` no es una lista de tramos `[inicio, fin]` seguidos desde el segundo 0, dentro del clip, con el número de tramos permitido y cada uno del largo mínimo | Mensaje; sin Reintentar |
+| `ganchos_invalidos` | versiones | `opciones.ganchos` no trae un gancho distinto por formato, de 1 al máximo de caracteres del título | Mensaje; sin Reintentar |
 | `formato_no_admitido` | limpiar | exiftool no sabe escribir ese formato (solo MP4 o MOV) | Mensaje; sin Reintentar |
 | `limpieza_fallida` | limpiar | exiftool falla por otro motivo | Mensaje; sin Reintentar |
 | `ubicacion_invalida` | limpiar | `opciones.ubicacion` sin latitud/longitud numéricas en rango | Mensaje; sin Reintentar |

@@ -1,6 +1,7 @@
-# Contrato del central (Supabase) · v2, oleada 1
+# Contrato del central (Supabase) · v2, oleadas 1 y 2
 
-Comprobado contra el Supabase local con `central/pruebas/` (66 pruebas en verde el 15-dic).
+Oleada 1 comprobada contra el Supabase local con `central/pruebas/` (66 pruebas en verde el 15-dic). Lo que trajo la
+oleada 2 está en «Oleada 2» (al final), sacado de las migraciones `20261216006100…007200`.
 Fuente: «Contrato del central» de `docs/superpowers/plans/2026-12-15-v2-oleada1-central.md`. Los **desvíos** van
 marcados y explicados al final. Tipos de TypeScript: `app/src/lib/central/tipos-db.ts` (generado con
 `bash central/scripts/tipos.sh`; `--comprobar` sale con 1 si no está al día).
@@ -67,7 +68,7 @@ recibe sus membresías y pasa a `activa`.
 | `cuenta_social` | miembros del cliente; el clipper solo las suyas y las `compartida` | superadmin, admin, director, admin_clippers; clipper solo con `clipper_id = auth.uid()` |
 | `publicacion`, `evento_clip` | miembros del cliente (usuario incluido); el clipper solo las suyas | insertar y actualizar (upsert): `persona_id = auth.uid()` y rol ≠ usuario |
 | `metrica` | como su `publicacion` | el dueño de la publicación (rol ≠ usuario) y `service_role` |
-| `bruto_enlace` | miembros del cliente | `persona_id = auth.uid()` y rol ≠ usuario |
+| `bruto_enlace` | miembros del cliente | `persona_id = auth.uid()` y con rol en el cliente, **usuario incluido** (oleada 2, V2-FR-029) |
 | `encargo` | `pedido_por` o `ejecuta` = yo; superadmin/admin del cliente | insertar `pendiente` con `pedido_por = auth.uid()`: superadmin, admin, director para cualquiera; clipper solo con `ejecuta = auth.uid()`. Actualizar: solo `ejecuta`, y solo `estado`, `resultado`, `actualizado_en` |
 | `solicitud_acceso` | superadmin y quien es admin/director/admin_clippers en algún cliente | solo vía funciones (y el alta `pendiente` de arriba) |
 | `actividad`, `error_app` | superadmin todo; admin sus clientes; **cada persona lo suyo** (desvío 1) | insertar: `persona_id = auth.uid()`. `error_app.arreglado_en`: superadmin o admin |
@@ -105,3 +106,108 @@ También 4 cuentas (`01JCUENTAHUGOMATEO0000000`, `01JCUENTAHUGOLUCIA0000000`, `0
 3. **`leer_clave_zernio(persona)` nueva**, solo `service_role`. Vault no está expuesto por la API, y la función de
    métricas de F5 necesita leer la clave sin pasar por SQL directo.
 4. **`config.jsonc` en vez de `config.toml`** y **base en el puerto `54332`** (ver «Local»).
+
+## Oleada 2
+
+Fuente: las migraciones `central/supabase/migrations/20261216006100_equipo.sql` … `20261216007200_formacion.sql` (su
+prueba de referencia va en la cabecera de cada una) y `central/supabase/config.jsonc`. Mismas convenciones que arriba:
+`id text` con `default nuevo_ulid()` salvo donde se dice, `creado_en`, `eliminado_en`. «Quién» = a quién se da
+`execute`; «todos» = la función no quita el `execute` por defecto.
+
+### Tablas nuevas
+
+| Tabla | Migración | Columnas propias |
+|---|---|---|
+| `envio_revision` | 6400 | `cliente_id`, `clipper_id uuid`, `cuenta_social_id`, `version_ids text[]` (de 1 a 20; ids locales del equipo), `enlace_drive text` (`^https?://`), **`tipo text default 'trial' check in ('trial','feed')`** (desvío 5), `estado text default 'pendiente' check in ('pendiente','cambios','aprobado')`, `comentario text null`, `revisado_por uuid null`, `revisado_en timestamptz null` |
+| `pago_mes` | 6700 | `cliente_id`, `clipper_id uuid`, `mes date` (día 1, UTC), `vistas bigint default 0`, `publicaciones int default 0`, `tarifa_por_mil numeric`, `importe numeric default 0`, `estado text default 'abierto' check in ('abierto','cerrado','pagado')`, `cerrado_en`, `pagado_en`; único `(cliente_id, clipper_id, mes)` |
+| `clave_mcp` | 6800 | `persona_id uuid`, `nombre text` (1–80), `hash text` único (SHA-256 de la clave), `final text` (4 últimos caracteres), `permisos text[]` (no vacío, dentro de `leer_metricas`, `leer_clippers`, `crear_versiones`, `publicar`, `gestionar_cuentas`, `ver_logs`), `caduca_en null`, `revocada_en null`, `ultimo_uso null`, `creada_por uuid null`, `ventana_inicio null`, `ventana_usos int default 0` (límite de 60 por minuto) |
+| `estilo_publicado` | 6900 | `cliente_id text null`, `ambito text check in ('global','cliente')` (`global` ⇔ `cliente_id` null), `nombre text` (1–60), `carpeta text` (1–120), `ruta_storage text`, `version int default 1`, `publicado_por uuid`, `actualizado_en` (disparador `estilo_publicado_al_dia`); único vivo por `(cliente_id, lower(carpeta), lower(nombre))`: se vuelve a publicar subiendo `version` |
+| `version_esquema` | 7100 | `nombre text primary key`, `tipo text check in ('migracion','funcion')`, `huella text`, `aplicada_en timestamptz default now()`. Sin `id` ULID ni `eliminado_en`. Mismo DDL (`if not exists`) que manda «Preparar mi Supabase» de la app |
+| `leccion` | 7200 | `cliente_id text null` (null = para todos), `titulo text` (1–200), `duracion text default ''`, `video_url text null` (`^https://`, enlace de Bunny pegado), `resumen text default ''`, `pasos jsonb default '[]'`, `mapa jsonb default '[]'`, `orden int default 0`, `creado_por uuid null default auth.uid()` |
+| `leccion_vista` | 7200 | `id = '<persona>:<lección>'` (sin default), `persona_id uuid default auth.uid()`, `leccion_id`; único `(persona_id, leccion_id)` |
+| `onboarding_progreso` | 7200 | `id = <persona_id en texto>` (sin default), `persona_id uuid` único `default auth.uid()`, `plataforma text default 'mac' check in ('mac','windows')`, `hechos jsonb default '[]'`, `pospuesto bool default false`, `actualizado_en` |
+
+### Cambios en tablas de la oleada 1
+
+- `cuenta_social` (6200): índice único `cuenta_social_unica (cliente_id, red, lower(usuario)) where eliminado_en is null`.
+  Crear una repetida da `23505` (la app responde 409 `ya_existe`), igual que el índice de la SQLite local.
+- `ajuste_global` (6700): `check` de `tarifa_por_mil >= 0`, `umbral_pegando >= 0`, metas `>= 0` y
+  `ubicacion_modo in ('por_cuenta','global')`.
+- `persona` (7100): disparador `primera_persona_superadmin` (after insert): la primera persona de un proyecto vacío queda
+  `es_superadmin = true` y `activa`. Con candado de transacción; no toca `persona_desde_auth`.
+
+### Funciones nuevas
+
+Todas `security definer` con `search_path = public` salvo donde se dice.
+
+| Función | Quién | Qué hace |
+|---|---|---|
+| `crear_cliente(nombre) → text` | authenticated | Solo superadmin (si no, `42501`); nombre vacío `22023`. Devuelve el id. |
+| `dar_membresia(persona, cliente, rol, responsable) → void` | nadie por la API | Ahora, con sesión, si la persona ya tiene otro rol en el cliente, quien llama tiene que poder darle ese rol (`puede_dar_rol`); si no, `42501`. Sin sesión (disparador de registro), sin comprobar. |
+| `quitar_de_cliente(persona, cliente) → void` | authenticated | Borrado suave de la membresía. Quien podría darle su rol; a uno mismo, `22023`; sin membresía, `P0002`. |
+| `rechazar_solicitud(solicitud) → void` | authenticated | Superadmin o admin/director/admin_clippers activo en algún cliente. Solo `pendiente` (`22023`); no existe `P0002`. |
+| `resumen_clippers(cliente, desde, hasta) → table` | authenticated | Una fila por clipper: `cuentas`, `clips` (eventos `editado`), `trials`, `vistas` (última lectura ≤ `hasta`), `en_prueba`. Superadmin/admin/director: todos; admin_clippers: los suyos (`responsable_id`); clipper: solo él; resto: nada. |
+| `puede_revisar(cliente) → bool` | authenticated | Rol superadmin, admin o director en el cliente. |
+| `envio_para_revisar(envio) → envio_revision` | nadie por la API | Bloquea el envío y comprueba: existe (`P0002`), puede revisar (`42501`), sigue `pendiente` (`22023`). |
+| `pedir_cambios(envio, comentario) → void` | authenticated | Pasa a `cambios` con el comentario, `revisado_por`, `revisado_en`. |
+| `aprobar_envio(envio) → setof encargo` | authenticated | Pasa a `aprobado` y crea un encargo `publicar` por versión para el clipper (`datos`: `version_id`, `cuenta_social_id`, `tipo`, `envio_id`). El central nunca publica. |
+| `dar_check(persona, cliente) → void` | authenticated | Quien puede revisar pone `en_prueba = false` al clipper (`P0002` si no es clipper de ese cliente). |
+| `publicaciones_de_cuenta(cuenta, desde) → table(id, huella_dhash, tipo, publicada_en)` | authenticated | Publicaciones no fallidas desde `desde` de **toda** cuenta con la misma red y usuario (o el mismo `zernio_cuenta_id`), de cualquier cliente, sin persona ni cliente. Solo si quien llama ve esa cuenta (clipper: la suya o `compartida`); si no, `42501`. Para las reglas de publicar (Review Focus 2). |
+| `ganado_en(cliente, desde, hasta) → table` | authenticated, service_role | **security invoker**. Por publicación: última lectura antes de `hasta` − última antes de `desde`, nunca < 0. `cliente` null = todos los que ve. |
+| `kpis(cliente, desde, hasta) → table` | authenticated, service_role | **security invoker** (la RLS pone el alcance). Los 8 KPIs de Inicio: `subidos`, `editados`, `pegando` (≥ `umbral_pegando`, 10000 si no hay), `vistas`, `likes`, `comentarios`, `compartidos`, `cuentas_activas`. |
+| `metricas_por(cliente, desde, hasta, por) → table` | authenticated, service_role | `por` en `red`, `clipper`, `cuenta`, `publicacion` (otro: `22023`). Da nombres de clipper y cuenta, pero solo de lo que ve el rol (todo el cliente, o el clipper lo suyo). |
+| `fijar_destino_metricas(url, clave) → void` | service_role | Guarda en Vault `metricas_hora_url` y `metricas_hora_clave`. URL no http(s) o clave vacía: `22023`. |
+| `lanzar_metricas_hora() → bigint` | service_role | `net.http_post` a la URL de Vault con `Authorization: Bearer <clave>` (timeout 120 s). Sin destino en Vault: `null` y no hace nada. |
+| `primer_dia(mes) → date` | todos | `language sql immutable`, sin `security definer`. Primer día del mes. |
+| `llama_servicio() → bool` | todos | Sin `security definer`. `auth.role() = 'service_role'` (por el JWT, no por `current_user`). |
+| `calcular_pagos(mes) → void` | authenticated, service_role | Recalcula las filas `abierto` del mes en los clientes que ve quien llama (todos con service_role). Vistas ganadas en el mes × tarifa / 1000. Trials solo si `trials_cuentan_pago`. Un (cliente, mes) con alguna fila cerrada o pagada no se toca. Sin sesión: `42501`. |
+| `cerrar_mes(mes) → void` | authenticated, service_role | Solo un mes acabado (`22023`). Superadmin o admin (`42501`). Recalcula y pasa a `cerrado` en sus clientes: la tarifa queda fija (Review Focus 4). |
+| `marcar_pagado(pago) → void` | authenticated, service_role | Superadmin o admin del cliente. Solo `cerrado` (`22023`). La app no mueve dinero. |
+| `metas_hoy(persona, zona default 'UTC') → table(clips, trials, meta_clips, meta_trials)` | authenticated, service_role | La propia persona, superadmin, admin/director/admin_clippers de algún cliente suyo, o service_role (si no, `42501`). «Hoy» en `zona` (desconocida: UTC). |
+| `crear_clave_mcp(persona, nombre, permisos, dias default null) → text` | authenticated | Solo superadmin (`42501`). Devuelve la clave `mc_live_` + 40 caracteres **una sola vez**; guarda el hash y los 4 últimos. `dias` de 1 a 3650 (`22023`). |
+| `revocar_clave_mcp(id) → void` | authenticated | Solo superadmin. Pone `revocada_en` (si ya estaba, no la cambia). `P0002` si no existe. |
+| `usar_clave_mcp(clave) → jsonb` | service_role | La usa la función `mcp`. Desconocida: `null`. Revocada o caducada: su `estado`, sin contar el uso. Activa: anota `ultimo_uso` y cuenta en la ventana de un minuto (`usos_minuto`). Devuelve `id`, `persona_id`, `nombre`, `permisos`, `estado`, `usos_minuto`. |
+| `puede_publicar_estilo(cliente) → bool` | todos | Global (null o `'global'`): superadmin. De cliente: superadmin, admin o director. |
+| `ve_estilos_de(cliente) → bool` | todos | Global: superadmin o quien tenga una membresía activa. De cliente: con rol en él. |
+| `version_esquema_actual() → text` | authenticated | La última migración apuntada en `version_esquema` (o null). |
+| `ve_formacion(cliente) → bool` | authenticated | Superadmin, o persona activa con rol admin, admin_clippers o clipper en ese cliente (en alguno, si es null). El director y el usuario no ven Formación. |
+| `crea_lecciones(cliente) → bool` | authenticated | Superadmin; admin y admin_clippers solo de su cliente (no para todos). |
+
+### RLS nueva
+
+| Tabla | Leer | Escribir |
+|---|---|---|
+| `envio_revision` | el propio clipper y quien puede revisar en el cliente | insertar: a su nombre, rol superadmin/admin/director/clipper, `pendiente` y sin revisar, con una cuenta viva del mismo cliente. Cambiar: solo `pedir_cambios`/`aprobar_envio`. Borrar: nadie. `anon`: nada |
+| `pago_mes` | superadmin, admin, director y admin_clippers del cliente; el clipper solo lo suyo; el usuario nada | nadie por la API (solo las funciones de pagos) |
+| `clave_mcp` | superadmin, columna a columna: nunca `hash`, `ventana_inicio` ni `ventana_usos` | solo `crear_clave_mcp`/`revocar_clave_mcp` |
+| `estilo_publicado` | `ve_estilos_de(cliente_id)` | insertar y actualizar: `publicado_por = auth.uid()` y `puede_publicar_estilo(cliente_id)`; update solo de `nombre`, `carpeta`, `ruta_storage`, `version`, `publicado_por`, `eliminado_en` (nunca ámbito ni cliente). Borrar: nadie |
+| `version_esquema` | nadie (`anon` y `authenticated` sin permisos); se lee con `version_esquema_actual()` | nadie por la API |
+| `leccion` | `ve_formacion(cliente_id)` | insertar: `crea_lecciones(cliente_id)` y `creado_por = auth.uid()`; actualizar: `crea_lecciones`. Borrar: nadie |
+| `leccion_vista` | la propia | insertar: a su nombre y de una lección que ve (la subconsulta pasa por la RLS de `leccion`). Ni update ni delete |
+| `onboarding_progreso` | la propia | insertar y actualizar la propia. Borrar: nadie |
+
+Cambia en la oleada 2 (6400): `bruto_enlace` — insertar con `persona_id = auth.uid()` y cualquier rol en el cliente,
+usuario incluido (V2-FR-029). Probado en `rls-roles.test.ts`.
+
+### Storage: bucket `estilos` (6900)
+
+Privado, 20 MB por archivo, tipos `application/json`, `image/png`, `image/jpeg`, `image/webp`, `text/plain` (nunca
+vídeos). Ruta `<global|cliente_id>/<estilo>/v<version>/…`. Leer: `ve_estilos_de` de la primera carpeta. Subir, cambiar
+y borrar: `puede_publicar_estilo` de la primera carpeta.
+
+### Edge Functions y pg_cron
+
+| Función | `verify_jwt` | Quién la llama |
+|---|---|---|
+| `metricas-hora` | sí (por defecto) | pg_cron vía `lanzar_metricas_hora()` (pg_net) con la clave guardada en Vault con `fijar_destino_metricas`. Lee las métricas de Zernio. |
+| `mcp` | **no** (`config.jsonc`: `functions.mcp.verify_jwt = false`) | Clientes MCP con `Authorization: Bearer mc_live_…`; la comprueba con `usar_clave_mcp` (service_role). |
+
+Extensiones: `pg_cron` (esquema `pg_catalog`) y `pg_net` (esquema `extensions`). Trabajo de pg_cron `metricas-hora`,
+`0 * * * *` (cada hora en punto): `select public.lanzar_metricas_hora()`. `cron.schedule` con el mismo nombre lo
+actualiza, no lo duplica.
+
+### Desvíos de la oleada 2
+
+5. **`envio_revision.tipo`** (`trial` o `feed`, 6400): no estaba en el plan. Dice cómo se publica al aprobar y va en los
+   `datos` de cada encargo `publicar`.
+6. **`functions.mcp.verify_jwt = false`** en `config.jsonc`: la función entra con la clave `mc_live_`, que no es un JWT.

@@ -79,6 +79,11 @@ describe("ClipTabla", () => {
     expect((h.match(new RegExp(`>${t("v2.f3b.ver")}</button>`, "g")) ?? []).length).toBe(3);
   });
 
+  // B8 (pasada visual, 375 px): las 9 columnas se apretaban en 320 px y el chip de la meta quedaba cortado.
+  it("en móvil la tabla tiene un ancho mínimo y se desplaza en su caja", () => {
+    expect(h).toMatch(/<div class="relative overflow-x-auto"><table class="[^"]*min-w-\[\d+px\]/);
+  });
+
   it("dice a lectores de pantalla si la meta se cumple (el chip solo lleva icono)", () => {
     expect(h).toContain(t("v2.f3b.meta_ok"));
     expect(h).toContain(t("v2.f3b.meta_baja"));

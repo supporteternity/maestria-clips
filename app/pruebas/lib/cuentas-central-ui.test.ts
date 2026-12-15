@@ -104,4 +104,15 @@ describe("Cuentas en modo central (V.cuentas)", () => {
     expect(b.textContent).toContain("Read only");
     expect(textos(b, "tbody td[data-ubicacion-global]")[0]).toBe("The same for all");
   });
+
+  // B8 (pasada visual, 375 px): las pestañas salían de la pantalla (412 px de ancho) y la tabla aplastaba el usuario
+  // letra a letra y el campo de Zernio a 20 px. Ahora las pestañas se parten y la tabla se desplaza dentro de su caja.
+  it("en móvil: las pestañas se parten y la tabla se desplaza en su caja sin aplastar las celdas", () => {
+    const b = pantalla({ rol: "admin" });
+    const clases = (el: Element | null) => (el?.getAttribute("class") ?? "").split(/\s+/);
+    expect(clases(b.querySelector("[data-filtro-red]"))).toEqual(expect.arrayContaining(["flex-wrap", "max-w-full"]));
+    const tabla = b.querySelector("table");
+    expect(clases(tabla?.parentElement ?? null)).toContain("overflow-x-auto");
+    expect(clases(tabla).some((c) => /^min-w-\[\d+px\]$/.test(c))).toBe(true);
+  });
 });

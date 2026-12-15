@@ -67,28 +67,30 @@ export function TablaPegando({ filas, umbral }: { filas: FilaDesglose[]; umbral:
   const nombres = useNombres();
   if (!filas.length) return <p className="sub">{t("v2.f5a.pegando_vacio", { n: numero(umbral, idioma) })}</p>;
   return (
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">{t("v2.f5a.col_cuenta")}</th>
-          <th scope="col">{t("v2.f5a.col_tipo")}</th>
-          <th scope="col">{t("v2.f5a.col_vistas")}</th>
-          <th scope="col">{t("v2.f5a.col_likes")}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {filas.map((f) => (
-          <tr key={f.clave}>
-            <td>
-              <b>@{f.nombre}</b> <span className="sub">{nombres.red(f.red)}</span>
-            </td>
-            <td><span className="chip">{nombres.tipo(f.tipo)}</span></td>
-            <td>{numero(f.vistas, idioma)}</td>
-            <td>{numero(f.likes, idioma)}</td>
+    <div className="overflow-x-auto">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t("v2.f5a.col_cuenta")}</th>
+            <th scope="col">{t("v2.f5a.col_tipo")}</th>
+            <th scope="col">{t("v2.f5a.col_vistas")}</th>
+            <th scope="col">{t("v2.f5a.col_likes")}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {filas.map((f) => (
+            <tr key={f.clave}>
+              <td>
+                <b>@{f.nombre}</b> <span className="sub">{nombres.red(f.red)}</span>
+              </td>
+              <td><span className="chip">{nombres.tipo(f.tipo)}</span></td>
+              <td>{numero(f.vistas, idioma)}</td>
+              <td>{numero(f.likes, idioma)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -96,30 +98,32 @@ function TablaDesglose({ filas, columna, nombre }: { filas: FilaDesglose[]; colu
   const { t, idioma } = useIdioma();
   if (!filas.length) return <p className="sub">{t("v2.f5a.desglose_vacio")}</p>;
   return (
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">{t(columna)}</th>
-          <th scope="col">{t("v2.f5a.col_publicados")}</th>
-          <th scope="col">{t("v2.f5a.col_vistas")}</th>
-          <th scope="col">{t("v2.f5a.col_likes")}</th>
-          <th scope="col">{t("v2.f5a.col_comentarios")}</th>
-          <th scope="col">{t("v2.f5a.col_compartidos")}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {filas.map((f) => (
-          <tr key={f.clave}>
-            <td><b>{nombre(f)}</b></td>
-            <td>{numero(f.publicados, idioma)}</td>
-            <td>{numero(f.vistas, idioma)}</td>
-            <td>{numero(f.likes, idioma)}</td>
-            <td>{numero(f.comentarios, idioma)}</td>
-            <td>{numero(f.compartidos, idioma)}</td>
+    <div className="overflow-x-auto">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t(columna)}</th>
+            <th scope="col">{t("v2.f5a.col_publicados")}</th>
+            <th scope="col">{t("v2.f5a.col_vistas")}</th>
+            <th scope="col">{t("v2.f5a.col_likes")}</th>
+            <th scope="col">{t("v2.f5a.col_comentarios")}</th>
+            <th scope="col">{t("v2.f5a.col_compartidos")}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {filas.map((f) => (
+            <tr key={f.clave}>
+              <td><b>{nombre(f)}</b></td>
+              <td>{numero(f.publicados, idioma)}</td>
+              <td>{numero(f.vistas, idioma)}</td>
+              <td>{numero(f.likes, idioma)}</td>
+              <td>{numero(f.comentarios, idioma)}</td>
+              <td>{numero(f.compartidos, idioma)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
