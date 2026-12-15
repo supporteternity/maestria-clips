@@ -16,7 +16,7 @@ import * as ajustes from "@/app/api/central/ajustes-globales/route";
 
 const URL_CENTRAL = process.env.MCLIPS_CENTRAL_URL;
 const CARPETA_CENTRAL = path.resolve(__dirname, "../../../central");
-const HUGO = "01JCLIENTEHUGO0000000000000";
+const HUGO = "01JCJ0HN000000000000000000";
 const MATEO_ID = "00000000-0000-4000-a000-000000000005";
 const PUB = `01JF5BINTEG${Date.now()}`.padEnd(26, "0").slice(0, 26);
 

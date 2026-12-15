@@ -17,7 +17,7 @@ import { es, en } from "@/i18n/v2/f9";
 import type { DatosFormacion } from "@/app/api/central/formacion/datos";
 
 const datos: DatosFormacion = {
-  cliente: { id: "01JCLIENTEHUGO0000000000000", nombre: "Hugo · Digital Guidance" },
+  cliente: { id: "01JCJ0HN000000000000000000", nombre: "Hugo · Digital Guidance" },
   rol: "clipper",
   puede_crear: false,
   lecciones: [
@@ -26,7 +26,7 @@ const datos: DatosFormacion = {
       video_url: "https://iframe.mediadelivery.net/play/1/abc", video_embebido: "https://iframe.mediadelivery.net/embed/1/abc",
       resumen: "Un clipper puede llevar hasta 5 cuentas.", pasos: ["Email nuevo", "Crear cuenta"], mapa: ["Email nuevo", "Crear cuenta", "Conectar en Zernio"], orden: 1, vista: true,
     },
-    { id: "L2", cliente_id: "01JCLIENTEHUGO0000000000000", titulo: "Trial Reels: elegir ganadores", duracion: "8 min", video_url: null, video_embebido: null, resumen: "", pasos: [], mapa: [], orden: 2, vista: false },
+    { id: "L2", cliente_id: "01JCJ0HN000000000000000000", titulo: "Trial Reels: elegir ganadores", duracion: "8 min", video_url: null, video_embebido: null, resumen: "", pasos: [], mapa: [], orden: 2, vista: false },
   ],
 };
 

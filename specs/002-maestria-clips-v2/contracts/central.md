@@ -93,7 +93,7 @@ Contraseña de todas: `prueba-1234`. uuid fijos `00000000-0000-4000-a000-0000000
 | 7 | `ana@prueba.local` | clipper de Fernando |
 | 8 | `hugo@prueba.local` | usuario de Hugo |
 
-Clientes: `01JCLIENTEHUGO0000000000000` (Hugo · Digital Guidance) y `01JCLIENTECRIS0000000000000` (Fernando Ortiz).
+Clientes: `01JCJ0HN000000000000000000` (Hugo · Digital Guidance) y `01JCCR1S000000000000000000` (Fernando Ortiz).
 También 4 cuentas (`01JCUENTAHUGOMATEO0000000`, `01JCUENTAHUGOLUCIA0000000`, `01JCUENTAHUGOOFICIAL00000` compartida,
 `01JCUENTACRISANA00000000`), 3 publicaciones y 2 filas de actividad.
 

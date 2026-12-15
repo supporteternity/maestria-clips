@@ -244,8 +244,8 @@ class Consulta implements PromiseLike<{ data: unknown; error: unknown }> {
   }
 }
 
-export const ID_HUGO = "01JCLIENTEHUGO0000000000000";
-export const ID_CRIS = "01JCLIENTECRIS0000000000000";
+export const ID_HUGO = "01JCJ0HN000000000000000000";
+export const ID_CRIS = "01JCCR1S000000000000000000";
 export const MATEO = { id: "6b1d2a3c-0000-4000-8000-00000000000a", email: "mateo@prueba.local", contrasena: "prueba-1234" };
 export const FERNANDO = { id: "6b1d2a3c-0000-4000-8000-00000000000c", email: "fernando@prueba.local", contrasena: "prueba-1234", es_superadmin: true };
 export const ANA = { id: "6b1d2a3c-0000-4000-8000-00000000000b", email: "ana@prueba.local", contrasena: "prueba-1234" };

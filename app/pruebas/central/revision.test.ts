@@ -24,7 +24,7 @@ import * as clientesRuta from "@/app/api/central/clientes/route";
 const URL_CENTRAL = process.env.MCLIPS_CENTRAL_URL;
 const ANON = process.env.MCLIPS_CENTRAL_ANON;
 const CARPETA_CENTRAL = path.resolve(__dirname, "../../../central");
-const HUGO = "01JCLIENTEHUGO0000000000000";
+const HUGO = "01JCJ0HN000000000000000000";
 const CUENTA_MATEO = "01JCUENTAHUGOMATEO0000000";
 const CONTRASENA = "prueba-1234";
 const MATEO = { id: "00000000-0000-4000-a000-000000000005", email: "mateo@prueba.local", contrasena: CONTRASENA };

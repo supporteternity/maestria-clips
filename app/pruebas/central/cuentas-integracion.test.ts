@@ -25,7 +25,7 @@ const URL_CENTRAL = process.env.MCLIPS_CENTRAL_URL;
 const ANON = process.env.MCLIPS_CENTRAL_ANON;
 const CARPETA_CENTRAL = path.resolve(__dirname, "../../../central");
 
-const HUGO = "01JCLIENTEHUGO0000000000000";
+const HUGO = "01JCJ0HN000000000000000000";
 const CUENTA_MATEO = "01JCUENTAHUGOMATEO0000000";
 const CUENTA_LUCIA = "01JCUENTAHUGOLUCIA0000000";
 const CUENTA_OFICIAL = "01JCUENTAHUGOOFICIAL00000"; // compartida
@@ -34,6 +34,7 @@ const MATEO = { id: "00000000-0000-4000-a000-000000000005", email: "mateo@prueba
 const LUCIA = { id: "00000000-0000-4000-a000-000000000006", email: "lucia@prueba.local", contrasena: CONTRASENA };
 const COORD = { id: "00000000-0000-4000-a000-000000000004", email: "coord@prueba.local", contrasena: CONTRASENA };
 const CLAVE_ZERNIO = "sk_prueba_f3a_vault_9f8e7d6c5b4a";
+const PUBS_SEMILLA = ["01JPUBHUGOMATEO000000000", "01JPUBHUGOLUCIA000000000", "01JPUBCRISANA0000000000"];
 
 function servicio(): SupabaseClient {
   if (!/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(URL_CENTRAL ?? "")) throw new Error(`Solo contra el local, no contra ${URL_CENTRAL}`);
@@ -60,9 +61,18 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F3a · cuentas multi-red contra el centr
   let tokenCoord: string;
   let tiktok: string;
   const limpiar = { cuentas: [] as string[], publicaciones: [] as string[] };
+  const semillaPublicadaEn = new Map<string, string>();
 
   beforeAll(async () => {
     sb = servicio();
+    // Preparar datos (service_role; se devuelven al acabar): las publicaciones de la semilla (publicada_en = now() del
+    // db reset) se pasan a hace 5 días para que la regla de 30 minutos no pare la publicación de mateo, y mateo, en prueba
+    // en la semilla (en prueba no publica directo: F4b, 403 en_prueba), ya ha pasado la prueba.
+    const { data, error } = await sb.from("publicacion").select("id, publicada_en").in("id", PUBS_SEMILLA);
+    if (error) throw new Error(error.message);
+    for (const f of data ?? []) semillaPublicadaEn.set(f.id as string, f.publicada_en as string);
+    await sb.from("publicacion").update({ publicada_en: new Date(Date.now() - 5 * 86400_000).toISOString() }).in("id", PUBS_SEMILLA);
+    await sb.from("membresia").update({ en_prueba: false }).eq("persona_id", MATEO.id).eq("cliente_id", HUGO);
     ({ db, datos } = prepararApp());
     olvidarTokens();
     reiniciarLimites();
@@ -74,6 +84,9 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F3a · cuentas multi-red contra el centr
 
   afterAll(async () => {
     if (!sb) return;
+    for (const [id, cuando] of semillaPublicadaEn) await sb.from("publicacion").update({ publicada_en: cuando }).eq("id", id);
+    await sb.from("membresia").update({ en_prueba: true }).eq("persona_id", MATEO.id).eq("cliente_id", HUGO);
+    await sb.from("cuenta_social").update({ zernio_cuenta_id: null }).eq("id", CUENTA_MATEO); // lo puso mateo en la prueba
     await sb.from("ajuste_global").update({ ubicacion_modo: "por_cuenta" }).eq("id", "global");
     if (limpiar.publicaciones.length) {
       await sb.from("evento_clip").delete().in("id", limpiar.publicaciones);
@@ -120,7 +133,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F3a · cuentas multi-red contra el centr
     expect(db.prepare("SELECT sincronizada_en IS NOT NULL AS bajada FROM cuenta_social WHERE id = ?").get(CUENTA_MATEO)).toEqual({ bajada: 1 });
     const { version } = crearVersion(db, datos, { marca_id: HUGO, persona_id: MATEO.id });
     const p = await previa.POST(peticion("POST", "/api/publicaciones/vista-previa", { cookie: mateo.cookie, cuerpo: { version_id: version, cuenta_social_id: CUENTA_MATEO, tipo: "trial" } }));
-    expect(p.status).toBe(200);
+    expect(p.status, await p.clone().text()).toBe(200);
     const r = await publicarRuta.POST(peticion("POST", "/api/publicaciones", { cookie: mateo.cookie, cuerpo: { confirmar: true, token_confirmacion: (await p.json()).token_confirmacion } }));
     expect(r.status).toBe(201);
     const pub = (await r.json()).publicacion;

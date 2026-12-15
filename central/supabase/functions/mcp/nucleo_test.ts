@@ -5,8 +5,8 @@
 import { assert, assertEquals, assertParte } from "./afirmar.ts";
 import { type Actividad, type Almacen, type ClaveUsada, crearManejador, type EncargoNuevo } from "./nucleo.ts";
 
-const HUGO = "01JCLIENTEHUGO0000000000000";
-const CRIS = "01JCLIENTECRIS0000000000000";
+const HUGO = "01JCJ0HN000000000000000000";
+const CRIS = "01JCCR1S000000000000000000";
 const P = {
   fernando: "00000000-0000-4000-a000-000000000001",
   luis: "00000000-0000-4000-a000-000000000002",

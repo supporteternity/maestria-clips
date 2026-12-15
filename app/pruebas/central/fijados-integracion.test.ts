@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type Database from "better-sqlite3";
 import { prepararApp, peticion } from "../ayuda";
-import { crearCuenta, entrarComo } from "../central-fixtura";
+import { entrarComo } from "../central-fixtura";
 import { vaciarBandeja } from "@/lib/central/bandeja";
 import { tokenCentralDe } from "@/lib/central/sesion-central";
 import { reiniciarLimites } from "@/lib/limite";
@@ -28,10 +28,11 @@ vi.mock("@/lib/motores", async (importOriginal) => {
 const URL_CENTRAL = process.env.MCLIPS_CENTRAL_URL;
 const ANON = process.env.MCLIPS_CENTRAL_ANON;
 const CARPETA_CENTRAL = path.resolve(__dirname, "../../../central");
-const HUGO = "01JCLIENTEHUGO0000000000000";
+const HUGO = "01JCJ0HN000000000000000000";
 const CUENTA_MATEO = "01JCUENTAHUGOMATEO0000000";
 const CONTRASENA = "prueba-1234";
 const MATEO = { id: "00000000-0000-4000-a000-000000000005", email: "mateo@prueba.local", contrasena: CONTRASENA };
+const ZERNIO_CUENTA = "66b2e19d8c3f5a7e9d0b1c2d"; // el de las respuestas grabadas de Zernio
 
 function servicio(): SupabaseClient {
   if (!/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(URL_CENTRAL ?? "")) throw new Error(`Solo contra el local, no contra ${URL_CENTRAL}`);
@@ -47,8 +48,12 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F8 · fijado publicado llega al central 
   let datos: string;
   const publicadas: string[] = [];
 
-  beforeAll(() => {
+  beforeAll(async () => {
     sb = servicio();
+    // Preparar datos (service_role; se devuelven al acabar): mateo, en prueba en la semilla, ya ha pasado la prueba (en
+    // prueba no publica fijados directo, B7), y su cuenta lleva el id de Zernio de las respuestas grabadas.
+    await sb.from("membresia").update({ en_prueba: false }).eq("persona_id", MATEO.id).eq("cliente_id", HUGO);
+    await sb.from("cuenta_social").update({ zernio_cuenta_id: ZERNIO_CUENTA }).eq("id", CUENTA_MATEO);
     ({ db, datos } = prepararApp());
     reiniciarLimites();
     vi.mocked(ejecutarMotor).mockImplementation(async (p: PedidoMotor) => {
@@ -65,7 +70,10 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F8 · fijado publicado llega al central 
   });
 
   afterAll(async () => {
-    if (!sb || !publicadas.length) return;
+    if (!sb) return;
+    await sb.from("membresia").update({ en_prueba: true }).eq("persona_id", MATEO.id).eq("cliente_id", HUGO);
+    await sb.from("cuenta_social").update({ zernio_cuenta_id: null }).eq("id", CUENTA_MATEO);
+    if (!publicadas.length) return;
     const { error } = await sb.from("publicacion").delete().in("id", publicadas);
     expect(error).toBeNull();
   });
@@ -73,7 +81,8 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F8 · fijado publicado llega al central 
   it("mateo genera y publica 1 fijado en Hugo; tras vaciar la bandeja el central lo tiene con tipo «fijado»", async () => {
     const { cookie, tokenLocal } = await entrarComo(MATEO);
     expect((await clientesRuta.PUT(peticion("PUT", "/api/central/clientes", { cookie, cuerpo: { cliente_id: HUGO } }))).status).toBe(200);
-    crearCuenta(db, { marca_id: HUGO, persona_id: MATEO.id }, "mateo_hugo", CUENTA_MATEO);
+    // La cuenta ya está en este equipo: elegir cliente la bajó del central (B1), con su id de Zernio.
+    expect(db.prepare("SELECT zernio_cuenta_id FROM cuenta_social WHERE id = ? AND eliminado_en IS NULL").get(CUENTA_MATEO)).toEqual({ zernio_cuenta_id: ZERNIO_CUENTA });
     const form = new FormData();
     form.append("frases", "Dejé mi trabajo por esto");
     form.append("archivo", new File([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2])], "frame.jpg", { type: "image/jpeg" }));
@@ -81,7 +90,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F8 · fijado publicado llega al central 
     expect(g.status).toBe(201);
     const id = (await g.json()).tanda.fijados[0].id as string;
     const p = await publicarRuta.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids: [id], cuenta_social_id: CUENTA_MATEO, confirmar: true } }));
-    expect(p.status).toBe(200);
+    expect(p.status, await p.clone().text()).toBe(200);
     const pub = (await p.json()).fijados[0];
     expect(pub.estado).toBe("publicada");
     publicadas.push(id);

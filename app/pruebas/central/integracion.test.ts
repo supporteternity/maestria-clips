@@ -26,12 +26,14 @@ const ANON = process.env.MCLIPS_CENTRAL_ANON;
 const CARPETA_CENTRAL = path.resolve(__dirname, "../../../central");
 const SCRIPT_SUPERADMIN = path.join(CARPETA_CENTRAL, "scripts", "crear-superadmin.ts");
 
-const HUGO = "01JCLIENTEHUGO0000000000000";
+const HUGO = "01JCJ0HN000000000000000000";
 const CUENTA_MATEO = "01JCUENTAHUGOMATEO0000000"; // de la semilla: la cuenta local lleva el mismo id
 const CONTRASENA = "prueba-1234";
 const MATEO = { id: "00000000-0000-4000-a000-000000000005", email: "mateo@prueba.local", contrasena: CONTRASENA };
 const LUCIA = { id: "00000000-0000-4000-a000-000000000006", email: "lucia@prueba.local", contrasena: CONTRASENA };
 const NAVARRO_ID = "00000000-0000-4000-a000-000000000003";
+const PUBS_SEMILLA = ["01JPUBHUGOMATEO000000000", "01JPUBHUGOLUCIA000000000", "01JPUBCRISANA0000000000"];
+const ZERNIO_CUENTA = "66b2e19d8c3f5a7e9d0b1c2d"; // el de las respuestas grabadas de Zernio
 
 /** Clave de servicio del local (supabase status), para preparar y limpiar. Nunca de un proyecto real. */
 function servicio(): SupabaseClient {
@@ -65,9 +67,21 @@ function sinCentral<T>(f: () => Promise<T>): Promise<T> {
 describe.skipIf(!URL_CENTRAL || !ANON)("central local (B7)", () => {
   let sb: SupabaseClient;
   const limpiar = { publicaciones: [] as string[], eventos: [] as string[], encargos: [] as string[], clientes: [] as string[], usuarios: [] as string[] };
+  const semillaPublicadaEn = new Map<string, string>();
 
-  beforeAll(() => {
+  beforeAll(async () => {
     sb = servicio();
+    // Preparar datos (service_role), como la semilla no los trae y se devuelven al acabar:
+    // - las publicaciones de la semilla tienen publicada_en = now() del db reset: la regla de 30 minutos (que cuenta lo de
+    //   todos los equipos, V2-FR-026) pararía cualquier publicación en la cuenta de mateo; se pasan a hace 5 días;
+    // - mateo está en prueba en la semilla y en prueba no publica directo (F4b, 403 en_prueba): aquí ya ha pasado;
+    // - la cuenta de mateo no trae id de Zernio (lo pone quien la conecta): el de las respuestas grabadas.
+    const { data, error } = await sb.from("publicacion").select("id, publicada_en").in("id", PUBS_SEMILLA);
+    if (error) throw new Error(error.message);
+    for (const f of data ?? []) semillaPublicadaEn.set(f.id as string, f.publicada_en as string);
+    await sb.from("publicacion").update({ publicada_en: new Date(Date.now() - 5 * 86400_000).toISOString() }).in("id", PUBS_SEMILLA);
+    await sb.from("membresia").update({ en_prueba: false }).eq("persona_id", MATEO.id).eq("cliente_id", HUGO);
+    await sb.from("cuenta_social").update({ zernio_cuenta_id: ZERNIO_CUENTA }).eq("id", CUENTA_MATEO);
   });
 
   afterAll(async () => {
@@ -79,6 +93,9 @@ describe.skipIf(!URL_CENTRAL || !ANON)("central local (B7)", () => {
       const { error } = await sb.from(tabla).delete().in(col, valores);
       if (error) errores.push(`${tabla}: ${error.message}`);
     };
+    for (const [id, cuando] of semillaPublicadaEn) await sb.from("publicacion").update({ publicada_en: cuando }).eq("id", id);
+    await sb.from("membresia").update({ en_prueba: true }).eq("persona_id", MATEO.id).eq("cliente_id", HUGO);
+    await sb.from("cuenta_social").update({ zernio_cuenta_id: null }).eq("id", CUENTA_MATEO);
     await quitar("evento_clip", "id", limpiar.eventos);
     await quitar("publicacion", "id", limpiar.publicaciones);
     await quitar("encargo", "id", limpiar.encargos);
@@ -118,10 +135,11 @@ describe.skipIf(!URL_CENTRAL || !ANON)("central local (B7)", () => {
     });
 
     it("publica (Zernio simulado) y, al vaciar la bandeja, la publicación está en el central", async () => {
-      crearCuenta(db, ids, "mateo_hugo", CUENTA_MATEO);
+      // La cuenta ya está en este equipo: elegir cliente la bajó del central (B1), con su id de Zernio.
+      expect(db.prepare("SELECT zernio_cuenta_id FROM cuenta_social WHERE id = ? AND eliminado_en IS NULL").get(CUENTA_MATEO)).toEqual({ zernio_cuenta_id: ZERNIO_CUENTA });
       const { version } = crearVersion(db, datos, ids);
       const p = await previa.POST(peticion("POST", "/api/publicaciones/vista-previa", { cookie, cuerpo: { version_id: version, cuenta_social_id: CUENTA_MATEO, tipo: "trial" } }));
-      expect(p.status).toBe(200);
+      expect(p.status, await p.clone().text()).toBe(200);
       const r = await publicarRuta.POST(peticion("POST", "/api/publicaciones", { cookie, cuerpo: { confirmar: true, token_confirmacion: (await p.json()).token_confirmacion } }));
       expect(r.status).toBe(201);
       const pub = (await r.json()).publicacion;
@@ -173,6 +191,12 @@ describe.skipIf(!URL_CENTRAL || !ANON)("central local (B7)", () => {
       ({ db, datos } = prepararApp());
       olvidarTokens();
       reiniciarLimites();
+      // Preparar datos (service_role): lo que mateo publicó arriba en esta misma cuenta fue hace un momento, y la regla de
+      // 30 minutos (cuenta lo de todos los equipos, V2-FR-026) pararía el encargo; se pasa a hace 1 hora.
+      if (limpiar.publicaciones.length) {
+        const { error } = await sb.from("publicacion").update({ publicada_en: new Date(Date.now() - 3600_000).toISOString() }).in("id", limpiar.publicaciones);
+        if (error) throw new Error(error.message);
+      }
     });
 
     it("navarro crea dos encargos con ejecuta = mateo", async () => {
@@ -207,7 +231,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("central local (B7)", () => {
       expect(await atenderEncargos(db, token)).toBe(2);
       const { data } = await (await como("navarro@prueba.local")).from("encargo").select("id, estado, resultado").in("id", [valido, ajeno]);
       const de = (id: string) => data!.find((e) => e.id === id)!;
-      expect(de(valido).estado).toBe("hecho");
+      expect(de(valido).estado, JSON.stringify(de(valido).resultado)).toBe("hecho");
       const hecho = de(valido).resultado as { publicacion_id: string; zernio_post_id: string };
       expect(hecho.zernio_post_id).toBeTruthy();
       limpiar.publicaciones.push(hecho.publicacion_id);

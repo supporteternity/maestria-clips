@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export const CONTRASENA_PRUEBA = 'prueba-1234';
-export const HUGO = '01JCLIENTEHUGO0000000000000';
-export const CRIS = '01JCLIENTECRIS0000000000000';
+export const HUGO = '01JCJ0HN000000000000000000';
+export const CRIS = '01JCCR1S000000000000000000';
 
 type Entorno = { url: string; anon: string; servicio: string };
 let entorno: Entorno | null = null;

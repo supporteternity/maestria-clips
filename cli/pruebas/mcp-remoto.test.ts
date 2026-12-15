@@ -117,7 +117,7 @@ describe.skipIf(!API)('MCP remoto contra el central local (función mcp servida)
 
     const m = await c.callTool({ name: 'metricas', arguments: { cliente: 'hugo', dias: 7 } });
     expect(m.isError).toBeFalsy();
-    expect(m.structuredContent).toMatchObject({ cliente_id: '01JCLIENTEHUGO0000000000000', publicaciones: 2, vistas: 1234, likes: 56 });
+    expect(m.structuredContent).toMatchObject({ cliente_id: '01JCJ0HN000000000000000000', publicaciones: 2, vistas: 1234, likes: 56 });
     expect(texto(m)).toContain('1234 vistas');
 
     const p = await c.callTool({ name: 'publicar', arguments: { cliente: 'hugo', cuenta: CUENTA_MATEO, version: 'V1', confirmar: true } });
@@ -129,7 +129,7 @@ describe.skipIf(!API)('MCP remoto contra el central local (función mcp servida)
     const log = await actividadDe('solo lectura');
     expect(log).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ quien: 'claude_mcp', tipo: 'mcp.metricas', resultado: 'ok', rol: 'director', persona_id: NAVARRO, cliente_id: '01JCLIENTEHUGO0000000000000' }),
+        expect.objectContaining({ quien: 'claude_mcp', tipo: 'mcp.metricas', resultado: 'ok', rol: 'director', persona_id: NAVARRO, cliente_id: '01JCJ0HN000000000000000000' }),
         expect.objectContaining({ quien: 'claude_mcp', tipo: 'mcp.publicar', resultado: 'sin_permiso' }),
       ]),
     );

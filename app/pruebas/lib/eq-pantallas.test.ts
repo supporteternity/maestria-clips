@@ -17,8 +17,8 @@ const pintar = (el: ReactElement) => {
   return renderToStaticMarkup(createElement(ProveedorIdioma, null, el));
 };
 const nada = () => {};
-const HUGO = "01JCLIENTEHUGO0000000000000";
-const CRIS = "01JCLIENTECRIS0000000000000";
+const HUGO = "01JCJ0HN000000000000000000";
+const CRIS = "01JCCR1S000000000000000000";
 
 const CLIENTES: ResumenCliente[] = [
   { id: CRIS, nombre: "Fernando Ortiz", directores: [], cuentas: 1, clippers: 1 },

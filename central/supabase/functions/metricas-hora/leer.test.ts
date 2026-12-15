@@ -16,8 +16,8 @@ import { analiticasGrabadas } from './grabadas.ts';
 const MATEO = '00000000-0000-4000-a000-000000000005';
 const LUCIA = '00000000-0000-4000-a000-000000000006';
 const ANA = '00000000-0000-4000-a000-000000000007';
-const HUGO = '01JCLIENTEHUGO0000000000000';
-const CRIS = '01JCLIENTECRIS0000000000000';
+const HUGO = '01JCJ0HN000000000000000000';
+const CRIS = '01JCCR1S000000000000000000';
 const AHORA = new Date('2026-12-16T10:00:00Z');
 
 function centralDoble(pubs: PublicacionViva[], claves: Record<string, string>) {

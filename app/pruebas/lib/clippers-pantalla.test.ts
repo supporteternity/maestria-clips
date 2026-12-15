@@ -17,7 +17,7 @@ import { es, en } from "@/i18n/v2/f3b";
 import type { ResumenClippers } from "@/app/api/central/clippers/datos";
 
 const datos: ResumenClippers = {
-  cliente: { id: "01JCLIENTEHUGO0000000000000", nombre: "Hugo · Digital Guidance" },
+  cliente: { id: "01JCJ0HN000000000000000000", nombre: "Hugo · Digital Guidance" },
   rol: "director",
   metas: { clips: 5, trials: 10 },
   tarifa_por_mil: 1,

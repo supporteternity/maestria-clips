@@ -18,8 +18,8 @@ const { CabeceraVista } = await import("@/componentes/Cabecera");
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
 const CLIENTES = [
-  { id: "01JCLIENTECRIS0000000000000", nombre: "Fernando Ortiz", rol: "admin" },
-  { id: "01JCLIENTEHUGO0000000000000", nombre: "Hugo · Digital Guidance", rol: "admin" },
+  { id: "01JCCR1S000000000000000000", nombre: "Fernando Ortiz", rol: "admin" },
+  { id: "01JCJ0HN000000000000000000", nombre: "Hugo · Digital Guidance", rol: "admin" },
 ];
 
 let raiz: Root | null = null;

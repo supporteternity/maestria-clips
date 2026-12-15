@@ -23,7 +23,7 @@ import * as clientesAdmin from "@/app/api/central/clientes-admin/route";
 const URL_CENTRAL = process.env.MCLIPS_CENTRAL_URL;
 const ANON = process.env.MCLIPS_CENTRAL_ANON;
 const CARPETA_CENTRAL = path.resolve(__dirname, "../../../central");
-const HUGO = "01JCLIENTEHUGO0000000000000";
+const HUGO = "01JCJ0HN000000000000000000";
 const CONTRASENA = "prueba-1234";
 const persona = (n: number, nombre: string) => ({ id: `00000000-0000-4000-a000-00000000000${n}`, email: `${nombre}@prueba.local`, contrasena: CONTRASENA });
 const FERNANDO = persona(1, "fernando");
