@@ -17,6 +17,12 @@ export function normalizarCarpeta(valor: unknown): string | null {
   return partes.join("/");
 }
 
+/** Texto del 400 cuando una carpeta no vale (campo `carpeta`). */
+export const CARPETA_NO_VALE = {
+  mensaje: "La carpeta no vale: de 1 a 40 caracteres por nivel, hasta 3 niveles separados por «/».",
+  mensaje_en: "The folder is not valid: 1 to 40 characters per level, up to 3 levels separated by \"/\".",
+};
+
 /** Carpeta de los estilos de un cliente. */
 export function carpetaDeCliente(nombre: string): string {
   return `${CARPETA_CLIENTES}/${nombre.replace(/[/\\\u0000-\u001f\u007f]/g, " ").trim().slice(0, NOMBRE_MAXIMO) || "Cliente"}`;
@@ -60,4 +66,25 @@ export function arbolDeEstilos<E extends { carpeta_menu?: string | null }>(estil
     return i >= 0 ? i : r === CARPETA_CLIENTES ? 1000 : 100;
   };
   return raiz.sort((a, b) => peso(a.ruta) - peso(b.ruta) || a.ruta.localeCompare(b.ruta, "es"));
+}
+
+/** Valor del desplegable de carpetas para «+ Nueva carpeta» (la maqueta v2 lo pone al final de la lista). */
+export const NUEVA_CARPETA = "__nueva__";
+
+/** Todas las rutas del árbol, cada padre antes que sus hijas: las opciones del desplegable de carpetas. */
+export function rutasDeCarpetas(nodos: { ruta: string; subcarpetas: { ruta: string; subcarpetas: unknown[] }[] }[]): string[] {
+  const rutas: string[] = [];
+  const andar = (lista: { ruta: string; subcarpetas: unknown[] }[]) => {
+    for (const n of lista) {
+      rutas.push(n.ruta);
+      andar(n.subcarpetas as { ruta: string; subcarpetas: unknown[] }[]);
+    }
+  };
+  andar(nodos);
+  return rutas;
+}
+
+/** La carpeta elegida en el desplegable: la de la lista o, con «+ Nueva carpeta», la escrita (limpia). null si no vale. */
+export function carpetaElegida(seleccion: string, nueva: string): string | null {
+  return normalizarCarpeta(seleccion === NUEVA_CARPETA ? nueva : seleccion);
 }

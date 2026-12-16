@@ -4,6 +4,7 @@
 // clip original con opciones.cortes y velocidad. 202 { edicion_id, trabajo_id } · 200 { sin_cambios } · 400 · 404 ·
 // 409 edicion_en_curso / sin_segmentos · 422 cambio_invalido { motivos }.
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { aplicarALaEdicion, cargarEdicionMedida, crearEdicionHija, edicionEnCursoDeOrigen, respuestaCambioInvalido, respuestaEnCurso } from "@/lib/cambiar-edicion";
 import { MAX_CAMBIOS } from "@/lib/edicion-cambios";
 
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
 
 // Tipo de actividad de una ruta vecina (editar un clip): el texto de un tipo nuevo va en i18n/textos.ts.
 export const POST = conSesion<{ id: string }>("clip.editar", async (req, ctx, { id }) => {
+  exigirEditar(ctx);
   const { cambios } = await leerJson(req);
   if (!Array.isArray(cambios) || cambios.length > MAX_CAMBIOS) {
     throw new ErrorApiLocal("datos_invalidos", `«cambios» tiene que ser una lista de hasta ${MAX_CAMBIOS} cambios.`, 400, { mensaje_en: `"cambios" must be a list of up to ${MAX_CAMBIOS} changes.`, campo: "cambios" });

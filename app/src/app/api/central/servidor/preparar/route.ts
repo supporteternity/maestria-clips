@@ -23,5 +23,5 @@ export const POST = conSuperadminServidor("central.servidor.preparar", async (re
   // Ya en uso (actualizar) o con personas dadas de alta: se usa tal cual. Si está vacío, falta la primera cuenta.
   const yaEnUso = !!antes?.activo || (await hayPersonas(c, ref));
   guardarServidor({ ref, url: r.url, anon: r.anon, activo: yaEnUso, primera_cuenta_pendiente: !yaEnUso });
-  return ok({ migraciones: r.migraciones, funciones: r.funciones, url: r.url, activo: yaEnUso, primera_cuenta_pendiente: !yaEnUso });
+  return ok({ migraciones: r.migraciones, funciones: r.funciones, url: r.url, lectura_horaria: r.lectura_horaria, activo: yaEnUso, primera_cuenta_pendiente: !yaEnUso });
 });

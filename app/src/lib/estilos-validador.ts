@@ -71,8 +71,11 @@ function recorrer(dir: string, prefijo: string, motivos: string[], archivos: Arc
   }
 }
 
-/** ¿Vale la carpeta de este estilo? Devuelve los motivos (en español) y lo que se publicaría. */
-export function validarCarpetaEstilo(dir: string | null, opciones: { motor?: string } = {}): ResultadoValidador {
+/**
+ * ¿Vale la carpeta de este estilo? Devuelve los motivos (en español) y lo que se publicaría. `soloEstructura` (editar con un
+ * estilo ya validado, T2): no mira el contenido de las imágenes ni los huecos de captura, que ya probó su render al validarse.
+ */
+export function validarCarpetaEstilo(dir: string | null, opciones: { motor?: string; soloEstructura?: boolean } = {}): ResultadoValidador {
   const motivos: string[] = [];
   const archivos: ArchivoEstilo[] = [];
   const omitidos: string[] = [];
@@ -107,7 +110,7 @@ export function validarCarpetaEstilo(dir: string | null, opciones: { motor?: str
     else if (a.relativa === "transcripcion.json" && !transcripcionValida(r.valor)) motivos.push("transcripcion.json no tiene el formato del motor transcribir.");
   }
 
-  for (const a of archivos) {
+  for (const a of opciones.soloEstructura ? [] : archivos) {
     if (!a.tipo.startsWith("image/")) continue;
     const fd = fs.openSync(path.join(dir, a.relativa), "r");
     const cabeza = Buffer.alloc(12);
@@ -119,7 +122,7 @@ export function validarCarpetaEstilo(dir: string | null, opciones: { motor?: str
     if (!formatoImagen(cabeza)) motivos.push(`«${a.relativa}» no es una imagen PNG, JPEG o WebP.`);
   }
 
-  if (specJson) {
+  if (specJson && !opciones.soloEstructura) {
     const capturas = new Set(archivos.filter((a) => a.relativa.startsWith("capturas/")).map((a) => path.parse(a.relativa).name));
     for (const hueco of huecosDeSpec(specJson)) {
       if (!capturas.has(hueco)) motivos.push(`Este estilo necesita la captura «${hueco}» (capturas/${hueco}.png, .jpg o .webp).`);

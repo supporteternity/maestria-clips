@@ -184,6 +184,55 @@ describe('metricas_por', () => {
   });
 });
 
+// Portada (mejora del 15-dic): las vistas de los 14 días en una sola llamada, con los mismos números que metricas_por.
+describe('vistas_por_dia', () => {
+  const cortes = [hace(48), hace(24), hace(12), hasta];
+  async function diasComo(email: string, cliente: string | null, soloTrial = false, c = cortes): Promise<number[]> {
+    const yo = await entrarComo(email);
+    const { data, error } = await yo.rpc('vistas_por_dia', { cliente, cortes: c, solo_trial: soloTrial });
+    if (error) throw new Error(error.message);
+    const filas = (data ?? []) as { n: number; desde: string; hasta: string; vistas: number }[];
+    expect(filas.map((f) => Number(f.n))).toEqual(c.slice(1).map((_, i) => i + 1));
+    expect(filas.map((f) => Date.parse(f.desde))).toEqual(c.slice(0, -1).map((x) => Date.parse(x)));
+    return filas.map((f) => Number(f.vistas));
+  }
+
+  it('lo ganado en cada tramo, como la última lectura antes del fin menos la de antes del inicio', async () => {
+    expect(await diasComo('fernando@prueba.local', HUGO)).toEqual([1000, 0, 16000]);
+  });
+
+  it('cuadra con metricas_por por publicación en cada tramo (superadmin, todos los clientes)', async () => {
+    const yo = await entrarComo('fernando@prueba.local');
+    const esperado: number[] = [];
+    for (let i = 0; i < cortes.length - 1; i++) {
+      const { data, error } = await yo.rpc('metricas_por', { cliente: null, desde: cortes[i], hasta: cortes[i + 1], por: 'publicacion' });
+      if (error) throw new Error(error.message);
+      esperado.push(((data ?? []) as { vistas: number }[]).reduce((s, f) => s + Number(f.vistas), 0));
+    }
+    expect(await diasComo('fernando@prueba.local', null)).toEqual(esperado);
+  });
+
+  it('respeta el rol: el clipper solo lo suyo y sin acceso, ceros', async () => {
+    expect(await diasComo('mateo@prueba.local', HUGO)).toEqual([1000, 0, 11000]);
+    expect(await diasComo('hugo@prueba.local', HUGO)).toEqual([1000, 0, 16000]);
+    expect(await diasComo('ana@prueba.local', HUGO)).toEqual([0, 0, 0]);
+  });
+
+  it('solo_trial cuenta solo los Trial Reels', async () => {
+    expect(await diasComo('fernando@prueba.local', HUGO, true)).toEqual([1000, 0, 11000]);
+  });
+
+  it('cortes de menos, de más o desordenados son un error 22023; anon no puede', async () => {
+    const yo = await entrarComo('fernando@prueba.local');
+    for (const c of [[hace(1)], [hace(1), hace(2)], Array.from({ length: 64 }, (_, i) => hace(64 - i))]) {
+      const { error } = await yo.rpc('vistas_por_dia', { cliente: HUGO, cortes: c, solo_trial: false });
+      expect(error?.code).toBe('22023');
+    }
+    const { error } = await clienteAnonimo().rpc('vistas_por_dia', { cliente: HUGO, cortes, solo_trial: false });
+    expect(error).not.toBeNull();
+  });
+});
+
 describe('cron', () => {
   it('lanzar_metricas_hora solo la llama service_role', async () => {
     const c = await entrarComo('fernando@prueba.local');

@@ -2,9 +2,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { leerBruto, leerClip, rutaEnDatos } from "@/lib/brutos";
 import { carpetaDatos } from "@/lib/base";
 import { capturasDeEstilo, huecosDeSpec } from "@/lib/capturas";
+import { validarCarpetaEstilo } from "@/lib/estilos-validador";
 import { rutaCapturaPagina } from "@/lib/paginas";
 import { colaDeLaApp, edicionEnCurso } from "@/lib/trabajos";
 import { nuevoId } from "@/lib/ulid";
@@ -92,6 +94,7 @@ function respuestaEnCurso(trabajo_id: string): Response {
 }
 
 export const POST = conSesion<{ id: string }>("clip.editar", async (req, ctx, { id }) => {
+  exigirEditar(ctx);
   const { estilo_id, spec: specPedido, paginas, palabra } = await leerJson(req);
   if (typeof estilo_id !== "string" || !estilo_id.trim()) throw new ErrorApiLocal("datos_invalidos", "Indica el estilo (estilo_id).", 400, { mensaje_en: "Choose the style (estilo_id).", campo: "estilo_id" });
   if (specPedido !== undefined && (!specPedido || typeof specPedido !== "object" || Array.isArray(specPedido))) throw new ErrorApiLocal("datos_invalidos", "El spec debe ser un objeto JSON.", 400, { mensaje_en: "The spec must be a JSON object.", campo: "spec" });
@@ -101,16 +104,21 @@ export const POST = conSesion<{ id: string }>("clip.editar", async (req, ctx, { 
   const yaVa = enCursoDelClip(ctx.db, ctx.marca_id, clip.id);
   if (yaVa) return respuestaEnCurso(yaVa);
   const capturasDelClip = capturasDePaginas(clip.id, paginas);
-  const estilo = ctx.db.prepare("SELECT estado, carpeta FROM estilo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(estilo_id.trim(), ctx.marca_id) as { estado: string; carpeta: string | null } | undefined;
+  const estilo = ctx.db.prepare("SELECT estado, carpeta, motor FROM estilo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(estilo_id.trim(), ctx.marca_id) as { estado: string; carpeta: string | null; motor: string } | undefined;
   if (!estilo) return fallo("no_encontrado", "No existe ese estilo.", 404);
   if (estilo.estado !== "validado") throw new ErrorApiLocal("estilo_no_validado", "Este estilo todavía no está validado. Valídalo antes de usarlo.", 409);
   // Sin spec en la petición se usa el spec.json de la carpeta del estilo.
-  let spec = specPedido;
-  if (spec === undefined) {
-    const rutaSpec = rutaEnDatos(estilo.carpeta ? `${estilo.carpeta}/spec.json` : null);
-    if (!rutaSpec || !fs.existsSync(rutaSpec)) throw new ErrorApiLocal("estilo_incompleto", "Este estilo no tiene spec.json y no se envió un spec.", 409);
-    spec = JSON.parse(fs.readFileSync(rutaSpec, "utf8"));
+  const rutaSpec = rutaEnDatos(estilo.carpeta ? `${estilo.carpeta}/spec.json` : null);
+  if (specPedido === undefined && (!rutaSpec || !fs.existsSync(rutaSpec))) throw new ErrorApiLocal("estilo_incompleto", "Este estilo no tiene spec.json y no se envió un spec.", 409);
+  // T2 (auditoría v2, hallazgo 5): la carpeta pasa el validador del menú de Estilos (V2-FR-060), también con un spec propio.
+  // Sin mirar imágenes ni huecos: con el spec del estilo validado ya renderizó (H41) y las capturas sueltas se ignoran.
+  const valido = validarCarpetaEstilo(rutaEnDatos(estilo.carpeta), { motor: estilo.motor, soloEstructura: true });
+  if (!valido.ok) {
+    throw new ErrorApiLocal("estilo_roto", `Este estilo tiene la carpeta rota: ${valido.motivos[0]} Arréglala en Estilos antes de usarlo.`, 409, {
+      mensaje_en: "This style's folder is broken. Fix it in Styles before using it.",
+    });
   }
+  let spec = specPedido === undefined ? JSON.parse(fs.readFileSync(rutaSpec!, "utf8")) : specPedido;
   spec = ponerPalabra(spec as Record<string, unknown>, palabra);
   // Diseño 2026-12-13 estilo-desde-enlace §6: el branding de la marca va encima del spec del ESTILO (sin branding, el del
   // estilo). Un spec propio (CLI --spec) no se toca: quien lo manda ya eligió sus colores.

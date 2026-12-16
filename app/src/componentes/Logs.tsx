@@ -1,20 +1,35 @@
 "use client";
 // Pantalla Logs (FR-037, FR-038): actividad y errores con contador y «marcar arreglado».
+// Modo central (T2, V2-FR-080): lo que dice el central, con Rol y Cliente, búsqueda y filtro por acción (V.logs de la maqueta v2).
 import { acortarIds } from "@/lib/pantallas-b";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCheck, RotateCw, ScrollText, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import type { Actividad, ErrorRegistrado, Quien } from "@/contratos/tipos";
+import type { ActividadCentralVista, ErrorCentralVista } from "@/lib/central/logs-central";
+import type { ClaveTexto } from "@/i18n/textos";
 import { llamar } from "@/lib/llamar";
 import { textoActividad } from "@/lib/actividad-textos";
-import { useCarga } from "./useCarga";
+import { useCargaConPermiso } from "./useCarga";
 import { useIdioma } from "./Idioma";
 import { textoErrorRegistrado } from "@/lib/errores-ui";
 import { EVENTO_ERRORES } from "./Cabecera";
 
 type Pestana = "actividad" | "errores";
-type Estado<T> = { cargando: true } | { cargando: false; error: "sin_sesion" | "red"; datos?: undefined } | { cargando: false; datos: T; error?: undefined };
+type TipoFallo = "sin_sesion" | "sin_permiso" | "red";
+type Estado<T> = { cargando: true } | { cargando: false; error: TipoFallo; datos?: undefined } | { cargando: false; datos: T; error?: undefined };
+
+/** Las acciones del filtro (las mismas que acepta GET /api/actividad?accion=; ACCIONES_LOGS de lib/central/logs-central). */
+const ACCIONES = ["publicar", "editar", "aprobar", "cuentas", "claves", "login"] as const;
+
+/** GET /api/actividad con la búsqueda y la acción (modo central; en local la ruta no las mira). */
+export function rutaActividad(buscar: string, accion: string): string {
+  const q = new URLSearchParams({ limite: "200" });
+  if (buscar.trim()) q.set("buscar", buscar.trim());
+  if (accion) q.set("accion", accion);
+  return `/api/actividad?${q.toString()}`;
+}
 
 function fecha(iso: string, idioma: string): string {
   const d = new Date(iso);
@@ -37,8 +52,9 @@ export function Esqueleto({ filas = 3, alto = "h-10" }: { filas?: number; alto?:
   );
 }
 
-function Fallo({ tipo, reintentar }: { tipo: "sin_sesion" | "red"; reintentar: () => void }) {
+function Fallo({ tipo, reintentar }: { tipo: TipoFallo; reintentar: () => void }) {
   const { t } = useIdioma();
+  if (tipo === "sin_permiso") return <p role="alert" className="aviso-caja">{t("logs.sin_permiso")}</p>;
   return (
     <div role="alert" className="aviso-caja flex flex-wrap items-center gap-3">
       <span className="flex-1">{tipo === "sin_sesion" ? t("app.sin_sesion") : t("app.error_red")}</span>
@@ -51,23 +67,52 @@ function Fallo({ tipo, reintentar }: { tipo: "sin_sesion" | "red"; reintentar: (
   );
 }
 
-function TablaActividad() {
-  const { t, idioma } = useIdioma();
-  const [estado, setEstado] = useState<Estado<Actividad[]>>({ cargando: true });
-  const cargar = useCallback(async () => {
-    setEstado({ cargando: true });
-    const r = await llamar<{ actividad: Actividad[] }>("/api/actividad?limite=200");
-    if (r.error) return setEstado({ cargando: false, error: r.estado === 401 ? "sin_sesion" : "red" });
-    setEstado({ cargando: false, datos: r.datos.actividad });
-  }, []);
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+const falloDe = (estado: number): TipoFallo => (estado === 401 ? "sin_sesion" : estado === 403 ? "sin_permiso" : "red");
 
-  if (estado.cargando) return <Esqueleto filas={5} />;
-  if (estado.error) return <Fallo tipo={estado.error} reintentar={cargar} />;
-  if (estado.datos.length === 0) return <p className="vacio">{t("logs.vacio_actividad")}</p>;
-  return <ListaActividad datos={estado.datos} />;
+function TablaActividad() {
+  const { t } = useIdioma();
+  const [estado, setEstado] = useState<Estado<{ actividad: Actividad[]; central: boolean }>>({ cargando: true });
+  const [buscar, setBuscar] = useState("");
+  const [accion, setAccion] = useState("");
+  const [central, setCentral] = useState(false);
+  const turno = useRef(0);
+  const cargar = useCallback(async (ruta: string) => {
+    const mio = ++turno.current;
+    setEstado({ cargando: true });
+    const r = await llamar<{ actividad: Actividad[]; central?: boolean }>(ruta);
+    if (mio !== turno.current) return; // una búsqueda vieja que llega tarde no pisa a la nueva
+    if (r.error) return setEstado({ cargando: false, error: falloDe(r.estado) });
+    setCentral(!!r.datos.central);
+    setEstado({ cargando: false, datos: { actividad: r.datos.actividad, central: !!r.datos.central } });
+  }, []);
+  const ruta = rutaActividad(buscar, accion);
+  useEffect(() => {
+    // La búsqueda espera a que se deje de escribir; la primera carga, no.
+    const espera = setTimeout(() => void cargar(ruta), turno.current === 0 ? 0 : 300);
+    return () => clearTimeout(espera);
+  }, [cargar, ruta]);
+
+  let cuerpo: React.ReactNode;
+  if (estado.cargando) cuerpo = <Esqueleto filas={5} />;
+  else if (estado.error) cuerpo = <Fallo tipo={estado.error} reintentar={() => void cargar(ruta)} />;
+  else if (estado.datos.actividad.length === 0) cuerpo = <p className="vacio">{buscar.trim() || accion ? t("logs.sin_resultados") : t("logs.vacio_actividad")}</p>;
+  else cuerpo = <ListaActividad datos={estado.datos.actividad} central={estado.datos.central} />;
+  return (
+    <>
+      {central && (
+        <div className="fila mb-3">
+          <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder={t("logs.buscar")} aria-label={t("logs.buscar_etiqueta")} className="max-w-[380px]" maxLength={100} />
+          <select value={accion} onChange={(e) => setAccion(e.target.value)} aria-label={t("logs.accion")} className="!w-auto">
+            <option value="">{t("logs.accion_todas")}</option>
+            {ACCIONES.map((a) => (
+              <option key={a} value={a}>{t(`logs.accion.${a}` as ClaveTexto)}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      {cuerpo}
+    </>
+  );
 }
 
 /** Color del chip de resultado: «ok» y «ok: …» (p. ej. «ok: 3 lecturas, …») son correctos; cualquier otro texto, fallo. */
@@ -76,9 +121,26 @@ function claseResultado(resultado: string | null): string {
   return resultado === "ok" || resultado.startsWith("ok:") ? "ok" : "mal";
 }
 
-/** La lista de actividad ya cargada. «Qué» sale en el idioma de la interfaz; un tipo sin texto se enseña tal cual (A5). */
-export function ListaActividad({ datos }: { datos: Actividad[] }) {
+/** Quién en modo central: la persona y, si actuó con una clave de CLI/MCP, su nombre (como la maqueta). */
+function quienCentral(a: Actividad, t: (k: ClaveTexto, v?: Record<string, string | number>) => string): string | null {
+  const c = a as Partial<ActividadCentralVista>;
+  const partes = [c.persona_nombre ?? null, c.clave_nombre ? t("logs.clave", { nombre: c.clave_nombre }) : null].filter(Boolean);
+  return partes.length ? partes.join(" · ") : null;
+}
+
+/** El rol con el que actuó, en el idioma de la interfaz («—» si no se sabe, p. ej. el sistema). */
+function rolDe(a: Actividad, t: (k: ClaveTexto) => string): string {
+  const rol = (a as Partial<ActividadCentralVista>).rol;
+  return rol ? t(`v2.f2.rol.${rol}` as ClaveTexto) : "—";
+}
+
+/**
+ * La lista de actividad ya cargada. «Qué» sale en el idioma de la interfaz; un tipo sin texto se enseña tal cual (A5).
+ * `central`: las filas vienen del central y llevan persona, rol y cliente (columnas Rol y Cliente).
+ */
+export function ListaActividad({ datos, central = false }: { datos: Actividad[]; central?: boolean }) {
   const { t, idioma } = useIdioma();
+  const cliente = (a: Actividad) => (a as Partial<ActividadCentralVista>).cliente_nombre ?? "—";
   return (
     <>
       {/* Móvil (375 px): tarjetas apiladas en lugar de tabla. */}
@@ -87,9 +149,11 @@ export function ListaActividad({ datos }: { datos: Actividad[] }) {
           <li key={a.id} className="border-b border-[var(--borde)] py-3 last:border-b-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className={`chip ${a.quien === "persona" ? "gris" : ""}`}>{t(`quien.${a.quien as Quien}`)}</span>
+              {central && <span className="chip gris">{rolDe(a, t)}</span>}
               <span className={`chip ${claseResultado(a.resultado)} !whitespace-normal [overflow-wrap:anywhere]`}>{a.resultado ?? "—"}</span>
               <span className="sub ml-auto">{fecha(a.creado_en, idioma)}</span>
             </div>
+            {central && <p className="mt-1 [overflow-wrap:anywhere]"><b>{quienCentral(a, t) ?? "—"}</b> · <span className="sub">{cliente(a)}</span></p>}
             <p className="mt-1 font-medium [overflow-wrap:anywhere]" title={a.tipo}>{textoActividad(a.tipo, idioma)}</p>
             {a.donde && <p className="sub [overflow-wrap:anywhere]">{acortarIds(a.donde)}</p>}
           </li>
@@ -101,6 +165,8 @@ export function ListaActividad({ datos }: { datos: Actividad[] }) {
           <tr>
             <th scope="col">{t("logs.cuando")}</th>
             <th scope="col">{t("logs.quien")}</th>
+            {central && <th scope="col">{t("logs.rol")}</th>}
+            {central && <th scope="col">{t("logs.cliente")}</th>}
             <th scope="col">{t("logs.que")}</th>
             <th scope="col">{t("logs.donde")}</th>
             <th scope="col">{t("logs.resultado")}</th>
@@ -110,7 +176,12 @@ export function ListaActividad({ datos }: { datos: Actividad[] }) {
           {datos.map((a) => (
             <tr key={a.id}>
               <td className="sub">{fecha(a.creado_en, idioma)}</td>
-              <td><span className={`chip ${a.quien === "persona" ? "gris" : ""}`}>{t(`quien.${a.quien as Quien}`)}</span></td>
+              <td>
+                {central && quienCentral(a, t) && <b className="mr-2 [overflow-wrap:anywhere]">{quienCentral(a, t)}</b>}
+                <span className={`chip ${a.quien === "persona" ? "gris" : ""}`}>{t(`quien.${a.quien as Quien}`)}</span>
+              </td>
+              {central && <td><span className="chip gris">{rolDe(a, t)}</span></td>}
+              {central && <td className="[overflow-wrap:anywhere]">{cliente(a)}</td>}
               <td className="min-w-[7rem] [overflow-wrap:anywhere]" title={a.tipo}>{textoActividad(a.tipo, idioma)}</td>
               <td className="sub [overflow-wrap:anywhere]" title={a.donde ?? undefined}>{a.donde ? acortarIds(a.donde) : "—"}</td>
               <td className="min-w-[8rem]">
@@ -130,7 +201,8 @@ function TablaErrores() {
   const { t, idioma } = useIdioma();
   const [soloPendientes, setSoloPendientes] = useState(false);
   // useCarga (A3): al marcar y desmarcar deprisa, la respuesta de la lista anterior ya no pisa a la de la nueva.
-  const { carga, recargar: cargar } = useCarga<{ errores: ErrorRegistrado[] }>(`/api/errores?estado=${soloPendientes ? "pendientes" : "todos"}`);
+  // Con permiso (R4): en modo central, el 403 de quien no tiene «ver_logs» enseña el aviso de permiso, no el de red.
+  const { carga, recargar: cargar } = useCargaConPermiso<{ errores: ErrorRegistrado[] }>(`/api/errores?estado=${soloPendientes ? "pendientes" : "todos"}`);
   const estado: Estado<ErrorRegistrado[]> = carga.cargando ? carga : carga.fallo ? { cargando: false, error: carga.fallo } : { cargando: false, datos: carga.datos.errores };
   const [marcando, setMarcando] = useState<string | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
@@ -201,8 +273,15 @@ export function ListaErrores({ datos, marcando, onMarcar }: { datos: ErrorRegist
     </button>
   );
   const chipEstado = (e: ErrorRegistrado) => <span className={`chip ${e.arreglado_en ? "ok" : "mal"}`}>{e.arreglado_en ? t("logs.arreglado") : t("logs.pendiente")}</span>;
+  // Modo central (T2): quién lo tuvo y en qué cliente.
+  const deQuien = (e: ErrorRegistrado) => {
+    const c = e as Partial<ErrorCentralVista>;
+    const partes = [c.persona_nombre, c.cliente_nombre].filter(Boolean);
+    return partes.length ? `${partes.join(" · ")} · ` : "";
+  };
   const fechas = (e: ErrorRegistrado) => (
     <>
+      {deQuien(e)}
       {t("logs.primero")}: {fecha(e.primero_en, idioma)} · {t("logs.ultimo")}: {fecha(e.ultimo_en, idioma)}
       {e.arreglado_en && e.arreglado_por ? ` · ${t("logs.arreglado")}: ${fecha(e.arreglado_en, idioma)} (${t(`quien.${e.arreglado_por}`)})` : ""}
     </>

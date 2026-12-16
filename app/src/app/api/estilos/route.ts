@@ -1,5 +1,6 @@
 // GET /api/estilos: estilos de edición. Solo los «validados» se pueden usar (los da la persona; llegan con el motor reelkit).
-// POST /api/estilos (regla 26): añade un estilo en borrador desde un formulario multipart. Con transcripción, 201; sin ella,
+// POST /api/estilos (regla 26): añade un estilo en borrador desde un formulario multipart. `carpeta` (V2-FR-060, opcional):
+// la carpeta del menú donde nace, nueva o no; sin ella, Viral. Con transcripción, 201; sin ella,
 // 202 con el trabajo `transcribir` de la muestra (al terminar, su transcripcion.json va a la carpeta del estilo). No lo valida.
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
 import { crearEstilo, deshacerEstilo, asegurarEstiloDeSerie, tieneMuestra } from "@/lib/estilos";
@@ -8,6 +9,7 @@ import { huecosDeEstilo } from "@/lib/capturas";
 import { aparienciaDeEstilo } from "@/lib/apariencia";
 import { rutaEnDatos } from "@/lib/brutos";
 import { origenDeEstilo } from "@/lib/estilo-enlace";
+import { CARPETA_NO_VALE, normalizarCarpeta } from "@/lib/estilos-carpetas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +35,13 @@ export const POST = conSesion("estilo.crear", async (req, ctx) => {
   } catch {
     throw new ErrorApiLocal("datos_invalidos", "Envía el estilo como formulario (multipart/form-data).", 400, { mensaje_en: "Send the style as a form (multipart/form-data)." });
   }
+  // V2-FR-060: la carpeta del menú se mira antes de crear nada y no llega a crearEstilo (que no admite campos de más).
+  const carpetas = form.getAll("carpeta");
+  form.delete("carpeta");
+  const carpeta_menu = carpetas.length ? (carpetas.length === 1 ? normalizarCarpeta(carpetas[0]) : null) : undefined;
+  if (carpeta_menu === null) throw new ErrorApiLocal("datos_invalidos", CARPETA_NO_VALE.mensaje, 400, { mensaje_en: CARPETA_NO_VALE.mensaje_en, campo: "carpeta" });
   const { estilo, muestra, transcribir } = await crearEstilo(ctx.db, ctx, form);
+  if (carpeta_menu) ctx.db.prepare("UPDATE estilo SET carpeta_menu = ? WHERE id = ?").run(carpeta_menu, estilo.id);
   if (!transcribir) return ok({ estilo }, 201);
   try {
     const t = colaDeLaApp(ctx.db).encolar({

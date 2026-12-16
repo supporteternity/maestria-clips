@@ -1,6 +1,7 @@
 // GET /api/clips/:id/versiones (contrato, reglas 17 y 28): solo lectura, las versiones del clip con su gancho y su descripción (o null).
 // POST /api/clips/:id/versiones { titulo? } (contrato, regla 16): encola las 5 versiones de un clip (cada una limpia de metadatos).
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { leerClip, rutaEnDatos } from "@/lib/brutos";
 import { colaDeLaApp } from "@/lib/trabajos";
 
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 const MAX_TITULO = 120;
 
 export const POST = conSesion<{ id: string }>("clip.versiones", async (req, ctx, { id }) => {
+  exigirEditar(ctx);
   const { titulo } = await leerJson(req);
   let tituloTexto: string | undefined;
   if (titulo !== undefined) {

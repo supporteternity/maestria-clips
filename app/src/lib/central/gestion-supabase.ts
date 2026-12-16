@@ -10,6 +10,7 @@
 //   {id, slug, name, status, version}. Los campos de `metadata` (entrypoint_path, name, verify_jwt) [sin comprobar].
 // - GET /v1/projects/{ref}/api-keys → [{name, api_key, type: legacy|publishable|secret}].
 // - GET /v1/projects/{ref}/secrets → [{name, value}] (value es un resumen, no el secreto) [sin comprobar].
+// - POST /v1/projects/{ref}/secrets [{name, value}] → 201 (crea o reemplaza) [sin comprobar contra un proyecto real].
 // - Permisos del token de grano fino: database_read|write, edge_functions_read|write, secrets_read|write,
 //   api_gateway_keys_read (+ _secret_read). No hay endpoint para leerlos: se sondean con lecturas (403 = falta).
 
@@ -57,6 +58,8 @@ export interface ClienteGestion {
   desplegarFuncion(ref: string, slug: string, archivos: ArchivoFuncion[]): Promise<void>;
   claves(ref: string): Promise<ClaveApi[]>;
   secretos(ref: string): Promise<string[]>;
+  /** Crea o reemplaza secretos de las funciones de Edge. El valor solo viaja en el cuerpo: nunca en un error ni un log. */
+  guardarSecretos(ref: string, secretos: { name: string; value: string }[]): Promise<void>;
 }
 
 const MAX_DETALLE = 300;
@@ -189,6 +192,16 @@ export function crearClienteGestion(o: { token: string; fetch?: Fetch; base?: st
       const d = await pedir("GET", `${proyecto(ref)}/secrets`);
       return (Array.isArray(d) ? d : []).map((s) => String((s as { name?: unknown }).name ?? "")).filter(Boolean);
     },
+    async guardarSecretos(ref, secretos) {
+      try {
+        await pedir("POST", `${proyecto(ref)}/secrets`, { json: secretos });
+      } catch (e) {
+        if (!(e instanceof ErrorGestion)) throw e;
+        let m = e.message;
+        for (const x of secretos) if (x.value.length >= 4) m = m.split(x.value).join("***");
+        throw new ErrorGestion(e.codigo, m, e.status);
+      }
+    },
   };
 }
 
@@ -214,6 +227,10 @@ export interface EstadoSimulado {
   hayTabla: boolean;
   desplegadas: Map<string, { archivos: string[]; veces: number }>;
   secretos: Set<string>;
+  /** Valor de cada secreto guardado con POST /secrets (solo en la simulación, para las pruebas). */
+  valoresSecretos: Map<string, string>;
+  /** Lo que fijó `select public.fijar_destino_metricas(url, clave)` en Vault (null = nada). */
+  destinoMetricas: { url: string; clave: string } | null;
   anon: string;
   /** El proyecto ya tiene personas (alguien se registró antes): no hace falta «primera cuenta». */
   hayPersonas: boolean;
@@ -226,6 +243,10 @@ export interface ApiSimulada {
   escrituras(): string[];
 }
 
+/** Comprobación de lectura de servidor.ts: ¿hay ya destino de metricas-hora en Vault? */
+export const SQL_HAY_DESTINO = "select exists (select 1 from vault.secrets where name = 'metricas_hora_clave') as hay";
+const FIJAR_DESTINO = /select public\.fijar_destino_metricas\('([^']*)', '([^']*)'\)/;
+
 const INSERTAR_VERSION = /insert into public\.version_esquema \(nombre, tipo, huella\) values \('([^']*)', '(migracion|funcion)', '([^']*)'\)/g;
 
 function respuesta(status: number, cuerpo: unknown): Response {
@@ -234,7 +255,7 @@ function respuesta(status: number, cuerpo: unknown): Response {
 
 function esLectura(sql: string): boolean {
   const s = sql.trim().toLowerCase();
-  return s === "select 1" || s.startsWith("select to_regclass(") || s.startsWith("select exists (select 1 from public.persona)") || s.startsWith("select nombre, tipo, huella from public.version_esquema");
+  return s === "select 1" || s.startsWith("select to_regclass(") || s.startsWith(SQL_HAY_DESTINO) || s.startsWith("select exists (select 1 from public.persona)") || s.startsWith("select nombre, tipo, huella from public.version_esquema");
 }
 
 export function apiGestionSimulada(o: OpcionesSimulada): ApiSimulada {
@@ -244,6 +265,8 @@ export function apiGestionSimulada(o: OpcionesSimulada): ApiSimulada {
     hayTabla: false,
     desplegadas: new Map(),
     secretos: new Set(),
+    valoresSecretos: new Map(),
+    destinoMetricas: null,
     anon: `eyJhbGciOiJIUzI1NiJ9.anon-simulada-${o.ref}.firma`,
     hayPersonas: false,
   };
@@ -264,6 +287,7 @@ export function apiGestionSimulada(o: OpcionesSimulada): ApiSimulada {
     if (s === "select 1") return respuesta(201, [{ "?column?": 1 }]);
     if (s.startsWith("select to_regclass(")) return respuesta(201, [{ hay: estado.hayTabla }]);
     if (s.startsWith("select exists (select 1 from public.persona)")) return respuesta(201, [{ hay: estado.hayPersonas }]);
+    if (s.startsWith(SQL_HAY_DESTINO)) return respuesta(201, [{ hay: estado.destinoMetricas !== null }]);
     if (s.startsWith("select nombre, tipo, huella from public.version_esquema")) {
       if (!estado.hayTabla) return respuesta(400, { message: 'relation "public.version_esquema" does not exist' });
       return respuesta(201, [...estado.versiones].map(([nombre, v]) => ({ nombre, ...v })));
@@ -272,6 +296,8 @@ export function apiGestionSimulada(o: OpcionesSimulada): ApiSimulada {
     if (fallo) return respuesta(400, { message: `ERROR: function falla(unknown) does not exist: ${s.slice(0, 120)}` });
     estado.sql.push(sql);
     if (/create table if not exists public\.version_esquema/.test(s)) estado.hayTabla = true;
+    const destino = FIJAR_DESTINO.exec(s);
+    if (destino) estado.destinoMetricas = { url: destino[1], clave: destino[2] };
     for (const m of s.matchAll(INSERTAR_VERSION)) estado.versiones.set(m[1], { tipo: m[2], huella: m[3] });
     return respuesta(201, []);
   }
@@ -310,6 +336,16 @@ export function apiGestionSimulada(o: OpcionesSimulada): ApiSimulada {
     }
     if (resto === "/secrets" && metodo === "GET") {
       return falta("secrets") ? respuesta(403, PROHIBIDO) : respuesta(200, [...estado.secretos].map((name) => ({ name, value: "resumen" })));
+    }
+    if (resto === "/secrets" && metodo === "POST") {
+      if (falta("secrets")) return respuesta(403, PROHIBIDO);
+      const lista = JSON.parse(String(init?.body ?? "[]")) as { name?: string; value?: string }[];
+      for (const x of lista) {
+        estado.secretos.add(String(x.name));
+        estado.valoresSecretos.set(String(x.name), String(x.value));
+      }
+      escrituras.push(`secrets:${lista.map((x) => x.name).join(",")}`);
+      return respuesta(201, {});
     }
     if (resto === "/api-keys" && metodo === "GET") {
       if (falta("api_keys")) return respuesta(403, PROHIBIDO);

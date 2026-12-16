@@ -54,6 +54,38 @@ function marcaV1(db: Database.Database, marca_id?: string): { id: string; nombre
   return { id: f.id as string, nombre: f.nombre as string, datos };
 }
 
+export interface PreviaMigrado {
+  /** ¿Hay en este equipo una cuenta local de la v1? (las del central llevan hash «central»). Si no, nada que pasar. */
+  de_v1: boolean;
+  marca: { id: string; nombre: string } | null;
+  cuentas: number;
+  publicaciones: number;
+  metricas: number;
+}
+
+/** V2-FR-005: lo que `migrarV1` subiría, sin encolar ni enviar nada. Solo el superadmin. */
+export async function previaMigrarV1(db: Database.Database, token: string, opciones: { marca_id?: string } = {}): Promise<PreviaMigrado> {
+  await exigirSuperadmin(token);
+  const hayV1 = !!db.prepare("SELECT 1 FROM persona WHERE hash_contrasena <> 'central' LIMIT 1").get();
+  let marca: { id: string; nombre: string };
+  try {
+    marca = marcaV1(db, opciones.marca_id);
+  } catch (e) {
+    if (e instanceof ErrorApiLocal && e.estado === 404 && !opciones.marca_id) return { de_v1: false, marca: null, cuentas: 0, publicaciones: 0, metricas: 0 };
+    throw e;
+  }
+  const n = (sql: string) => (db.prepare(sql).get(marca.id) as { n: number }).n;
+  return {
+    de_v1: hayV1,
+    marca: { id: marca.id, nombre: marca.nombre },
+    cuentas: n("SELECT COUNT(*) AS n FROM cuenta_social WHERE marca_id = ? AND eliminado_en IS NULL"),
+    publicaciones: n("SELECT COUNT(*) AS n FROM publicacion WHERE marca_id = ? AND eliminado_en IS NULL"),
+    metricas: n(
+      "SELECT COUNT(*) AS n FROM metrica m JOIN publicacion p ON p.id = m.publicacion_id WHERE m.marca_id = ? AND m.eliminado_en IS NULL AND p.eliminado_en IS NULL",
+    ),
+  };
+}
+
 export async function migrarV1(db: Database.Database, token: string, opciones: { marca_id?: string } = {}): Promise<Migrado> {
   const uid = await exigirSuperadmin(token);
   const marca = marcaV1(db, opciones.marca_id);

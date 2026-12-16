@@ -24,6 +24,28 @@ export function estilosValidados<T extends { estado: string }>(estilos: T[]): T[
   return estilos.filter((e) => e.estado === "validado");
 }
 
+/** Ids de los estilos del menú (GET /api/estilos/carpetas): los validados cuya carpeta pasa el validador. */
+export function idsDelMenu(nodos: { estilos: { id: string }[]; subcarpetas: unknown[] }[]): Set<string> {
+  const ids = new Set<string>();
+  const andar = (lista: { estilos: { id: string }[]; subcarpetas: unknown[] }[]) => {
+    for (const n of lista) {
+      for (const e of n.estilos) ids.add(e.id);
+      andar(n.subcarpetas as { estilos: { id: string }[]; subcarpetas: unknown[] }[]);
+    }
+  };
+  andar(nodos);
+  return ids;
+}
+
+/**
+ * «Editar con un estilo» (V2-FR-060): solo los validados que salen en el menú de Estilos, así un estilo «validado» con la
+ * carpeta rota no se ofrece. `menu` null = el servidor no tiene GET /api/estilos/carpetas (404): solo los validados.
+ */
+export function estilosParaEditar<T extends { id: string; estado: string }>(estilos: T[], menu: Set<string> | null): T[] {
+  const validados = estilosValidados(estilos);
+  return menu ? validados.filter((e) => menu.has(e.id)) : validados;
+}
+
 const ERRORES_EDITAR: Record<string, "e.err_no_validado" | "e.err_sin_transcripcion" | "e.err_incompleto" | "e.err_en_curso" | "app.error_red"> = {
   estilo_no_validado: "e.err_no_validado",
   edicion_en_curso: "e.err_en_curso", // H45
@@ -104,6 +126,8 @@ export interface FormEstilo<A extends ArchivoElegido = ArchivoElegido> {
   capturas: A[];
   /** Segundos de la muestra medidos en el navegador al elegirla; null o sin dar = no se pudo medir (lo comprueba la API). */
   duracionMuestra?: number | null;
+  /** V2-FR-060: carpeta del menú donde nace (ya limpia); sin dar, la API la deja en Viral. */
+  carpeta?: string | null;
 }
 
 export type ProblemaEstilo =
@@ -142,7 +166,7 @@ export function claveErrorCrearEstilo(codigo: string): (typeof ERRORES_CREAR)[st
   return ERRORES_CREAR[codigo] ?? null;
 }
 
-/** Formulario multipart con solo los campos del contrato; sin `transcripcion` si no se eligió (entonces la API la hace). */
+/** Formulario multipart con solo los campos del contrato; sin `transcripcion` si no se eligió (entonces la API la hace), y `carpeta` si se da. */
 export function formularioEstilo(f: FormEstilo<File>): FormData {
   const d = new FormData();
   d.append("nombre", f.nombre.trim());
@@ -150,6 +174,7 @@ export function formularioEstilo(f: FormEstilo<File>): FormData {
   if (f.muestra) d.append("muestra", f.muestra);
   if (f.transcripcion) d.append("transcripcion", f.transcripcion);
   for (const c of f.capturas) d.append("capturas", c);
+  if (f.carpeta) d.append("carpeta", f.carpeta);
   return d;
 }
 

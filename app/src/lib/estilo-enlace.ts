@@ -21,6 +21,7 @@ import { leerSecreto, simulando } from "./conexiones";
 import { conIntegracion } from "./integraciones";
 import { mesDe } from "./competencia";
 import { nuevoId } from "./ulid";
+import { CARPETA_POR_DEFECTO, normalizarCarpeta } from "./estilos-carpetas";
 import { crearClienteScrapeCreators } from "@/integraciones/scrapecreators/cliente";
 
 const ejecutar = promisify(execFile);
@@ -308,6 +309,8 @@ export interface EntradaEnlace {
   estilo_id: string;
   url: string;
   nombre: string;
+  /** V2-FR-060: carpeta del menú elegida en la vista previa; sin ella, Viral. */
+  carpeta_menu?: string;
   dominio?: { estilo_id: string };
 }
 
@@ -423,8 +426,8 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     fs.writeFileSync(path.join(dir, "analisis.json"), JSON.stringify({ version: 1, url: e.url, creado_en: ahoraIso(), duracion_s: +duracion.toFixed(2), ...r.analisis }, null, 2));
     exigirNombreLibre(db, ids.marca_id, e.nombre);
     const ahora = ahoraIso();
-    db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 'reelkit', 'borrador', ?, ?)").run(
-      e.estilo_id, ids.marca_id, ids.persona_id, e.nombre, relativa, ahora, ahora,
+    db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en, carpeta_menu) VALUES (?, ?, ?, ?, ?, 'reelkit', 'borrador', ?, ?, ?)").run(
+      e.estilo_id, ids.marca_id, ids.persona_id, e.nombre, relativa, ahora, ahora, normalizarCarpeta(e.carpeta_menu) ?? CARPETA_POR_DEFECTO,
     );
     return { datos: { estilo_id: e.estilo_id, nombre: e.nombre } };
   } catch (err) {

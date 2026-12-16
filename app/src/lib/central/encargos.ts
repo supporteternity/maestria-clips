@@ -6,7 +6,7 @@ import { ErrorApiLocal } from "../api";
 import { ahoraIso } from "../fechas";
 import { registrarActividad, registrarError } from "../registro";
 import { prepararPublicacion, exigirSeguidoresTrial, avisosLimites, publicar } from "../publicaciones";
-import { leerClip, rutaEnDatos } from "../brutos";
+import { leerBruto, leerClip, listarBrutos, listarClips, rutaEnDatos, type ClipPublico } from "../brutos";
 import { colaDeLaApp } from "../trabajos";
 import type { Cola } from "../cola";
 import { crearClienteCentral } from "./cliente";
@@ -17,13 +17,55 @@ type Resultado = { estado: "hecho" | "fallido"; resultado: Record<string, unknow
 
 const fallido = (motivo: string, codigo?: string): Resultado => ({ estado: "fallido", resultado: codigo ? { motivo, codigo } : { motivo } });
 
+const MIN = 60_000;
+/** Lo que se deja de margen al reprogramar (lo que tarda en prepararse y enviarse). */
+const MARGEN_REPROGRAMAR = 2 * MIN;
+/** FR-031: el mínimo entre subidas a la misma cuenta; al reprogramar, el hueco es de 31 a 45 min como en el central. */
+const MINUTOS_ENTRE_SUBIDAS = 30;
+
+/**
+ * Primera hora libre de la cuenta a partir de ahora + 2 min (redondeada al minuto): si choca (< 30 min) con una subida
+ * publicada o pendiente de este equipo, esa subida + 31–45 min al azar, hasta que no choque. Las mismas subidas que mira
+ * la regla de 30 minutos (publicada_en o, si no, creado_en).
+ */
+export function horaLibreParaEncargo(db: Database.Database, cuentaId: string, ahora: Date = new Date(), azar: () => number = Math.random): Date {
+  const momentos = (
+    db
+      .prepare("SELECT COALESCE(publicada_en, creado_en) AS cuando FROM publicacion WHERE cuenta_social_id = ? AND estado IN ('pendiente','publicada') AND eliminado_en IS NULL")
+      .all(cuentaId) as { cuando: string }[]
+  )
+    .map((f) => Date.parse(f.cuando))
+    .filter(Number.isFinite);
+  const alMinuto = (t: number) => Math.ceil(t / MIN) * MIN;
+  let t = alMinuto(ahora.getTime() + MARGEN_REPROGRAMAR);
+  for (let i = 0; i <= momentos.length; i++) {
+    const choca = momentos.filter((m) => Math.abs(t - m) < MINUTOS_ENTRE_SUBIDAS * MIN);
+    if (!choca.length) break;
+    t = alMinuto(Math.max(...choca) + (31 + azar() * 14) * MIN);
+  }
+  return new Date(t);
+}
+
 /** Publicar: las mismas dos fases que la app (vista previa y confirmar), con las reglas FR-031 en las dos. */
 async function publicarEncargo(db: Database.Database, e: EncargoCentral): Promise<Resultado> {
   const d = e.datos ?? {};
   const version_id = typeof d.version_id === "string" ? d.version_id : "";
   const existe = db.prepare("SELECT 1 FROM version WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(version_id, e.cliente_id);
   if (!existe) return fallido("Esta versión no está en este equipo.", "version_no_esta");
-  const pedido = { version_id, cuenta_social_id: d.cuenta_social_id, tipo: d.tipo, texto: d.texto, programada_para: d.programada_para };
+  // «Aprobar y publicar» escalona las horas; si la app estaba cerrada y la hora ya pasó (o falta menos de 1 min), se
+  // reprograma a la primera hora libre de la cuenta en vez de fallar. Una fecha mal escrita falla como siempre.
+  let programada_para = d.programada_para;
+  let reprogramada: { antes: string; despues: string } | null = null;
+  const pedida = typeof programada_para === "string" ? Date.parse(programada_para) : NaN;
+  if (Number.isFinite(pedida) && pedida <= Date.now() + MIN && typeof d.cuenta_social_id === "string") {
+    const despues = horaLibreParaEncargo(db, d.cuenta_social_id).toISOString();
+    reprogramada = { antes: programada_para as string, despues };
+    programada_para = despues;
+  }
+  // El texto: `texto` (app: aprobar_envio y revisión) o `descripcion` (MCP remoto y CLI); null en los dos = el de la versión.
+  // El tipo del central es trial o feed (aprobar_envio y MCP); en la app, el feed es «normal».
+  const tipo = d.tipo === "feed" ? "normal" : d.tipo;
+  const pedido = { version_id, cuenta_social_id: d.cuenta_social_id, tipo, texto: d.texto ?? d.descripcion ?? d.texto, programada_para };
   // Paso 1 (vista previa): reglas, archivo, clave, y los 200 seguidores de un Trial Reel.
   const previa = prepararPublicacion(db, e.cliente_id, pedido);
   await exigirSeguidoresTrial(db, e.cliente_id, previa);
@@ -31,7 +73,9 @@ async function publicarEncargo(db: Database.Database, e: EncargoCentral): Promis
   // Paso 2 (confirmar): se vuelve a preparar, como POST /api/publicaciones, y se publica.
   const preparada = prepararPublicacion(db, e.cliente_id, previa.pedido as unknown as Record<string, unknown>);
   const hecha = await publicar(db, { marca_id: e.cliente_id, persona_id: e.ejecuta }, preparada);
-  return { estado: "hecho", resultado: { publicacion_id: hecha.id, estado: hecha.estado, zernio_post_id: hecha.zernio_post_id, url: hecha.url, avisos: hecha.avisos } };
+  const resultado: Record<string, unknown> = { publicacion_id: hecha.id, estado: hecha.estado, zernio_post_id: hecha.zernio_post_id, url: hecha.url, avisos: hecha.avisos };
+  if (reprogramada) resultado.reprogramada = reprogramada;
+  return { estado: "hecho", resultado };
 }
 
 function esperarTrabajo(cola: Cola, db: Database.Database, id: string): Promise<{ estado: string; resultado: Record<string, unknown> | null }> {
@@ -48,10 +92,37 @@ function esperarTrabajo(cola: Cola, db: Database.Database, id: string): Promise<
   });
 }
 
-/** Crear versiones: el mismo trabajo que POST /api/clips/:id/versiones; el encargo queda hecho cuando termina el motor. */
+/**
+ * El clip de un encargo del MCP: `bruto` es el id de un clip, el id de un bruto o el nombre de archivo de un bruto de este
+ * equipo. Un bruto vale si tiene un solo clip (el motor de versiones trabaja sobre un clip); si no, falla y dice qué hacer.
+ */
+function clipDelBruto(db: Database.Database, cliente: string, bruto: string): ClipPublico | Resultado {
+  const clip = leerClip(db, cliente, bruto);
+  if (clip) return clip;
+  const nombre = bruto.toLowerCase();
+  const brutos = leerBruto(db, cliente, bruto) ? [bruto] : listarBrutos(db, cliente).filter((b) => b.nombre?.toLowerCase() === nombre).map((b) => b.id);
+  if (!brutos.length) return fallido(`El bruto «${bruto}» no está en este equipo.`, "bruto_no_esta");
+  if (brutos.length > 1) return fallido(`Hay ${brutos.length} brutos llamados «${bruto}» en este equipo: usa su id (${brutos.join(", ")}).`, "bruto_ambiguo");
+  const clips = listarClips(db, cliente, brutos[0]);
+  if (!clips.length) return fallido(`El bruto «${bruto}» aún no tiene clips: recórtalo primero en la app.`, "bruto_sin_clips");
+  if (clips.length > 1) return fallido(`El bruto «${bruto}» tiene ${clips.length} clips: di cuál con su id (${clips.map((c) => c.id).join(", ")}).`, "clip_ambiguo");
+  return clips[0];
+}
+
+/**
+ * Crear versiones: el mismo trabajo que POST /api/clips/:id/versiones; el encargo queda hecho cuando termina el motor.
+ * `clip_id` (la app) o `bruto` (MCP remoto y CLI: ver clipDelBruto). El motor hace siempre sus 5 versiones del clip:
+ * `estilo` y `cuantas` del MCP no tienen dónde ir y el resultado lo avisa.
+ */
 async function crearVersionesEncargo(db: Database.Database, e: EncargoCentral): Promise<Resultado> {
   const d = e.datos ?? {};
-  const clip = typeof d.clip_id === "string" ? leerClip(db, e.cliente_id, d.clip_id) : null;
+  let clip: ClipPublico | null;
+  if (typeof d.clip_id === "string") clip = leerClip(db, e.cliente_id, d.clip_id);
+  else if (typeof d.bruto === "string" && d.bruto.trim()) {
+    const r = clipDelBruto(db, e.cliente_id, d.bruto.trim());
+    if ("estado" in r) return r;
+    clip = r;
+  } else clip = null;
   if (!clip) return fallido("Este clip no está en este equipo.", "clip_no_esta");
   const video = rutaEnDatos(clip.ruta);
   if (!video) return fallido("No encuentro el vídeo de este clip.", "archivo_falta");
@@ -64,7 +135,12 @@ async function crearVersionesEncargo(db: Database.Database, e: EncargoCentral): 
     entrada: { entradas: { video }, opciones: titulo ? { titulo_texto: titulo } : {}, dominio: { clip_id: clip.id } },
   });
   const fin = await esperarTrabajo(cola, db, t.id);
-  if (fin.estado === "hecho") return { estado: "hecho", resultado: { trabajo_id: t.id } };
+  const estilo = typeof d.estilo === "string" && d.estilo.trim() ? d.estilo.trim() : null;
+  const aviso =
+    estilo || d.cuantas !== undefined
+      ? `El motor de versiones hace siempre sus 5 versiones del clip${estilo ? ` y no aplica el estilo «${estilo}»` : ""}${d.cuantas !== undefined ? ` (se pidieron ${String(d.cuantas)})` : ""}.`
+      : null;
+  if (fin.estado === "hecho") return { estado: "hecho", resultado: aviso ? { trabajo_id: t.id, aviso } : { trabajo_id: t.id } };
   return { estado: "fallido", resultado: { trabajo_id: t.id, motivo: String(fin.resultado?.error ?? "El motor de versiones falló.") } };
 }
 

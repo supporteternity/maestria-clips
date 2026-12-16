@@ -3,7 +3,7 @@
 // Supabase» y lo que se guarda en este equipo (URL, `anon` y el token SOLO cifrado con la clave maestra del llavero).
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { ErrorApiLocal } from "../api";
 import { cifrar, descifrar, claveMaestra } from "../cifrado";
 import { ARCHIVO_SERVIDOR, leerServidorGuardado, rutaServidorGuardado, type ServidorGuardado } from "./config";
@@ -13,6 +13,7 @@ import {
   crearClienteGestion,
   ErrorGestion,
   PERMISOS,
+  SQL_HAY_DESTINO,
   type ApiSimulada,
   type ArchivoFuncion,
   type ClienteGestion,
@@ -81,6 +82,11 @@ export function leerPaquete(carpetaSupabase: string): Paquete {
     }
   }
   return { migraciones, funciones };
+}
+
+/** La última migración del paquete (la versión de esquema que pide la app), sin leer los archivos. */
+export function versionPaquete(carpetaSupabase: string): string | null {
+  return fs.readdirSync(path.join(carpetaSupabase, "migrations")).filter((f) => PATRON_MIGRACION.test(f)).sort().at(-1) ?? null;
 }
 
 /** `central/supabase` del repo: MCLIPS_CENTRAL_PAQUETE o, si no, subiendo desde la carpeta de trabajo. */
@@ -217,6 +223,14 @@ function traducir(e: unknown, permiso: Permiso | null, que: { es: string; en: st
   throw new ErrorApiLocal("servidor_fallo", `${que.es}: ${e.message}`, 502, { mensaje_en: `${que.en}: ${e.message}` });
 }
 
+/**
+ * V2-FR-091: los permisos de escritura no se pueden sondear sin cambiar algo en el proyecto (solo hay lecturas inocuas).
+ * Los que no faltan ya se comprobarán al preparar; la pantalla lo dice en vez de darlos por buenos.
+ */
+export function escrituraSinComprobar(faltan: Permiso[]): Permiso[] {
+  return (["database", "migrations", "edge_functions", "secrets"] as const).filter((p) => !faltan.includes(p));
+}
+
 export interface ResultadoToken {
   faltan: Permiso[];
   sobran: Sobra[];
@@ -300,6 +314,41 @@ function todos(sql: string, patron: RegExp, dar: (m: RegExpMatchArray) => string
 
 const unicos = (xs: string[]) => [...new Set(xs)];
 
+// ---------------------------------------------------------------------------------------------------------------
+// Lectura horaria (metricas-hora): pg_cron la llama con la clave guardada en Vault (fijar_destino_metricas) y la
+// función la acepta si coincide con su secreto METRICAS_HORA_CLAVE. Preparar deja los dos con la misma clave.
+
+export const SECRETO_METRICAS = "METRICAS_HORA_CLAVE";
+const FUNCION_METRICAS = "metricas-hora";
+
+/** Dirección por defecto de la función. Un proyecto con dominio propio usaría otra [sin comprobar con uno real]. */
+export const destinoMetricas = (ref: string) => `https://${ref}.supabase.co/functions/v1/${FUNCION_METRICAS}`;
+
+/** Lo que la vista previa no puede saber sin un proyecto real (la pantalla lo enseña). */
+export const METRICAS_SIN_COMPROBAR = ["dominio", "api_secretos", "vault"] as const;
+
+export interface LecturaHoraria {
+  destino: string;
+  secreto: string;
+  pendiente: boolean;
+  sin_comprobar: (typeof METRICAS_SIN_COMPROBAR)[number][];
+}
+
+function llevaLecturaHoraria(p: Paquete): boolean {
+  return p.funciones.some((f) => f.slug === FUNCION_METRICAS) && p.migraciones.some((m) => /function\s+public\.fijar_destino_metricas\b/.test(m.sql));
+}
+
+/** ¿Ya hay destino en Vault? Si Vault o la tabla aún no existen, no lo hay. */
+async function hayDestinoMetricas(c: ClienteGestion, ref: string): Promise<boolean> {
+  try {
+    const f = await c.consulta<{ hay: boolean }>(ref, SQL_HAY_DESTINO, true);
+    return f[0]?.hay === true;
+  } catch (e) {
+    if (e instanceof ErrorGestion && e.codigo === "sql") return false;
+    throw e;
+  }
+}
+
 export interface VistaPrevia {
   version_actual: string | null;
   version_app: string | null;
@@ -310,6 +359,8 @@ export interface VistaPrevia {
   funciones_sql: string[];
   cron: string[];
   secretos: string[];
+  /** null si el paquete no trae metricas-hora. */
+  lectura_horaria: LecturaHoraria | null;
   al_dia: boolean;
 }
 
@@ -333,6 +384,16 @@ export async function vistaPrevia(c: ClienteGestion, ref: string, p: Paquete): P
   } catch (e) {
     traducir(e, "secrets", que);
   }
+  let lectura_horaria: LecturaHoraria | null = null;
+  if (llevaLecturaHoraria(p)) {
+    let hay: boolean;
+    try {
+      hay = secretos.includes(SECRETO_METRICAS) && (await hayDestinoMetricas(c, ref));
+    } catch (e) {
+      traducir(e, "database", que);
+    }
+    lectura_horaria = { destino: destinoMetricas(ref), secreto: SECRETO_METRICAS, pendiente: !hay, sin_comprobar: [...METRICAS_SIN_COMPROBAR] };
+  }
   const pend = pendientes(p, r);
   const sql = pend.migraciones.map((m) => m.sql).join("\n");
   const tablas = todos(sql, /create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?"?([a-z0-9_]+)"?/gi, (m) => m[1]);
@@ -347,6 +408,7 @@ export async function vistaPrevia(c: ClienteGestion, ref: string, p: Paquete): P
     funciones_sql: unicos(todos(sql, /create\s+(?:or\s+replace\s+)?function\s+(?:public\.)?"?([a-z0-9_]+)"?/gi, (m) => m[1])),
     cron: unicos(todos(sql, /cron\.schedule\(\s*'([^']+)'/gi, (m) => m[1])),
     secretos,
+    lectura_horaria,
     al_dia: pend.migraciones.length === 0 && pend.funciones.length === 0,
   };
 }
@@ -356,6 +418,43 @@ export interface ResultadoPreparar {
   funciones: string[];
   url: string;
   anon: string;
+  lectura_horaria: "fijada" | "ya_estaba" | "no_aplica";
+}
+
+/**
+ * Deja lista la lectura horaria: una clave nueva va al secreto METRICAS_HORA_CLAVE de la función y a Vault
+ * (fijar_destino_metricas). Si ya estaban los dos, no toca nada (así preparar dos veces no cambia la clave).
+ */
+async function fijarLecturaHoraria(c: ClienteGestion, ref: string, p: Paquete): Promise<ResultadoPreparar["lectura_horaria"]> {
+  if (!llevaLecturaHoraria(p)) return "no_aplica";
+  const que = { es: "No pude dejar lista la lectura horaria", en: "I couldn't set up the hourly reading" };
+  let secretos: string[];
+  try {
+    secretos = await c.secretos(ref);
+  } catch (e) {
+    traducir(e, "secrets", que);
+  }
+  let hay: boolean;
+  try {
+    hay = await hayDestinoMetricas(c, ref);
+  } catch (e) {
+    traducir(e, "database", que);
+  }
+  if (hay && secretos.includes(SECRETO_METRICAS)) return "ya_estaba";
+  const clave = randomBytes(32).toString("base64url");
+  try {
+    await c.guardarSecretos(ref, [{ name: SECRETO_METRICAS, value: clave }]);
+  } catch (e) {
+    traducir(e, "secrets", que);
+  }
+  try {
+    await c.consulta(ref, `select public.fijar_destino_metricas(${comilla(destinoMetricas(ref))}, ${comilla(clave)});`);
+  } catch (e) {
+    // El mensaje de Postgres puede repetir la consulta: la clave nunca sale en un error.
+    if (e instanceof ErrorGestion) traducir(new ErrorGestion(e.codigo, e.message.split(clave).join("***"), e.status), "database", que);
+    throw e;
+  }
+  return "fijada";
 }
 
 /** Manda `texto`; si es demasiado grande, lo parte por sentencias en mitades hasta que cabe. */
@@ -424,6 +523,7 @@ export async function preparar(c: ClienteGestion, ref: string, p: Paquete): Prom
     }
     publicadas.push(f.slug);
   }
+  const lectura_horaria = await fijarLecturaHoraria(c, ref, p);
   let anon: string | undefined;
   try {
     const claves = await c.claves(ref);
@@ -436,7 +536,7 @@ export async function preparar(c: ClienteGestion, ref: string, p: Paquete): Prom
       mensaje_en: "Supabase doesn't give me the project's public (anon) key.",
     });
   }
-  return { migraciones: hechas, funciones: publicadas, url: `https://${ref}.supabase.co`, anon };
+  return { migraciones: hechas, funciones: publicadas, url: `https://${ref}.supabase.co`, anon, lectura_horaria };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

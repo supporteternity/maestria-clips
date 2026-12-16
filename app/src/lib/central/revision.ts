@@ -24,6 +24,8 @@ export interface EnvioVisto {
   cuenta: CuentaVista | null;
   version_ids: string[];
   enlace_drive: string;
+  /** V2-FR-030: la carpeta de Drive del perfil del clipper, si la tiene y se puede leer (además del enlace del envío). */
+  carpeta_perfil?: string | null;
   tipo: "trial" | "feed";
   estado: "pendiente" | "cambios" | "aprobado";
   comentario: string | null;
@@ -73,7 +75,7 @@ function sinPermiso(): ErrorApiLocal {
   return errorDeCentral({ code: "42501" });
 }
 
-type FilaEnvio = Omit<EnvioVisto, "clipper" | "cuenta"> & { clipper_id: string; cuenta_social_id: string };
+type FilaEnvio = Omit<EnvioVisto, "clipper" | "cuenta" | "carpeta_perfil"> & { clipper_id: string; cuenta_social_id: string };
 
 async function verEnvios(token: string, cliente_id: string, filas: FilaEnvio[]): Promise<EnvioVisto[]> {
   if (!filas.length) return [];
@@ -81,12 +83,14 @@ async function verEnvios(token: string, cliente_id: string, filas: FilaEnvio[]):
   const personas = [...new Set(filas.map((f) => f.clipper_id))];
   const cuentas = [...new Set(filas.map((f) => f.cuenta_social_id))];
   const [p, m, k] = await Promise.all([
-    c.from("persona").select("id, nombre, email").in("id", personas),
+    c.from("persona").select("id, nombre, email, carpeta_drive").in("id", personas),
     c.from("membresia").select("persona_id, cliente_id, en_prueba").in("persona_id", personas).eq("cliente_id", cliente_id),
     c.from("cuenta_social").select("id, red, usuario").in("id", cuentas),
   ]);
   for (const r of [p, m, k]) if (r.error) throw errorDeCentral(r.error);
-  const nombres = new Map(((p.data ?? []) as { id: string; nombre: string | null; email: string | null }[]).map((x) => [x.id, x.nombre?.trim() || x.email || x.id]));
+  const filasPersona = (p.data ?? []) as { id: string; nombre: string | null; email: string | null; carpeta_drive?: string | null }[];
+  const nombres = new Map(filasPersona.map((x) => [x.id, x.nombre?.trim() || x.email || x.id]));
+  const carpetas = new Map(filasPersona.map((x) => [x.id, urlHttpValida(x.carpeta_drive)]));
   const pruebas = new Map(((m.data ?? []) as { persona_id: string; en_prueba: boolean }[]).map((x) => [x.persona_id, x.en_prueba]));
   const ctas = new Map(((k.data ?? []) as CuentaVista[]).map((x) => [x.id, { id: x.id, red: x.red, usuario: x.usuario }]));
   return filas
@@ -97,6 +101,7 @@ async function verEnvios(token: string, cliente_id: string, filas: FilaEnvio[]):
       cuenta: ctas.get(f.cuenta_social_id) ?? null,
       version_ids: f.version_ids,
       enlace_drive: f.enlace_drive,
+      carpeta_perfil: carpetas.get(f.clipper_id) ?? null,
       tipo: f.tipo,
       estado: f.estado,
       comentario: f.comentario ?? null,

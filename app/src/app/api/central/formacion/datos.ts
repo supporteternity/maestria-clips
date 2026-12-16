@@ -146,6 +146,73 @@ export async function crearLeccion(access: string, cliente: { id: string; rol: R
   return { ...fila, video_embebido: video?.embebido ?? null, vista: false };
 }
 
+/** Una lección que se ve en este cliente y que este rol puede tocar: la RLS (crea_lecciones) deja las del cliente al
+ *  admin y al admin de clippers, y las de todos (cliente null) solo al superadmin. Si no, 403; si no se ve, 404. */
+async function leccionTocable(access: string, cliente: { id: string; rol: Rol | null }, leccion: string): Promise<FilaLeccion> {
+  if (!puede(cliente.rol, "crear_lecciones")) throw new ErrorApiLocal("sin_permiso", "Tu rol no edita lecciones.", 403, { mensaje_en: "Your role can't edit lessons." });
+  const f = (await leerLecciones(access, cliente.id)).find((x) => x.id === leccion);
+  if (!f) throw new ErrorApiLocal("no_encontrado", "Esa lección no existe o no la puedes ver.", 404, { mensaje_en: "That lesson doesn't exist or you can't see it." });
+  if (f.cliente_id === null && cliente.rol !== "superadmin") {
+    throw new ErrorApiLocal("sin_permiso", "Las lecciones para todos los clientes solo las cambia el superadmin.", 403, { mensaje_en: "Only the superadmin changes lessons for all clients." });
+  }
+  return f;
+}
+
+/** update en el central con la RLS de leccion: 42501 o ninguna fila tocada → 403. */
+async function cambiarLeccion(access: string, id: string, cambios: Record<string, unknown>): Promise<void> {
+  const r = await crearClienteCentral(access).from("leccion").update(cambios).eq("id", id).is("eliminado_en", null).select("id");
+  const noDeja = () => new ErrorApiLocal("sin_permiso", "El servidor central no te deja cambiar esta lección.", 403, { mensaje_en: "The central server doesn't let you change this lesson." });
+  if (r.error) {
+    if ((r.error as { code?: string }).code === "42501") throw noDeja();
+    throw sinConexion(r.error);
+  }
+  if (Array.isArray(r.data) && r.data.length === 0) throw noDeja();
+}
+
+/** Editar una lección (V2-FR-070): solo cambia los campos que llegan, con las mismas reglas que «Nueva lección».
+ *  El cliente de la lección y su orden no se tocan. */
+export async function editarLeccion(access: string, cliente: { id: string; rol: Rol | null }, leccion: string, cuerpo: Record<string, unknown>): Promise<Leccion> {
+  const antes = await leccionTocable(access, cliente, leccion);
+  const texto = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const cambios: Record<string, unknown> = {};
+  if (cuerpo.titulo !== undefined) {
+    const titulo = typeof cuerpo.titulo === "string" ? cuerpo.titulo.trim() : "";
+    if (!titulo || titulo.length > 200) throw invalido("titulo", "Escribe un título (hasta 200 letras).", "Write a title (up to 200 characters).");
+    cambios.titulo = titulo;
+  }
+  if (cuerpo.video_url !== undefined) {
+    const pegado = texto(cuerpo.video_url, 2000);
+    const video = pegado ? enlaceBunny(pegado) : null;
+    if (pegado && !video) throw invalido("video_url", "Pega un enlace https de Bunny (iframe.mediadelivery.net o tu zona b-cdn.net).", "Paste an https Bunny link (iframe.mediadelivery.net or your b-cdn.net zone).");
+    cambios.video_url = video?.url ?? null;
+  }
+  if (cuerpo.duracion !== undefined) cambios.duracion = texto(cuerpo.duracion, 40);
+  if (cuerpo.resumen !== undefined) cambios.resumen = texto(cuerpo.resumen, 4000);
+  if (cuerpo.pasos !== undefined) cambios.pasos = textos(cuerpo.pasos).slice(0, 30);
+  if (cuerpo.mapa !== undefined) cambios.mapa = textos(cuerpo.mapa).slice(0, 12);
+  if (Object.keys(cambios).length) await cambiarLeccion(access, leccion, cambios);
+  const f = { ...antes, ...cambios } as FilaLeccion;
+  return {
+    id: f.id,
+    cliente_id: f.cliente_id,
+    titulo: f.titulo,
+    duracion: f.duracion ?? "",
+    video_url: f.video_url,
+    video_embebido: f.video_url ? (enlaceBunny(f.video_url)?.embebido ?? null) : null,
+    resumen: f.resumen ?? "",
+    pasos: textos(f.pasos),
+    mapa: textos(f.mapa),
+    orden: f.orden ?? 0,
+    vista: false,
+  };
+}
+
+/** Borrar una lección (V2-FR-070): borrado lógico, la fila queda con eliminado_en (el central no deja delete). */
+export async function borrarLeccion(access: string, cliente: { id: string; rol: Rol | null }, leccion: string): Promise<void> {
+  await leccionTocable(access, cliente, leccion);
+  await cambiarLeccion(access, leccion, { eliminado_en: new Date().toISOString() });
+}
+
 /** «Marcar como vista»: id persona:lección y upsert sin pisar (repetirlo no duplica). */
 export async function marcarVista(access: string, persona: string, cliente: { id: string; rol: Rol | null }, leccion: string): Promise<void> {
   if (!puede(cliente.rol, "ver_formacion")) throw sinPermiso();

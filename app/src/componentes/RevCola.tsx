@@ -2,11 +2,13 @@
 // F4a · Pantalla Revisión (V.revision de docs/maqueta-v2.html, V2-FR-030 y V2-FR-031). El director (o admin, o
 // superadmin) ve lo que envían los clippers en prueba: «Ver en Drive», comentario, «Pedir cambios», «Aprobar y
 // publicar» y «Dar el check». El clipper ve aquí sus envíos y lo que le han dicho. Permisos con puede() en el servidor
-// (GET /api/central/revision); la barrera de verdad es el central.
+// (GET /api/central/revision); la barrera de verdad es el central. R2: los dos enlaces del envío (V2-FR-030) y la
+// lista de encargos con su estado (V2-FR-052, GET /api/central/encargos), bajo lo demás.
 import { useCallback, useEffect, useState } from "react";
-import { BadgeCheck, Check, HardDrive, Layers, PartyPopper, Send } from "lucide-react";
+import { BadgeCheck, Check, FolderOpen, HardDrive, Layers, ListChecks, PartyPopper, Send } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import type { EnvioVisto, EstadoRevision } from "@/lib/central/revision";
+import type { EncargoVisto } from "@/lib/central/encargos-lista";
 import { Pantalla } from "./Pantalla";
 import { EsqueletoFilas } from "./PBiblioteca";
 import { AvisoFallo } from "./Estados";
@@ -42,6 +44,7 @@ export function TarjetaEnvio({ envio, ahora, ocupado, alHacer }: { envio: EnvioV
   const { t } = useIdioma();
   const [comentario, setComentario] = useState("");
   const drive = enlaceSeguro(envio.enlace_drive);
+  const perfil = envio.carpeta_perfil ? enlaceSeguro(envio.carpeta_perfil) : null;
   const n = envio.version_ids.length;
   const idComentario = `rev-com-${envio.id}`;
   return (
@@ -55,6 +58,9 @@ export function TarjetaEnvio({ envio, ahora, ocupado, alHacer }: { envio: EnvioV
         <span className="sp" />
         {drive && (
           <a className="btn btn-borde btn-peq" href={drive} target="_blank" rel="noopener noreferrer"><HardDrive className="i14" aria-hidden="true" />{t("v2.f4a.ver_drive")}</a>
+        )}
+        {perfil && perfil !== drive && (
+          <a className="btn btn-borde btn-peq" href={perfil} target="_blank" rel="noopener noreferrer"><FolderOpen className="i14" aria-hidden="true" />{t("v2.f4a.ver_perfil")}</a>
         )}
         <span className="sub">{t("v2.f4a.hace", { t: haceCuanto(envio.creado_en, ahora) })}</span>
       </div>
@@ -94,17 +100,46 @@ export function ListaMisEnvios({ envios, ahora }: { envios: EnvioVisto[]; ahora:
   );
 }
 
+const CHIP_ENCARGO = { pendiente: "aviso", en_curso: "morado", hecho: "ok", fallido: "mal" } as const;
+
+export function ListaEncargos({ encargos, ahora }: { encargos: EncargoVisto[]; ahora: number }) {
+  const { t } = useIdioma();
+  if (!encargos.length) return <p className="sub">{t("v2.f4a.encargos_vacio")}</p>;
+  return (
+    <ul className="flex flex-col">
+      {encargos.map((e) => {
+        const esperando = e.estado === "pendiente" || e.estado === "en_curso";
+        const para = e.para.soy_yo ? t("v2.f4a.encargo_para_ti") : t("v2.f4a.encargo_para", { quien: e.para.nombre ?? t("v2.f4a.encargo_alguien") });
+        return (
+          <li key={e.id} className="border-t border-[var(--borde)] py-3 first:border-t-0 first:pt-0 last:pb-0">
+            <div className="fila">
+              <span className={`chip ${CHIP_ENCARGO[e.estado]}`}>{t(`v2.f4a.encargo_estado_${e.estado}`)}</span>
+              <b>{t(e.tipo === "crear_versiones" ? "v2.f4a.encargo_crear_versiones" : "v2.f4a.encargo_publicar")}</b>
+              <span className="[overflow-wrap:anywhere]">{para}</span>
+              <span className="sp" />
+              <span className="sub">{esperando ? t("v2.f4a.encargo_esperando", { t: haceCuanto(e.creado_en, ahora) }) : t("v2.f4a.hace", { t: haceCuanto(e.actualizado_en, ahora) })}</span>
+            </div>
+            {e.estado === "fallido" && e.motivo && <p className="mt-1.5 [overflow-wrap:anywhere]">{t("v2.f4a.encargo_motivo", { texto: e.motivo })}</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function RevCola() {
   const { t } = useIdioma();
   const [estado, setEstado] = useState<{ cargando: true } | { cargando: false; fallo: true } | { cargando: false; datos: EstadoRevision }>({ cargando: true });
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [ahora, setAhora] = useState(() => Date.now());
+  const [encargos, setEncargos] = useState<EncargoVisto[] | "fallo" | null>(null);
 
   const cargar = useCallback(async () => {
-    const r = await llamar<EstadoRevision>("/api/central/revision");
+    const [r, e] = await Promise.all([llamar<EstadoRevision>("/api/central/revision"), llamar<{ encargos: EncargoVisto[] }>("/api/central/encargos")]);
     setAhora(Date.now());
     setEstado(r.error ? { cargando: false, fallo: true } : { cargando: false, datos: r.datos });
+    setEncargos(e.error ? "fallo" : e.datos.encargos);
   }, []);
   useEffect(() => {
     void cargar();
@@ -150,6 +185,11 @@ export function RevCola() {
           <ListaMisEnvios envios={d.mios} ahora={ahora} />
         </section>
       )}
+      <section className="tarjeta vidrio" aria-labelledby="rev-encargos">
+        <h2 id="rev-encargos" className="titulo-seccion"><ListChecks className="i14 mr-1.5 inline" aria-hidden="true" />{t("v2.f4a.encargos")}</h2>
+        <p className="sub mb-3">{t("v2.f4a.encargos_sub")}</p>
+        {encargos === "fallo" ? <p role="alert" className="aviso-caja">{t("v2.f4a.encargos_fallo")}</p> : encargos ? <ListaEncargos encargos={encargos} ahora={ahora} /> : <EsqueletoFilas filas={2} />}
+      </section>
     </Pantalla>
   );
 }

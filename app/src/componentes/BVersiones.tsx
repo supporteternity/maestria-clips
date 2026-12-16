@@ -20,7 +20,7 @@ import type { Carga } from "./useCarga";
 import { useIdioma } from "./Idioma";
 import { useCarga } from "./useCarga";
 import { ArrowLeft, Film, Palette, Sparkles } from "lucide-react";
-import { estilosValidados, claveErrorEditar, clipDeEdicion, type EstiloLista } from "@/lib/edicion-ui";
+import { estilosParaEditar, idsDelMenu, claveErrorEditar, clipDeEdicion, type EstiloLista } from "@/lib/edicion-ui";
 import { VGaleria } from "./VGaleria";
 import { VClipCabecera, VMigas, VVersiones } from "./VClip";
 import { VEstudio } from "./VEstudio";
@@ -141,7 +141,22 @@ export function BVersiones() {
 
   // Editor (A2): editar el clip elegido con un estilo validado; el clip nuevo queda elegido.
   const estilos = useCarga<{ estilos: EstiloLista[] }>("/api/estilos");
-  const validados = estilos.carga.cargando || estilos.carga.fallo ? [] : estilosValidados(estilos.carga.datos.estilos);
+  // V2-FR-060: solo los del menú de Estilos (GET /api/estilos/carpetas, los que pasan el validador). Se pide tras leer los
+  // estilos (GET /api/estilos crea el de serie la primera vez). 404 = servidor sin el menú: los validados; otro fallo: ninguno.
+  const claveEstilos = estilos.carga.cargando || estilos.carga.fallo ? "" : estilos.carga.datos.estilos.map((e) => `${e.id}:${e.estado}`).join(",");
+  const [menu, setMenu] = useState<{ clave: string; ids: Set<string> | null } | null>(null);
+  useEffect(() => {
+    if (!claveEstilos) return;
+    let vivo = true;
+    void llamar<{ carpetas: { estilos: { id: string }[]; subcarpetas: unknown[] }[] }>("/api/estilos/carpetas").then((r) => {
+      if (vivo) setMenu({ clave: claveEstilos, ids: r.error ? (r.estado === 404 ? null : new Set()) : idsDelMenu(r.datos.carpetas) });
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [claveEstilos]);
+  const menuListo = menu !== null && menu.clave === claveEstilos;
+  const validados = estilos.carga.cargando || estilos.carga.fallo || !menuListo ? [] : estilosParaEditar(estilos.carga.datos.estilos, menu.ids);
   const [estiloId, setEstiloId] = useState("");
   // Regla 48: la palabra del cierre («Comenta: PALABRA…»); vacía, el estilo usa la suya.
   const [palabra, setPalabra] = useState("");
@@ -464,7 +479,7 @@ export function BVersiones() {
                     <form onSubmit={editar} className="vidrio tarjeta" aria-labelledby="edi-titulo">
                       <h2 id="edi-titulo" className="titulo-seccion">{t("e.edi_titulo")}</h2>
                       <p className="sub mt-2">{t("e.edi_sub")}</p>
-                      {estilos.carga.cargando ? (
+                      {estilos.carga.cargando || (!estilos.carga.fallo && !menuListo) ? (
                         <div role="status" className="mt-3">
                           <span className="sr-only">{t("app.cargando")}</span>
                           <div aria-hidden="true" className="esqueleto h-11 !rounded-xl" />

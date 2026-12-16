@@ -1,6 +1,6 @@
 "use client";
 // Onboarding mínimo (FR-002, FR-003, FR-010): cuenta local → clave de recuperación (una vez) → conectar Claude → ubicación (opcional) → listo.
-import { avisarAntesDeSalir, conexionesVisibles, yaConfigurada } from "@/lib/conexiones-ui";
+import { avisarAntesDeSalir, conexionesVisibles, destinoTrasEntrar, yaConfigurada } from "@/lib/conexiones-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -136,7 +136,11 @@ export function ClaveRecuperacion({ clave }: { clave: string }) {
   );
 }
 
-function FormCuenta({ alEntrar, alOlvidar }: { alEntrar: (creada: boolean, clave?: string) => void; alOlvidar: () => void }) {
+/**
+ * `central`: lo dice GET /api/sesion (null mientras no se sabe). En modo central no hay cuenta local que crear (V2-FR-010):
+ * el texto «se crea tu cuenta local» solo sale en modo local.
+ */
+export function FormCuenta({ alEntrar, alOlvidar, central = false }: { alEntrar: (creada: boolean, clave?: string) => void; alOlvidar: () => void; central?: boolean | null }) {
   const { t } = useIdioma();
   const [email, setEmail] = useState("");
   const [contrasena, setContrasena] = useState("");
@@ -170,7 +174,7 @@ function FormCuenta({ alEntrar, alOlvidar }: { alEntrar: (creada: boolean, clave
         aria-describedby="ayuda-contrasena"
       />
       <p id="ayuda-contrasena" className="sub mt-1">{t("onb.contrasena_ayuda")}</p>
-      <p className="sub mt-3">{t("onb.primera_vez")}</p>
+      {central === false && <p className="sub mt-3">{t("onb.primera_vez")}</p>}
       {error && <Aviso texto={error} />}
       <button className={PRIMARIO_ANCHO} disabled={enviando}>
         {enviando ? t("onb.entrando") : t("onb.entrar")}
@@ -183,6 +187,48 @@ function FormCuenta({ alEntrar, alOlvidar }: { alEntrar: (creada: boolean, clave
       </p>
       {/* v2 (F2): «¿Nuevo? Pide acceso», solo en modo central. */}
       <EnlacePideAcceso />
+    </form>
+  );
+}
+
+/** V2-FR-010: pide a la app el email de cambio de contraseña (Supabase Auth). La respuesta es la misma tenga o no cuenta. */
+export async function pedirEmailContrasena(email: string): Promise<{ ok: true } | { ok: false; error: ErrorApi }> {
+  const r = await llamar<{ enviado: boolean }>("/api/sesion/recuperar", { metodo: "POST", cuerpo: { email } });
+  return r.error ? { ok: false, error: r.error } : { ok: true };
+}
+
+/** «¿Olvidaste tu contraseña?» en modo central: solo el email; el enlace del email lleva a /contrasena-nueva. */
+export function FormOlvideCentral({ alVolver }: { alVolver: () => void }) {
+  const { t } = useIdioma();
+  const [email, setEmail] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [enviado, setEnviado] = useState(false);
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setEnviando(true);
+        setError(null);
+        const r = await pedirEmailContrasena(email);
+        setEnviando(false);
+        if (!r.ok) return setError(r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje);
+        setEnviado(true);
+      }}
+    >
+      <h2 className="text-lg font-semibold">{t("v2.f1b.olvide_titulo")}</h2>
+      <p className="sub mt-1">{t("v2.f1b.olvide_texto")}</p>
+      <label className="et" htmlFor="olv-email">{t("onb.email")}</label>
+      <input id="olv-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      {error && <Aviso texto={error} />}
+      {enviado && <Aviso tipo="info" texto={t("v2.f1b.olvide_enviado")} />}
+      <button className={PRIMARIO_ANCHO} disabled={enviando}>
+        {enviando ? t("v2.f1b.olvide_enviando") : t("v2.f1b.olvide_enviar")}
+        <ArrowRight aria-hidden="true" />
+      </button>
+      <p className="sub mt-3.5 text-center">
+        <button type="button" className={ENLACE} onClick={alVolver}>{t("onb.rec_volver")}</button>
+      </p>
     </form>
   );
 }
@@ -589,6 +635,8 @@ export function Onboarding() {
     };
   }, []);
   const [paso, setPaso] = useState<Paso>("cuenta");
+  // Modo central (V2-FR-010): sin cuenta local ni clave de recuperación; null hasta que responde GET /api/sesion.
+  const [central, setCentral] = useState<boolean | null>(null);
   const [clave, setClave] = useState<string | null>(null);
   const [guardada, setGuardada] = useState(false);
   const [claveRenovada, setClaveRenovada] = useState(false);
@@ -617,10 +665,17 @@ export function Onboarding() {
 
   // Si ya hay sesión abierta, no se vuelve a pedir la contraseña: se va directo a las conexiones. Se mira con GET /api/sesion,
   // que nunca da 401 (antes era /api/conexiones: un 401 en la consola en cada visita sin sesión).
+  // En modo central (v2), con la sesión abierta se va a Inicio: el onboarding allí es OnboardingV2, no estos pasos.
+  const modo = useRef<string | undefined>(undefined);
   useEffect(() => {
     let vivo = true;
-    void llamar<{ sesion_abierta?: boolean }>("/api/sesion").then((r) => {
-      if (vivo && !r.error && r.datos.sesion_abierta) setPaso((p) => (p === "cuenta" ? "conexiones" : p));
+    void llamar<{ sesion_abierta?: boolean; modo?: string }>("/api/sesion").then((r) => {
+      if (!vivo || r.error) return;
+      modo.current = r.datos.modo;
+      setCentral(r.datos.modo === "central");
+      if (!r.datos.sesion_abierta) return;
+      if (destinoTrasEntrar(r.datos.modo, false) === "inicio") window.location.assign("/");
+      else setPaso((p) => (p === "cuenta" ? "conexiones" : p));
     });
     return () => {
       vivo = false;
@@ -653,6 +708,7 @@ export function Onboarding() {
       <div className="mt-4 border-t border-[var(--borde)] pt-2 text-left">
         {paso === "cuenta" && (
           <FormCuenta
+            central={central}
             alOlvidar={() => setPaso("recuperar")}
             alEntrar={(creada, c) => {
               mostrarCapa();
@@ -661,16 +717,18 @@ export function Onboarding() {
                 setClaveRenovada(false);
                 setPaso("clave");
               } else {
-                // Cuenta ya configurada (Claude probado): directo a Inicio, sin repetir el onboarding.
+                // Cuenta ya configurada (Claude probado) o modo central: directo a Inicio, sin repetir el onboarding de la v1.
                 void llamar<{ conexiones: ConexionPublica[] }>("/api/conexiones").then((r) => {
-                  if (!r.error && yaConfigurada(r.datos.conexiones)) window.location.assign("/");
+                  const configurada = !r.error && yaConfigurada(r.datos.conexiones);
+                  if (destinoTrasEntrar(modo.current, configurada) === "inicio") window.location.assign("/");
                   else setPaso("conexiones");
                 });
               }
             }}
           />
         )}
-        {paso === "recuperar" && (
+        {paso === "recuperar" && central && <FormOlvideCentral alVolver={() => setPaso("cuenta")} />}
+        {paso === "recuperar" && !central && (
           <FormRecuperar
             alVolver={() => setPaso("cuenta")}
             alRecuperar={(c) => {

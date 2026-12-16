@@ -1,6 +1,7 @@
 "use client";
 // «Copiar el estilo de un Reel» en Estilos (diseño 2026-12-13 estilo-desde-enlace §1): enlace + nombre → vista previa con el
 // gasto (la misma caja de confirmación que Competencia) → trabajo `estilo_enlace` con SeguirTrabajo → la lista se recarga.
+// T1 (V2-FR-060): en modo central se elige la carpeta del menú (Viral por defecto o «+ Nueva carpeta»); va en la vista previa.
 import { useState } from "react";
 import { Link2, Search, X } from "lucide-react";
 import { llamar } from "@/lib/llamar";
@@ -9,7 +10,9 @@ import { errorDeResultado } from "@/lib/pantallas-b";
 import { traducirError, type ErrorApi } from "@/lib/errores-ui";
 import { avisosIdioma } from "@/lib/publicar-ui";
 import { pareceReelInstagram } from "@/lib/estilo-enlace-ui";
+import { carpetaElegida, CARPETA_POR_DEFECTO } from "@/lib/estilos-carpetas";
 import { SeguirTrabajo } from "./SeguirTrabajo";
+import { ElegirCarpeta, useCarpetasDeEstilos, type EleccionCarpeta } from "./EEstilosCarpetas";
 import { useIdioma } from "./Idioma";
 
 interface Previa {
@@ -38,6 +41,10 @@ export function EEstiloEnlace({ alCambiar }: { alCambiar: () => void }) {
   const [enviando, setEnviando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [marcha, setMarcha] = useState<EnMarcha[]>([]);
+  const carpetas = useCarpetasDeEstilos();
+  const [carpeta, setCarpeta] = useState<EleccionCarpeta>({ seleccion: CARPETA_POR_DEFECTO, nueva: "" });
+  const conCarpeta = carpetas?.central === true;
+  const carpetaLista = conCarpeta ? carpetaElegida(carpeta.seleccion, carpeta.nueva) : null;
 
   const texto = (e: ErrorApi) => (e.codigo === "error_red" ? t("app.error_red") : traducirError(e, idioma).mensaje);
   const urlMal = url.trim() !== "" && !pareceReelInstagram(url);
@@ -46,8 +53,9 @@ export function EEstiloEnlace({ alCambiar }: { alCambiar: () => void }) {
     ev.preventDefault();
     setFallo(null);
     if (!pareceReelInstagram(url)) return setFallo(t("enl.url_mal"));
+    if (conCarpeta && !carpetaLista) return setFallo(t("v2.f7.nueva_mal"));
     setPreparando(true);
-    const r = await llamar<Previa>("/api/estilos/enlace/vista-previa", { metodo: "POST", cuerpo: { url: url.trim(), nombre: nombre.trim() } });
+    const r = await llamar<Previa>("/api/estilos/enlace/vista-previa", { metodo: "POST", cuerpo: { url: url.trim(), nombre: nombre.trim(), ...(carpetaLista ? { carpeta: carpetaLista } : {}) } });
     setPreparando(false);
     if (r.error) return setFallo(texto(r.error));
     setExtra(false);
@@ -67,6 +75,7 @@ export function EEstiloEnlace({ alCambiar }: { alCambiar: () => void }) {
     if (r.error) return setFallo(texto(r.error));
     setUrl("");
     setNombre("");
+    setCarpeta({ seleccion: CARPETA_POR_DEFECTO, nueva: "" });
     setMarcha((m) => [{ nombre: n, trabajo: r.datos.trabajo_id }, ...m]);
   }
 
@@ -94,10 +103,16 @@ export function EEstiloEnlace({ alCambiar }: { alCambiar: () => void }) {
             <label className="et" htmlFor="enlace-nombre">{t("enl.nombre")}</label>
             <input id="enlace-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} autoComplete="off" />
           </div>
+          {conCarpeta && (
+            <div className="min-w-0">
+              <ElegirCarpeta id="enlace-carpeta" rutas={carpetas.rutas} valor={carpeta} alCambiar={setCarpeta} disabled={preparando || enviando || !!previa} />
+              <p className="sub mt-1">{t("v2.f7.carpeta_ayuda")}</p>
+            </div>
+          )}
         </div>
         <div className="fila mt-[18px]">
           <span className="sp" />
-          <button className="btn btn-primario" data-enlace-coste disabled={preparando || enviando || !!previa || !url.trim() || urlMal || !nombre.trim()}>
+          <button className="btn btn-primario" data-enlace-coste disabled={preparando || enviando || !!previa || !url.trim() || urlMal || !nombre.trim() || (conCarpeta && !carpetaLista)}>
             <Search aria-hidden="true" />
             {preparando ? t("enl.preparando") : t("enl.ver_coste")}
           </button>

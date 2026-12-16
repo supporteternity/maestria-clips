@@ -300,6 +300,50 @@ async function ultimaLectura(access: string): Promise<string | null> {
   }
 }
 
+/** Una carga de la portada no repite llamadas: las que llevan el mismo nombre y argumentos se hacen una vez. */
+function rpcSinRepetir(rpc: Rpc): Rpc {
+  const hechas = new Map<string, PromiseLike<{ data: unknown; error: { message?: string } | null }>>();
+  return (nombre, args) => {
+    const firma = JSON.stringify([nombre, args]);
+    let r = hechas.get(firma);
+    if (!r) {
+      r = Promise.resolve(rpc(nombre, args));
+      hechas.set(firma, r);
+    }
+    return r;
+  };
+}
+
+/** El central aún no tiene la función (proyecto sin la migración): PostgREST da PGRST202, Postgres 42883. */
+const faltaFuncion = (e: { message?: string; code?: string } | null) => !!e && (e.code === "PGRST202" || e.code === "42883");
+
+/**
+ * Vistas ganadas en cada día del gráfico: una sola `vistas_por_dia` con los cortes (las medianoches locales y el último
+ * sin pasar de ahora). Con un central que aún no la tiene, una `metricas_por` por día, como antes.
+ */
+async function vistasPorDia(rpc: Rpc, cliente: string | null, dias: Date[], ahora: Date, soloTrial: boolean): Promise<VistasDia[]> {
+  const fines = dias.map((d) => new Date(Math.min(conDias(d, 1).getTime(), ahora.getTime())));
+  const cortes = [dias[0].toISOString(), ...fines.map((f) => f.toISOString())];
+  let r: { data: unknown; error: ({ message?: string; code?: string }) | null };
+  try {
+    r = await rpc("vistas_por_dia", { cliente, cortes, solo_trial: soloTrial });
+  } catch (e) {
+    throw falloCentral({ message: (e as Error).message });
+  }
+  if (!r.error) {
+    const filas = (Array.isArray(r.data) ? r.data : []) as Record<string, unknown>[];
+    const porN = new Map(filas.map((f) => [n(f.n), n(f.vistas)]));
+    return dias.map((d, i) => ({ dia: diaLocalDe(d), vistas: porN.get(i + 1) ?? 0 }));
+  }
+  if (!faltaFuncion(r.error)) throw falloCentral(r.error);
+  return Promise.all(
+    dias.map(async (d, i) => {
+      const filas = await desglose(rpc, cliente, d.toISOString(), fines[i].toISOString(), "publicacion");
+      return { dia: diaLocalDe(d), vistas: suma(soloTrial ? filas.filter(esTrial) : filas, "vistas") };
+    }),
+  );
+}
+
 async function clippersHoy(rpc: Rpc, cliente: string, ahora: Date): Promise<FilaClipperHoy[]> {
   const hoy = inicioDelDia(ahora);
   const d = await llamarRpc(rpc, "resumen_clippers", { cliente, desde: hoy.toISOString(), hasta: conDias(hoy, 1).toISOString() });
@@ -317,7 +361,7 @@ async function clippersHoy(rpc: Rpc, cliente: string, ahora: Date): Promise<Fila
  *  «Clippers hoy» y objetivos del día. Con «Solo Trial Reels», lo que sale de publicaciones cuenta solo los trials. */
 export async function leerPanel(access: string, cliente: string | null, ahora: Date = new Date(), opciones: OpcionesPanel = {}): Promise<Panel & PortadaPanel> {
   const c = crearClienteCentral(access);
-  const rpc: Rpc = (nombre, args) => c.rpc(nombre, args);
+  const rpc = rpcSinRepetir((nombre, args) => c.rpc(nombre, args));
   const periodo = opciones.periodo ?? "hoy";
   const soloTrial = !!opciones.soloTrial;
   const v = ventanasDe(periodo, ahora, opciones.desde, opciones.hasta);
@@ -340,13 +384,7 @@ export async function leerPanel(access: string, cliente: string | null, ahora: D
     desglose(rpc, cliente, m.desde, m.hasta, "cuenta"),
     desglose(rpc, cliente, m.desde, m.hasta, "publicacion"),
     soloTrial && v.antes ? desglose(rpc, cliente, v.antes.metricas.desde, v.antes.metricas.hasta, "publicacion") : Promise.resolve([]),
-    Promise.all(
-      dias.map(async (d) => {
-        const fin = new Date(Math.min(conDias(d, 1).getTime(), ahora.getTime()));
-        const filas = await desglose(rpc, cliente, d.toISOString(), fin.toISOString(), "publicacion");
-        return { dia: diaLocalDe(d), vistas: suma(soloTrial ? filas.filter(esTrial) : filas, "vistas") };
-      }),
-    ),
+    vistasPorDia(rpc, cliente, dias, ahora, soloTrial),
     desglose(rpc, cliente, podio.desde, podio.hasta, "clipper"),
     soloTrial ? desglose(rpc, cliente, podio.desde, podio.hasta, "publicacion") : Promise.resolve([]),
     ajustes(access),

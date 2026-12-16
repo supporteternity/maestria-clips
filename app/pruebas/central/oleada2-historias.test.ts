@@ -50,6 +50,9 @@ import * as fijadosRuta from "@/app/api/fijados/route";
 import * as fijadosPublicarRuta from "@/app/api/fijados/publicar/route";
 import * as formacionRuta from "@/app/api/central/formacion/route";
 import * as leccionVistaRuta from "@/app/api/central/formacion/[id]/vista/route";
+import * as versionesRuta from "@/app/api/clips/[id]/versiones/route";
+import * as editarRuta from "@/app/api/clips/[id]/editar/route";
+import * as cambiosRuta from "@/app/api/ediciones/[id]/cambios/route";
 
 // El motor fijado_youtube (HyperFrames) lo cubre su pytest; aquí se sustituye por un doble que deja 1 JPG por frase.
 // Los demás motores pasan tal cual.
@@ -585,6 +588,22 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       expect(cambio.data ?? []).toEqual([]);
       const cuenta = await yo.from("cuenta_social").update({ usuario: "hackeada" }).eq("id", CUENTA_OFICIAL).select("id");
       expect(cuenta.data ?? []).toEqual([]);
+    });
+
+    // T2 (plan §5 «Editar / crear versiones»): las rutas de edición miran el rol del cliente activo.
+    it("4.3b · hugo (usuario) recibe 403 al crear versiones o editar [T2: rol en las rutas de edición]", async () => {
+      const hugo = await entrarYElegir(eqHugo, HUGO_U);
+      const { clip } = en(eqHugo, () => crearVersion(eqHugo.db, eqHugo.datos, { marca_id: HUGO, persona_id: HUGO_U.id }));
+      const rutas: [string, () => Promise<Response>][] = [
+        ["versiones", () => versionesRuta.POST(peticion("POST", `/api/clips/${clip}/versiones`, { cookie: hugo.cookie, cuerpo: {} }), params({ id: clip }))],
+        ["editar", () => editarRuta.POST(peticion("POST", `/api/clips/${clip}/editar`, { cookie: hugo.cookie, cuerpo: { estilo_id: "01NOEXISTE" } }), params({ id: clip }))],
+        ["cambios", () => cambiosRuta.POST(peticion("POST", "/api/ediciones/01NOEXISTE/cambios", { cookie: hugo.cookie, cuerpo: { cambios: [] } }), params({ id: "01NOEXISTE" }))],
+      ];
+      for (const [nombre, llamar] of rutas) {
+        const r = await en(eqHugo, llamar);
+        expect(r.status, nombre).toBe(403);
+        expect(((await json(r)).error as Json).codigo, nombre).toBe("sin_permiso");
+      }
     });
   });
 

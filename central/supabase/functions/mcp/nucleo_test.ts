@@ -306,3 +306,20 @@ Deno.test("herramienta desconocida o JSON roto: error JSON-RPC, no 500", async (
   assertEquals(roto.status, 400);
   assertEquals((await roto.json()).error.code, -32700);
 });
+
+// T5: los `datos` exactos de cada encargo (contracts/central.md, «datos de cada encargo»). La app los lee en
+// app/src/lib/central/encargos.ts; app/pruebas/lib/encargos.test.ts («encargos del MCP remoto») usa estos mismos.
+Deno.test("los datos del encargo crear_versiones y publicar son exactamente los del contrato", async () => {
+  const f = almacenFalso();
+  const h = crearManejador({ almacen: f.almacen });
+  const kv = f.clave(P.lucia, ["crear_versiones", "publicar"], "activa", "Claude de Lucía");
+  await herramienta(h, kv, "crear_versiones", { cliente: "hugo", bruto: "charla.mp4", estilo: "Salvaje", cuantas: 2, confirmar: true });
+  await herramienta(h, kv, "crear_versiones", { cliente: "hugo", bruto: "charla.mp4", confirmar: true });
+  const kp = f.clave(P.navarro, ["publicar"], "activa", "Claude de Navarro");
+  await herramienta(h, kp, "publicar", { cliente: "hugo", cuenta: "CUENTA-MATEO", version: "V1", tipo: "feed", descripcion: "Texto del MCP #clips", confirmar: true });
+  await herramienta(h, kp, "publicar", { cliente: "hugo", cuenta: "CUENTA-MATEO", version: "V1", confirmar: true });
+  assertEquals(f.encargos[0].datos, { bruto: "charla.mp4", estilo: "Salvaje", cuantas: 2, origen: "mcp", clave: "Claude de Lucía" });
+  assertEquals(f.encargos[1].datos, { bruto: "charla.mp4", estilo: null, cuantas: 3, origen: "mcp", clave: "Claude de Lucía" });
+  assertEquals(f.encargos[2].datos, { cuenta_social_id: "CUENTA-MATEO", version_id: "V1", tipo: "feed", descripcion: "Texto del MCP #clips", origen: "mcp", clave: "Claude de Navarro" });
+  assertEquals(f.encargos[3].datos, { cuenta_social_id: "CUENTA-MATEO", version_id: "V1", tipo: "trial", descripcion: null, origen: "mcp", clave: "Claude de Navarro" });
+});

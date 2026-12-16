@@ -206,6 +206,30 @@ Extensiones: `pg_cron` (esquema `pg_catalog`) y `pg_net` (esquema `extensions`).
 `0 * * * *` (cada hora en punto): `select public.lanzar_metricas_hora()`. `cron.schedule` con el mismo nombre lo
 actualiza, no lo duplica.
 
+### `datos` de cada encargo (V2-FR-052)
+
+Los escriben `aprobar_envio` y la función `mcp` (herramientas `crear_versiones` y `publicar`; el CLI con login de
+central usa la misma función). Los lee la app de `ejecuta` en `app/src/lib/central/encargos.ts`. Fijado en
+`functions/mcp/nucleo_test.ts` («los datos del encargo…») y en `app/pruebas/lib/encargos.test.ts` («encargos del MCP
+remoto»).
+
+| Tipo | Quién lo crea | `datos` |
+|---|---|---|
+| `publicar` | `aprobar_envio` | `version_id`, `cuenta_social_id`, `tipo` (`trial`/`feed`), `envio_id`; `programada_para` (ISO UTC) desde la 2.ª versión o si la cuenta ya tenía una subida cerca |
+| `publicar` | `mcp` | `cuenta_social_id`, `version_id`, `tipo` (`trial`/`feed`, `trial` si no se dice), `descripcion` (texto o `null`), `origen: "mcp"`, `clave` (nombre de la clave) |
+| `crear_versiones` | `mcp` | `bruto` (id de un clip, id de un bruto o nombre de archivo de un bruto), `estilo` (texto o `null`), `cuantas` (1–10, 3 si no se dice), `origen: "mcp"`, `clave` |
+
+Cómo los lee la app:
+
+- **`publicar`**: el texto es `texto` y, si no viene, `descripcion`; si los dos faltan o son `null`, el de la versión.
+  `tipo: "feed"` es el Reel normal de la app (`normal`). Un `programada_para` ya pasado (o a menos de 1 min) se
+  reprograma a la primera hora libre de la cuenta y el resultado lleva `reprogramada: { antes, despues }`.
+- **`crear_versiones`**: `clip_id` (la app) o `bruto`. Un bruto vale si tiene un solo clip. Si no: `bruto_no_esta` (no
+  está en ese equipo), `bruto_ambiguo` (varios brutos con ese nombre), `bruto_sin_clips` o `clip_ambiguo` (varios clips:
+  el motivo da sus ids). El motor de versiones hace siempre sus 5 versiones del clip: `estilo` y `cuantas` no se aplican
+  y el `resultado` lo dice en `aviso`. Hecho: `resultado = { trabajo_id, aviso? }`.
+- Fallido: `resultado = { motivo, codigo? }`.
+
 ### Desvíos de la oleada 2
 
 5. **`envio_revision.tipo`** (`trial` o `feed`, 6400): no estaba en el plan. Dice cómo se publica al aprobar y va en los

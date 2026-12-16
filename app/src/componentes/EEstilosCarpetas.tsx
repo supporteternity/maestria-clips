@@ -5,9 +5,13 @@
 // (POST /api/estilos/sincronizar). Los permisos de los botones salen de puede() en el servidor; la barrera es la RLS.
 // C5: la pantalla Estilos pone en la cabecera su botón «Añadir nuevo estilo de edición» (`accion`) y, abierto, su panel
 // (`panel`) debajo; `alSaberCentral` le dice si hay central (un fallo cuenta como local, para no perder nada).
+// T1: «+ Nueva carpeta» como en la maqueta (al final del desplegable de carpetas): `ElegirCarpeta` sirve para mover un
+// estilo y para crearlo (EAnadirEstilo, EEstiloEnlace, con `useCarpetasDeEstilos`). La carpeta nueva existe en cuanto un
+// estilo entra en ella (no hay tabla de carpetas: sale del carpeta_menu de los estilos).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, CloudDownload, Folder, FolderOpen, Send } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { carpetaElegida, rutasDeCarpetas, NUEVA_CARPETA } from "@/lib/estilos-carpetas";
 import { useIdioma } from "./Idioma";
 
 interface EstiloMenu {
@@ -37,13 +41,71 @@ function aplanar(nodos: Nodo[], nivel = 0): { nodo: Nodo; nivel: number }[] {
   return nodos.flatMap((n) => [{ nodo: n, nivel }, ...aplanar(n.subcarpetas, nivel + 1)]);
 }
 
+/** Lo elegido en un desplegable de carpetas: una de la lista o NUEVA_CARPETA con el texto escrito. */
+export interface EleccionCarpeta {
+  seleccion: string;
+  nueva: string;
+}
+
+/** Carpetas del menú para elegir al crear un estilo: null mientras se leen; `central` falso (o un fallo) = no se elige. */
+export function useCarpetasDeEstilos(): { central: boolean; rutas: string[] } | null {
+  const [datos, setDatos] = useState<{ central: boolean; rutas: string[] } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void llamar<Datos>("/api/estilos/carpetas").then((r) => {
+      if (vivo) setDatos(r.error ? { central: false, rutas: [] } : { central: r.datos.central === true, rutas: rutasDeCarpetas(r.datos.carpetas) });
+    });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  return datos;
+}
+
+/** Desplegable de carpetas con «+ Nueva carpeta» al final; con ella, un campo para escribir la ruta (con «/» para subcarpetas). */
+export function ElegirCarpeta({ id, rutas, valor, alCambiar, etiqueta = "visible", disabled }: { id: string; rutas: string[]; valor: EleccionCarpeta; alCambiar: (v: EleccionCarpeta) => void; etiqueta?: "visible" | "oculta"; disabled?: boolean }) {
+  const { t } = useIdioma();
+  const opciones = rutas.includes(valor.seleccion) || valor.seleccion === NUEVA_CARPETA ? rutas : [...rutas, valor.seleccion];
+  const esNueva = valor.seleccion === NUEVA_CARPETA;
+  const mal = esNueva && valor.nueva.trim() !== "" && !carpetaElegida(NUEVA_CARPETA, valor.nueva);
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <label className={etiqueta === "visible" ? "et" : "sr-only"} htmlFor={id}>{etiqueta === "visible" ? t("v2.f7.carpeta") : t("v2.f7.mover")}</label>
+      <select id={id} className="min-w-0" value={valor.seleccion} disabled={disabled} onChange={(x) => alCambiar({ seleccion: x.target.value, nueva: valor.nueva })}>
+        {opciones.map((r) => (
+          <option key={r} value={r}>{r}</option>
+        ))}
+        <option value={NUEVA_CARPETA}>{t("v2.f7.nueva")}</option>
+      </select>
+      {esNueva && (
+        <>
+          <label className={etiqueta === "visible" ? "et" : "sr-only"} htmlFor={`${id}-nueva`}>{t("v2.f7.nueva_nombre")}</label>
+          <input
+            id={`${id}-nueva`}
+            className={etiqueta === "visible" ? "" : "mt-2"}
+            value={valor.nueva}
+            maxLength={130}
+            autoComplete="off"
+            disabled={disabled}
+            aria-invalid={mal || undefined}
+            aria-describedby={`${id}-nueva-ayuda`}
+            placeholder={t("v2.f7.nueva_nombre")}
+            onChange={(x) => alCambiar({ seleccion: NUEVA_CARPETA, nueva: x.target.value })}
+          />
+          <p id={`${id}-nueva-ayuda`} className="sub mt-1" role={mal ? "alert" : undefined}>{mal ? t("v2.f7.nueva_mal") : t("v2.f7.nueva_ayuda")}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function EEstilosCarpetas({ accion, panel, alSaberCentral }: { accion?: ReactNode; panel?: ReactNode; alSaberCentral?: (central: boolean) => void } = {}) {
   const { t } = useIdioma();
   const [datos, setDatos] = useState<Datos | null>(null);
   const [elegida, setElegida] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "mal"; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [destinos, setDestinos] = useState<Record<string, string>>({});
+  const [destinos, setDestinos] = useState<Record<string, EleccionCarpeta>>({});
 
   const avisar = useRef(alSaberCentral);
   useEffect(() => {
@@ -80,14 +142,17 @@ export function EEstilosCarpetas({ accion, panel, alSaberCentral }: { accion?: R
     void cargar();
   }
 
+  const destino = (e: EstiloMenu) => (destinos[e.id] ? carpetaElegida(destinos[e.id].seleccion, destinos[e.id].nueva) : null);
+
   async function mover(e: EstiloMenu) {
-    const carpeta = destinos[e.id];
+    const carpeta = destino(e);
     if (!carpeta) return;
     setOcupado(e.id);
     const r = await llamar<{ estilo: { carpeta_menu: string } }>(`/api/estilos/${encodeURIComponent(e.id)}/carpeta`, { metodo: "PUT", cuerpo: { carpeta } });
     setOcupado(null);
     if (r.error) return setAviso({ tipo: "mal", texto: r.error.mensaje });
     setAviso({ tipo: "ok", texto: t("v2.f7.movido", { nombre: e.nombre, carpeta: r.datos.estilo.carpeta_menu }) });
+    setDestinos(({ [e.id]: _hecho, ...resto }) => resto);
     void cargar();
   }
 
@@ -152,19 +217,15 @@ export function EEstilosCarpetas({ accion, panel, alSaberCentral }: { accion?: R
                   </div>
                   {e.origen === "local" && (
                     <>
-                      <div className="fila !gap-2">
-                        <label className="sr-only" htmlFor={`f7-mover-${e.id}`}>{t("v2.f7.mover")}</label>
-                        <select
+                      <div className="fila !items-start !gap-2">
+                        <ElegirCarpeta
                           id={`f7-mover-${e.id}`}
-                          className="min-w-0 flex-1"
-                          value={destinos[e.id] ?? e.carpeta_menu}
-                          onChange={(x) => setDestinos((d) => ({ ...d, [e.id]: x.target.value }))}
-                        >
-                          {lista.map(({ nodo }) => (
-                            <option key={nodo.ruta} value={nodo.ruta}>{nodo.ruta}</option>
-                          ))}
-                        </select>
-                        <button type="button" className="btn btn-borde btn-peq" disabled={ocupado !== null || !destinos[e.id] || destinos[e.id] === e.carpeta_menu} onClick={() => void mover(e)}>
+                          etiqueta="oculta"
+                          rutas={lista.map(({ nodo }) => nodo.ruta)}
+                          valor={destinos[e.id] ?? { seleccion: e.carpeta_menu, nueva: "" }}
+                          alCambiar={(v) => setDestinos((d) => ({ ...d, [e.id]: v }))}
+                        />
+                        <button type="button" className="btn btn-borde btn-peq" disabled={ocupado !== null || !destino(e) || destino(e) === e.carpeta_menu} onClick={() => void mover(e)}>
                           {t("v2.f7.mover_aplicar")}
                         </button>
                       </div>

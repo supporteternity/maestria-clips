@@ -260,3 +260,26 @@ describe("POST /api/estilos/enlace", () => {
     expect(gastos()).toBe(0);
   });
 });
+
+describe("T1 · carpeta del estilo copiado (V2-FR-060)", () => {
+  it("la carpeta elegida en la vista previa viaja con el token y el estilo nace en ella", async () => {
+    claude({ spec: SPEC_BUENO, analisis: ANALISIS });
+    const p = await pedirPrevia({ url: URL_REEL, nombre: "En carpeta", carpeta: " Talking head / Entrevistas " });
+    expect(p.status, await p.clone().text()).toBe(200);
+    const r = await confirmar({ confirmar: true, token_confirmacion: (await p.json()).token_confirmacion });
+    expect(r.status, await r.clone().text()).toBe(202);
+    const { estilo_id, trabajo_id } = (await r.json()) as { estilo_id: string; trabajo_id: string };
+    await colaDeLaApp(db).esperarVacia();
+    expect(leerTrabajo(db, marca(), trabajo_id)!.estado).toBe("hecho");
+    expect((db.prepare("SELECT carpeta_menu FROM estilo WHERE id = ?").get(estilo_id) as { carpeta_menu: string }).carpeta_menu).toBe("Talking head/Entrevistas");
+  });
+
+  it("sin carpeta, Viral; una carpeta que no vale da 400 (campo carpeta) sin token ni gasto", async () => {
+    claude({ spec: SPEC_BUENO, analisis: ANALISIS });
+    const { estilo_id } = await crear("Sin carpeta");
+    expect((db.prepare("SELECT carpeta_menu FROM estilo WHERE id = ?").get(estilo_id) as { carpeta_menu: string }).carpeta_menu).toBe("Viral");
+    const mal = await pedirPrevia({ url: URL_REEL, nombre: "Otro", carpeta: "../fuera" });
+    expect(mal.status).toBe(400);
+    expect((await mal.json()).error).toMatchObject({ codigo: "datos_invalidos", campo: "carpeta" });
+  });
+});

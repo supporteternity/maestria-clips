@@ -7,7 +7,7 @@ import type Database from "better-sqlite3";
 import { prepararApp } from "../ayuda";
 import { DobleCentral, MATEO, ID_HUGO, activarModoCentral, desactivarModoCentral, jwtDePrueba } from "../doble-central";
 import { crearCuenta, crearVersion, entrarComo, type Ids } from "../central-fixtura";
-import { atenderEncargos } from "@/lib/central/encargos";
+import { atenderEncargos, horaLibreParaEncargo } from "@/lib/central/encargos";
 import { tokenCentralDe } from "@/lib/central/sesion-central";
 import { colaDeLaApp } from "@/lib/trabajos";
 import { nuevoId } from "@/lib/ulid";
@@ -119,9 +119,69 @@ describe("atenderEncargos · publicar", () => {
     expect(await atenderEncargos(db, token)).toBe(0);
   });
 
+  it("con la hora ya pasada (la app estaba cerrada) se reprograman a la primera hora libre, a ≥ 30 min entre sí", async () => {
+    const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const vs = [crearVersion(db, datos, ids).version, crearVersion(db, datos, ids).version, crearVersion(db, datos, ids).version];
+    // Como deja «Aprobar y publicar»: el 1.º ya, los demás a +35 y +70 min; la app se abre 2 h después.
+    const e1 = encargo("publicar", { version_id: vs[0], cuenta_social_id: cuenta, tipo: "trial" });
+    const antes2 = hace(85);
+    const e2 = encargo("publicar", { version_id: vs[1], cuenta_social_id: cuenta, tipo: "trial", programada_para: antes2 });
+    const e3 = encargo("publicar", { version_id: vs[2], cuenta_social_id: cuenta, tipo: "trial", programada_para: hace(50) });
+    expect(await atenderEncargos(db, token)).toBe(3);
+    for (const id of [e1, e2, e3]) expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("hecho");
+    const r2 = enCentral(e2).resultado as { reprogramada?: { antes: string; despues: string } };
+    expect(r2.reprogramada?.antes).toBe(antes2);
+    expect(Date.parse(r2.reprogramada!.despues)).toBeGreaterThan(Date.now());
+    const horas = db
+      .prepare("SELECT COALESCE(publicada_en, creado_en) AS t FROM publicacion WHERE cuenta_social_id = ? ORDER BY t")
+      .all(cuenta)
+      .map((f) => Date.parse((f as { t: string }).t));
+    expect(horas).toHaveLength(3);
+    expect(horas[1] - horas[0]).toBeGreaterThanOrEqual(31 * 60_000);
+    expect(horas[2] - horas[1]).toBeGreaterThanOrEqual(31 * 60_000);
+    expect(horas[2] - horas[1]).toBeLessThanOrEqual(46 * 60_000);
+  });
+
+  it("con la hora en el futuro, el encargo no se reprograma", async () => {
+    const { version } = crearVersion(db, datos, ids);
+    const dentro = new Date(Date.now() + 90 * 60_000);
+    dentro.setSeconds(0, 0);
+    const id = encargo("publicar", { version_id: version, cuenta_social_id: cuenta, tipo: "trial", programada_para: dentro.toISOString() });
+    await atenderEncargos(db, token);
+    expect(enCentral(id).estado).toBe("hecho");
+    expect((enCentral(id).resultado as { reprogramada?: unknown }).reprogramada).toBeUndefined();
+    const p = db.prepare("SELECT publicada_en FROM publicacion WHERE cuenta_social_id = ?").get(cuenta) as { publicada_en: string };
+    expect(p.publicada_en).toBe(dentro.toISOString());
+  });
+
   it("un token de otra persona no sirve para los de esta (el central decide por el JWT)", async () => {
     encargo("publicar", { version_id: "x", cuenta_social_id: cuenta });
     expect(await atenderEncargos(db, jwtDePrueba("otra", Math.floor(Date.now() / 1000) + 3600))).toBe(0);
+  });
+});
+
+describe("horaLibreParaEncargo", () => {
+  const ahora = new Date("2026-12-15T12:00:20.000Z");
+  const subida = (iso: string, estado = "publicada") =>
+    db.prepare("INSERT INTO publicacion (id, marca_id, persona_id, version_id, cuenta_social_id, tipo, estado, publicada_en, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 'trial', ?, ?, ?, ?)").run(
+      nuevoId(), ID_HUGO, MATEO.id, crearVersion(db, datos, ids).version, cuenta, estado, iso, iso, iso,
+    );
+
+  it("sin subidas cerca: ahora + 2 min, al minuto siguiente", () => {
+    expect(horaLibreParaEncargo(db, cuenta, ahora).toISOString()).toBe("2026-12-15T12:03:00.000Z");
+  });
+
+  it("con una subida hace 10 min: esa subida + 31 a 45 min (según el azar)", () => {
+    subida("2026-12-15T11:50:00.000Z");
+    expect(horaLibreParaEncargo(db, cuenta, ahora, () => 0).toISOString()).toBe("2026-12-15T12:21:00.000Z");
+    expect(horaLibreParaEncargo(db, cuenta, ahora, () => 1).toISOString()).toBe("2026-12-15T12:35:00.000Z");
+  });
+
+  it("salta también las pendientes programadas detrás; las fallidas no cuentan", () => {
+    subida("2026-12-15T11:50:00.000Z");
+    subida("2026-12-15T12:30:00.000Z", "pendiente");
+    subida("2026-12-15T13:05:00.000Z", "fallida");
+    expect(horaLibreParaEncargo(db, cuenta, ahora, () => 0).toISOString()).toBe("2026-12-15T13:01:00.000Z");
   });
 });
 
@@ -190,5 +250,121 @@ describe("atenderEncargos · crear_versiones", () => {
     await atenderEncargos(db, token);
     expect(enCentral(id).estado).toBe("fallido");
     expect((enCentral(id).resultado as { motivo: string }).motivo).toBe("Este clip no está en este equipo.");
+  });
+});
+
+// T5 · los `datos` tal como los crea el MCP remoto (central/supabase/functions/mcp/nucleo.ts) y el CLI con login de
+// central, que usa el mismo MCP. Si nucleo.ts cambia, nucleo_test.ts lo dice («los datos del encargo…»).
+describe("atenderEncargos · encargos del MCP remoto", () => {
+  /** Un clip con su vídeo en datos/clips y el bruto con nombre de archivo. */
+  function clipConVideo(nombre = "charla.mp4"): { clip: string; bruto: string } {
+    const { clip } = crearVersion(db, datos, ids);
+    const bruto = (db.prepare("SELECT bruto_id FROM clip WHERE id = ?").get(clip) as { bruto_id: string }).bruto_id;
+    db.prepare("UPDATE bruto SET nombre = ? WHERE id = ?").run(nombre, bruto);
+    fs.mkdirSync(path.join(datos, "clips"), { recursive: true });
+    fs.writeFileSync(path.join(datos, "clips", `${clip}.mp4`), "video");
+    db.prepare("UPDATE clip SET ruta = ? WHERE id = ?").run(`clips/${clip}.mp4`, clip);
+    return { clip, bruto };
+  }
+  function motorDeMentira(): unknown[] {
+    const vistos: unknown[] = [];
+    colaDeLaApp(db).registrar("versiones", { pesado: true }, async (entrada) => {
+      vistos.push(entrada);
+      return { datos: { ok: true } };
+    });
+    return vistos;
+  }
+  const delMcp = (bruto: string, estilo: string | null = null, cuantas = 3) => ({ bruto, estilo, cuantas, origen: "mcp", clave: "Claude de Navarro" });
+
+  it("crear_versiones con `bruto` = nombre de archivo del bruto: encola las versiones de su clip y queda hecho", async () => {
+    const { clip } = clipConVideo("charla.mp4");
+    const vistos = motorDeMentira();
+    const id = encargo("crear_versiones", delMcp("charla.mp4", "Salvaje", 3));
+    expect(await atenderEncargos(db, token)).toBe(1);
+    expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("hecho");
+    expect(vistos).toHaveLength(1);
+    expect((vistos[0] as { dominio: { clip_id: string } }).dominio.clip_id).toBe(clip);
+  });
+
+  it("crear_versiones con `bruto` = id del bruto o id del clip también vale", async () => {
+    const a = clipConVideo("a.mp4");
+    const b = clipConVideo("b.mp4");
+    const vistos = motorDeMentira();
+    const e1 = encargo("crear_versiones", delMcp(a.bruto));
+    const e2 = encargo("crear_versiones", delMcp(b.clip));
+    expect(await atenderEncargos(db, token)).toBe(2);
+    expect(enCentral(e1).estado).toBe("hecho");
+    expect(enCentral(e2).estado).toBe("hecho");
+    expect(vistos.map((v) => (v as { dominio: { clip_id: string } }).dominio.clip_id)).toEqual([a.clip, b.clip]);
+  });
+
+  it("el resultado avisa de que el motor de versiones no aplica «estilo» ni «cuantas» (hace sus 5 versiones)", async () => {
+    clipConVideo("charla.mp4");
+    motorDeMentira();
+    const id = encargo("crear_versiones", delMcp("charla.mp4", "Salvaje", 2));
+    await atenderEncargos(db, token);
+    const r = enCentral(id).resultado as { aviso?: string; trabajo_id: string };
+    expect(r.trabajo_id).toBeTruthy();
+    expect(r.aviso).toMatch(/5 versiones/);
+    expect(r.aviso).toMatch(/Salvaje/);
+  });
+
+  it("un bruto que no está en este equipo falla con un error claro", async () => {
+    const id = encargo("crear_versiones", delMcp("no-existe.mp4"));
+    await atenderEncargos(db, token);
+    expect(enCentral(id).estado).toBe("fallido");
+    const r = enCentral(id).resultado as { motivo: string; codigo: string };
+    expect(r.codigo).toBe("bruto_no_esta");
+    expect(r.motivo).toBe("El bruto «no-existe.mp4» no está en este equipo.");
+  });
+
+  it("un bruto sin clips o con varios falla y dice qué hacer", async () => {
+    const ahora = new Date().toISOString();
+    db.prepare("INSERT INTO bruto (id, marca_id, persona_id, origen, nombre, creado_en, actualizado_en) VALUES (?, ?, ?, 'archivo', 'vacio.mp4', ?, ?)").run(nuevoId(), ID_HUGO, MATEO.id, ahora, ahora);
+    const { clip, bruto } = clipConVideo("dos.mp4");
+    const otro = nuevoId();
+    db.prepare("INSERT INTO clip (id, marca_id, persona_id, bruto_id, inicio_s, fin_s, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 30, 60, ?, ?)").run(otro, ID_HUGO, MATEO.id, bruto, ahora, ahora);
+    const e1 = encargo("crear_versiones", delMcp("vacio.mp4"));
+    const e2 = encargo("crear_versiones", delMcp("dos.mp4"));
+    await atenderEncargos(db, token);
+    const r1 = enCentral(e1).resultado as { motivo: string; codigo: string };
+    const r2 = enCentral(e2).resultado as { motivo: string; codigo: string };
+    expect([enCentral(e1).estado, r1.codigo]).toEqual(["fallido", "bruto_sin_clips"]);
+    expect([enCentral(e2).estado, r2.codigo]).toEqual(["fallido", "clip_ambiguo"]);
+    expect(r2.motivo).toContain(clip);
+    expect(r2.motivo).toContain(otro);
+  });
+
+  it("publicar con `descripcion` (MCP): ese es el texto que se publica", async () => {
+    const { version } = crearVersion(db, datos, ids);
+    const id = encargo("publicar", { cuenta_social_id: cuenta, version_id: version, tipo: "trial", descripcion: "Texto del MCP #clips", origen: "mcp", clave: "Claude de Navarro" });
+    await atenderEncargos(db, token);
+    expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("hecho");
+    const p = db.prepare("SELECT texto FROM publicacion WHERE id = ?").get((enCentral(id).resultado as { publicacion_id: string }).publicacion_id) as { texto: string };
+    expect(p.texto).toBe("Texto del MCP #clips");
+  });
+
+  it("publicar con `texto` (la app) sigue mandando, y con `descripcion: null` se usa la de la versión", async () => {
+    const v1 = crearVersion(db, datos, ids).version;
+    const e1 = encargo("publicar", { cuenta_social_id: cuenta, version_id: v1, tipo: "trial", texto: "Texto de la app" });
+    await atenderEncargos(db, token);
+    const t1 = db.prepare("SELECT texto FROM publicacion WHERE id = ?").get((enCentral(e1).resultado as { publicacion_id: string }).publicacion_id) as { texto: string };
+    expect(t1.texto).toBe("Texto de la app");
+    const otra = crearCuenta(db, ids, "otra");
+    const v2 = crearVersion(db, datos, ids).version;
+    const e2 = encargo("publicar", { cuenta_social_id: otra, version_id: v2, tipo: "trial", descripcion: null, origen: "mcp", clave: "k" });
+    await atenderEncargos(db, token);
+    expect(enCentral(e2).estado, JSON.stringify(enCentral(e2).resultado)).toBe("hecho");
+    const t2 = db.prepare("SELECT texto FROM publicacion WHERE id = ?").get((enCentral(e2).resultado as { publicacion_id: string }).publicacion_id) as { texto: string };
+    expect(t2.texto).toBe("Gancho #uno");
+  });
+
+  it("publicar con tipo «feed» (MCP y aprobar_envio) sale como Reel normal", async () => {
+    const { version } = crearVersion(db, datos, ids);
+    const id = encargo("publicar", { cuenta_social_id: cuenta, version_id: version, tipo: "feed", descripcion: null, origen: "mcp", clave: "k" });
+    await atenderEncargos(db, token);
+    expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("hecho");
+    const p = db.prepare("SELECT tipo FROM publicacion WHERE id = ?").get((enCentral(id).resultado as { publicacion_id: string }).publicacion_id) as { tipo: string };
+    expect(p.tipo).toBe("normal");
   });
 });

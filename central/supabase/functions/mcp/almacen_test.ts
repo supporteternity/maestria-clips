@@ -73,3 +73,12 @@ Deno.test("un error de PostgREST se lanza (no se traga)", async () => {
   }
   assert(error instanceof Error && error.message.includes("500"));
 });
+
+Deno.test("metricas: deja fuera las publicaciones y las lecturas borradas (eliminado_en no nulo)", async () => {
+  const { f, pedidas } = fetchFalso([[]]);
+  const a = almacenRest({ url: "http://kong:8000", servicio: "S", fetch: f });
+  await a.metricas("HUGO", "2026-12-08T00:00:00.000Z", null);
+  const q = pedidas[0].url.searchParams;
+  assertEquals(q.get("eliminado_en"), "is.null");
+  assertEquals(q.get("metrica.eliminado_en"), "is.null");
+});

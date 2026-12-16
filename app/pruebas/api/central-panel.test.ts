@@ -9,6 +9,7 @@ import { fijarFabricaCentral } from "@/lib/central/cliente";
 import * as sesion from "@/app/api/sesion/route";
 import * as panel from "@/app/api/central/panel/route";
 import * as publicado from "@/app/api/central/publicado/route";
+import { diaLocalDe } from "@/lib/central/panel";
 
 let doble: DobleCentral;
 let pedidas: { nombre: string; args: Record<string, unknown> }[];
@@ -46,13 +47,21 @@ function rpcDoble(nombre: string, args: Record<string, unknown>) {
       error: null,
     };
   }
+  if (nombre === "vistas_por_dia") {
+    if (!conVistasPorDia) return { data: null, error: { message: "Could not find the function public.vistas_por_dia", code: "PGRST202" } };
+    const c = args.cortes as string[];
+    return { data: c.slice(0, -1).map((d, i) => ({ n: i + 1, desde: d, hasta: c[i + 1], vistas: args.solo_trial ? 11000 : 16000 })), error: null };
+  }
   return { data: null, error: { message: `función desconocida ${nombre}`, code: "42883" } };
 }
+/** false: un central sin la migración de vistas_por_dia (la app vuelve a una metricas_por por día). */
+let conVistasPorDia = true;
 
 beforeEach(() => {
   prepararApp();
   activarModoCentral();
   pedidas = [];
+  conVistasPorDia = true;
   doble = new DobleCentral();
   doble.usuario(MATEO);
   doble.cliente(ID_HUGO, "Hugo · Digital Guidance");
@@ -140,10 +149,38 @@ describe("GET /api/central/panel · portada C1", () => {
 
   it("«semana» y «mes»: los KPIs en 7 y 30 días, comparados con los 7 y 30 anteriores", async () => {
     await pedir("?periodo=semana");
-    expect(ventanasKpis().filter((v) => v === 7 * 24 * HORA)).toHaveLength(4);
+    expect(ventanasKpis().filter((v) => v === 7 * 24 * HORA)).toHaveLength(2);
     pedidas = [];
     await pedir("?periodo=mes");
-    expect(ventanasKpis().filter((v) => v === 30 * 24 * HORA)).toHaveLength(4);
+    expect(ventanasKpis().filter((v) => v === 30 * 24 * HORA)).toHaveLength(2);
+  });
+
+  it("las vistas de los 14 días salen de una sola vistas_por_dia con 15 cortes, y ninguna llamada se repite", async () => {
+    doble.membresia(MATEO.id, ID_HUGO, "director");
+    for (const consulta of ["", "?periodo=ayer", "?periodo=semana", "?periodo=mes", "?periodo=todo", "?trial=1"]) {
+      pedidas = [];
+      const { r, d } = await pedir(consulta);
+      expect(r.status).toBe(200);
+      const v = pedidas.filter((p) => p.nombre === "vistas_por_dia");
+      expect(v).toHaveLength(1);
+      const cortes = v[0].args.cortes as string[];
+      expect(cortes).toHaveLength(15);
+      expect(v[0].args.solo_trial).toBe(consulta === "?trial=1");
+      expect((d.vistas_dia as unknown as { dia: string }[]).map((x) => x.dia)).toEqual(cortes.slice(0, -1).map((c) => diaLocalDe(new Date(c))));
+      const firmas = pedidas.map((p) => JSON.stringify([p.nombre, p.args]));
+      expect(new Set(firmas).size, consulta).toBe(firmas.length);
+      expect(pedidas.length, consulta).toBeLessThanOrEqual(13);
+    }
+  });
+
+  it("con un central sin vistas_por_dia, las vistas por día salen como antes (una metricas_por por día)", async () => {
+    conVistasPorDia = false;
+    const { r, d } = await pedir();
+    expect(r.status).toBe(200);
+    const dias = d.vistas_dia as unknown as { vistas: number }[];
+    expect(dias).toHaveLength(14);
+    expect(dias.every((x) => x.vistas === 16000)).toBe(true);
+    expect(pedidas.filter((p) => p.nombre === "metricas_por" && p.args.por === "publicacion").length).toBeGreaterThanOrEqual(14);
   });
 
   it("«todo»: desde siempre y sin comparación", async () => {

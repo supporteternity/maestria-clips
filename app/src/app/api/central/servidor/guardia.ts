@@ -17,6 +17,8 @@ export interface SesionServidor {
   /** Marca local (modo local) o cliente activo (modo central), para Logs. Puede faltar en modo central. */
   marca_id: string | null;
   modo: "local" | "central";
+  /** Access token del central (solo en modo central): para leer version_esquema_actual() con la sesión. */
+  access?: string;
 }
 
 async function rolCentral(access: string): Promise<Rol | null> {
@@ -42,7 +44,7 @@ export function conSuperadminServidor(tipo: string, manejador: (req: Request, s:
   });
   const central = conSesionCentral(async (req, s) => {
     if (!puede(await rolCentral(s.access), "ajustes_globales")) throw SIN_PERMISO();
-    const respuesta = await manejador(req, { db: s.db, persona_id: s.persona_id, marca_id: s.cliente_activo, modo: "central" });
+    const respuesta = await manejador(req, { db: s.db, persona_id: s.persona_id, marca_id: s.cliente_activo, modo: "central", access: s.access });
     if (req.method !== "GET" && s.cliente_activo) {
       registrarActividad(s.db, {
         marca_id: s.cliente_activo,

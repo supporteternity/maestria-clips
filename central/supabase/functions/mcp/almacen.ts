@@ -38,6 +38,9 @@ export function almacenRest(o: OpcionesRest): Almacen {
       const filas = await leer<Fila>("publicacion", {
         cliente_id: `eq.${cliente}`,
         publicada_en: `gte.${desde}`,
+        // Lo borrado (publicación o lectura) no cuenta; en la lectura, el filtro va sobre las filas incrustadas.
+        eliminado_en: "is.null",
+        "metrica.eliminado_en": "is.null",
         ...(soloPersona ? { persona_id: `eq.${soloPersona}` } : {}),
         select: "id,tipo,persona_id,cuenta_social_id,publicada_en,metrica(leida_en,vistas,likes,comentarios,compartidos)",
         "metrica.order": "leida_en.desc",

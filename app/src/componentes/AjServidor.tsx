@@ -5,7 +5,7 @@
 // negando con 403 (guardia.ts) y, si aun así llega, la sección no se pinta.
 // El token nunca vuelve del servidor: aquí solo se escribe y se manda una vez.
 import { useCallback, useEffect, useState } from "react";
-import { Database, ExternalLink, KeyRound, RefreshCw, Server, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { ArrowUpFromLine, Database, ExternalLink, KeyRound, RefreshCw, Server, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { puede } from "@/lib/permisos";
 import { ROLES, type Rol } from "@/lib/central/tipos";
@@ -22,6 +22,8 @@ export interface EstadoServidor {
   token_guardado: boolean;
   activo: boolean;
   primera_cuenta_pendiente: boolean;
+  /** V2-FR-095: versión del esquema del central frente a la del paquete (null o ausente: no se sabe). */
+  esquema?: { actual: string | null; app: string | null; viejo: boolean } | null;
 }
 
 interface Previa {
@@ -34,17 +36,18 @@ interface Previa {
   funciones_sql: string[];
   cron: string[];
   secretos: string[];
+  lectura_horaria: { destino: string; secreto: string; pendiente: boolean; sin_comprobar: string[] } | null;
   al_dia: boolean;
 }
 
-export type PasoServidor = "entorno" | "token" | "preparar" | "primera_cuenta" | "actualizar" | "listo" | "listo_sin_token";
+export type PasoServidor = "entorno" | "token" | "preparar" | "primera_cuenta" | "actualizar" | "actualizar_sin_token" | "listo" | "listo_sin_token";
 
 /** Qué enseña la sección según el estado guardado y (si se leyó) la vista previa. */
 export function pasoServidor(e: EstadoServidor, previa: { al_dia: boolean } | null): PasoServidor {
   if (e.origen === "entorno") return "entorno";
   if (e.primera_cuenta_pendiente) return "primera_cuenta";
   if (e.activo) {
-    if (!e.token_guardado) return "listo_sin_token";
+    if (!e.token_guardado) return e.esquema?.viejo ? "actualizar_sin_token" : "listo_sin_token";
     return previa && !previa.al_dia ? "actualizar" : "listo";
   }
   return e.token_guardado ? "preparar" : "token";
@@ -81,6 +84,64 @@ export async function leerEstadoServidor(): Promise<{ oculto: true } | { estado:
     return { fallo: r.error };
   }
   return { estado: r.datos };
+}
+
+interface PreviaV1 {
+  de_v1: boolean;
+  marca: { id: string; nombre: string } | null;
+  cuentas: number;
+  publicaciones: number;
+  metricas: number;
+}
+
+/**
+ * V2-FR-005: «Pasar mis datos de la v1» (solo modo central y superadmin: la API lo vuelve a comprobar). Vista previa
+ * con GET /api/central/migrar y, solo tras marcar la confirmación, POST. Sin datos de la v1 en este equipo, no sale.
+ */
+export function PasarV1() {
+  const { t } = useIdioma();
+  const [previa, setPrevia] = useState<PreviaV1 | null>(null);
+  const [confirmado, setConfirmado] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [fallo, setFallo] = useState<string | null>(null);
+  const [hecho, setHecho] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void llamar<PreviaV1>("/api/central/migrar").then((r) => vivo && !r.error && setPrevia(r.datos));
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  if (!previa?.de_v1 || !previa.marca) return null;
+  const cifras = { marca: previa.marca.nombre, c: previa.cuentas, p: previa.publicaciones, m: previa.metricas };
+  async function pasar() {
+    setFallo(null);
+    setOcupado(true);
+    const r = await llamar<{ cuentas: number; publicaciones: number; metricas: number }>("/api/central/migrar", { metodo: "POST", cuerpo: { marca_id: previa?.marca?.id } });
+    setOcupado(false);
+    setConfirmado(false);
+    if (r.error) return setFallo(r.error.codigo === "error_red" && !r.error.mensaje ? t("app.error_red") : r.error.mensaje);
+    setHecho(t("v2.f1b.v1_hecho", { c: r.datos.cuentas, p: r.datos.publicaciones, m: r.datos.metricas }));
+  }
+  return (
+    <div className="flex flex-col gap-3 border-t border-[var(--borde)] pt-3" data-pasar-v1>
+      <span className="titulo-seccion flex items-center gap-2"><ArrowUpFromLine className="i14" />{t("v2.f1b.v1_titulo")}</span>
+      <span className="sub">{t("v2.f1b.v1_previa", cifras)}</span>
+      <span className="sub">{t("v2.f1b.v1_nota")}</span>
+      <label className="flex items-start gap-2">
+        <input type="checkbox" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} />
+        <span>{t("v2.f1b.v1_confirmar")}</span>
+      </label>
+      <div className="fila">
+        <span className="sp" />
+        <button className="btn btn-primario" onClick={() => void pasar()} disabled={!confirmado || ocupado}>
+          <ArrowUpFromLine />{ocupado ? t("v2.f1b.v1_pasando") : t("v2.f1b.v1_boton")}
+        </button>
+      </div>
+      {fallo && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{fallo}</p>}
+      {hecho && <p role="status" className="aviso-caja info">{hecho}</p>}
+    </div>
+  );
 }
 
 export function AjServidor() {
@@ -128,14 +189,26 @@ export function AjServidor() {
     setFallo(null);
     setAviso(null);
     setOcupado("token");
-    const r = await llamar<EstadoServidor & { sobran: string[] }>("/api/central/servidor", { metodo: "PUT", cuerpo: { token, ref } });
+    const r = await llamar<EstadoServidor & { sobran: string[]; escritura_sin_comprobar?: string[] }>("/api/central/servidor", { metodo: "PUT", cuerpo: { token, ref } });
     setOcupado(null);
     setToken(""); // el token no se queda en la pantalla
     if (r.error) return setFallo(mensaje(r.error));
     setEstado(r.datos);
     const sobran = r.datos.sobran.map((s) => t(`v2.f1b.sobra_${s}` as ClaveTexto)).join(", ");
-    setAviso(sobran ? `${t("v2.f1b.token_guardado", { ref: r.datos.ref ?? "" })} ${t("v2.f1b.sobra", { que: sobran })}` : t("v2.f1b.token_guardado", { ref: r.datos.ref ?? "" }));
+    // V2-FR-091: la lectura sí se comprobó; la escritura no se puede probar sin cambiar el proyecto.
+    const escritura = (r.datos.escritura_sin_comprobar ?? []).map((p) => t(`v2.f1b.permiso_${p}` as ClaveTexto)).join(", ");
+    setAviso(
+      [
+        t("v2.f1b.token_guardado", { ref: r.datos.ref ?? "" }),
+        sobran ? t("v2.f1b.sobra", { que: sobran }) : "",
+        escritura ? t("v2.f1b.escritura_al_preparar", { que: escritura }) : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
     setPrevia(null);
+    // Ya en uso (se pegó el token para actualizar, V2-FR-095): se mira enseguida qué falta.
+    if (r.datos.activo && r.datos.origen !== "entorno") void leerPrevia();
   }
 
   async function borrarToken() {
@@ -151,11 +224,15 @@ export function AjServidor() {
     setFallo(null);
     setAviso(null);
     setOcupado("preparar");
-    const r = await llamar<{ migraciones: string[]; funciones: string[] }>("/api/central/servidor/preparar", { metodo: "POST", cuerpo: { confirmar: true } });
+    const r = await llamar<{ migraciones: string[]; funciones: string[]; lectura_horaria?: string }>("/api/central/servidor/preparar", { metodo: "POST", cuerpo: { confirmar: true } });
     setOcupado(null);
     setConfirmado(false);
     if (r.error) return setFallo(mensaje(r.error));
-    setAviso(t("v2.f1b.preparado", { m: r.datos.migraciones.length, f: r.datos.funciones.length }));
+    setAviso(
+      r.datos.lectura_horaria === "fijada"
+        ? `${t("v2.f1b.preparado", { m: r.datos.migraciones.length, f: r.datos.funciones.length })} ${t("v2.f1b.metricas_fijada")}`
+        : t("v2.f1b.preparado", { m: r.datos.migraciones.length, f: r.datos.funciones.length }),
+    );
     setPrevia(null);
     await cargar();
   }
@@ -190,7 +267,15 @@ export function AjServidor() {
                 : t("v2.f1b.estado_local")}
           </p>
 
-          {(paso === "token" || paso === "listo_sin_token") && (
+          {paso === "actualizar_sin_token" && estado.esquema && (
+            <div className="flex flex-col gap-1.5" data-actualizar-sin-token>
+              <p role="status" className="aviso-caja">{t("v2.f1b.actualizar_aviso")}</p>
+              <span className="sub">{t("v2.f1b.version", { actual: estado.esquema.actual ?? t("v2.f1b.version_ninguna"), app: estado.esquema.app ?? t("v2.f1b.version_ninguna") })}</span>
+              <span className="sub">{t("v2.f1b.actualizar_pide_token")}</span>
+            </div>
+          )}
+
+          {(paso === "token" || paso === "listo_sin_token" || paso === "actualizar_sin_token") && (
             <>
               <div className="flex flex-col gap-1.5">
                 <span className="titulo-seccion flex items-center gap-2"><ShieldCheck className="i14" />{t("v2.f1b.paso1")}</span>
@@ -246,6 +331,22 @@ export function AjServidor() {
                     <Lista titulo="v2.f1b.previa_edge" cosas={previa.funciones_edge} />
                     <Lista titulo="v2.f1b.previa_secretos" cosas={previa.secretos} />
                   </div>
+                  {previa.lectura_horaria && (
+                    <div className="flex flex-col gap-1" data-previa-metricas>
+                      <span className={ET}>{t("v2.f1b.metricas_titulo")}</span>
+                      <span className="sub [overflow-wrap:anywhere]">
+                        {previa.lectura_horaria.pendiente
+                          ? t("v2.f1b.metricas_pendiente", { secreto: previa.lectura_horaria.secreto, destino: previa.lectura_horaria.destino })
+                          : t("v2.f1b.metricas_lista")}
+                      </span>
+                      {previa.lectura_horaria.pendiente && previa.lectura_horaria.sin_comprobar.length > 0 && (
+                        <span className="sub">
+                          {t("v2.f1b.metricas_sin_comprobar")}{" "}
+                          {previa.lectura_horaria.sin_comprobar.map((c) => t(`v2.f1b.metricas_sc_${c}` as ClaveTexto)).join(" ")}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {previa.al_dia ? (
                     <p role="status" className="aviso-caja info">{t("v2.f1b.al_dia")}</p>
                   ) : (
@@ -307,6 +408,7 @@ export function AjServidor() {
 
           {fallo && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{fallo}</p>}
           {aviso && <p role="status" className="aviso-caja info [overflow-wrap:anywhere]">{aviso}</p>}
+          {estado.modo === "central" && <PasarV1 />}
           {aviso === t("v2.f1b.cuenta_creada") && (
             <a className="btn btn-primario self-start" href="/bienvenida">{t("v2.f1b.ir_entrar")}</a>
           )}

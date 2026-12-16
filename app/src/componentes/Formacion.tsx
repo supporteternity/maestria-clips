@@ -2,9 +2,10 @@
 // F9 · pantalla Formación (V.formacion de la maqueta v2): lecciones a la izquierda; a la derecha, la elegida con su vídeo
 // de Bunny (enlace pegado, la app nunca llama a Bunny), Resumen / Paso a paso / Mapa y «Marcar como vista».
 // «Nueva lección» para superadmin, admin y admin de clippers. Datos: /api/central/formacion (la RLS del central manda).
+// V2-FR-070 (R4): los mismos roles editan y borran (borrado lógico) cada lección; las de todos, solo el superadmin.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronRight, Circle, CircleCheck, CirclePlay, ExternalLink, GraduationCap, Plus, RotateCcw, X } from "lucide-react";
+import { Check, ChevronRight, Circle, CircleCheck, CirclePlay, ExternalLink, GraduationCap, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import type { ClaveTexto } from "@/i18n/textos";
 import { llamar } from "@/lib/llamar";
 import type { ErrorApi } from "@/lib/errores-ui";
@@ -41,6 +42,14 @@ export function cuerpoLeccion(f: FormLeccion) {
     para_todos: f.para_todos,
   };
 }
+
+/** El formulario relleno con una lección (para «Editar»). */
+export function formDeLeccion(l: Leccion): FormLeccion {
+  return { titulo: l.titulo, duracion: l.duracion, video_url: l.video_url ?? "", resumen: l.resumen, pasos: l.pasos.join("\n"), mapa: l.mapa.join("\n"), para_todos: false };
+}
+
+/** ¿Puede este rol editar o borrar esta lección? Como la RLS (crea_lecciones): las de todos, solo el superadmin. */
+const tocable = (d: DatosFormacion, l: Leccion) => d.puede_crear && (l.cliente_id !== null || d.rol === "superadmin");
 
 const BOTON_LECCION = "flex w-full items-center gap-[9px] rounded-[10px] px-[10px] py-2 text-left text-[13.5px] text-[var(--texto-2)] hover:bg-[rgb(43_89_209/.07)]";
 const BOTON_LECCION_ON = "!bg-[var(--primario-suave)] !text-[var(--primario)] font-semibold";
@@ -122,6 +131,11 @@ export function FormacionCuerpo({
   alMarcar,
   alNueva,
   marcando,
+  alEditar,
+  porBorrar = null,
+  alPedirBorrar,
+  alBorrar,
+  borrando = false,
 }: {
   datos: DatosFormacion;
   elegida: string | null;
@@ -131,6 +145,13 @@ export function FormacionCuerpo({
   alMarcar: (id: string) => void;
   alNueva: () => void;
   marcando: boolean;
+  alEditar?: (l: Leccion) => void;
+  /** Lección que espera el «Sí, borrar». */
+  porBorrar?: string | null;
+  /** Pide borrar (con el id) o cancela (null). */
+  alPedirBorrar?: (id: string | null) => void;
+  alBorrar?: (id: string) => void;
+  borrando?: boolean;
 }) {
   const { t } = useIdioma();
   const leccion = datos.lecciones.find((l) => l.id === elegida) ?? datos.lecciones[0] ?? null;
@@ -184,7 +205,26 @@ export function FormacionCuerpo({
           <div role="tabpanel">
             <ParteLeccion leccion={leccion} pestana={pestana} />
           </div>
+          {porBorrar === leccion.id && alBorrar && alPedirBorrar && (
+            <div role="alertdialog" aria-labelledby="borrar-leccion-pregunta" className="aviso-caja mt-3 flex flex-wrap items-center gap-3">
+              <span id="borrar-leccion-pregunta" className="flex-1">{t("v2.f9.borrar_pregunta", { titulo: leccion.titulo })}</span>
+              <button type="button" className="btn btn-borde btn-peq" onClick={() => alPedirBorrar(null)}>{t("v2.f9.cancelar")}</button>
+              <button type="button" className="btn btn-primario btn-peq" disabled={borrando} onClick={() => alBorrar(leccion.id)}>{t("v2.f9.borrar_si")}</button>
+            </div>
+          )}
           <div className="fila" style={{ marginTop: 18 }}>
+            {tocable(datos, leccion) && alEditar && alPedirBorrar && (
+              <>
+                <button type="button" className="btn btn-borde btn-peq" onClick={() => alEditar(leccion)}>
+                  <Pencil aria-hidden="true" />
+                  {t("v2.f9.editar")}
+                </button>
+                <button type="button" className="btn btn-borde btn-peq" disabled={borrando} onClick={() => alPedirBorrar(leccion.id)}>
+                  <Trash2 aria-hidden="true" />
+                  {t("v2.f9.borrar")}
+                </button>
+              </>
+            )}
             <span className="sp" />
             {leccion.vista ? (
               <span className="chip ok"><Check aria-hidden="true" className="i14" />{t("v2.f9.ya_vista")}</span>
@@ -203,9 +243,10 @@ export function FormacionCuerpo({
 
 const FORM_VACIO: FormLeccion = { titulo: "", duracion: "", video_url: "", resumen: "", pasos: "", mapa: "", para_todos: false };
 
-function NuevaLeccion({ datos, alCerrar, alCrear }: { datos: DatosFormacion; alCerrar: () => void; alCrear: (l: Leccion) => void }) {
+/** «Nueva lección» o, con `leccion`, «Editar lección» (PATCH; el cliente de la lección no cambia). */
+function NuevaLeccion({ datos, leccion, alCerrar, alCrear }: { datos: DatosFormacion; leccion?: Leccion; alCerrar: () => void; alCrear: (l: Leccion) => void }) {
   const { t } = useIdioma();
-  const [f, setF] = useState<FormLeccion>(FORM_VACIO);
+  const [f, setF] = useState<FormLeccion>(leccion ? formDeLeccion(leccion) : FORM_VACIO);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<ErrorApi | null>(null);
   const primero = useRef<HTMLInputElement>(null);
@@ -217,7 +258,10 @@ function NuevaLeccion({ datos, alCerrar, alCrear }: { datos: DatosFormacion; alC
     e.preventDefault();
     setEnviando(true);
     setError(null);
-    const r = await llamar<{ leccion: Leccion }>("/api/central/formacion", { metodo: "POST", cuerpo: cuerpoLeccion(f) });
+    const { para_todos, ...cambios } = cuerpoLeccion(f);
+    const r = leccion
+      ? await llamar<{ leccion: Leccion }>(`/api/central/formacion/${encodeURIComponent(leccion.id)}`, { metodo: "PATCH", cuerpo: cambios })
+      : await llamar<{ leccion: Leccion }>("/api/central/formacion", { metodo: "POST", cuerpo: { ...cambios, para_todos } });
     setEnviando(false);
     if (r.error) setError(r.error);
     else alCrear(r.datos.leccion);
@@ -228,7 +272,7 @@ function NuevaLeccion({ datos, alCerrar, alCrear }: { datos: DatosFormacion; alC
       <form className="ventana" role="dialog" aria-modal="true" aria-labelledby="nueva-leccion-titulo" onSubmit={enviar} onKeyDown={(e) => e.key === "Escape" && alCerrar()}>
         <h2 id="nueva-leccion-titulo">
           <GraduationCap aria-hidden="true" />
-          {t("v2.f9.nueva")}
+          {t(leccion ? "v2.f9.editar_titulo" : "v2.f9.nueva")}
           <button type="button" className="ml-auto grid h-[34px] w-[34px] place-items-center rounded-full border border-[var(--borde-fuerte)]" aria-label={t("v2.f9.cerrar")} onClick={alCerrar}>
             <X aria-hidden="true" className="!h-3.5 !w-3.5" />
           </button>
@@ -248,7 +292,7 @@ function NuevaLeccion({ datos, alCerrar, alCrear }: { datos: DatosFormacion; alC
         <label className="et" htmlFor="leccion-mapa">{t("v2.f9.form_mapa")}</label>
         <textarea id="leccion-mapa" rows={3} value={f.mapa} onChange={campo("mapa")} aria-describedby="leccion-mapa-ayuda" />
         <p id="leccion-mapa-ayuda" className="sub mt-1 text-[12px]">{t("v2.f9.form_mapa_ayuda")}</p>
-        {datos.rol === "superadmin" ? (
+        {leccion ? null : datos.rol === "superadmin" ? (
           <label className="mt-3 flex items-center gap-2">
             <input type="checkbox" style={{ width: "auto" }} checked={f.para_todos} onChange={(e) => setF((x) => ({ ...x, para_todos: e.target.checked }))} />
             {t("v2.f9.para_todos")}
@@ -260,7 +304,7 @@ function NuevaLeccion({ datos, alCerrar, alCrear }: { datos: DatosFormacion; alC
         <div className="fila mt-[18px]">
           <span className="sp" />
           <button type="button" className="btn btn-borde" onClick={alCerrar}>{t("v2.f9.cancelar")}</button>
-          <button type="submit" className="btn btn-primario" disabled={enviando}>{t(enviando ? "v2.f9.creando" : "v2.f9.crear")}</button>
+          <button type="submit" className="btn btn-primario" disabled={enviando}>{t(leccion ? (enviando ? "v2.f9.guardando" : "v2.f9.guardar") : enviando ? "v2.f9.creando" : "v2.f9.crear")}</button>
         </div>
       </form>
     </div>,
@@ -301,6 +345,9 @@ export function Formacion() {
   const [elegida, setElegida] = useState<string | null>(null);
   const [pestana, setPestana] = useState<PestanaLeccion>("resumen");
   const [nueva, setNueva] = useState(false);
+  const [editando, setEditando] = useState<Leccion | null>(null);
+  const [porBorrar, setPorBorrar] = useState<string | null>(null);
+  const [borrando, setBorrando] = useState(false);
   const [marcando, setMarcando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const turno = useRef(0);
@@ -331,6 +378,18 @@ export function Formacion() {
     setAviso(t("v2.f9.marcada"));
   }
 
+  async function borrar(id: string) {
+    setBorrando(true);
+    setAviso(null);
+    const r = await llamar(`/api/central/formacion/${encodeURIComponent(id)}`, { metodo: "DELETE" });
+    setBorrando(false);
+    setPorBorrar(null);
+    if (r.error) return setAviso(r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje);
+    setEstado((e) => ("datos" in e ? { ...e, datos: { ...e.datos, lecciones: e.datos.lecciones.filter((l) => l.id !== id) } } : e));
+    setElegida(null);
+    setAviso(t("v2.f9.borrada"));
+  }
+
   let cuerpo: React.ReactNode;
   if (estado.cargando) {
     cuerpo = <Esqueleto filas={4} />;
@@ -355,11 +414,30 @@ export function Formacion() {
             setElegida(id);
             setPestana("resumen");
             setAviso(null);
+            setPorBorrar(null);
           }}
           alPestana={setPestana}
           alMarcar={(id) => void marcar(id)}
           alNueva={() => setNueva(true)}
+          alEditar={setEditando}
+          porBorrar={porBorrar}
+          alPedirBorrar={setPorBorrar}
+          alBorrar={(id) => void borrar(id)}
+          borrando={borrando}
         />
+        {editando && (
+          <NuevaLeccion
+            datos={d}
+            leccion={editando}
+            alCerrar={() => setEditando(null)}
+            alCrear={(l) => {
+              setEditando(null);
+              // La respuesta no sabe si quien edita ya la vio: se conserva lo que había.
+              setEstado({ cargando: false, datos: { ...d, lecciones: d.lecciones.map((x) => (x.id === l.id ? { ...l, vista: x.vista } : x)) } });
+              setAviso(t("v2.f9.editada"));
+            }}
+          />
+        )}
         {nueva && (
           <NuevaLeccion
             datos={d}

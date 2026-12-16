@@ -40,7 +40,7 @@ export function ACuentas() {
   const [fallo, setFallo] = useState<string | null>(null);
   const [hecha, setHecha] = useState<string | null>(null);
   const ubicaciones = useCarga<{ ubicaciones: Ubicacion[] }>("/api/ubicaciones");
-  const marca = useCarga<{ ubicacion_defecto_id: string | null }>("/api/marca");
+  const marca = useCarga<{ ubicacion_defecto_id: string | null; nombre?: string }>("/api/marca");
   const [campos, setCampos] = useState<CamposUbicacion>(CAMPOS_VACIOS);
   const [guardandoUbi, setGuardandoUbi] = useState(false);
 
@@ -117,6 +117,7 @@ export function ACuentas() {
         <CuentasCentral
           cuentas={lista}
           central={central}
+          cliente={marca.carga.cargando ? null : (marca.carga.datos?.nombre ?? null)}
           soloLectura={soloLectura}
           opciones={opciones}
           ubicaciones={ubis}
@@ -283,6 +284,7 @@ export function ACuentas() {
 function CuentasCentral({
   cuentas,
   central,
+  cliente,
   soloLectura,
   opciones,
   ubicaciones,
@@ -291,6 +293,8 @@ function CuentasCentral({
 }: {
   cuentas: Cuenta[];
   central: DatosCentral;
+  /** Nombre del cliente activo (su marca local se llama igual); null si no se sabe. */
+  cliente: string | null;
   soloLectura: boolean;
   opciones: React.ReactNode;
   ubicaciones: Ubicacion[];
@@ -364,11 +368,13 @@ function CuentasCentral({
           <p className="vacio">{t(filtro ? "v2.f3a.vacio_red" : "v2.f3a.vacio")}</p>
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="min-w-[760px]">
+            <table className="min-w-[900px]">
               <thead>
                 <tr>
                   <th scope="col">{t("v2.f3a.col_cuenta")}</th>
+                  <th scope="col">{t("v2.f3a.col_cliente")}</th>
                   <th scope="col">{t("v2.f3a.col_clipper")}</th>
+                  <th scope="col">{t("v2.f3a.col_seguidores")}</th>
                   <th scope="col">{t("v2.f3a.col_ubicacion")}</th>
                   <th scope="col">{t("v2.f3a.col_estado")}</th>
                   {!soloLectura && <th scope="col"><span className="sr-only">{t("v2.f3a.col_acciones")}</span></th>}
@@ -408,6 +414,7 @@ function CuentasCentral({
                           <span className="mt-1 block"><span className="chip aviso !whitespace-normal">{t("a.cue_sin_zernio")}</span></span>
                         ))}
                     </td>
+                    <td data-cliente>{cliente || "—"}</td>
                     <td>
                       {gestiona ? (
                         <select
@@ -424,6 +431,8 @@ function CuentasCentral({
                         <span>{c.clipper_id ? (nombres.get(c.clipper_id) ?? "—") : t("v2.f3a.sin_asignar")}</span>
                       )}
                     </td>
+                    {/* Los seguidores no se guardan en la base local ni en el central (solo Zernio los sabe). */}
+                    <td className="sub" data-seguidores>—</td>
                     {central.ubicacion_modo === "global" ? (
                       <td className="sub" data-ubicacion-global>{t("v2.f3a.ubi_global")}</td>
                     ) : (

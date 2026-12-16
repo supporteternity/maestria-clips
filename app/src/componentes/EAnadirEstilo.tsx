@@ -1,6 +1,7 @@
 "use client";
 // «Añadir estilo» en Estilos (B6 opción A, regla 26): formulario multipart a POST /api/estilos. Sin transcripción, la API la hace
 // con la muestra (202 + trabajo) y aquí se sigue con SeguirTrabajo. El estilo queda pendiente de validar: no se valida solo.
+// T1 (V2-FR-060): en modo central se elige su carpeta del menú (Viral por defecto o «+ Nueva carpeta»).
 import { useRef, useState } from "react";
 import type { TrabajoVisto } from "@/lib/seguir-trabajo";
 import { errorDeResultado } from "@/lib/pantallas-b";
@@ -9,6 +10,8 @@ import { SeguirTrabajo } from "./SeguirTrabajo";
 import { useIdioma } from "./Idioma";
 import { Palette, Plus, Upload } from "lucide-react";
 import { traducirError, type ErrorApi } from "@/lib/errores-ui";
+import { carpetaElegida, CARPETA_POR_DEFECTO } from "@/lib/estilos-carpetas";
+import { ElegirCarpeta, useCarpetasDeEstilos, type EleccionCarpeta } from "./EEstilosCarpetas";
 
 type Respuesta = { estilo: EstiloLista; trabajo_id?: string } | { error?: ErrorApi };
 
@@ -33,9 +36,13 @@ export function EAnadirEstilo({ alCambiar }: { alCambiar: () => void }) {
   const [fallo, setFallo] = useState<string | null>(null);
   const [hechos, setHechos] = useState<Hecho[]>([]);
   const formulario = useRef<HTMLFormElement>(null);
+  const carpetas = useCarpetasDeEstilos();
+  const [carpeta, setCarpeta] = useState<EleccionCarpeta>({ seleccion: CARPETA_POR_DEFECTO, nueva: "" });
+  const conCarpeta = carpetas?.central === true;
+  const carpetaLista = conCarpeta ? carpetaElegida(carpeta.seleccion, carpeta.nueva) : null;
   const muestraElegida = useRef<File | null>(null);
 
-  const datos = { nombre, spec, muestra, transcripcion, capturas, duracionMuestra };
+  const datos = { nombre, spec, muestra, transcripcion, capturas, duracionMuestra, carpeta: carpetaLista };
   const problemas = problemasEstilo(datos);
   // Los avisos de nombre y archivos que faltan solo se enseñan si se intenta enviar; los de tamaño, en cuanto se eligen.
   const [intentado, setIntentado] = useState(false);
@@ -57,6 +64,7 @@ export function EAnadirEstilo({ alCambiar }: { alCambiar: () => void }) {
     muestraElegida.current = null;
     setTranscripcion(null);
     setCapturas([]);
+    setCarpeta({ seleccion: CARPETA_POR_DEFECTO, nueva: "" });
     setIntentado(false);
     formulario.current?.reset();
   }
@@ -66,6 +74,7 @@ export function EAnadirEstilo({ alCambiar }: { alCambiar: () => void }) {
     setIntentado(true);
     setFallo(null);
     if (problemas.length) return;
+    if (conCarpeta && !carpetaLista) return setFallo(t("v2.f7.nueva_mal"));
     setEnviando(true);
     let estado = 0;
     let json: Respuesta | null = null;
@@ -125,6 +134,12 @@ export function EAnadirEstilo({ alCambiar }: { alCambiar: () => void }) {
         <form ref={formulario} onSubmit={enviar} className="mt-2 flex flex-col" noValidate>
           <label className="et" htmlFor="estilo-nombre">{t("e.add_nombre")}</label>
           <input id="estilo-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} autoComplete="off" />
+          {conCarpeta && (
+            <>
+              <ElegirCarpeta id="estilo-carpeta" rutas={carpetas.rutas} valor={carpeta} alCambiar={setCarpeta} disabled={enviando} />
+              <p className="sub mt-1">{t("v2.f7.carpeta_ayuda")}</p>
+            </>
+          )}
           <div className="grid gap-x-3 sm:grid-cols-2">
             {campoArchivo("estilo-spec", "e.add_spec", "e.add_spec_ayuda", "application/json,.json", (f) => setSpec(f?.[0] ?? null))}
             {campoArchivo("estilo-muestra", "e.add_muestra", "e.add_muestra_ayuda", "video/mp4,.mp4", (f) => elegirMuestra(f?.[0] ?? null))}

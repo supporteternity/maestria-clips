@@ -16,6 +16,12 @@ export function yaConfigurada(conexiones: { servicio: string; estado: string }[]
   return conexiones.some((c) => c.servicio === "claude" && c.estado === "probada");
 }
 
+/** A dónde va /bienvenida tras entrar o con la sesión ya abierta. En modo central, siempre a Inicio: allí se encarga el
+ *  onboarding de la v2 (OnboardingV2) y los pasos de la v1 no se pintan debajo de su modal. En local, como antes. */
+export function destinoTrasEntrar(modo: string | undefined, configurada: boolean): "inicio" | "conexiones" {
+  return modo === "central" || configurada ? "inicio" : "conexiones";
+}
+
 /** La clave de recuperación solo se enseña una vez: mientras está en pantalla sin marcar «la he guardado», el navegador
  *  avisa antes de recargar o cerrar (hallazgo 2 del recorrido del 12-dic). */
 export function avisarAntesDeSalir(paso: string, hayClave: boolean, guardada: boolean): boolean {
