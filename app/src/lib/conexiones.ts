@@ -153,7 +153,7 @@ export async function probarConexion(db: Database.Database, ids: { marca_id: str
 
   if (servicio === "blender") {
     // Diseño 2026-12-14 fase 4: local, sin internet ni clave. Instalado → el complemento MCP contesta al ping.
-    if (!hayBlender()) return fallar("blender_no_instalado", "No encuentro Blender en este Mac. Instálalo desde blender.org y vuelve a pulsar «Probar».", 409, rutaBlender(), true);
+    if (!hayBlender()) return fallar("blender_no_instalado", "No encuentro Blender en este equipo. Instálalo desde blender.org y vuelve a pulsar «Probar».", 409, rutaBlender(), true);
     // No hace falta tener Blender abierto: si su servidor MCP no contesta, la app lo arranca sin ventana.
     if (!(await asegurarServidorMcp())) {
       const m = "Blender está instalado, pero no se pudo arrancar su conexión MCP en segundo plano. Comprueba que tenga el complemento «MCP for Blender» (Blender → Preferencias → Complementos) y vuelve a pulsar «Probar».";

@@ -31,7 +31,12 @@ def gsap_en_linea() -> str:
 
 def comando() -> list[str]:
     propio = os.environ.get("MCLIPS_HYPERFRAMES")
-    return shlex.split(propio) if propio else list(HYPERFRAMES)
+    # F10 · Windows: las rutas llevan «\\» (shlex en modo POSIX las rompería) y npx es npx.cmd (motor.ejecutable).
+    windows = motor.es_windows()
+    partes = shlex.split(propio, posix=not windows) if propio else list(HYPERFRAMES)
+    if windows:
+        partes = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] == '"' else p for p in partes]
+    return [motor.ejecutable(partes[0]), *partes[1:]] if partes else partes
 
 
 def html_titulo(texto: str, ancho: int) -> str:

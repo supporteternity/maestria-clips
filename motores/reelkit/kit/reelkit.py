@@ -17,9 +17,17 @@ KIT = os.path.dirname(os.path.abspath(__file__))
 HF = ["npx", "--yes", "hyperframes@0.10.10"]
 
 
+def _programa(cmd):
+    # PARCHE Maestria Clips (F10 · Windows): npx es npx.cmd y CreateProcess solo añade «.exe» a un nombre suelto, así
+    # que en Windows va la ruta completa (shutil.which mira PATHEXT). En macOS y Linux, igual que el original.
+    if os.name == "nt" and cmd:
+        return [shutil.which(cmd[0]) or cmd[0], *cmd[1:]]
+    return cmd
+
+
 def run(cmd, **kw):
     print("$", " ".join(cmd))
-    return subprocess.run(cmd, check=True, **kw)
+    return subprocess.run(_programa(cmd), check=True, **kw)
 
 
 def need(tool):
@@ -161,13 +169,13 @@ def cmd_build():
 def cmd_qa():
     need("ffmpeg")
     cmd_build()
-    r = subprocess.run(HF + ["snapshot", "--range", "0,999", "--every", "0.5", "--json"], capture_output=True, text=True)
+    r = subprocess.run(_programa(HF + ["snapshot", "--range", "0,999", "--every", "0.5", "--json"]), capture_output=True, text=True)
     try:
         d = json.loads(r.stdout)["outputDir"]
     except Exception:
         dur = float(re.search(r'data-duration="([\d.]+)"', open("index.html").read()).group(1))
         ts = ",".join(f"{t / 2:.1f}" for t in range(int(dur * 2)))
-        d = json.loads(subprocess.run(HF + ["snapshot", "--at", ts, "--json"], capture_output=True, text=True).stdout)["outputDir"]
+        d = json.loads(subprocess.run(_programa(HF + ["snapshot", "--at", ts, "--json"]), capture_output=True, text=True).stdout)["outputDir"]
     run(["ffmpeg", "-v", "error", "-y", "-pattern_type", "glob", "-i", f"{d}/frame-*.png",
          "-vf", "scale=200:-1,tile=14x4:padding=3:color=red", "-frames:v", "1", "qa_sheet.jpg"])
     print("OK  qa_sheet.jpg (revisa vacíos, textos encimados, márgenes de Instagram)")
@@ -175,7 +183,7 @@ def cmd_qa():
 
 def cmd_render(name="reel"):
     cmd_build()
-    r = subprocess.run(HF + ["check", "--json"], capture_output=True, text=True)
+    r = subprocess.run(_programa(HF + ["check", "--json"]), capture_output=True, text=True)
     if '"ok": false' in r.stdout or '"ok":false' in r.stdout:
         print(r.stdout[-3000:]); sys.exit("check con errores: corrígelos antes de renderizar")
     os.makedirs("renders", exist_ok=True)

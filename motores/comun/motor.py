@@ -226,6 +226,20 @@ def ejecutar(nombre: str, funcion: Callable[[Contexto], None], argv: list[str] |
 
 # --- utilidades para programas externos -------------------------------------------
 
+def es_windows() -> bool:
+    """¿Corre en Windows? Una función para que las pruebas lo simulen en macOS (F10)."""
+    return os.name == "nt"
+
+
+def ejecutable(nombre: str) -> str:
+    """El programa para el primer elemento de una lista de subprocess (F10). En Windows, CreateProcess solo añade «.exe»
+    a un nombre suelto: npx, codex o claude de npm son .cmd y hay que darle la ruta completa (shutil.which mira PATHEXT).
+    En macOS y Linux, el nombre tal cual (como siempre). [sin probar en un PC real]"""
+    if not es_windows():
+        return nombre
+    return shutil.which(nombre) or nombre
+
+
 def exigir_programa(nombre: str) -> str:
     ruta = shutil.which(nombre)
     if ruta is None:
@@ -262,7 +276,9 @@ def entorno_hyperframes() -> dict[str, str]:
 
 def correr(args: list[str], codigo: str, mensaje: str, **kwargs) -> subprocess.CompletedProcess:
     """Ejecuta un programa externo; si falla, lanza ErrorMotor con la cola de stderr como detalle."""
-    exigir_programa(args[0])
+    ruta = exigir_programa(args[0])
+    if es_windows():  # F10: con la ruta completa (npx.cmd, ffmpeg.exe); en macOS, igual que siempre
+        args = [ruta, *args[1:]]
     proc = subprocess.run(args, capture_output=True, **kwargs)
     if proc.returncode != 0:
         err = proc.stderr if isinstance(proc.stderr, str) else (proc.stderr or b"").decode("utf-8", "replace")

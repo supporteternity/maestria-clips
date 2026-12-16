@@ -1,6 +1,8 @@
 // POST /api/marca/archivos: sube PDF, DOCX, TXT o MD de cliente ideal, oferta, competencia o tono (FR-007), de hasta 50 MB (regla 43).
 // Se extrae el texto de TXT y MD tal cual, el de DOCX con `textutil` y el de PDF con PDFKit (por `osascript`), los dos
 // de macOS y sin dependencias. Un DOCX o PDF que no se pueda leer (p. ej. un PDF escaneado) queda con texto_extraido = null.
+// F10 · Windows (y Linux): no hay textutil ni PDFKit. El DOCX se lee en la propia app (lib/docx-texto.ts); el PDF queda
+// guardado sin texto (como uno escaneado): la persona puede pegar el texto en Mi marca. [sin probar en un PC real]
 import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
@@ -9,6 +11,7 @@ import { carpetaDatos } from "@/lib/base";
 import { nuevoId } from "@/lib/ulid";
 import { TIPOS_ARCHIVO_MARCA, MAXIMO_ARCHIVO_MARCA_BYTES } from "@/lib/configuracion-ui";
 import { ahoraIso } from "@/lib/fechas";
+import { textoDeDocxSinTextutil } from "@/lib/docx-texto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,8 +71,9 @@ export const POST = conSesion("marca.subir_archivo", async (req, ctx) => {
   if (!EXTENSIONES.includes(ext)) throw new ErrorApiLocal("datos_invalidos", "Formato no admitido: usa PDF, DOCX, TXT o MD.");
 
   const id = nuevoId();
-  const relativa = path.join("marca", `${id}${ext}`);
-  const absoluta = path.join(carpetaDatos(), relativa);
+  const relativa = path.posix.join("marca", `${id}${ext}`); // en la base, siempre con «/» (también en Windows)
+  const absoluta = path.join(carpetaDatos(), "marca", `${id}${ext}`);
+  const enMac = process.platform === "darwin";
   fs.mkdirSync(path.dirname(absoluta), { recursive: true });
   const bytes = Buffer.from(await archivo.arrayBuffer());
   fs.writeFileSync(absoluta, bytes);
@@ -77,8 +81,10 @@ export const POST = conSesion("marca.subir_archivo", async (req, ctx) => {
     ext === ".txt" || ext === ".md"
       ? bytes.toString("utf8")
       : ext === ".docx" && esZip(bytes)
-        ? await textoDeDocx(absoluta)
-        : ext === ".pdf" && esPdf(bytes)
+        ? enMac
+          ? await textoDeDocx(absoluta)
+          : textoDeDocxSinTextutil(bytes)
+        : ext === ".pdf" && esPdf(bytes) && enMac
           ? await textoDePdf(absoluta)
           : null;
 

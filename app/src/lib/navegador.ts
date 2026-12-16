@@ -30,6 +30,21 @@ export interface OpcionesBuscar {
   listar?: (carpeta: string) => string[];
   home?: string;
   entorno?: Record<string, string | undefined>;
+  /** Sistema (por defecto, el de este equipo). */
+  plataforma?: NodeJS.Platform;
+}
+
+/** F10 · Windows: Google Chrome en Archivos de programa (64 y 32 bits) o instalado solo para la persona (LOCALAPPDATA). */
+function chromesDeWindows(entorno: Record<string, string | undefined>): string[] {
+  const relativa = path.win32.join("Google", "Chrome", "Application", "chrome.exe");
+  return [entorno.ProgramFiles, entorno["ProgramFiles(x86)"], entorno.LOCALAPPDATA].filter((c): c is string => !!c).map((c) => path.win32.join(c, relativa));
+}
+
+/** Carpeta y ejecutable del Chromium sin ventana de HyperFrames dentro de cada versión, según el sistema. */
+function headlessShell(plataforma: NodeJS.Platform): { carpeta: string; programa: string } {
+  if (plataforma === "win32") return { carpeta: "chrome-headless-shell-win64", programa: "chrome-headless-shell.exe" };
+  if (plataforma === "linux") return { carpeta: "chrome-headless-shell-linux64", programa: "chrome-headless-shell" };
+  return { carpeta: "chrome-headless-shell-mac-arm64", programa: "chrome-headless-shell" };
 }
 
 /** Compara «mac_arm-158.0.8127.88» por sus números. */
@@ -46,11 +61,14 @@ export function buscarNavegador(o: OpcionesBuscar = {}): string | null {
   const listar = o.listar ?? listarCarpeta;
   const entorno = o.entorno ?? process.env;
   const home = o.home ?? os.homedir();
+  const plataforma = o.plataforma ?? process.platform;
+  const rutas = plataforma === "win32" ? path.win32 : path;
   if (entorno.MCLIPS_NAVEGADOR && existe(entorno.MCLIPS_NAVEGADOR)) return entorno.MCLIPS_NAVEGADOR;
-  if (existe(CHROME_MAC)) return CHROME_MAC;
-  const base = path.join(home, ".cache", "hyperframes", "chrome", "chrome-headless-shell");
+  for (const chrome of plataforma === "win32" ? chromesDeWindows(entorno) : [CHROME_MAC]) if (existe(chrome)) return chrome;
+  const base = rutas.join(home, ".cache", "hyperframes", "chrome", "chrome-headless-shell");
+  const shell = headlessShell(plataforma);
   for (const v of [...listar(base)].sort(porVersion).reverse()) {
-    const ruta = path.join(base, v, "chrome-headless-shell-mac-arm64", "chrome-headless-shell");
+    const ruta = rutas.join(base, v, shell.carpeta, shell.programa);
     if (existe(ruta)) return ruta;
   }
   return null;

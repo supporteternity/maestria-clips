@@ -1,6 +1,9 @@
 // Ejecuta un programa local (claude, codex…) sin shell, con tiempo máximo. Inyectable en las pruebas.
-// En Windows (Fase 9) habrá que buscar los .cmd de npm como hace Carrusel Creator Pro: aún no está hecho.
+// En Windows (F10) los .cmd de npm (codex.cmd, claude.cmd si vino por npm) se lanzan por cmd.exe con los argumentos
+// escapados (plataforma.ts, comoLanzar). [sin probar en un PC real]
 import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import { comoLanzar, type OpcionesPlataforma } from './plataforma';
 
 export interface ResultadoEjecucion {
   /** Código de salida; null si no llegó a terminar. */
@@ -17,13 +20,29 @@ export interface ResultadoEjecucion {
 /** `maxBuffer`: bytes de salida como máximo (1 MB si no se dice); el DOM de una página web puede pasar de eso. */
 export type Ejecutor = (programa: string, args: string[], opciones?: { timeoutMs?: number; maxBuffer?: number }) => Promise<ResultadoEjecucion>;
 
-export const ejecutorReal: Ejecutor = (programa, args, opciones = {}) =>
+const esArchivo = (ruta: string) => {
+  try {
+    return fs.statSync(ruta).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** El ejecutor real; plataforma, entorno y `existe` solo se cambian en las pruebas (simular Windows). */
+export const crearEjecutorReal = (o: OpcionesPlataforma & { existe?: (ruta: string) => boolean } = {}): Ejecutor => (programa, args, opciones = {}) =>
   new Promise((resolve) => {
+    const l = comoLanzar(programa, args, { ...o, existe: o.existe ?? esArchivo });
     // stdin se cierra al momento: sin eso, `claude -p` espera 3 s a una entrada que nunca llega («no stdin data received in 3s»).
     const hijo = execFile(
-      programa,
-      args,
-      { timeout: opciones.timeoutMs ?? 15_000, maxBuffer: opciones.maxBuffer ?? 1024 * 1024, windowsHide: true, shell: false },
+      l.archivo,
+      l.args,
+      {
+        timeout: opciones.timeoutMs ?? 15_000,
+        maxBuffer: opciones.maxBuffer ?? 1024 * 1024,
+        windowsHide: true,
+        shell: false,
+        ...(l.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+      },
       (err, stdout, stderr) => {
         const out = `${stdout ?? ''}`.trim();
         const errTexto = `${stderr ?? ''}`.trim();
@@ -39,3 +58,5 @@ export const ejecutorReal: Ejecutor = (programa, args, opciones = {}) =>
     );
     hijo.stdin?.end();
   });
+
+export const ejecutorReal: Ejecutor = crearEjecutorReal();

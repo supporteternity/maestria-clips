@@ -3,8 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { carpetaDatos } from "./base";
+import { esWindows, ordenParaPararArbol, programaPython, type OpcionesPlataforma } from "@/integraciones/comun/plataforma";
 import type { EventoProgreso } from "@/contratos/tipos";
 
 export class ErrorMotorApp extends Error {
@@ -57,9 +58,27 @@ const NOMBRE_SUBCARPETA = /^[a-z0-9_]+$/;
 
 const hijosVivos = new Set<number>();
 let enganchado = false;
-function matarGrupo(pid: number, senal: NodeJS.Signals): void {
+
+/** Cómo se lanza un motor (F10): el Python del sistema y, salvo en Windows (sin grupos de procesos), en su propio grupo. */
+export function lanzamientoMotor(o: OpcionesPlataforma = {}): { programa: string; detached: boolean } {
+  return { programa: programaPython(o), detached: !esWindows(o.plataforma) };
+}
+
+export interface OpcionesMatar {
+  plataforma?: NodeJS.Platform;
+  matar?: (pid: number, senal: NodeJS.Signals) => void;
+  ejecutarSync?: (archivo: string, args: string[]) => void;
+}
+
+/**
+ * Para el motor y todo lo que haya lanzado (python y sus ffmpeg/whisper): en macOS/Linux, la señal a su grupo de
+ * procesos; en Windows, «taskkill /T /F» del árbol (allí no hay grupos ni SIGTERM). Síncrono: sirve también al salir.
+ */
+export function matarGrupo(pid: number, senal: NodeJS.Signals, o: OpcionesMatar = {}): void {
   try {
-    process.kill(-pid, senal); // todo el grupo: python y los ffmpeg/whisper que haya lanzado
+    const orden = ordenParaPararArbol(pid, o.plataforma);
+    if (orden) (o.ejecutarSync ?? ((a, args) => spawnSync(a, args, { windowsHide: true, stdio: "ignore", timeout: 10_000 })))(orden.archivo, orden.args);
+    else (o.matar ?? process.kill)(-pid, senal);
   } catch {
     /* ya terminó */
   }
@@ -115,11 +134,13 @@ export async function ejecutarMotor(p: PedidoMotor): Promise<ResultadoMotor> {
     JSON.stringify({ version_contrato: 1, trabajo_id: p.trabajo_id, motor: p.motor, marca_id: p.marca_id, entradas, opciones: p.opciones ?? {}, carpeta_salida: "salida/" }),
   );
 
-  const hijo = spawn(process.env.MCLIPS_PYTHON || "python3", [script, "--entrada", rutaEntrada], {
+  const lanzamiento = lanzamientoMotor();
+  const hijo = spawn(lanzamiento.programa, [script, "--entrada", rutaEntrada], {
     cwd: raiz,
     env: { ...process.env, MCLIPS_DATOS: carpetaDatos(), ...p.entorno },
     stdio: ["ignore", "pipe", "pipe"],
-    detached: true, // su propio grupo de procesos, para poder matarlo entero
+    detached: lanzamiento.detached, // su propio grupo de procesos, para poder matarlo entero (en Windows, taskkill /T)
+    windowsHide: true,
   });
   if (hijo.pid) {
     hijosVivos.add(hijo.pid);

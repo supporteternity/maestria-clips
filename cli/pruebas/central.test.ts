@@ -143,3 +143,13 @@ describe('sin login de central (modo local, v1)', () => {
     expect(r.llamadas[0].url).toContain('http://127.0.0.1:4317/api/metricas');
   });
 });
+
+describe('F10 · Windows: dónde se guarda el login', () => {
+  it('sin HOME (Windows) usa USERPROFILE; HOME y MCLIPS_CONFIG_DIR siguen mandando', async () => {
+    const { rutaLogin } = await import('../src/central.ts');
+    expect(rutaLogin({ USERPROFILE: 'C:\\Users\\ana' })).toBe(path.join('C:\\Users\\ana', '.mclips', 'central.json'));
+    expect(rutaLogin({ HOME: '/Users/ana', USERPROFILE: 'C:\\Users\\ana' })).toBe(path.join('/Users/ana', '.mclips', 'central.json'));
+    expect(rutaLogin({ MCLIPS_CONFIG_DIR: '/cfg', USERPROFILE: 'C:\\Users\\ana' })).toBe(path.join('/cfg', 'central.json'));
+    expect(rutaLogin({})).toBeNull();
+  });
+});

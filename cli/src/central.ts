@@ -23,7 +23,9 @@ export interface LoginCentral {
 const HOSTS_LOCALES = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 export function rutaLogin(env: Record<string, string | undefined>): string | null {
-  const carpeta = env.MCLIPS_CONFIG_DIR?.trim() || (env.HOME?.trim() ? path.join(env.HOME.trim(), '.mclips') : '');
+  // F10 · Windows: allí la carpeta personal está en USERPROFILE (HOME no suele existir).
+  const personal = env.HOME?.trim() || env.USERPROFILE?.trim() || '';
+  const carpeta = env.MCLIPS_CONFIG_DIR?.trim() || (personal ? path.join(personal, '.mclips') : '');
   return carpeta ? path.join(carpeta, 'central.json') : null;
 }
 
@@ -118,7 +120,7 @@ export async function login(argv: string[], e: EntornoCentral): Promise<number> 
     if (!central) throw new ErrorCentral('falta_dato', 'Falta --central <url> (la dirección de tu central de Maestria Clips).', 2);
     if (!clave?.startsWith('mc_live_')) throw new ErrorCentral('falta_dato', 'Falta la clave mc_live_… (créala el superadmin en «Claude CLI y MCP»).', 2);
     const ruta = rutaLogin(e.env);
-    if (!ruta) throw new ErrorCentral('sin_carpeta', 'No sé dónde guardar el login: falta HOME (o MCLIPS_CONFIG_DIR).', 2);
+    if (!ruta) throw new ErrorCentral('sin_carpeta', 'No sé dónde guardar el login: falta HOME (USERPROFILE en Windows) o MCLIPS_CONFIG_DIR.', 2);
     const nuevo = { central: central.replace(/\/+$/, ''), clave };
     const r = await llamarHerramienta(nuevo, 'clientes', {}, e.fetch ?? (globalThis.fetch as Fetch));
     mkdirSync(path.dirname(ruta), { recursive: true, mode: 0o700 });

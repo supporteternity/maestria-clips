@@ -27,6 +27,22 @@ describe("buscarNavegador", () => {
   });
 });
 
+describe("buscarNavegador en Windows (F10)", () => {
+  const HOME_WIN = "C:\\Users\\ana";
+  const entorno = { ProgramFiles: "C:\\Program Files", "ProgramFiles(x86)": "C:\\Program Files (x86)", LOCALAPPDATA: "C:\\Users\\ana\\AppData\\Local" };
+  const shellWin = "C:\\Users\\ana\\.cache\\hyperframes\\chrome\\chrome-headless-shell\\win64-158.0.8127.88\\chrome-headless-shell-win64\\chrome-headless-shell.exe";
+  it("Google Chrome de Archivos de programa, de x86 o de la persona; nunca la ruta de macOS", () => {
+    const existe = (r: string) => r === "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe" || r === CHROME_MAC;
+    expect(buscarNavegador({ existe, listar: () => [], home: HOME_WIN, entorno, plataforma: "win32" })).toBe("C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe");
+    const soloPersona = (r: string) => r === "C:\\Users\\ana\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe";
+    expect(buscarNavegador({ existe: soloPersona, listar: () => [], home: HOME_WIN, entorno, plataforma: "win32" })).toBe("C:\\Users\\ana\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe");
+  });
+  it("sin Chrome, el chrome-headless-shell.exe de HyperFrames (win64)", () => {
+    const existe = (r: string) => r === shellWin || r === CHROME_MAC;
+    expect(buscarNavegador({ existe, listar: () => ["win64-152.0.7977.30", "win64-158.0.8127.88"], home: HOME_WIN, entorno, plataforma: "win32" })).toBe(shellWin);
+  });
+});
+
 describe("urlCapturable", () => {
   it("solo http(s) con servidor; nada de file:, javascript:, opciones ni espacios", () => {
     expect(urlCapturable("https://www.apple.com/es/iphone/")).toBe("https://www.apple.com/es/iphone/");

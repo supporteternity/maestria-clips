@@ -3,7 +3,7 @@
 Reglas: sin efectos de sonido (assets/sfx, no tenemos derechos), sin ejemplos pesados (examples/apinex) y sin la
 ruta personal de quien hizo el ejemplo. El kit se parchea solo en estos sitios: `cmd_init` (ya no copia sfx), los inicios de los subtítulos (`caption_scene`: ver su prueba, R3-11), la persona a pantalla completa cuando el spec no tiene escenas (`build`, R3-11), `build_audio` (no pone etiquetas <audio> de
 archivos que no existen), el pill del DM de la escena CTA (`data-layout-ignore`: ver su prueba), los textos de la escena CTA (escapados: ver su prueba), los textos normales de las capas de `layers.py` (escapados salvo los campos HTML de spec.md: ver test_textos_de_escenas.py; sus valores de etiqueta, cadenas de la animación y números: ver test_valores_de_escenas.py; los campos HTML de spec.md solo admiten <b> y <span>: `core.html_limitado`, ver test_campos_html.py), el vocabulario de réplica de los estilos copiados (`engine/estilo.py`, 2026-12-14: ver test_estilo_replica.py) y `detect_speech`
-(horas, «Duration: N/A» y silence_start negativo: ver sus pruebas, A4 del 2026-12-10).
+(horas, «Duration: N/A» y silence_start negativo: ver sus pruebas, A4 del 2026-12-10) y `_programa` (F10 · Windows: npx.cmd con su ruta completa; ver comun/pruebas/test_windows.py).
 """
 from __future__ import annotations
 

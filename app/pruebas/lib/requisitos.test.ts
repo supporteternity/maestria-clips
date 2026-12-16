@@ -5,7 +5,7 @@ import path from "node:path";
 import { prepararApp, peticion, cookieDe } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as requisitosRuta from "@/app/api/sistema/requisitos/route";
-import { comprobarRequisitos, fijarEjecutorRequisitos, type Requisito } from "@/lib/requisitos";
+import { cacheNpm, comprobarRequisitos, fijarEjecutorRequisitos, type Requisito } from "@/lib/requisitos";
 import type { Ejecutor, ResultadoEjecucion } from "@/integraciones/comun/ejecutor";
 import { CHROME_MAC } from "@/lib/navegador";
 
@@ -161,6 +161,33 @@ describe("regla 35 · comprobarRequisitos", () => {
     expect(r.como_arreglar).toContain("Instalar Maestria Clips.command");
     expect(llamadas.filter((l) => l.programa === "/app/.venv/bin/python").length).toBe(2);
     expect(llamadas.find((l) => l.args[0] === "-c")!.args[1]).toMatch(/jsonschema.*numpy.*cv2/s);
+  });
+
+  it("F10 · Windows: la caché de npm está en %LOCALAPPDATA%\\npm-cache (npm_config_cache manda); en macOS ~/.npm", () => {
+    expect(cacheNpm({ LOCALAPPDATA: "C:\\Users\\ana\\AppData\\Local" }, "win32", "C:\\Users\\ana")).toBe("C:\\Users\\ana\\AppData\\Local\\npm-cache");
+    expect(cacheNpm({}, "win32", "C:\\Users\\ana")).toBe("C:\\Users\\ana\\AppData\\Local\\npm-cache");
+    expect(cacheNpm({ npm_config_cache: "D:\\cache" }, "win32", "C:\\Users\\ana")).toBe("D:\\cache");
+    expect(cacheNpm({}, "darwin", "/Users/ana")).toBe(path.join("/Users/ana", ".npm"));
+  });
+
+  it("F10 · Windows: los arreglos hablan de winget, PowerShell e «Instalar Maestria Clips.cmd», nunca de brew ni .command", async () => {
+    const lista = await comprobarRequisitos({
+      ...opciones(ejecutor({ ffmpeg: NO_INSTALADO, "yt-dlp": NO_INSTALADO, claude: NO_INSTALADO, "whisper-cli": NO_INSTALADO }, "cv2"), { versionesHyperframes: () => [] }),
+      plataforma: "win32",
+    });
+    const arreglos = lista.filter((r) => !r.ok).map((r) => `${r.id}: ${r.como_arreglar}`);
+    expect(arreglos.join("\n")).not.toMatch(/brew|\.command|Terminal|curl/);
+    expect(de(lista, "ffmpeg").como_arreglar).toContain("winget install Gyan.FFmpeg");
+    expect(de(lista, "yt_dlp").como_arreglar).toContain("winget install yt-dlp.yt-dlp");
+    expect(de(lista, "python").como_arreglar).toContain("Instalar Maestria Clips.cmd");
+    expect(de(lista, "claude").como_arreglar).toContain("install.ps1");
+    expect(de(lista, "hyperframes").como_arreglar).toContain("Instalar Maestria Clips.cmd");
+  });
+
+  it("F10 · Windows: sin MCLIPS_PYTHON se mira «python» (allí no hay python3)", async () => {
+    await comprobarRequisitos({ ...opciones(ejecutor()), plataforma: "win32" });
+    expect(llamadas.some((l) => l.programa === "python" && l.args[0] === "--version")).toBe(true);
+    expect(llamadas.some((l) => l.programa === "python3")).toBe(false);
   });
 
   it("tiempo agotado: ese requisito no ok y dice que no respondió en 10 s; los demás siguen", async () => {

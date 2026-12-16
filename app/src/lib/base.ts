@@ -4,12 +4,16 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { aplicarMigraciones } from "./migraciones";
 import { recuperarTrasCierre } from "./cola";
+import { carpetaDatosPorDefecto } from "@/integraciones/comun/plataforma";
 
 let actual: Database.Database | null = null;
 
-/** Carpeta de datos de la persona. Nunca se sube a git. MCLIPS_DATOS permite moverla a otro disco (FR-039). */
+/**
+ * Carpeta de datos de la persona. Nunca se sube a git. MCLIPS_DATOS permite moverla a otro disco (FR-039). Sin ella:
+ * <cwd>/../datos y, en Windows, %LOCALAPPDATA%\MaestriaClips (F10).
+ */
 export function carpetaDatos(): string {
-  return process.env.MCLIPS_DATOS || path.resolve(process.cwd(), "..", "datos");
+  return process.env.MCLIPS_DATOS || carpetaDatosPorDefecto();
 }
 
 /**

@@ -28,8 +28,29 @@ SCRIPT = Path(__file__).resolve().parent / "objetos.py"
 BLENDER_MAC = "/Applications/Blender.app/Contents/MacOS/Blender"
 
 
+def _version(nombre: str) -> list[int]:
+    return [int(n) for n in re.findall(r"\d+", nombre)]
+
+
+def blender_de_windows() -> str:
+    """F10 · Windows: el blender.exe más nuevo de «Archivos de programa\\Blender Foundation\\Blender N.M». Si no hay
+    ninguno, la ruta probable (que no existe). [sin probar en un PC real]"""
+    raices = [r for r in (os.environ.get("ProgramFiles") or r"C:\Program Files", os.environ.get("ProgramFiles(x86)")) if r]
+    for raiz in raices:
+        fundacion = Path(raiz) / "Blender Foundation"
+        try:
+            carpetas = [d for d in os.listdir(fundacion) if d.lower().startswith("blender")]
+        except OSError:
+            continue
+        for d in sorted(carpetas, key=_version, reverse=True):
+            exe = fundacion / d / "blender.exe"
+            if exe.is_file():
+                return str(exe)
+    return str(Path(raices[0]) / "Blender Foundation" / "Blender" / "blender.exe")
+
+
 def buscar_blender() -> str:
-    ruta = os.environ.get("MCLIPS_BLENDER") or BLENDER_MAC
+    ruta = os.environ.get("MCLIPS_BLENDER") or (blender_de_windows() if motor.es_windows() else BLENDER_MAC)
     if not Path(ruta).is_file():
         raise motor.ErrorMotor("falta_blender", "No está instalado Blender: hace falta para los objetos 3D (blender.org).",
                                f"no existe {ruta}")

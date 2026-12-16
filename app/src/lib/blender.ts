@@ -11,11 +11,50 @@ import path from "node:path";
 import { carpetaDatos } from "./base";
 import { ejecutarMotor, raizProyecto } from "./motores";
 
-const BLENDER_MAC = "/Applications/Blender.app/Contents/MacOS/Blender";
+export const BLENDER_MAC = "/Applications/Blender.app/Contents/MacOS/Blender";
 export const PUERTO_MCP_BLENDER = 9876;
 
-export function rutaBlender(): string {
-  return process.env.MCLIPS_BLENDER || BLENDER_MAC;
+export interface OpcionesBlender {
+  entorno?: Record<string, string | undefined>;
+  plataforma?: NodeJS.Platform;
+  existe?: (ruta: string) => boolean;
+  listar?: (carpeta: string) => string[];
+}
+
+const listarCarpeta = (d: string) => {
+  try {
+    return fs.readdirSync(d);
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Dónde está Blender: MCLIPS_BLENDER; en Windows, el blender.exe más nuevo de «Archivos de programa\Blender Foundation\
+ * Blender N.M» (F10); en los demás, /Applications/Blender.app. Si en Windows no hay ninguno, la primera ruta probable
+ * (no existe: hayBlender() dirá que no está).
+ */
+export function rutaBlender(o: OpcionesBlender = {}): string {
+  const entorno = o.entorno ?? process.env;
+  if (entorno.MCLIPS_BLENDER) return entorno.MCLIPS_BLENDER;
+  if ((o.plataforma ?? process.platform) !== "win32") return BLENDER_MAC;
+  const existe = o.existe ?? fs.existsSync;
+  const listar = o.listar ?? listarCarpeta;
+  const raices = [entorno.ProgramFiles || "C:\\Program Files", entorno["ProgramFiles(x86)"]].filter((r): r is string => !!r);
+  const version = (n: string) => (n.match(/\d+/g) ?? []).map(Number);
+  const masNueva = (a: string, b: string) => {
+    const x = version(a), y = version(b);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0);
+    return 0;
+  };
+  for (const raiz of raices) {
+    const fundacion = path.win32.join(raiz, "Blender Foundation");
+    for (const d of listar(fundacion).filter((n) => /^Blender/i.test(n)).sort(masNueva)) {
+      const exe = path.win32.join(fundacion, d, "blender.exe");
+      if (existe(exe)) return exe;
+    }
+  }
+  return path.win32.join(raices[0], "Blender Foundation", "Blender", "blender.exe");
 }
 
 export function hayBlender(): boolean {
@@ -90,7 +129,7 @@ export async function asegurarServidorMcp(esperaMs = 25_000): Promise<boolean> {
   try {
     fs.mkdirSync(carpetaDatos(), { recursive: true });
     const log = fs.openSync(path.join(carpetaDatos(), "blender-mcp.log"), "a");
-    const hijo = spawn(rutaBlender(), ["-b", "--factory-startup", "--python", script, "--", String(puerto)], { detached: true, stdio: ["ignore", log, log] });
+    const hijo = spawn(rutaBlender(), ["-b", "--factory-startup", "--python", script, "--", String(puerto)], { detached: true, stdio: ["ignore", log, log], windowsHide: true });
     hijo.on("error", () => (salio = true));
     hijo.on("exit", () => (salio = true));
     hijo.unref();

@@ -7,6 +7,7 @@ import path from "node:path";
 import { ejecutorReal, type Ejecutor, type ResultadoEjecucion } from "@/integraciones/comun/ejecutor";
 import { carpetaDatos } from "./base";
 import { buscarNavegador } from "./navegador";
+import { esWindows, programaPython } from "@/integraciones/comun/plataforma";
 
 export type IdRequisito = "ffmpeg" | "ffprobe" | "python" | "whisper" | "yt_dlp" | "claude" | "navegador" | "hyperframes";
 
@@ -28,10 +29,19 @@ export interface OpcionesRequisitos {
   entorno?: Record<string, string | undefined>;
   /** Versiones de HyperFrames que hay en la caché de npx (por defecto se leen sus package.json). */
   versionesHyperframes?: () => string[];
+  /** Sistema (por defecto, el de este equipo): en Windows el Python es «python». */
+  plataforma?: NodeJS.Platform;
 }
 
 export const TIEMPO_MAXIMO_MS = 10_000;
 const INSTALADOR = "Instalar Maestria Clips.command";
+/** F10 · Windows: el instalador de windows/ y cómo instalar cada programa allí (los mismos textos que windows/comun.ps1). */
+const INSTALADOR_WINDOWS = "Instalar Maestria Clips.cmd";
+const ARREGLO_WINDOWS: Record<string, string> = {
+  ffmpeg: "En PowerShell: winget install Gyan.FFmpeg (o descarga «release essentials» de https://www.gyan.dev/ffmpeg/builds/ y añade su carpeta bin al PATH)",
+  "whisper-cpp": `Descarga whisper-bin-x64.zip de https://github.com/ggml-org/whisper.cpp/releases, descomprímelo y añade la carpeta al PATH; el modelo lo descarga «${INSTALADOR_WINDOWS}»`,
+  "yt-dlp": "En PowerShell: winget install yt-dlp.yt-dlp (o descarga yt-dlp.exe de https://github.com/yt-dlp/yt-dlp/releases y ponlo en el PATH)",
+};
 const MODELO_WHISPER = "ggml-small.bin";
 /** La versión que lanzan los motores (motores/comun/titulo.py y el kit de reelkit), siempre sin red. */
 export const VERSION_HYPERFRAMES = "0.10.10";
@@ -75,9 +85,16 @@ function candidatosModelo(entorno: Record<string, string | undefined>): string[]
   return lista;
 }
 
-/** Versiones de HyperFrames en la caché de npx (<npm_config_cache o ~/.npm>/_npx/<carpeta>/node_modules/hyperframes). Solo lee. */
-function versionesEnCacheNpx(entorno: Record<string, string | undefined>): string[] {
-  const npx = path.join(entorno.npm_config_cache || path.join(os.homedir(), ".npm"), "_npx");
+/** La caché de npm: npm_config_cache; si no, ~/.npm y, en Windows, %LOCALAPPDATA%\npm-cache (donde la deja npm allí). */
+export function cacheNpm(entorno: Record<string, string | undefined>, plataforma: NodeJS.Platform = process.platform, home: string = os.homedir()): string {
+  if (entorno.npm_config_cache) return entorno.npm_config_cache;
+  if (esWindows(plataforma)) return path.win32.join(entorno.LOCALAPPDATA || path.win32.join(home, "AppData", "Local"), "npm-cache");
+  return path.join(home, ".npm");
+}
+
+/** Versiones de HyperFrames en la caché de npx (<caché de npm>/_npx/<carpeta>/node_modules/hyperframes). Solo lee. */
+function versionesEnCacheNpx(entorno: Record<string, string | undefined>, plataforma?: NodeJS.Platform): string[] {
+  const npx = path.join(cacheNpm(entorno, plataforma), "_npx");
   let dirs: string[];
   try {
     dirs = fs.readdirSync(npx);
@@ -101,7 +118,9 @@ export async function comprobarRequisitos(o: OpcionesRequisitos = {}): Promise<R
   const existe = o.existe ?? existeArchivo;
   const entorno = o.entorno ?? process.env;
   const correr = (programa: string, args: string[]) => ejecutor(programa, args, { timeoutMs: TIEMPO_MAXIMO_MS });
-  const conBrew = (paquete: string) => `Ejecuta «${INSTALADOR}» o, en Terminal: brew install ${paquete}`;
+  const windows = esWindows(o.plataforma);
+  const instalador = windows ? INSTALADOR_WINDOWS : INSTALADOR;
+  const conBrew = (paquete: string) => (windows ? `${ARREGLO_WINDOWS[paquete]}.` : `Ejecuta «${INSTALADOR}» o, en Terminal: brew install ${paquete}`);
 
   async function ffmpeg(id: "ffmpeg" | "ffprobe"): Promise<Requisito> {
     const r = await correr(id, ["-version"]);
@@ -115,8 +134,10 @@ export async function comprobarRequisitos(o: OpcionesRequisitos = {}): Promise<R
   }
 
   async function python(): Promise<Requisito> {
-    const programa = entorno.MCLIPS_PYTHON || "python3";
-    const arreglo = `Ejecuta «${INSTALADOR}»: prepara Python y los paquetes de los motores (en .venv/).`;
+    const programa = programaPython({ entorno, plataforma: o.plataforma });
+    const arreglo = windows
+      ? `Instala Python 3 de https://www.python.org/downloads/windows/ (marca «Add python.exe to PATH») y ejecuta «${INSTALADOR_WINDOWS}»: prepara Python y los paquetes de los motores (en .venv\\).`
+      : `Ejecuta «${INSTALADOR}»: prepara Python y los paquetes de los motores (en .venv/).`;
     const v = await correr(programa, ["--version"]);
     const falla = noResponde("python", `Python (${programa})`, v, arreglo);
     if (falla) return falla;
@@ -146,7 +167,7 @@ export async function comprobarRequisitos(o: OpcionesRequisitos = {}): Promise<R
     const falla = noResponde("whisper", "whisper-cli", r, conBrew("whisper-cpp"));
     if (falla) return falla;
     const modelo = candidatosModelo(entorno).find((c) => existe(c));
-    if (!modelo) return mal("whisper", `Falta el modelo de transcripción ${MODELO_WHISPER}.`, `The transcription model ${MODELO_WHISPER} is missing.`, `Ejecuta «${INSTALADOR}»: descarga el modelo en la carpeta de datos (modelos/).`);
+    if (!modelo) return mal("whisper", `Falta el modelo de transcripción ${MODELO_WHISPER}.`, `The transcription model ${MODELO_WHISPER} is missing.`, `Ejecuta «${instalador}»: descarga el modelo en la carpeta de datos (modelos/).`);
     return bien("whisper", `whisper-cli con el modelo ${modelo}`, `whisper-cli with the model ${modelo}`);
   }
 
@@ -159,7 +180,9 @@ export async function comprobarRequisitos(o: OpcionesRequisitos = {}): Promise<R
   }
 
   async function claude(): Promise<Requisito> {
-    const arreglo = "Instala Claude Code (en Terminal: curl -fsSL https://claude.ai/install.sh | bash) y después escribe: claude auth login";
+    const arreglo = windows
+      ? "Instala Claude Code (en PowerShell: irm https://claude.ai/install.ps1 | iex) y después escribe: claude auth login"
+      : "Instala Claude Code (en Terminal: curl -fsSL https://claude.ai/install.sh | bash) y después escribe: claude auth login";
     const r = await correr("claude", ["--version"]);
     const falla = noResponde("claude", "Claude Code (claude)", r, arreglo);
     if (falla) return falla;
@@ -182,7 +205,7 @@ export async function comprobarRequisitos(o: OpcionesRequisitos = {}): Promise<R
 
   // F10: los motores lanzan HyperFrames sin red (npm_config_offline). Si no está en la caché de npx, los títulos fallan.
   async function hyperframes(): Promise<Requisito> {
-    const versiones = o.versionesHyperframes ? o.versionesHyperframes() : versionesEnCacheNpx(entorno);
+    const versiones = o.versionesHyperframes ? o.versionesHyperframes() : versionesEnCacheNpx(entorno, o.plataforma);
     if (versiones.includes(VERSION_HYPERFRAMES)) {
       return bien("hyperframes", `HyperFrames ${VERSION_HYPERFRAMES} (caché de npx)`, `HyperFrames ${VERSION_HYPERFRAMES} (npx cache)`);
     }
@@ -190,7 +213,7 @@ export async function comprobarRequisitos(o: OpcionesRequisitos = {}): Promise<R
       "hyperframes",
       `Falta HyperFrames ${VERSION_HYPERFRAMES} (títulos y edición de los vídeos). La app lo usa sin red, así que hay que bajarlo antes.`,
       `HyperFrames ${VERSION_HYPERFRAMES} is missing (video titles and editing). The app runs it offline, so it has to be downloaded first.`,
-      `Ejecuta «${INSTALADOR}» y acepta la descarga o, en Terminal: npx --yes hyperframes@${VERSION_HYPERFRAMES} --version`,
+      `Ejecuta «${instalador}» y acepta la descarga o, en ${windows ? "PowerShell" : "Terminal"}: npx --yes hyperframes@${VERSION_HYPERFRAMES} --version`,
     );
   }
 
