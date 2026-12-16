@@ -469,9 +469,13 @@
   },
 
   // Edge Functions. `mcp` entra con su clave `mc_live_…` (la comprueba usar_clave_mcp), no con un JWT de Supabase: sin
-  // verify_jwt. `metricas-hora` sigue con verify_jwt (la llama pg_net con la clave de servicio).
+  // verify_jwt. `metricas-hora` sigue con verify_jwt (la llama pg_net con la clave de servicio). `invitar` va sin
+  // verify_jwt, como la publica «Preparar mi Supabase»: el JWT de quien invita lo comprueba PostgREST (puede_dar_rol).
   "functions": {
     "mcp": {
+      "verify_jwt": false
+    },
+    "invitar": {
       "verify_jwt": false
     }
   },

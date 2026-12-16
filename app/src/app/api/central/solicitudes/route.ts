@@ -1,4 +1,5 @@
-// «Pide acceso» (F2). POST sin sesión { nombre, email, contrasena }: crea la cuenta en el central (pendiente) y la
+// «Pide acceso» (F2). POST sin sesión { nombre, email, contrasena, codigo }: con el código del enlace del cliente
+// (DECISIONES 3.8) crea la cuenta en el central (pendiente) y la
 // solicitud; no entra hasta que la aprueben. Máximo 5 cada 15 min desde este equipo. GET con sesión: las pendientes
 // (quien puede invitar; la RLS decide cuáles ve).
 import { ok, fallo, leerJson, exigirPeticionLocal, ErrorApiLocal } from "@/lib/api";
@@ -35,7 +36,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!limite.ok) {
       return fallo("demasiados_intentos", `Demasiadas solicitudes seguidas. Espera ${limite.esperarS} s.`, 429, { "retry-after": String(limite.esperarS) }, { mensaje_en: `Too many requests in a row. Wait ${limite.esperarS} s.` });
     }
-    return ok(await pedirAcceso({ nombre: cuerpo.nombre, email: cuerpo.email, contrasena: cuerpo.contrasena }), 201);
+    return ok(await pedirAcceso({ nombre: cuerpo.nombre, email: cuerpo.email, contrasena: cuerpo.contrasena, codigo: cuerpo.codigo }), 201);
   } catch (e) {
     if (e instanceof ErrorApiLocal) return fallo(e.codigo, e.message, e.estado, {}, { mensaje_en: e.mensaje_en, campo: e.campo });
     console.error("[mclips] POST /api/central/solicitudes:", e);

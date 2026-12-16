@@ -472,17 +472,23 @@ isOneToOne: false
                   ]
                 },"publicacion": {
                   Row: {
-                    "cliente_id": string,"creado_en": string,"cuenta_social_id": string,"eliminado_en": string | null,"estado": string,"huella_dhash": string,"id": string,"persona_id": string,"publicada_en": string | null,"tipo": string,"version_id": string,"zernio_post_id": string | null
+                    "al_feed_en": string | null,"al_feed_por": string | null,"cliente_id": string,"creado_en": string,"cuenta_social_id": string,"eliminado_en": string | null,"estado": string,"huella_dhash": string,"id": string,"persona_id": string,"publicada_en": string | null,"tipo": string,"version_id": string,"zernio_post_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cliente_id": string,"creado_en"?: string,"cuenta_social_id": string,"eliminado_en"?: string | null,"estado": string,"huella_dhash": string,"id": string,"persona_id": string,"publicada_en"?: string | null,"tipo": string,"version_id": string,"zernio_post_id"?: string | null
+                    "al_feed_en"?: string | null,"al_feed_por"?: string | null,"cliente_id": string,"creado_en"?: string,"cuenta_social_id": string,"eliminado_en"?: string | null,"estado": string,"huella_dhash": string,"id": string,"persona_id": string,"publicada_en"?: string | null,"tipo": string,"version_id": string,"zernio_post_id"?: string | null
                   }
                   Update: {
-                    "cliente_id"?: string,"creado_en"?: string,"cuenta_social_id"?: string,"eliminado_en"?: string | null,"estado"?: string,"huella_dhash"?: string,"id"?: string,"persona_id"?: string,"publicada_en"?: string | null,"tipo"?: string,"version_id"?: string,"zernio_post_id"?: string | null
+                    "al_feed_en"?: string | null,"al_feed_por"?: string | null,"cliente_id"?: string,"creado_en"?: string,"cuenta_social_id"?: string,"eliminado_en"?: string | null,"estado"?: string,"huella_dhash"?: string,"id"?: string,"persona_id"?: string,"publicada_en"?: string | null,"tipo"?: string,"version_id"?: string,"zernio_post_id"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "publicacion_al_feed_por_fkey"
+      columns: ["al_feed_por"]
+isOneToOne: false
+      referencedRelation: "persona"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "publicacion_cliente_id_fkey"
       columns: ["cliente_id"]
 isOneToOne: false
@@ -527,6 +533,20 @@ isOneToOne: false
       referencedRelation: "persona"
       referencedColumns: ["id"]
     }
+                  ]
+                },"tarifa_mes": {
+                  Row: {
+                    "creado_en": string,"mes": string,"tarifa_por_mil": number,"trials_cuentan_pago": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "creado_en"?: string,"mes": string,"tarifa_por_mil": number,"trials_cuentan_pago": boolean
+                  }
+                  Update: {
+                    "creado_en"?: string,"mes"?: string,"tarifa_por_mil"?: number,"trials_cuentan_pago"?: boolean
+                  }
+                  Relationships: [
+                    
                   ]
                 },"version_esquema": {
                   Row: {
@@ -595,6 +615,9 @@ isOneToOne: false
 "dar_membresia":
 { Args: { "cliente": string,"persona": string,"responsable": string,"rol": string }; Returns: undefined
                            },
+"en_prueba_en":
+{ Args: { "cliente": string }; Returns: boolean
+                           },
 "envio_para_revisar":
 { Args: { "envio": string }; Returns: {
               "cliente_id": string,
@@ -627,6 +650,12 @@ isOneToOne: false
 { Args: { "cliente": string,"desde": string,"hasta": string }; Returns: {
               "cliente_id": string,"comentarios": number,"compartidos": number,"cuenta_social_id": string,"likes": number,"persona_id": string,"publicacion_id": string,"publicada_en": string,"tipo": string,"vistas": number
             }[]
+                           },
+"gestiona_algun_cliente":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"gestiona_solicitud":
+{ Args: { "cliente": string }; Returns: boolean
                            },
 "guardar_clave_zernio":
 { Args: { "clave": string }; Returns: undefined
@@ -664,6 +693,9 @@ isOneToOne: false
 "nuevo_ulid":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"pasar_al_feed":
+{ Args: { "publicacion": string }; Returns: string
+                           },
 "pedir_cambios":
 { Args: { "comentario": string,"envio": string }; Returns: undefined
                            },
@@ -674,6 +706,14 @@ isOneToOne: false
 { Args: { "cuenta": string,"desde": string }; Returns: {
               "huella_dhash": string,"id": string,"publicada_en": string,"tipo": string
             }[]
+                           },
+"publicaciones_de_cuenta_con_feed":
+{ Args: { "cuenta": string,"desde": string }; Returns: {
+              "al_feed_en": string,"huella_dhash": string,"id": string,"publicada_en": string,"tipo": string
+            }[]
+                           },
+"publicar_aprobado":
+{ Args: { "cliente": string,"cuenta": string,"tipo": string,"version": string }; Returns: boolean
                            },
 "puede_dar_rol":
 { Args: { "cliente": string,"rol": string }; Returns: boolean
@@ -704,6 +744,11 @@ isOneToOne: false
 "rol_en":
 { Args: { "cliente": string }; Returns: string
                            },
+"tarifa_del_mes":
+{ Args: { "mes": string }; Returns: {
+              "tarifa_por_mil": number,"trials_cuentan_pago": boolean
+            }[]
+                           },
 "tomar_encargos":
 { Args: Record<PropertyKey, never>; Returns: {
               "actualizado_en": string,
@@ -732,6 +777,9 @@ isOneToOne: false
 "usar_clave_mcp":
 { Args: { "clave": string }; Returns: Json
                            },
+"ve_de_persona":
+{ Args: { "cliente": string,"persona": string }; Returns: boolean
+                           },
 "ve_estilos_de":
 { Args: { "cliente": string }; Returns: boolean
                            },
@@ -743,6 +791,11 @@ isOneToOne: false
                            },
 "version_esquema_actual":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"vistas_por_dia":
+{ Args: { "cliente": string,"cortes": (string)[],"solo_trial"?: boolean }; Returns: {
+              "desde": string,"hasta": string,"n": number,"vistas": number
+            }[]
                            }
           }
           Enums: {

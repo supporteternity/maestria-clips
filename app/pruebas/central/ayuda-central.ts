@@ -77,3 +77,28 @@ export function en<T>(e: Equipo, f: () => T): T {
   process.env.MCLIPS_DATOS = e.datos;
   return f();
 }
+
+/** Buzón de pruebas del Supabase local (Mailpit). Nunca un email de verdad: solo contra el local. */
+export const BUZON = "http://127.0.0.1:54324";
+
+/** IDs de los mensajes del buzón para un destinatario (para saber luego cuál es nuevo). */
+export async function correosPara(email: string): Promise<{ ID: string; Subject: string }[]> {
+  const r = await fetch(`${BUZON}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`);
+  if (!r.ok) throw new Error(`Mailpit: HTTP ${r.status}`);
+  return ((await r.json()) as { messages: { ID: string; Subject: string }[] }).messages;
+}
+
+/** Espera un email nuevo (que no estaba en `antes`) para `email` y devuelve el enlace de Auth (/auth/v1/verify?…) de su texto. */
+export async function enlaceDelBuzon(email: string, antes: { ID: string }[] = []): Promise<{ enlace: string; asunto: string }> {
+  for (let i = 0; i < 75; i++) {
+    const nuevo = (await correosPara(email)).find((m) => !antes.some((a) => a.ID === m.ID));
+    if (nuevo) {
+      const m = (await (await fetch(`${BUZON}/api/v1/message/${nuevo.ID}`)).json()) as { Text?: string; HTML?: string; Subject?: string };
+      const enlace = /https?:\/\/[^\s"<>]+\/auth\/v1\/verify\?[^\s"<>]+/.exec(`${m.Text ?? ""} ${m.HTML ?? ""}`)?.[0];
+      if (!enlace) throw new Error(`Sin enlace en el email: ${m.Text}`);
+      return { enlace: enlace.replace(/&amp;/g, "&"), asunto: m.Subject ?? nuevo.Subject };
+    }
+    await new Promise((ok) => setTimeout(ok, 200));
+  }
+  throw new Error(`No llegó el email a ${email}`);
+}

@@ -1,5 +1,6 @@
 // POST /api/carruseles/:id/slides/:n/corregir { confirmar, token_confirmacion } (regla 56): hace exactamente lo de la
 // vista previa (el cambio va en el token). 202 { trabajo_id }; fase `generando`.
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { consumirToken } from "@/lib/confirmacion";
 import { comprobarCorregir, conExtras, encolarCarrusel, exigirConfirmacion, exigirMismoCarrusel, type PedidoCorregir } from "@/lib/carruseles";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 export const POST = conSesion<{ id: string; n: string }>(
   "carrusel.corregir",
   conExtras(async (req, ctx, { id, n }: { id: string; n: string }) => {
+    exigirEditar(ctx);
     const token = exigirConfirmacion(await leerJson(req));
     const carga = consumirToken<{ carrusel_id: string } & PedidoCorregir>("carrusel_corregir", ctx.marca_id, token);
     exigirMismoCarrusel(carga, id);

@@ -12,6 +12,7 @@ import { ROLES, type Rol } from "@/lib/central/tipos";
 import type { ClaveTexto } from "@/i18n/textos";
 import { useIdioma } from "./Idioma";
 import { Esqueleto } from "./Logs";
+import { BloqueUnirmeAjustes } from "./Unirme";
 
 export interface EstadoServidor {
   modo: "local" | "central";
@@ -409,6 +410,8 @@ export function AjServidor() {
           {fallo && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{fallo}</p>}
           {aviso && <p role="status" className="aviso-caja info [overflow-wrap:anywhere]">{aviso}</p>}
           {estado.modo === "central" && <PasarV1 />}
+          {/* R3 (V2-FR-094): en modo local sin servidor, unirse al de otro equipo con el enlace de invitación. */}
+          {paso === "token" && estado.modo === "local" && <BloqueUnirmeAjustes />}
           {aviso === t("v2.f1b.cuenta_creada") && (
             <a className="btn btn-primario self-start" href="/bienvenida">{t("v2.f1b.ir_entrar")}</a>
           )}

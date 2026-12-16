@@ -16,7 +16,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vites
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { prepararApp, peticion, params } from "../ayuda";
 import { crearVersion, entrarComo } from "../central-fixtura";
-import { URL_CENTRAL, ANON, HUGO, CRIS, CUENTA_MATEO, CUENTA_LUCIA, CUENTA_OFICIAL, PUB_MATEO, PUB_LUCIA, PUB_ANA, CONTRASENA, SEMILLA, servicio, como, nuevoEquipo, en, type Equipo, type Persona } from "./ayuda-central";
+import { correosPara, enlaceDelBuzon, URL_CENTRAL, ANON, HUGO, CRIS, CUENTA_MATEO, CUENTA_LUCIA, CUENTA_OFICIAL, PUB_MATEO, PUB_LUCIA, PUB_ANA, CONTRASENA, SEMILLA, servicio, como, nuevoEquipo, en, type Equipo, type Persona } from "./ayuda-central";
 import { vaciarBandeja } from "@/lib/central/bandeja";
 import { atenderEncargos } from "@/lib/central/encargos";
 import { tokenCentralDe } from "@/lib/central/sesion-central";
@@ -29,6 +29,8 @@ import type { Rol } from "@/lib/central/tipos";
 import * as sesionRuta from "@/app/api/sesion/route";
 import * as clientesRuta from "@/app/api/central/clientes/route";
 import * as invitarRuta from "@/app/api/central/equipo/invitar/route";
+import * as enlaceAccesoRuta from "@/app/api/central/equipo/enlace-acceso/route";
+import * as contrasenaNuevaRuta from "@/app/api/central/contrasena-nueva/route";
 import * as solicitudesRuta from "@/app/api/central/solicitudes/route";
 import * as aprobarRuta from "@/app/api/central/solicitudes/[id]/aprobar/route";
 import * as clientesAdminRuta from "@/app/api/central/clientes-admin/route";
@@ -267,16 +269,25 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       });
     });
 
-    it("2.3 · «Pide acceso»: no entra hasta que un admin lo aprueba con un rol; después entra con ese rol", async () => {
+    it("2.3 · «Pide acceso» con el enlace del cliente: no entra hasta que un admin lo aprueba con un rol; después entra con ese rol", async () => {
       const email = correo("pide");
+      // DECISIONES 3.8: luis saca el enlace para pedir acceso a Hugo; sin él no se pide a ciegas.
+      const luisEnlace = await entrarYElegir(oficina, LUIS);
+      const { enlace } = await en(oficina, async () => json(await enlaceAccesoRuta.GET(peticion("GET", "/api/central/equipo/enlace-acceso", { cookie: luisEnlace.cookie }))));
+      const codigo = new URL(enlace as string).searchParams.get("acceso");
+      expect(codigo).toBeTruthy();
       await en(oficina, async () => {
-        const r = await solicitudesRuta.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Pide B9", email, contrasena: CONTRASENA } }));
+        const ciega = await solicitudesRuta.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Pide B9", email, contrasena: CONTRASENA } }));
+        expect(ciega.status).toBe(400);
+        expect(((await json(ciega)).error as { codigo: string }).codigo).toBe("sin_enlace");
+        const r = await solicitudesRuta.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Pide B9", email, contrasena: CONTRASENA, codigo } }));
         expect(r.status).toBe(201);
         const antes = await sesionRuta.POST(peticion("POST", "/api/sesion", { cuerpo: { email, contrasena: CONTRASENA } }));
         expect(antes.status).toBe(403);
       });
-      const { data: s } = await sb.from("solicitud_acceso").select("id, estado").eq("email", email).single();
+      const { data: s } = await sb.from("solicitud_acceso").select("id, estado, cliente_id").eq("email", email).single();
       expect(s!.estado).toBe("pendiente");
+      expect(s!.cliente_id).toBe(HUGO);
       const { data: u } = await sb.from("persona").select("id").eq("email", email).single();
       limpiar.usuarios.push(u!.id as string);
       const luis = await entrarYElegir(oficina, LUIS);
@@ -298,15 +309,47 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       expect(await invitar(oficina, luis, correo("admin"), "admin")).toBe(403);
       expect(await invitar(eqNavarro, navarro, correo("dir2"), "director")).toBe(403);
       expect(await invitar(eqCoord, coord, correo("dir3"), "director")).toBe(403);
+      const antesDelEmail = await correosPara(nuevoClipper.email);
       expect(await invitar(eqCoord, coord, nuevoClipper.email, "clipper")).toBe(200);
       // Saltándose la app, el central dice lo mismo.
       expect((await (await como(LUIS.email)).rpc("invitar", { email: correo("admin"), cliente: HUGO, rol: "admin" })).error?.code).toBe("42501");
       expect((await (await como(COORD.email)).rpc("invitar", { email: correo("dir3"), cliente: HUGO, rol: "director" })).error?.code).toBe("42501");
-      // El invitado de coord se registra («Pide acceso» con invitación): entra al momento, clipper de Hugo y con coord de responsable.
-      await en(eqNuevo, async () => {
-        const r = await solicitudesRuta.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Clipper B9", email: nuevoClipper.email, contrasena: CONTRASENA } }));
-        expect(await json(r)).toEqual({ estado: "activa" });
-      });
+      if (!FUNCIONES) {
+        // Sin la función `invitar` servida no sale el email: la invitación queda guardada y «Pide acceso» con ese email
+        // entra al momento (sin código: no es a ciegas, ya está invitado).
+        await en(eqNuevo, async () => {
+          const r = await solicitudesRuta.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Clipper B9", email: nuevoClipper.email, contrasena: CONTRASENA } }));
+          expect(await json(r)).toEqual({ estado: "activa" });
+        });
+      } else {
+        // R3 + DECISIONES 2.3 (c). La invitación llega por email (Mailpit) y crea ya la cuenta en Auth, sin contraseña.
+        // (b) «Pide acceso» con ese email no crea nada ni abre sesión: «abre el enlace del email».
+        await en(eqNuevo, async () => {
+          const r = await solicitudesRuta.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Clipper B9", email: nuevoClipper.email, contrasena: CONTRASENA } }));
+          expect(r.status).toBe(409);
+          const e = (await json(r)).error as { codigo: string; mensaje: string };
+          expect(e).toMatchObject({ codigo: "invitacion_pendiente", mensaje: "Ya tienes una invitación: abre el enlace del email que te enviamos." });
+          const entrar = await sesionRuta.POST(peticion("POST", "/api/sesion", { cuerpo: { email: nuevoClipper.email, contrasena: CONTRASENA } }));
+          expect(entrar.status).toBe(401);
+        });
+        // (a) El invitado entra por el enlace del email: vuelve a /bienvenida de la app con el servidor (URL + anon, nunca
+        // la de servicio) y los tokens de la invitación; elige su contraseña y entra con el rol de la invitación.
+        const { enlace } = await enlaceDelBuzon(nuevoClipper.email, antesDelEmail);
+        const ir = await fetch(enlace, { redirect: "manual" });
+        const destino = new URL(ir.headers.get("location") ?? "");
+        expect(`${destino.origin}${destino.pathname}`).toBe("http://127.0.0.1:3000/bienvenida");
+        expect(JSON.parse(Buffer.from(destino.searchParams.get("unirme")!, "base64url").toString("utf8"))).toEqual({ url: URL_CENTRAL!.replace(/\/+$/, ""), anon: ANON });
+        const hash = new URLSearchParams(destino.hash.slice(1));
+        expect(hash.get("type")).toBe("invite");
+        await en(eqNuevo, async () => {
+          const r = await contrasenaNuevaRuta.POST(peticion("POST", "/api/central/contrasena-nueva", { cuerpo: { access_token: hash.get("access_token"), refresh_token: hash.get("refresh_token"), contrasena: CONTRASENA } }));
+          expect(await json(r)).toEqual({ cambiada: true });
+          // Ya con su contraseña, «Pide acceso» con ese email ya no dice «invitación pendiente».
+          const otra = await solicitudesRuta.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Clipper B9", email: nuevoClipper.email, contrasena: CONTRASENA } }));
+          expect(((await json(otra)).error as { codigo: string }).codigo).not.toBe("invitacion_pendiente");
+        });
+        expect((await entrarYElegir(eqNuevo, nuevoClipper)).rol).toBe("clipper");
+      }
       const { data: per } = await sb.from("persona").select("id").eq("email", nuevoClipper.email).single();
       nuevoClipper.id = per!.id as string;
       limpiar.usuarios.push(nuevoClipper.id);
@@ -494,7 +537,8 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
   describe("Historia 4 · metas, pagos y panel", () => {
     it("4.1 · mateo, bajo la meta diaria, recibe el aviso con lo que le falta", async () => {
       const desde = `${new Date().toISOString().slice(0, 10)}T00:00:00Z`;
-      const { count: trials } = await sb.from("publicacion").select("id", { count: "exact", head: true }).eq("persona_id", MATEO.id).eq("tipo", "trial").gte("publicada_en", desde).is("eliminado_en", null);
+      // R5 (20261218001800): metas_hoy solo cuenta lo publicado (no lo programado ni lo fallido), igual que aquí.
+      const { count: trials } = await sb.from("publicacion").select("id", { count: "exact", head: true }).eq("persona_id", MATEO.id).eq("tipo", "trial").eq("estado", "publicada").gte("publicada_en", desde).is("eliminado_en", null);
       const { count: clips } = await sb.from("evento_clip").select("id", { count: "exact", head: true }).eq("persona_id", MATEO.id).eq("tipo", "editado").gte("ocurrido_en", desde).is("eliminado_en", null);
       expect(trials).toBeGreaterThanOrEqual(2); // el del encargo y el de la 3.5
       const m = await en(eqMateo, async () => json(await metasRuta.GET(peticion("GET", "/api/central/metas?zona=UTC", { cookie: mateo.cookie }))));

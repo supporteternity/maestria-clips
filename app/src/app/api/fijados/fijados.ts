@@ -12,7 +12,6 @@ import { formatoLogo, leerMarca } from "@/lib/marca";
 import { rutaEnDatos } from "@/lib/brutos";
 import { nuevoId } from "@/lib/ulid";
 import { ahoraIso } from "@/lib/fechas";
-import { puede } from "@/lib/permisos";
 import { leerSecreto, simulando } from "@/lib/conexiones";
 import { exigirClaveZernio, comprobarPublicarDirectoDePersona, publicarImagenSuelta } from "@/lib/publicaciones";
 import { registrarError } from "@/lib/registro";
@@ -20,6 +19,7 @@ import { crearClienteZernio } from "@/integraciones/zernio/cliente";
 import { ErrorIntegracion } from "@/integraciones/comun/http";
 import { encolarCentral } from "@/lib/central/bandeja";
 import { hayCentral } from "@/lib/central/config";
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { lineasDelBloc, problemaDelBloc } from "@/componentes/FijBloc";
 
 export const MOTOR_FIJADOS = "fijado_youtube";
@@ -69,15 +69,6 @@ function publico(f: FilaFijado): FijadoPublico {
   const { ruta: _ruta, ...resto } = f;
   void _ruta;
   return { ...resto, url: `/api/fijados/${f.id}/imagen` };
-}
-
-const sinPermiso = () =>
-  new ErrorApiLocal("sin_permiso", "Tu rol en este cliente no puede hacer esto.", 403, { mensaje_en: "Your role in this client cannot do this." });
-
-/** Editar en modo central: el rol del cliente activo manda. Modo local y claves de CLI: como la v1. */
-function exigirEditar(ctx: Contexto): void {
-  if (ctx.rol_central === null) return;
-  if (!puede(ctx.rol_central, "editar")) throw sinPermiso();
 }
 
 /**

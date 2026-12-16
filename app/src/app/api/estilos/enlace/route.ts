@@ -1,6 +1,7 @@
 // POST /api/estilos/enlace { confirmar: true, token_confirmacion, confirmar_tope? } (diseño 2026-12-13 §2): paso 2 de 2.
 // Gasta el token y encola el trabajo `estilo_enlace` (lib/estilo-enlace.ts). 202 { trabajo_id, estilo_id }; el estilo
 // aparece en borrador cuando el trabajo termina bien (resultado.datos.estilo_id), en la carpeta elegida en la vista previa.
+import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import { ok, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { consumirToken } from "@/lib/confirmacion";
 import { estadoTope } from "@/lib/competencia";
@@ -13,6 +14,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const POST = conSesion("estilo.enlace", async (req, ctx) => {
+  exigirCrearEstilos(ctx);
   const cuerpo = await leerJson(req);
   if (cuerpo.confirmar !== true || typeof cuerpo.token_confirmacion !== "string" || !cuerpo.token_confirmacion) {
     throw new ErrorApiLocal("sin_confirmacion", "Esto gasta créditos: pide antes la vista previa y confirma con su token.", 400, { mensaje_en: "This spends credits: ask for the preview first and confirm with its token." });

@@ -23,14 +23,24 @@ V2-FR-061 (método de MaesTrials): cada versión cambia también el gancho y el 
     5 plantillas (ganchos_de_titulo). Cada uno lo dibuja HyperFrames (comun/titulo.py). En la versión «base» el gancho
     se ve solo los 3 primeros segundos, como en MaesTrials. Si solo llega el PNG (entradas.titulo), no hay gancho
     distinto: el PNG va en todas, como antes.
-  - Orden: el clip se parte en tramos (opciones.tramos = [[inicio, fin], …] seguidos desde 0, de 3 a 8; o 3 iguales)
-    y cada versión los monta en otro orden (ordenes_de_tramos). La duración no cambia.
-  datos.versiones[].gancho (o null), datos.versiones[].cambios.orden_tramos y datos.tramos.
+  - Orden: el clip se parte en tramos (opciones.tramos = [[inicio, fin], …] seguidos desde 0, de 3 a 8: la app los manda
+    en los límites de frase de la transcripción) y cada versión los monta en otro orden (ordenes_con_cierre). El ÚLTIMO
+    tramo es el cierre (CTA y logo): queda siempre al final y se alarga hasta el final del clip; solo se reordenan los
+    anteriores (hallazgo 6 de la auditoría del 16-dic). Con menos de 3 tramos antes del cierre (solo 2 órdenes), los de
+    antes del cierre se parten en las pausas del audio (partir_en_pausas). Si aun así no hay 5 órdenes, las versiones que
+    repiten orden se distinguen por formato y receta, y datos.ordenes_distintos y un aviso lo dicen. Sin opciones.tramos, tramos_por_defecto: el cierre es el último
+    30 % entero y el resto se parte en 3, con cada corte llevado a un silencio cercano si lo hay. La duración no cambia.
+  - Idioma: opciones.idioma (el idioma de textos de la marca: neutro, latino, es-ES o en) elige las plantillas de los
+    ganchos. Sin él, en español, como antes.
+  datos.versiones[].gancho (o null), datos.versiones[].cambios.orden_tramos, datos.tramos y
+  datos.ordenes_distintos.
 """
 from __future__ import annotations
 
 import itertools
 import json
+import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -175,18 +185,91 @@ TRAMOS_MAXIMOS = 8
 TRAMO_MINIMO_S = 0.5
 PLANTILLAS_GANCHO = ["{t}", "Nadie te cuenta esto: {t}", "¿Lo sabías? {t}", "Mira hasta el final: {t}",
                      "Esto lo cambia todo: {t}"]
+PLANTILLAS_POR_IDIOMA = {
+    "es": PLANTILLAS_GANCHO,
+    "en": ["{t}", "Nobody tells you this: {t}", "Did you know? {t}", "Watch till the end: {t}",
+           "This changes everything: {t}"],
+}
+# idioma_textos de la marca (migración 0001) -> plantillas
+IDIOMAS = {"neutro": "es", "latino": "es", "es-ES": "es", "en": "en"}
+CIERRE_FRACCION = 0.30      # sin tramos dados: el cierre es el último 30 % del clip, entero
+VENTANA_SILENCIO_S = 1.5    # un corte se lleva a la mitad de un silencio que esté a esta distancia o menos
+SILENCIO_DB, SILENCIO_MIN_S = -35, 0.2
 
 
-def ordenes_de_tramos(n: int) -> list[list[int]]:
-    """5 órdenes distintos de n tramos (n >= 3): el primero es el original."""
-    return [list(o) for o in itertools.islice(itertools.permutations(range(n)), len(FORMATOS))]
+def ordenes_con_cierre(n: int) -> list[list[int]]:
+    """5 órdenes de n tramos (n >= 3) con el último (el cierre) siempre al final: solo se reordenan los n - 1 de antes.
+    El primero es el original. Con 3 tramos solo hay 2 órdenes posibles y se repiten."""
+    previos = [list(o) + [n - 1] for o in itertools.islice(itertools.permutations(range(n - 1)), len(FORMATOS))]
+    return [previos[i % len(previos)] for i in range(len(FORMATOS))]
 
 
-def ganchos_de_titulo(texto: str) -> list[str]:
-    """5 ganchos distintos a partir del título, con las plantillas; si no caben, se acorta el título con «…»."""
+def ordenes_distintos(ordenes: list[list[int]]) -> int:
+    """Cuántos órdenes distintos hay de verdad entre los de las versiones (lo que dice datos.ordenes_distintos)."""
+    return len({tuple(o) for o in ordenes})
+
+
+TRAMOS_ANTES_DEL_CIERRE = 3  # 3! = 6 órdenes con el cierre fijo: bastan para 5 versiones con orden distinto
+
+
+def partir_en_pausas(tramos: list[list[float]], pausas: list[tuple[float, float]]) -> list[list[float]]:
+    """Si hay menos de TRAMOS_ANTES_DEL_CIERRE tramos antes del cierre, parte los de antes del cierre en la mitad de una
+    pausa del audio (nunca el cierre, nunca a menos de TRAMO_MINIMO_S de un borde) hasta tenerlos o quedarse sin pausas.
+    Entre las pausas posibles elige la que deja el trozo más corto más largo (cortes equilibrados)."""
+    tramos = [list(t) for t in tramos]
+    while len(tramos) - 1 < TRAMOS_ANTES_DEL_CIERRE and len(tramos) < TRAMOS_MAXIMOS:
+        mejor = None  # (trozo más corto, índice del tramo, corte)
+        for i, (inicio, fin) in enumerate(tramos[:-1]):
+            for a, b in pausas:
+                m = round((a + b) / 2, 3)
+                if m - inicio >= TRAMO_MINIMO_S and fin - m >= TRAMO_MINIMO_S:
+                    corto = min(m - inicio, fin - m)
+                    if mejor is None or corto > mejor[0]:
+                        mejor = (corto, i, m)
+        if mejor is None:
+            break
+        _, i, m = mejor
+        inicio, fin = tramos[i]
+        tramos[i:i + 1] = [[inicio, m], [m, fin]]
+    return tramos
+
+
+def tramos_para_versiones(opciones: dict, duracion: float, leer_pausas) -> list[list[float]]:
+    """Los tramos con los que se montan las versiones: los de opciones.tramos o tramos_por_defecto y, con menos de 3
+    antes del cierre, partidos en las pausas (partir_en_pausas). Las pausas (una pasada de ffmpeg) se leen solo si hacen
+    falta y una sola vez."""
+    pausas: list[tuple[float, float]] | None = None
+
+    def pausas_() -> list[tuple[float, float]]:
+        nonlocal pausas
+        if pausas is None:
+            pausas = leer_pausas()
+        return pausas
+
+    tramos = (tramos_por_defecto(duracion, pausas_()) if opciones.get("tramos") is None
+              else tramos_del_clip(opciones, duracion))
+    if len(tramos) - 1 < TRAMOS_ANTES_DEL_CIERRE:
+        tramos = partir_en_pausas(tramos, pausas_())
+    return tramos
+
+
+def idioma_de_opciones(opciones: dict) -> str:
+    """opciones.idioma (idioma de textos de la marca) -> «es» o «en». Sin él, «es» (como antes)."""
+    dado = opciones.get("idioma")
+    if dado is None:
+        return "es"
+    if not isinstance(dado, str) or dado not in IDIOMAS:
+        raise motor.ErrorMotor("idioma_invalido", "El idioma de la marca no es neutro, latino, es-ES ni en.",
+                               f"idioma={dado!r}")
+    return IDIOMAS[dado]
+
+
+def ganchos_de_titulo(texto: str, idioma: str = "es") -> list[str]:
+    """5 ganchos distintos a partir del título, con las plantillas del idioma («es», «en» o el idioma de textos de la
+    marca); si no caben, se acorta con «…»."""
     t = texto.strip()
     salida = []
-    for plantilla in PLANTILLAS_GANCHO:
+    for plantilla in PLANTILLAS_POR_IDIOMA[IDIOMAS.get(idioma, idioma)]:
         hueco = dibujo_titulo.MAX_CARACTERES - len(plantilla.replace("{t}", ""))
         corto = t if len(t) <= hueco else t[:hueco - 1].rstrip() + "…"
         salida.append(plantilla.format(t=corto))
@@ -198,8 +281,39 @@ def _tramos_invalidos(detalle: str) -> motor.ErrorMotor:
                             "seguidos desde el segundo 0 y dentro del clip ([[inicio, fin], …]).", detalle)
 
 
+def silencios(video: Path) -> list[tuple[float, float]]:
+    """Silencios del audio (silencedetect). Si ffmpeg falla, ninguno: los cortes se quedan donde estaban."""
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(video), "-vn", "-af",
+                        f"silencedetect=noise={SILENCIO_DB}dB:d={SILENCIO_MIN_S}", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    if p.returncode != 0:
+        return []
+    inicios = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", p.stderr)]
+    finales = [float(x) for x in re.findall(r"silence_end: (-?[\d.]+)", p.stderr)]
+    return [(max(0.0, a), b) for a, b in zip(inicios, finales)]
+
+
+def tramos_por_defecto(duracion: float, pausas: list[tuple[float, float]]) -> list[list[float]]:
+    """Sin opciones.tramos: 4 tramos. El último es el cierre (el último 30 %, entero) y lo de antes se parte en 3. Cada
+    corte se lleva a la mitad del silencio más cercano a VENTANA_SILENCIO_S o menos (el del cierre, solo hacia antes,
+    para no partirlo), sin dejar un tramo de menos de TRAMO_MINIMO_S."""
+    inicio_cierre = round(duracion * (1 - CIERRE_FRACCION), 3)
+    ideales = [inicio_cierre * i / 3 for i in (1, 2)] + [inicio_cierre]
+    cortes, anterior = [], 0.0
+    for i, ideal in enumerate(ideales):
+        es_cierre = i == len(ideales) - 1
+        cerca = [(a + b) / 2 for a, b in pausas if abs((a + b) / 2 - ideal) <= VENTANA_SILENCIO_S
+                 and (a + b) / 2 - anterior >= TRAMO_MINIMO_S and (not es_cierre or (a + b) / 2 <= ideal)]
+        corte = min(cerca, key=lambda m: abs(m - ideal)) if cerca else ideal
+        cortes.append(round(corte, 3))
+        anterior = corte
+    limites = [0.0] + cortes + [round(duracion, 3)]
+    return [[float(a), float(b)] for a, b in zip(limites, limites[1:])]
+
+
 def tramos_del_clip(opciones: dict, duracion: float) -> list[list[float]]:
-    """Los tramos de información del clip: los de opciones.tramos (comprobados) o 3 iguales."""
+    """Los tramos de información del clip: los de opciones.tramos (comprobados; el último, el cierre, se alarga hasta
+    el final del clip) o 3 iguales."""
     dados = opciones.get("tramos")
     if dados is None:
         paso = duracion / TRAMOS_POR_DEFECTO
@@ -216,6 +330,8 @@ def tramos_del_clip(opciones: dict, duracion: float) -> list[list[float]]:
         anterior = float(t[1])
     if anterior > duracion + 0.05:
         raise _tramos_invalidos(f"fin={anterior} duracion={duracion}")
+    if anterior < duracion:  # lo que quede tras el último tramo es parte del cierre: no se pierde
+        tramos[-1][1] = round(float(duracion), 3)
     return tramos
 
 
@@ -264,18 +380,23 @@ def trabajo(ctx: motor.Contexto) -> None:
     motor.exigir_programa("ffmpeg")
     texto_titulo = str(ctx.opciones.get("titulo_texto") or "").strip()
     ganchos = ganchos_de_opciones(ctx.opciones)
+    idioma = idioma_de_opciones(ctx.opciones)
     duracion, ancho, alto, con_audio = sondear(video)
     minimo = max(huella.SEGUNDOS) + 1 + max(r["recorte_final_s"] for r in RECETAS)
     if duracion < minimo:
         raise motor.ErrorMotor("video_corto", f"El clip dura {duracion:.1f} s y hacen falta al menos {minimo:.0f} s para crear 5 versiones.",
                                f"duracion_s={duracion}")
-    tramos = tramos_del_clip(ctx.opciones, duracion)
-    ordenes = ordenes_de_tramos(len(tramos))
+    tramos = tramos_para_versiones(ctx.opciones, duracion, lambda: silencios(video) if con_audio else [])
+    ordenes = ordenes_con_cierre(len(tramos))
+    distintos = ordenes_distintos(ordenes)
+    if distintos < len(FORMATOS):
+        ctx.aviso(f"Con {len(tramos)} tramos y el cierre al final solo hay {distintos} órdenes distintos: algunas "
+                  "versiones repiten orden y se distinguen por el formato, el encuadre, el ritmo y el audio.")
     if abs(ancho / alto - 9 / 16) > 0.02:  # H32: se avisa, no se rechaza (el flujo normal es 1080x1920)
         ctx.aviso(f"El clip no es vertical 9:16 ({ancho}x{alto}): las versiones salen con esa misma forma.")
     ancho, alto = ancho - ancho % 2, alto - alto % 2
     if ganchos is None and titulo_png is None and texto_titulo:
-        ganchos = ganchos_de_titulo(texto_titulo)
+        ganchos = ganchos_de_titulo(texto_titulo, idioma)
     pngs: list[Path | None] = [titulo_png] * len(FORMATOS)
     if ganchos:
         # V2-FR-061 y P3: un gancho por versión, cada uno dibujado por HyperFrames
@@ -330,7 +451,8 @@ def trabajo(ctx: motor.Contexto) -> None:
             if huella.mismo_video(a["huella_dhash"], b["huella_dhash"]):
                 ctx.aviso(f"Las versiones {a['numero']} y {b['numero']} se parecen demasiado (huella a "
                           f"{huella.distancia(a['huella_dhash'], b['huella_dhash']):.1f} de 8 o menos).")
-    ctx.datos.update({"duracion_s": duracion, "tramos": tramos, "versiones": versiones})
+    ctx.datos.update({"duracion_s": duracion, "tramos": tramos, "ordenes_distintos": distintos,
+                      "versiones": versiones})
 
 
 if __name__ == "__main__":

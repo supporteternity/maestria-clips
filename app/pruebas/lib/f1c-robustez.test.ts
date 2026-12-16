@@ -14,6 +14,10 @@ import { atenderEncargos, olvidarResultadosPendientes } from "@/lib/central/enca
 import { tokenCentralDe } from "@/lib/central/sesion-central";
 import { nuevoId } from "@/lib/ulid";
 
+// T6 (20261218001200): un encargo «publicar» que el clipper se pide a sí mismo ya no vale en el central (el clipper en
+// prueba no se aprueba a sí mismo); como en la vida real, lo pide el director Navarro (o aprobar_envio).
+const NAVARRO = "6b1d2a3c-0000-4000-8000-00000000000d";
+
 let db: Database.Database;
 let datos: string;
 let doble: DobleCentral;
@@ -103,7 +107,7 @@ describe("F1c · encargo hecho con el central caído", () => {
     const cuenta = crearCuenta(db, ids);
     const { version } = crearVersion(db, datos, ids);
     const id = nuevoId();
-    doble.poner("encargo", { id, cliente_id: ID_HUGO, pedido_por: MATEO.id, ejecuta: MATEO.id, tipo: "publicar", datos: { version_id: version, cuenta_social_id: cuenta, tipo: "trial" }, estado: "pendiente", resultado: null, actualizado_en: new Date().toISOString() });
+    doble.poner("encargo", { id, cliente_id: ID_HUGO, pedido_por: NAVARRO, ejecuta: MATEO.id, tipo: "publicar", datos: { version_id: version, cuenta_social_id: cuenta, tipo: "trial" }, estado: "pendiente", resultado: null, actualizado_en: new Date().toISOString() });
 
     rechazarUpdate = true;
     await atenderEncargos(db, token);
@@ -128,7 +132,7 @@ describe("F1c · encargo hecho con el central caído", () => {
     const cuenta = crearCuenta(db, ids);
     const { version } = crearVersion(db, datos, ids);
     const id = nuevoId();
-    doble.poner("encargo", { id, cliente_id: ID_HUGO, pedido_por: MATEO.id, ejecuta: MATEO.id, tipo: "publicar", datos: { version_id: version, cuenta_social_id: cuenta, tipo: "trial" }, estado: "pendiente", resultado: null, actualizado_en: new Date().toISOString() });
+    doble.poner("encargo", { id, cliente_id: ID_HUGO, pedido_por: NAVARRO, ejecuta: MATEO.id, tipo: "publicar", datos: { version_id: version, cuenta_social_id: cuenta, tipo: "trial" }, estado: "pendiente", resultado: null, actualizado_en: new Date().toISOString() });
     rechazarUpdate = true;
     await atenderEncargos(db, token);
     olvidarResultadosPendientes(); // como si la app se hubiera cerrado
@@ -142,7 +146,7 @@ describe("F1c · encargo hecho con el central caído", () => {
 
   it("un encargo en_curso que esta app no ha hecho no se toca (puede estar haciéndolo otra)", async () => {
     const id = nuevoId();
-    doble.poner("encargo", { id, cliente_id: ID_HUGO, pedido_por: MATEO.id, ejecuta: MATEO.id, tipo: "publicar", datos: {}, estado: "en_curso", resultado: null, actualizado_en: new Date().toISOString() });
+    doble.poner("encargo", { id, cliente_id: ID_HUGO, pedido_por: NAVARRO, ejecuta: MATEO.id, tipo: "publicar", datos: {}, estado: "en_curso", resultado: null, actualizado_en: new Date().toISOString() });
     await atenderEncargos(db, token);
     expect(doble.tabla("encargo").get(id)!.estado).toBe("en_curso");
   });

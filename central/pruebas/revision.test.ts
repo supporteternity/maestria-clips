@@ -167,6 +167,60 @@ describe('aprobar_envio', () => {
     await moverSemilla(-120);
   });
 
+  it('3.2 · el caso normal (cuenta propia del clipper) no lleva enlace_drive ni enviado_por', async () => {
+    const id = await enviarDeMateo();
+    const r = await (await entrarComo('navarro@prueba.local')).rpc('aprobar_envio', { envio: id });
+    expect(r.error).toBeNull();
+    for (const e of r.data as { ejecuta: string; datos: Record<string, unknown> }[]) {
+      expect(e.ejecuta).toBe(ID.mateo);
+      expect(e.datos).not.toHaveProperty('enlace_drive');
+      expect(e.datos).not.toHaveProperty('enviado_por');
+    }
+  });
+
+  it('3.2 · cuenta compartida de otro clipper (lucía): ejecuta lucía y los encargos traen el enlace de Drive', async () => {
+    const sb = clienteServicio();
+    const cuenta = '01JCUENTAHUGOCOMPARTIDA00';
+    const c = await sb.from('cuenta_social').insert({ id: cuenta, cliente_id: HUGO, red: 'instagram', usuario: 'hugo.compartida.lucia', clipper_id: ID.lucia, compartida: true });
+    expect(c.error).toBeNull();
+    try {
+      const mateo = await entrarComo('mateo@prueba.local');
+      const env = await mateo
+        .from('envio_revision')
+        .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: cuenta, version_ids: VERSIONES.slice(0, 2), enlace_drive: DRIVE })
+        .select('id')
+        .single();
+      expect(env.error).toBeNull();
+      envios.push(env.data!.id);
+      const r = await (await entrarComo('navarro@prueba.local')).rpc('aprobar_envio', { envio: env.data!.id });
+      expect(r.error).toBeNull();
+      const encargos = r.data as { ejecuta: string; datos: Record<string, unknown> }[];
+      expect(encargos).toHaveLength(2);
+      for (const e of encargos) {
+        expect(e.ejecuta).toBe(ID.lucia);
+        expect(e.datos).toMatchObject({ cuenta_social_id: cuenta, enlace_drive: DRIVE, enviado_por: ID.mateo, envio_id: env.data!.id });
+      }
+      expect(encargos.map((e) => e.datos.version_id)).toEqual(VERSIONES.slice(0, 2));
+      // Lucía los toma en su app; mateo no.
+      const tomadosLucia = await (await entrarComo('lucia@prueba.local')).rpc('tomar_encargos');
+      expect((tomadosLucia.data as { datos: { envio_id: string } }[]).filter((e) => e.datos.envio_id === env.data!.id)).toHaveLength(2);
+    } finally {
+      await sb.from('encargo').delete().eq('datos->>cuenta_social_id', cuenta);
+      await sb.from('envio_revision').delete().eq('cuenta_social_id', cuenta);
+      await sb.from('cuenta_social').delete().eq('id', cuenta);
+    }
+  });
+
+  it('3.2 · a una cuenta de lucía NO compartida mateo ni siquiera puede enviar (RLS de envio_revision, como hoy)', async () => {
+    const mateo = await entrarComo('mateo@prueba.local');
+    const env = await mateo
+      .from('envio_revision')
+      .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: '01JCUENTAHUGOLUCIA0000000', version_ids: VERSIONES.slice(0, 1), enlace_drive: DRIVE })
+      .select('id')
+      .single();
+    expect(env.error?.code).toBe('42501');
+  });
+
   it('un clipper que llama a aprobar_envio recibe 42501, y no se crea ningún encargo', async () => {
     const id = await enviarDeMateo();
     const mateo = await entrarComo('mateo@prueba.local');

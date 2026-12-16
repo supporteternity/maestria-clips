@@ -5,6 +5,23 @@ export const PASOS_ONBOARDING = ["ffmpeg", "claude", "codex", "zernio", "drive",
 export type PasoOnboarding = (typeof PASOS_ONBOARDING)[number];
 export type Plataforma = "mac" | "windows";
 
+/**
+ * U2 · pasos que la app comprueba sola, desde las filas de GET /api/conexiones/estado (lib/conexiones-estado.ts): solo
+ * lecturas locales (--version de ffmpeg y Python, conexiones guardadas de Claude, Codex y Zernio, carpeta de Drive del
+ * perfil). En verde → hecho. «cuentas» no se comprueba aquí: se marca a mano.
+ */
+const PASO_DE_FILA: Record<string, PasoOnboarding> = { sistema: "ffmpeg", claude: "claude", codex: "codex", zernio: "zernio", drive: "drive" };
+
+export function pasosComprobados(filas: readonly { id: string; semaforo: string }[]): PasoOnboarding[] {
+  const verdes = filas.filter((f) => f.semaforo === "ok" && PASO_DE_FILA[f.id]).map((f) => PASO_DE_FILA[f.id]);
+  return PASOS_ONBOARDING.filter((p) => verdes.includes(p));
+}
+
+/** Los hechos más los comprobados, en el orden de los pasos. Nunca quita uno marcado a mano. */
+export function unirComprobados(hechos: readonly PasoOnboarding[], comprobados: readonly PasoOnboarding[]): PasoOnboarding[] {
+  return PASOS_ONBOARDING.filter((p) => hechos.includes(p) || comprobados.includes(p));
+}
+
 export interface Leccion {
   id: string;
   cliente_id: string | null;

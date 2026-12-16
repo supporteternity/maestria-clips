@@ -26,24 +26,39 @@ Deno.test("usarClave llama a la RPC con la clave de servicio", async () => {
   assertEquals(h.get("Authorization"), "Bearer SERVICIO");
 });
 
-Deno.test("metricas: filtra por cliente, fecha y persona y se queda con la última lectura de cada publicación", async () => {
+Deno.test("metricas (hallazgo 12c): llama a rpc/ganado_en con cliente, desde y hasta (lo ganado, como la pantalla)", async () => {
   const { f, pedidas } = fetchFalso([
-    [
-      { id: "P1", tipo: "trial", persona_id: "m", cuenta_social_id: "c", publicada_en: "2026-12-15T00:00:00Z", metrica: [{ leida_en: "2026-12-15T10:00:00Z", vistas: 50, likes: 2, comentarios: 1, compartidos: 0 }] },
-      { id: "P2", tipo: "feed", persona_id: "m", cuenta_social_id: "c", publicada_en: "2026-12-15T00:00:00Z", metrica: [] },
-    ],
+    [{ publicacion_id: "P1", cliente_id: "HUGO", persona_id: "m", cuenta_social_id: "c", tipo: "trial", publicada_en: "2026-12-15T00:00:00Z", vistas: 50, likes: 2, comentarios: 1, compartidos: 0 }],
   ]);
+  const filas = await almacenRest({ url: "http://kong:8000", servicio: "S", fetch: f }).metricas("HUGO", "2026-12-08T00:00:00.000Z", "2026-12-15T00:00:00.000Z");
+  assertEquals(pedidas[0].url.pathname, "/rest/v1/rpc/ganado_en");
+  assertEquals(pedidas[0].init.method, "POST");
+  assertEquals(JSON.parse(String(pedidas[0].init.body)), { cliente: "HUGO", desde: "2026-12-08T00:00:00.000Z", hasta: "2026-12-15T00:00:00.000Z" });
+  assertEquals(filas, [{ publicacion_id: "P1", tipo: "trial", persona_id: "m", cuenta_social_id: "c", publicada_en: "2026-12-15T00:00:00Z", vistas: 50, likes: 2, comentarios: 1, compartidos: 0 }]);
+});
+
+Deno.test("clippers (hallazgo 11): sin email; con responsable, solo los de ese admin de clippers", async () => {
+  const { f, pedidas } = fetchFalso([[{ persona_id: "m", en_prueba: true, persona: { nombre: "Mateo" } }], []]);
   const a = almacenRest({ url: "http://kong:8000", servicio: "S", fetch: f });
-  const filas = await a.metricas("HUGO", "2026-12-08T00:00:00.000Z", "m");
+  assertEquals(await a.clippers("HUGO", "coord"), [{ persona_id: "m", nombre: "Mateo", en_prueba: true }]);
   const q = pedidas[0].url.searchParams;
-  assertEquals(pedidas[0].url.pathname, "/rest/v1/publicacion");
+  assertEquals(q.get("responsable_id"), "eq.coord");
+  assertEquals(q.get("rol"), "eq.clipper");
+  assert(!String(q.get("select")).includes("email"));
+  await a.clippers("HUGO", null);
+  assertEquals(pedidas[1].url.searchParams.get("responsable_id"), null);
+});
+
+Deno.test("encargo y encargos (hallazgo 12b): por id; la lista del cliente, de la persona si se pide", async () => {
+  const { f, pedidas } = fetchFalso([[{ id: "E1" }], []]);
+  const a = almacenRest({ url: "http://kong:8000", servicio: "S", fetch: f });
+  assertParte(await a.encargo("E1"), { id: "E1" });
+  assertEquals(pedidas[0].url.searchParams.get("id"), "eq.E1");
+  await a.encargos("HUGO", "2026-11-16T00:00:00.000Z", "m");
+  const q = pedidas[1].url.searchParams;
   assertEquals(q.get("cliente_id"), "eq.HUGO");
-  assertEquals(q.get("persona_id"), "eq.m");
-  assertEquals(q.get("publicada_en"), "gte.2026-12-08T00:00:00.000Z");
-  assertEquals(q.get("metrica.order"), "leida_en.desc");
-  assertEquals(q.get("metrica.limit"), "1");
-  assertParte(filas[0], { publicacion_id: "P1", vistas: 50, likes: 2, leida_en: "2026-12-15T10:00:00Z" });
-  assertParte(filas[1], { publicacion_id: "P2", vistas: 0, leida_en: null });
+  assertEquals(q.get("or"), "(pedido_por.eq.m,ejecuta.eq.m)");
+  assertEquals(q.get("eliminado_en"), "is.null");
 });
 
 Deno.test("cuentas de un clipper: las suyas y las compartidas", async () => {
@@ -74,11 +89,31 @@ Deno.test("un error de PostgREST se lanza (no se traga)", async () => {
   assert(error instanceof Error && error.message.includes("500"));
 });
 
-Deno.test("metricas: deja fuera las publicaciones y las lecturas borradas (eliminado_en no nulo)", async () => {
-  const { f, pedidas } = fetchFalso([[]]);
-  const a = almacenRest({ url: "http://kong:8000", servicio: "S", fetch: f });
-  await a.metricas("HUGO", "2026-12-08T00:00:00.000Z", null);
+Deno.test("publicaciones (U2): version_id, cuenta, tipo, estado y fechas del cliente, sin borradas y solo de la persona si se pide", async () => {
+  const fila = { id: "P1", version_id: "V1", cuenta_social_id: "C", persona_id: "m", tipo: "trial", estado: "publicada", publicada_en: null, creado_en: "2026-12-15T00:00:00Z" };
+  const { f, pedidas } = fetchFalso([[fila]]);
+  const filas = await almacenRest({ url: "http://kong:8000", servicio: "S", fetch: f }).publicaciones("HUGO", "2026-11-16T00:00:00.000Z", ["m"]);
   const q = pedidas[0].url.searchParams;
+  assertEquals(pedidas[0].url.pathname, "/rest/v1/publicacion");
+  assertEquals(q.get("cliente_id"), "eq.HUGO");
+  assertEquals(q.get("persona_id"), "in.(m)");
+  assertEquals(q.get("creado_en"), "gte.2026-11-16T00:00:00.000Z");
   assertEquals(q.get("eliminado_en"), "is.null");
-  assertEquals(q.get("metrica.eliminado_en"), "is.null");
+  assertEquals(filas, [{ publicacion_id: "P1", version_id: "V1", cuenta_social_id: "C", persona_id: "m", tipo: "trial", estado: "publicada", publicada_en: null, creado_en: "2026-12-15T00:00:00Z" }]);
+});
+
+Deno.test("encargosVersiones (U2): solo crear_versiones hechos del cliente; con persona, los que pidió o ejecuta", async () => {
+  const { f, pedidas } = fetchFalso([[{ id: "E1", pedido_por: "p", ejecuta: "m", datos: { bruto: "a.mp4" }, resultado: { trabajo_id: "T" }, actualizado_en: "2026-12-15T00:00:00Z" }], []]);
+  const a = almacenRest({ url: "http://kong:8000", servicio: "S", fetch: f });
+  const filas = await a.encargosVersiones("HUGO", "2026-11-16T00:00:00.000Z", "m");
+  const q = pedidas[0].url.searchParams;
+  assertEquals(pedidas[0].url.pathname, "/rest/v1/encargo");
+  assertEquals(q.get("cliente_id"), "eq.HUGO");
+  assertEquals(q.get("tipo"), "eq.crear_versiones");
+  assertEquals(q.get("estado"), "eq.hecho");
+  assertEquals(q.get("actualizado_en"), "gte.2026-11-16T00:00:00.000Z");
+  assertEquals(q.get("or"), "(pedido_por.eq.m,ejecuta.eq.m)");
+  assertEquals(filas, [{ encargo_id: "E1", pedido_por: "p", ejecuta: "m", datos: { bruto: "a.mp4" }, resultado: { trabajo_id: "T" }, hecho_en: "2026-12-15T00:00:00Z" }]);
+  await a.encargosVersiones("HUGO", "2026-11-16T00:00:00.000Z", null);
+  assertEquals(pedidas[1].url.searchParams.get("or"), null);
 });

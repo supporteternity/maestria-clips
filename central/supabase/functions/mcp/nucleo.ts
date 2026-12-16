@@ -38,17 +38,58 @@ export interface EncargoNuevo {
   datos: Record<string, unknown>;
 }
 
+/** Una fila de `ganado_en`: lo que ganó la publicación en la ventana (no el total acumulado). */
 export interface FilaMetrica {
   publicacion_id: string;
   tipo: string;
   persona_id: string;
   cuenta_social_id: string;
   publicada_en: string | null;
-  leida_en: string | null;
   vistas: number;
   likes: number;
   comentarios: number;
   compartidos: number;
+}
+
+/** Una publicación del central: `version_id` es el id LOCAL de la versión en el equipo que la publicó (V2-FR-002). */
+export interface FilaPublicacion {
+  publicacion_id: string;
+  version_id: string;
+  cuenta_social_id: string;
+  persona_id: string;
+  tipo: string;
+  estado: string;
+  publicada_en: string | null;
+  creado_en: string;
+}
+
+/** Un encargo `crear_versiones` hecho, con su `resultado` tal cual lo dejó la app que lo ejecutó. */
+export interface EncargoHecho {
+  encargo_id: string;
+  pedido_por: string;
+  ejecuta: string;
+  datos: Record<string, unknown>;
+  resultado: Record<string, unknown> | null;
+  hecho_en: string;
+}
+
+export interface Clipper {
+  persona_id: string;
+  nombre: string | null;
+  en_prueba: boolean;
+}
+
+export interface EncargoVisto {
+  id: string;
+  cliente_id: string;
+  pedido_por: string;
+  ejecuta: string;
+  tipo: string;
+  estado: string;
+  datos: Record<string, unknown>;
+  resultado: Record<string, unknown> | null;
+  creado_en: string;
+  actualizado_en: string;
 }
 
 export interface Cuenta {
@@ -65,9 +106,23 @@ export interface Almacen {
   persona(id: string): Promise<{ id: string; es_superadmin: boolean; estado: string } | null>;
   membresias(persona: string): Promise<{ cliente_id: string; rol: string; en_prueba: boolean }[]>;
   clientes(): Promise<{ id: string; nombre: string }[]>;
-  /** Publicaciones del cliente desde `desde` con su última métrica; `soloPersona` = solo las de esa persona. */
-  metricas(cliente: string, desde: string, soloPersona: string | null): Promise<FilaMetrica[]>;
-  clippers(cliente: string): Promise<Record<string, unknown>[]>;
+  /**
+   * Lo GANADO por cada publicación publicada del cliente en [desde, hasta): `ganado_en` del central, la misma función que
+   * usan kpis, metricas_por y la pantalla de Métricas. Con la clave de servicio no hay RLS: el alcance lo pone nucleo.
+   */
+  metricas(cliente: string, desde: string, hasta: string): Promise<FilaMetrica[]>;
+  /** Clippers del cliente (persona_id, nombre, en_prueba); `responsable` = solo los de ese admin de clippers. */
+  clippers(cliente: string, responsable: string | null): Promise<Clipper[]>;
+  /** Publicaciones del cliente creadas desde `desde`, sin borrar; `personas` = solo las de esas personas. */
+  publicaciones(cliente: string, desde: string, personas: string[] | null): Promise<FilaPublicacion[]>;
+  /** Un encargo por id (sin borrar), o null. */
+  encargo(id: string): Promise<EncargoVisto | null>;
+  /** Encargos del cliente desde `desde` (los últimos 50); `persona` = solo los que pidió o ejecuta. */
+  encargos(cliente: string, desde: string, persona: string | null): Promise<EncargoVisto[]>;
+  /** Enlaces de brutos compartidos en el cliente (bruto_enlace). */
+  brutosEnlace(cliente: string): Promise<Record<string, unknown>[]>;
+  /** Encargos `crear_versiones` hechos desde `desde`; `soloPersona` = solo los que pidió o ejecuta esa persona. */
+  encargosVersiones(cliente: string, desde: string, soloPersona: string | null): Promise<EncargoHecho[]>;
   /** Cuentas del cliente; `soloClipper` = solo las suyas y las compartidas. */
   cuentas(cliente: string, soloClipper: string | null): Promise<Cuenta[]>;
   cuenta(id: string): Promise<Cuenta | null>;
@@ -77,6 +132,10 @@ export interface Almacen {
 }
 
 export const LIMITE_POR_MINUTO = 60;
+/** Intentos con una clave que no vale (desconocida, revocada o caducada) por minuto, por IP y por prefijo de clave. */
+export const LIMITE_FALLOS_POR_MINUTO = 10;
+/** El motor de versiones hace siempre 5 (app/src/lib/central/encargos.ts, VERSIONES_DEL_MOTOR). */
+export const VERSIONES_DEL_MOTOR = 5;
 const VERSIONES_MCP = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 type Json = Record<string, unknown>;
@@ -107,6 +166,8 @@ interface Herramienta {
   nombre: string;
   descripcion: string;
   permiso: PermisoClave | null;
+  /** Sin `permiso`: basta con que la clave tenga uno de estos (y el rol lo deje). */
+  algunoDe?: PermisoClave[];
   propiedades: Json;
   requeridos: string[];
 }
@@ -115,22 +176,45 @@ const HERRAMIENTAS: Herramienta[] = [
   { nombre: "clientes", descripcion: "Los clientes a los que llega esta clave, con tu rol en cada uno.", permiso: null, propiedades: {}, requeridos: [] },
   {
     nombre: "metricas",
-    descripcion: "Métricas de las publicaciones de un cliente en los últimos días (vistas, likes, comentarios, compartidos).",
+    descripcion:
+      "Lo GANADO en los últimos días por las publicaciones de un cliente (vistas, likes, comentarios, compartidos), igual que la pantalla de " +
+      "Métricas: la diferencia entre la última lectura antes del periodo y la última de ahora (función ganado_en), no el total acumulado. " +
+      "Solo lo que ves con tu rol (el clipper, lo suyo; el admin de clippers, lo suyo y lo de sus clippers).",
     permiso: "leer_metricas",
     propiedades: { cliente: PROP_CLIENTE, dias: { type: "integer", description: "Días hacia atrás (1–365; 7 si no se dice)." } },
     requeridos: ["cliente"],
   },
-  { nombre: "clippers", descripcion: "Los clippers de un cliente y si están en prueba o con el check.", permiso: "leer_clippers", propiedades: { cliente: PROP_CLIENTE }, requeridos: ["cliente"] },
+  {
+    nombre: "versiones",
+    descripcion:
+      "Para elegir el «version» de publicar: los version_id que ya conoce el central. Son las publicaciones del cliente (version_id, cuenta, tipo, estado y fecha) " +
+      "y los encargos crear_versiones hechos con su resultado (y sus ids de versiones, si los trae). Las versiones no publicadas no están aquí: " +
+      "lo pesado se queda en el equipo que las hizo (V2-FR-002) y el central no las guarda; su id lo da la app de ese equipo.",
+    permiso: "leer_metricas",
+    propiedades: { cliente: PROP_CLIENTE, dias: { type: "integer", description: "Días hacia atrás (1–365; 30 si no se dice)." } },
+    requeridos: ["cliente"],
+  },
+  {
+    nombre: "clippers",
+    descripcion: "Los clippers de un cliente (id, nombre y si están en prueba o con el check). El admin de clippers ve solo los suyos.",
+    permiso: "leer_clippers",
+    propiedades: { cliente: PROP_CLIENTE },
+    requeridos: ["cliente"],
+  },
   { nombre: "cuentas", descripcion: "Las cuentas sociales de un cliente.", permiso: "gestionar_cuentas", propiedades: { cliente: PROP_CLIENTE }, requeridos: ["cliente"] },
   {
     nombre: "crear_versiones",
-    descripcion: "Pide crear versiones de un bruto con un estilo. Se hace como encargo en tu app. Primero vista previa; con confirmar: true se encarga.",
+    descripcion:
+      "Pide a tu app crear versiones de un clip. Con «estilo», antes lo edita con ese estilo validado de tu app (como «Editar con un estilo») " +
+      `y las versiones salen del clip editado. El motor hace siempre ${VERSIONES_DEL_MOTOR} versiones; «cuantas» dice con cuántas se queda. ` +
+      "Se hace como encargo cuando tu app está abierta; su resultado (ids de las versiones) lo da la herramienta encargo. Primero vista previa; con confirmar: true se encarga.",
     permiso: "crear_versiones",
     propiedades: {
       cliente: PROP_CLIENTE,
-      bruto: { type: "string", description: "El bruto: su id o su nombre de archivo." },
-      estilo: { type: "string", description: "El estilo (opcional)." },
-      cuantas: { type: "integer", description: "Cuántas versiones (1–10; 3 si no se dice)." },
+      bruto: { type: "string", description: "El clip: id del clip, id del bruto o nombre de archivo del bruto (si el bruto tiene un solo clip)." },
+      estilo: { type: "string", description: "Nombre o id de un estilo VALIDADO en tu app (opcional). Sin él, las versiones del clip tal cual." },
+      palabra: { type: "string", description: "La palabra del cierre («Comenta: PALABRA»), si el estilo la pide (opcional)." },
+      cuantas: { type: "integer", description: `Con cuántas de las ${VERSIONES_DEL_MOTOR} versiones del motor te quedas (1–${VERSIONES_DEL_MOTOR}; ${VERSIONES_DEL_MOTOR} si no se dice).` },
       confirmar: PROP_CONFIRMAR,
     },
     requeridos: ["cliente", "bruto"],
@@ -148,6 +232,25 @@ const HERRAMIENTAS: Herramienta[] = [
       confirmar: PROP_CONFIRMAR,
     },
     requeridos: ["cliente", "cuenta", "version"],
+  },
+  {
+    nombre: "encargo",
+    descripcion:
+      "Estado y resultado de un encargo (crear_versiones o publicar): pendiente, en_curso, hecho o fallido, y su resultado (ids de las versiones, " +
+      "publicación, motivo del fallo). Sin «id», los últimos encargos del cliente. Ves los que pediste o ejecutas (superadmin y admin, todos).",
+    permiso: null,
+    algunoDe: ["crear_versiones", "publicar"],
+    propiedades: { cliente: PROP_CLIENTE, id: { type: "string", description: "Id del encargo (lo da crear_versiones o publicar al confirmar)." } },
+    requeridos: ["cliente"],
+  },
+  {
+    nombre: "brutos",
+    descripcion:
+      "Lo que el central sabe de los brutos de un cliente: los enlaces de brutos compartidos (Drive) y los brutos pedidos en encargos crear_versiones " +
+      "con su estado. Los vídeos y sus clips están en el equipo de cada persona (V2-FR-002): el id o nombre de archivo de un bruto local lo da su app.",
+    permiso: "crear_versiones",
+    propiedades: { cliente: PROP_CLIENTE, dias: { type: "integer", description: "Días hacia atrás para los encargos (1–365; 30 si no se dice)." } },
+    requeridos: ["cliente"],
   },
   { nombre: "logs", descripcion: "Lo último que ha pasado en un cliente (actividad).", permiso: "ver_logs", propiedades: { cliente: PROP_CLIENTE }, requeridos: ["cliente"] },
 ];
@@ -252,6 +355,10 @@ interface Resultado {
   resultado: "ok" | "vista_previa";
 }
 
+const AVISO_VERSIONES = "Las versiones no publicadas no están en el central (se quedan en el equipo que las hizo): su id lo da la app de ese equipo.";
+
+const AVISO_BRUTOS = "Los vídeos brutos y sus clips están en el equipo de cada persona (no en el central): su id o nombre de archivo lo da su app.";
+
 const VISTA_PREVIA = "Repite la llamada con confirmar: true para hacerlo.";
 
 async function ejecutar(ctx: Contexto, nombre: string, a: Json): Promise<Resultado> {
@@ -265,14 +372,32 @@ async function ejecutar(ctx: Contexto, nombre: string, a: Json): Promise<Resulta
   }
   const h = HERRAMIENTAS.find((x) => x.nombre === nombre)!;
   const c = await resolverCliente(ctx, a);
-  exigir(ctx, c, h.permiso!);
-  const soloYo = c.rol === "clipper" ? ctx.clave.persona_id : null;
+  if (h.permiso) exigir(ctx, c, h.permiso);
+  else if (h.algunoDe) {
+    if (!h.algunoDe.some((p) => permitido(ctx.clave.permisos, p, c.rol, c.en_prueba))) exigir(ctx, c, h.algunoDe.find((p) => ctx.clave.permisos.includes(p)) ?? h.algunoDe[0]);
+  }
+  const yo = ctx.clave.persona_id;
+  const soloYo = c.rol === "clipper" ? yo : null;
+  /** Como ve_de_persona en la RLS: null = todo el cliente; si no, las personas cuyo trabajo ve quien llama. */
+  const alcance = async (): Promise<string[] | null> => {
+    if (c.rol === "clipper") return [yo];
+    if (c.rol === "admin_clippers") return [yo, ...(await ctx.almacen.clippers(c.id, yo)).map((x) => x.persona_id)];
+    return null;
+  };
+  /** Como encargo_leer: superadmin y admin ven todos; el resto, los que pidió o ejecuta. */
+  const veTodosLosEncargos = c.rol === "superadmin" || c.rol === "admin";
 
   switch (nombre) {
     case "metricas": {
       const dias = entero(a, "dias", 7, 1, 365);
       const desde = new Date(ctx.ahora.getTime() - dias * 86_400_000).toISOString();
-      const filas = await ctx.almacen.metricas(c.id, desde, soloYo);
+      const personas = await alcance();
+      // Como metricas_por (la pantalla): las que ganaron algo o se publicaron en el periodo, del alcance del rol.
+      const filas = (await ctx.almacen.metricas(c.id, desde, ctx.ahora.toISOString())).filter(
+        (f) =>
+          (!personas || personas.includes(f.persona_id)) &&
+          (f.vistas > 0 || f.likes > 0 || f.comentarios > 0 || f.compartidos > 0 || (f.publicada_en !== null && f.publicada_en >= desde)),
+      );
       const suma = (k: "vistas" | "likes" | "comentarios" | "compartidos") => filas.reduce((s, f) => s + (f[k] ?? 0), 0);
       const datos = {
         cliente_id: c.id,
@@ -287,13 +412,46 @@ async function ejecutar(ctx: Contexto, nombre: string, a: Json): Promise<Resulta
       };
       return {
         datos,
-        texto: `${c.nombre} · últimos ${dias} días: ${datos.publicaciones} publicaciones, ${datos.vistas} vistas, ${datos.likes} likes, ${datos.comentarios} comentarios, ${datos.compartidos} compartidos.`,
+        texto: `${c.nombre} · ganado en los últimos ${dias} días (como la pantalla de Métricas): ${datos.publicaciones} publicaciones, ${datos.vistas} vistas, ${datos.likes} likes, ${datos.comentarios} comentarios, ${datos.compartidos} compartidos.`,
+        resultado: "ok",
+      };
+    }
+    case "versiones": {
+      const dias = entero(a, "dias", 30, 1, 365);
+      const desde = new Date(ctx.ahora.getTime() - dias * 86_400_000).toISOString();
+      // Como la RLS: publicaciones, el clipper solo las suyas; encargos, quien no es superadmin/admin solo los que pidió o ejecuta.
+      const publicaciones = await ctx.almacen.publicaciones(c.id, desde, await alcance());
+      const hechos = await ctx.almacen.encargosVersiones(c.id, desde, veTodosLosEncargos ? null : yo);
+      const encargos = hechos.map((e) => {
+        const ids = e.resultado?.version_ids;
+        return {
+          encargo_id: e.encargo_id,
+          bruto: typeof e.datos?.bruto === "string" ? e.datos.bruto : null,
+          ejecuta: e.ejecuta,
+          hecho_en: e.hecho_en,
+          version_ids: Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : [],
+          resultado: e.resultado,
+        };
+      });
+      const lineas = [
+        ...publicaciones.map((p) => `${p.version_id} · ${p.tipo} · ${p.estado} · cuenta ${p.cuenta_social_id} · ${p.publicada_en ?? p.creado_en}`),
+        ...encargos.map((e) => `encargo ${e.encargo_id}${e.bruto ? ` («${e.bruto}»)` : ""} · ${e.hecho_en} · ${e.version_ids.length ? e.version_ids.join(", ") : "sin ids de versiones en el resultado"}`),
+      ];
+      return {
+        datos: { cliente_id: c.id, cliente: c.nombre, dias, publicaciones, encargos_versiones: encargos, aviso: AVISO_VERSIONES },
+        texto: `${c.nombre} · últimos ${dias} días: ${publicaciones.length} publicaciones y ${encargos.length} encargos de versiones hechos.${lineas.length ? `\n${lineas.join("\n")}` : ""}\n${AVISO_VERSIONES}`,
         resultado: "ok",
       };
     }
     case "clippers": {
-      const lista = await ctx.almacen.clippers(c.id);
-      return { datos: { cliente_id: c.id, clippers: lista }, texto: `${c.nombre}: ${lista.length} clippers.`, resultado: "ok" };
+      // Como resumen_clippers: dirección, todos; admin de clippers, los suyos (responsable_id); el clipper, él mismo.
+      const todos = await ctx.almacen.clippers(c.id, c.rol === "admin_clippers" ? yo : null);
+      const lista = c.rol === "clipper" ? todos.filter((x) => x.persona_id === yo) : todos;
+      return {
+        datos: { cliente_id: c.id, clippers: lista },
+        texto: `${c.nombre}: ${lista.length} clippers.${lista.length ? `\n${lista.map((x) => `${x.nombre ?? x.persona_id} (${x.persona_id}) · ${x.en_prueba ? "en prueba" : "con check"}`).join("\n")}` : ""}`,
+        resultado: "ok",
+      };
     }
     case "cuentas": {
       const lista = await ctx.almacen.cuentas(c.id, soloYo);
@@ -303,14 +461,61 @@ async function ejecutar(ctx: Contexto, nombre: string, a: Json): Promise<Resulta
         resultado: "ok",
       };
     }
+    case "encargo": {
+      const id = texto(a, "id", false);
+      if (id) {
+        const e = await ctx.almacen.encargo(id);
+        // Como encargo_leer: si no lo pediste ni lo ejecutas (y no eres superadmin/admin), para ti no existe.
+        if (!e || e.cliente_id !== c.id || (!veTodosLosEncargos && e.pedido_por !== yo && e.ejecuta !== yo)) {
+          throw new ErrorHerramienta("encargo_no_encontrado", `No encuentro el encargo ${id} entre los tuyos de ${c.nombre}.`, "error");
+        }
+        const motivo = typeof e.resultado?.motivo === "string" ? ` Motivo: ${e.resultado.motivo}` : "";
+        const ids = Array.isArray(e.resultado?.version_ids) ? ` Versiones: ${(e.resultado!.version_ids as unknown[]).join(", ")}.` : "";
+        return { datos: { cliente_id: c.id, encargo: e }, texto: `Encargo ${e.id} (${e.tipo}): ${e.estado}.${ids}${motivo}`, resultado: "ok" };
+      }
+      const desde = new Date(ctx.ahora.getTime() - 30 * 86_400_000).toISOString();
+      const lista = await ctx.almacen.encargos(c.id, desde, veTodosLosEncargos ? null : yo);
+      return {
+        datos: { cliente_id: c.id, encargos: lista },
+        texto: lista.length ? lista.map((e) => `${e.id} · ${e.tipo} · ${e.estado} · ${e.creado_en}`).join("\n") : `${c.nombre}: sin encargos en 30 días.`,
+        resultado: "ok",
+      };
+    }
+    case "brutos": {
+      const dias = entero(a, "dias", 30, 1, 365);
+      const desde = new Date(ctx.ahora.getTime() - dias * 86_400_000).toISOString();
+      const enlaces = await ctx.almacen.brutosEnlace(c.id);
+      const pedidos = (await ctx.almacen.encargos(c.id, desde, veTodosLosEncargos ? null : yo))
+        .filter((e) => e.tipo === "crear_versiones" && typeof e.datos?.bruto === "string")
+        .map((e) => ({ bruto: e.datos.bruto as string, encargo_id: e.id, estado: e.estado, ejecuta: e.ejecuta, creado_en: e.creado_en }));
+      return {
+        datos: { cliente_id: c.id, enlaces, encargos: pedidos, aviso: AVISO_BRUTOS },
+        texto: `${c.nombre}: ${enlaces.length} enlaces de brutos compartidos y ${pedidos.length} brutos pedidos en encargos (${dias} días).${pedidos.length ? `\n${pedidos.map((p) => `«${p.bruto}» · ${p.estado} · encargo ${p.encargo_id}`).join("\n")}` : ""}\n${AVISO_BRUTOS}`,
+        resultado: "ok",
+      };
+    }
     case "logs": {
       const lista = await ctx.almacen.logs(c.id);
       return { datos: { cliente_id: c.id, actividad: lista }, texto: `${c.nombre}: ${lista.length} entradas de actividad.`, resultado: "ok" };
     }
     case "crear_versiones": {
-      const datos = { bruto: texto(a, "bruto")!, estilo: texto(a, "estilo", false) ?? null, cuantas: entero(a, "cuantas", 3, 1, 10), origen: "mcp", clave: ctx.clave.nombre };
+      const datos = {
+        bruto: texto(a, "bruto")!,
+        estilo: texto(a, "estilo", false) ?? null,
+        palabra: texto(a, "palabra", false) ?? null,
+        cuantas: entero(a, "cuantas", VERSIONES_DEL_MOTOR, 1, VERSIONES_DEL_MOTOR),
+        origen: "mcp",
+        clave: ctx.clave.nombre,
+      };
       const encargo: EncargoNuevo = { cliente_id: c.id, pedido_por: ctx.clave.persona_id, ejecuta: ctx.clave.persona_id, tipo: "crear_versiones", datos };
-      const que = `Crear ${datos.cuantas} versiones de «${datos.bruto}»${datos.estilo ? ` con el estilo «${datos.estilo}»` : ""} en ${c.nombre}. Lo hará tu app cuando esté abierta.`;
+      const quedan =
+        datos.cuantas === VERSIONES_DEL_MOTOR
+          ? `sus ${VERSIONES_DEL_MOTOR} versiones`
+          : `sus ${VERSIONES_DEL_MOTOR} versiones y quedarse con ${datos.cuantas === 1 ? "la primera" : `las ${datos.cuantas} primeras`} (las otras se borran)`;
+      const que = datos.estilo
+        ? `Editar el clip «${datos.bruto}» con el estilo «${datos.estilo}» (como «Editar con un estilo» en la app${datos.palabra ? `, palabra del cierre «${datos.palabra}»` : ""}) y crear del clip editado ${quedan}, en ${c.nombre}. ` +
+          "Lo hará tu app cuando esté abierta; si ese estilo no está validado en tu app, el encargo falla y lo dice. El resultado, con la herramienta encargo."
+        : `Crear del clip «${datos.bruto}» ${quedan}, sin editar con estilo, en ${c.nombre}. Lo hará tu app cuando esté abierta. El resultado, con la herramienta encargo.`;
       return await confirmarOEnseñar(ctx, a, encargo, que);
     }
     case "publicar": {
@@ -355,19 +560,64 @@ export interface Dependencias {
   ahora?: () => Date;
 }
 
+/**
+ * Hallazgo 12d: el límite de 60/min va por clave y solo cuenta las que valen. Los intentos con una clave que no vale
+ * (desconocida, revocada o caducada) se cuentan aquí, en memoria del proceso, por IP y por prefijo de clave
+ * (mc_live_ + 8): más de LIMITE_FALLOS_POR_MINUTO en un minuto → 429 sin mirar la base. En memoria y sin migración: cada
+ * instancia de la función cuenta lo suyo (un tope por instancia; uno global pediría una tabla).
+ */
+class LimiteFallos {
+  private cuentas = new Map<string, { desde: number; n: number }>();
+  constructor(private readonly ahora: () => Date) {}
+  private vivo(k: string) {
+    const t = this.ahora().getTime();
+    const c = this.cuentas.get(k);
+    if (!c || t - c.desde >= 60_000) return null;
+    return c;
+  }
+  bloqueado(claves: string[]): boolean {
+    return claves.some((k) => (this.vivo(k)?.n ?? 0) >= LIMITE_FALLOS_POR_MINUTO);
+  }
+  fallo(claves: string[]): void {
+    if (this.cuentas.size > 10_000) this.cuentas.clear(); // no crece sin fin
+    for (const k of claves) {
+      const c = this.vivo(k);
+      if (c) c.n++;
+      else this.cuentas.set(k, { desde: this.ahora().getTime(), n: 1 });
+    }
+  }
+}
+
+function ipDe(req: Request): string {
+  const xff = req.headers.get("X-Forwarded-For")?.split(",")[0]?.trim();
+  return req.headers.get("CF-Connecting-IP")?.trim() || xff || req.headers.get("X-Real-IP")?.trim() || "sin-ip";
+}
+
 export function crearManejador(deps: Dependencias): (req: Request) => Promise<Response> {
   const ahora = deps.ahora ?? (() => new Date());
+  const fallos = new LimiteFallos(ahora);
   return async (req) => {
     const quien: Actividad["quien"] = req.headers.get("X-Mclips-Quien") === "claude_cli" ? "claude_cli" : "claude_mcp";
     const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.get("Authorization") ?? "")?.[1] ?? "";
-    if (!bearer.startsWith("mc_live_")) return errorHttp(401, "sin_clave", "Falta la clave: Authorization: Bearer mc_live_…");
+    const marcas = [`ip:${ipDe(req)}`, `prefijo:${bearer.slice(0, 16)}`];
+    const demasiados = () =>
+      errorHttp(429, "demasiados_fallos", `Demasiados intentos con una clave que no vale (más de ${LIMITE_FALLOS_POR_MINUTO} por minuto). Espera un minuto.`, { "Retry-After": "60" });
+    if (fallos.bloqueado(marcas)) return demasiados();
+    if (!bearer.startsWith("mc_live_")) {
+      fallos.fallo(marcas);
+      return errorHttp(401, "sin_clave", "Falta la clave: Authorization: Bearer mc_live_…");
+    }
     const clave = await deps.almacen.usarClave(bearer);
-    if (!clave) return errorHttp(401, "clave_mala", "Esa clave no existe.");
+    if (!clave) {
+      fallos.fallo(marcas);
+      return errorHttp(401, "clave_mala", "Esa clave no existe.");
+    }
     const anotar = (a: Partial<Actividad> & { tipo: string; resultado: string }) =>
       deps.almacen
         .anotar({ cliente_id: null, rol: null, detalle: null, ...a, persona_id: clave.persona_id, quien, clave_nombre: clave.nombre, donde: "mcp" })
         .catch((e) => console.error("[mcp] no pude anotar la actividad:", e));
     if (clave.estado !== "activa") {
+      fallos.fallo(marcas);
       await anotar({ tipo: "mcp.entrar", resultado: clave.estado });
       return errorHttp(401, `clave_${clave.estado}`, clave.estado === "revocada" ? "Esta clave está revocada." : "Esta clave ha caducado.");
     }
@@ -398,7 +648,7 @@ export function crearManejador(deps: Dependencias): (req: Request) => Promise<Re
           protocolVersion: VERSIONES_MCP.includes(pedida) ? pedida : VERSIONES_MCP[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "maestria-clips", version: "2.0.0" },
-          instructions: "Maestria Clips: métricas, clippers, cuentas, crear versiones, publicar (vista previa y confirmar: true) y logs. Cada uso queda en Logs con el nombre de la clave.",
+          instructions: "Maestria Clips: métricas (lo ganado en el periodo, como la pantalla), versiones, brutos, encargo (estado y resultado), clippers, cuentas, crear versiones, publicar (vista previa y confirmar: true) y logs. Cada uso queda en Logs con el nombre de la clave.",
         });
       }
       case "ping":

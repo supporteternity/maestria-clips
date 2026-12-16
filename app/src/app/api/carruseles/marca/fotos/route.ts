@@ -1,5 +1,6 @@
 // POST /api/carruseles/marca/fotos multipart { tipo: "foto"|"estilo", archivo } (regla 56): JPG, PNG o WebP de hasta
 // 15 MB, a marca/fotos/ o marca/estilo/ del perfil del kit. Máximo 2 fotos y 3 estilos (409 limite_fotos).
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
 import { MAXIMO_FOTO_BYTES, subirFotoMarca } from "@/lib/carruseles";
 
@@ -12,6 +13,7 @@ const DEMASIADO_GRANDE = () =>
 const MARGEN_FORMULARIO = 1024 * 1024;
 
 export const POST = conSesion("carrusel.marca_subir_foto", async (req, ctx) => {
+  exigirEditar(ctx);
   // formData() lee el cuerpo entero: uno que ya dice ser enorme se rechaza antes (como marca/musica).
   const largo = Number(req.headers.get("content-length"));
   if (Number.isFinite(largo) && largo > MAXIMO_FOTO_BYTES + MARGEN_FORMULARIO) throw DEMASIADO_GRANDE();

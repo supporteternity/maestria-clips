@@ -93,6 +93,7 @@ export const es = {
   "v2.f9.onb_luego": "Luego",
   "v2.f9.onb_listo": "¡Listo! Ya tienes todo conectado.",
   "v2.f9.onb_guardado_fallo": "No he podido guardar tu progreso. Vuelve a intentarlo.",
+  "v2.f9.onb_comprobado": "Comprobado en este equipo",
 };
 export const en: typeof es = {
   "v2.f9.sub": "Video lessons with a summary, step by step and a map. Mark them as watched when you finish.",
@@ -188,4 +189,5 @@ export const en: typeof es = {
   "v2.f9.onb_luego": "Later",
   "v2.f9.onb_listo": "Done! Everything is connected.",
   "v2.f9.onb_guardado_fallo": "I couldn't save your progress. Try again.",
+  "v2.f9.onb_comprobado": "Checked on this computer",
 };

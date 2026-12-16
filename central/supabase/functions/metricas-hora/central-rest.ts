@@ -29,6 +29,22 @@ export function centralPorRest(o: { url: string; clave: string; fetch: typeof fe
       const filas = (await (await pedir(`publicacion?${q}`)).json()) as (Omit<PublicacionViva, 'red'> & { cuenta_social: { red: string } | null })[];
       return filas.map(({ cuenta_social, ...p }) => ({ ...p, red: cuenta_social?.red ?? 'instagram' }));
     },
+    async programadasVencidas(hasta) {
+      const q = new URLSearchParams({
+        select: 'id,cliente_id,persona_id,zernio_post_id,publicada_en,cuenta_social(red)',
+        estado: 'eq.pendiente',
+        zernio_post_id: 'not.is.null',
+        eliminado_en: 'is.null',
+        publicada_en: `lte.${hasta}`,
+        order: 'publicada_en.asc,id.asc',
+      });
+      const filas = (await (await pedir(`publicacion?${q}`)).json()) as (Omit<PublicacionViva, 'red'> & { cuenta_social: { red: string } | null })[];
+      return filas.map(({ cuenta_social, ...p }) => ({ ...p, red: cuenta_social?.red ?? 'instagram' }));
+    },
+    async marcarPublicada(id, publicada_en) {
+      const q = new URLSearchParams({ id: `eq.${id}`, estado: 'eq.pendiente' });
+      await pedir(`publicacion?${q}`, { method: 'PATCH', body: JSON.stringify({ estado: 'publicada', publicada_en }), headers: { Prefer: 'return=minimal' } });
+    },
     async claveZernio(persona_id) {
       const r = await pedir('rpc/leer_clave_zernio', { method: 'POST', body: JSON.stringify({ persona: persona_id }) });
       const v = (await r.json()) as unknown;

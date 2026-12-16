@@ -8,6 +8,7 @@ import { entrarComo } from "../central-fixtura";
 import * as equipo from "@/app/api/central/equipo/route";
 import * as invitar from "@/app/api/central/equipo/invitar/route";
 import * as quitar from "@/app/api/central/equipo/quitar/route";
+import * as enlaceAcceso from "@/app/api/central/equipo/enlace-acceso/route";
 import * as solicitudes from "@/app/api/central/solicitudes/route";
 import * as aprobar from "@/app/api/central/solicitudes/[id]/aprobar/route";
 import * as rechazar from "@/app/api/central/solicitudes/[id]/rechazar/route";
@@ -19,6 +20,8 @@ const NAVARRO = { id: "6b1d2a3c-0000-4000-8000-00000000000d", email: "navarro@pr
 let doble: DobleCentral;
 let rpcs: { nombre: string; args: Record<string, unknown> }[];
 let altas: { email: string; password: string }[];
+/** Lo que el doble responde a estado_pedir_acceso (DECISIONES 3.8 y 2.3). */
+let estadoPedir: string;
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
 beforeEach(() => {
@@ -33,12 +36,15 @@ beforeEach(() => {
   doble.poner("solicitud_acceso", { id: "S1", email: "nuevo@prueba.local", nombre: "Nuevo", estado: "pendiente", creado_en: "2026-12-15T10:00:00Z" });
   rpcs = [];
   altas = [];
+  estadoPedir = "con_enlace";
   const original = doble.clienteCon.bind(doble);
   doble.clienteCon = (t: string | null): SupabaseClient => {
     const c = original(t);
     const x = c as unknown as { rpc: unknown; auth: Record<string, unknown> };
     x.rpc = async (nombre: string, args: Record<string, unknown>) => {
       rpcs.push({ nombre, args });
+      if (nombre === "estado_pedir_acceso") return { data: estadoPedir, error: null };
+      if (nombre === "enlace_pedir_acceso") return { data: "c0d1g0enlace", error: null };
       return { data: nombre === "crear_cliente" ? "01JNUEVO000000000000000000" : null, error: null };
     };
     x.auth.signUp = async ({ email, password }: { email: string; password: string }) => {
@@ -118,12 +124,57 @@ describe("POST /api/central/equipo/quitar", () => {
 });
 
 describe("Pide acceso: POST /api/central/solicitudes (sin sesión)", () => {
-  it("crea la cuenta (pendiente) y la solicitud", async () => {
-    const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "Otro@Prueba.local", contrasena: "contrasena-larga" } }));
+  it("con el código del enlace: crea la cuenta (pendiente) y la solicitud con el cliente del enlace (pedir_acceso)", async () => {
+    const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "Otro@Prueba.local", contrasena: "contrasena-larga", codigo: "c0d1g0enlace" } }));
     expect(r.status).toBe(201);
     expect(await r.json()).toEqual({ estado: "pendiente" });
     expect(altas).toEqual([{ email: "otro@prueba.local", password: "contrasena-larga" }]);
-    expect(doble.filas("solicitud_acceso").some((s) => s.email === "otro@prueba.local")).toBe(true);
+    expect(rpcs).toEqual([
+      { nombre: "estado_pedir_acceso", args: { email: "otro@prueba.local", codigo: "c0d1g0enlace" } },
+      { nombre: "pedir_acceso", args: { codigo: "c0d1g0enlace", email: "otro@prueba.local", nombre: "Nuevo" } },
+    ]);
+  });
+
+  it("sin enlace con cliente no se pide a ciegas: 400 sin_enlace y sin crear la cuenta", async () => {
+    estadoPedir = "sin_enlace";
+    const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "otro@prueba.local", contrasena: "contrasena-larga" } }));
+    expect(r.status).toBe(400);
+    const e = ((await r.json()) as { error: { codigo: string; mensaje: string } }).error;
+    expect(e.codigo).toBe("sin_enlace");
+    expect(e.mensaje).toMatch(/enlace/);
+    expect(altas).toEqual([]);
+    expect(rpcs.map((x) => x.nombre)).toEqual(["estado_pedir_acceso"]);
+  });
+
+  it("email con la invitación por email sin abrir: 409 invitacion_pendiente («abre el enlace del email») y sin signUp", async () => {
+    estadoPedir = "invitacion_pendiente";
+    const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "otro@prueba.local", contrasena: "contrasena-larga", codigo: "c0d1g0enlace" } }));
+    expect(r.status).toBe(409);
+    const e = ((await r.json()) as { error: { codigo: string; mensaje: string; campo?: string } }).error;
+    expect(e.codigo).toBe("invitacion_pendiente");
+    expect(e.mensaje).toBe("Ya tienes una invitación: abre el enlace del email que te enviamos.");
+    expect(altas).toEqual([]);
+    expect(rpcs.map((x) => x.nombre)).toEqual(["estado_pedir_acceso"]);
+  });
+
+  it("invitación guardada (sin email enviado) y sin código: crea la cuenta y no deja solicitud", async () => {
+    estadoPedir = "invitado";
+    const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "otro@prueba.local", contrasena: "contrasena-larga" } }));
+    expect(altas).toEqual([{ email: "otro@prueba.local", password: "contrasena-larga" }]);
+    expect(rpcs.map((x) => x.nombre)).toEqual(["estado_pedir_acceso"]);
+    expect(r.status).toBe(201);
+  });
+
+  it("un central sin la función nueva (sin migrar): 502 claro, sin signUp", async () => {
+    const original = doble.clienteCon.bind(doble);
+    doble.clienteCon = (t: string | null): SupabaseClient => {
+      const c = original(t);
+      (c as unknown as { rpc: unknown }).rpc = async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function" } });
+      return c;
+    };
+    const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "otro@prueba.local", contrasena: "contrasena-larga", codigo: "x" } }));
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(altas).toEqual([]);
   });
 
   it("contraseña corta: 400 sin llamar al central", async () => {
@@ -152,6 +203,27 @@ describe("Pide acceso: POST /api/central/solicitudes (sin sesión)", () => {
     expect(((await r.json()) as { solicitudes: { id: string }[] }).solicitudes.map((s) => s.id)).toEqual(["S1"]);
     const m = await entrarComo(MATEO);
     expect((await solicitudes.GET(peticion("GET", "/api/central/solicitudes", { cookie: m.cookie }))).status).toBe(403);
+  });
+});
+
+describe("enlace para pedir acceso: GET /api/central/equipo/enlace-acceso (DECISIONES 3.8)", () => {
+  it("el director lo saca para su cliente activo: lleva el servidor (url + anon) y el código, y vuelve a esta app", async () => {
+    const { cookie } = await entrarComo(NAVARRO);
+    const r = await enlaceAcceso.GET(new Request("http://127.0.0.1:4474/api/central/equipo/enlace-acceso", { headers: { cookie, host: "127.0.0.1:4474" } }));
+    expect(r.status).toBe(200);
+    const { enlace } = (await r.json()) as { enlace: string };
+    const u = new URL(enlace);
+    expect(`${u.origin}${u.pathname}`).toBe("http://127.0.0.1:4474/bienvenida");
+    expect(u.searchParams.get("acceso")).toBe("c0d1g0enlace");
+    expect(JSON.parse(Buffer.from(u.searchParams.get("unirme")!, "base64url").toString("utf8"))).toEqual({ url: "http://127.0.0.1:54321", anon: "anon-de-prueba" });
+    expect(rpcs).toEqual([{ nombre: "enlace_pedir_acceso", args: { cliente: ID_HUGO } }]);
+  });
+
+  it("el clipper no: 403 sin llamar al central", async () => {
+    const { cookie } = await entrarComo(MATEO);
+    const r = await enlaceAcceso.GET(peticion("GET", "/api/central/equipo/enlace-acceso", { cookie }));
+    expect(r.status).toBe(403);
+    expect(rpcs).toEqual([]);
   });
 });
 

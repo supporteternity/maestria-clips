@@ -2,6 +2,7 @@
 // POST /api/estilos (regla 26): añade un estilo en borrador desde un formulario multipart. `carpeta` (V2-FR-060, opcional):
 // la carpeta del menú donde nace, nueva o no; sin ella, Viral. Con transcripción, 201; sin ella,
 // 202 con el trabajo `transcribir` de la muestra (al terminar, su transcripcion.json va a la carpeta del estilo). No lo valida.
+import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
 import { crearEstilo, deshacerEstilo, asegurarEstiloDeSerie, tieneMuestra } from "@/lib/estilos";
 import { colaDeLaApp } from "@/lib/trabajos";
@@ -26,6 +27,7 @@ export const GET = conSesion("estilo.listar", async (_req, ctx) => {
 });
 
 export const POST = conSesion("estilo.crear", async (req, ctx) => {
+  exigirCrearEstilos(ctx);
   if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/form-data")) {
     throw new ErrorApiLocal("datos_invalidos", "Envía el estilo como formulario (multipart/form-data).", 400, { mensaje_en: "Send the style as a form (multipart/form-data)." });
   }

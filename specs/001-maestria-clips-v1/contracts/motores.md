@@ -99,7 +99,7 @@ Todos los `error.codigo` que puede escribir un motor en `resultado.json`. «comu
 | `clip_muy_corto` | reelkit | La voz no da para montar el estilo ni encogiendo sus tiempos | Mensaje; sin Reintentar |
 | `reelkit_fallido` | reelkit | `reelkit.py init` falló | Mensaje; sin Reintentar |
 | `render_fallido` | reelkit, fijado_youtube | `reelkit.py render` falló o no dejó `renders/reel.mp4`; HyperFrames no dibujó las tarjetas del fijado (fijado_youtube) | Mensaje; sin Reintentar |
-| `idioma_invalido` | transcribir | `opciones.idioma` no es un texto | Mensaje; sin Reintentar |
+| `idioma_invalido` | transcribir, versiones | `opciones.idioma` no es un texto (transcribir) o no es `neutro`, `latino`, `es-ES` ni `en` (versiones, V2-FR-061) | Mensaje; sin Reintentar |
 | `falta_modelo` | transcribir | No se encuentra el modelo de Whisper en ninguna de sus carpetas | Mensaje (instalador); sin Reintentar |
 | `audio_ilegible` | transcribir | ffmpeg no pudo sacar el sonido a WAV | Mensaje; sin Reintentar |
 | `transcripcion_fallida` | transcribir | whisper-cli falló o no dejó su JSON | Mensaje; sin Reintentar |
@@ -155,6 +155,7 @@ Todos los `error.codigo` que puede escribir un motor en `resultado.json`. «comu
 | `objeto3d` | `opciones.objeto` (carpeta, monedas, trofeo, cohete, bombilla, check, cruz, regalo, corazon, rayo, reloj, maletin, estrella, flecha, candado, megafono, diana, casa; los 10 últimos desde el 14-dic) + colores de la marca | `objeto.webm` (VP9 con alfa, 480×480), hecho en Blender sin ventana (2026-12-14) |
 | `fijado_youtube` | `frame` (foto) o `video` + `opciones.segundo`; `opciones.frases` (1–100, ≤ 150 caracteres), `opciones.canal` | `fijado-NN.jpg` 1080×1350 por frase, tarjeta estilo YouTube dibujada con HyperFrames, sin metadatos (v2, F8, 2026-12-15) |
 
+- **Versiones: gancho y orden (V2-FR-061, hallazgo 6 de la auditoría del 16-dic).** `entradas.video` (+ `titulo` PNG, opcional). `opciones`: `titulo_texto` (gancho de partida; la app, sin título, manda la primera frase de la transcripción del clip), `ganchos` (5 textos, mandan sobre `titulo_texto`), `idioma` (idioma de textos de la marca: `neutro`, `latino`, `es-ES` o `en`; elige las plantillas de los ganchos; sin él, español), `tramos` (`[[inicio, fin], …]`, de 3 a 8, seguidos desde 0; la app los manda en los límites de frase). El **último tramo es el cierre** (CTA y logo): se alarga hasta el final del clip y queda siempre al final; solo se reordenan los anteriores (`datos.versiones[].cambios.orden_tramos`; con 3 tramos solo hay 2 órdenes y se repiten). Sin `tramos`: 4 tramos, el cierre es el último 30 % entero y el resto se parte en 3, con cada corte llevado a la mitad de un silencio a 1,5 s o menos (el del cierre, solo hacia antes).
 - **Objeto 3D del gancho (2026-12-14, diseño `gancho-3d`).** Si el spec de reelkit trae `hook.archivo` = `assets/3d/obj3d_99.webm` y ese archivo existe (la app lo pasa en la entrada `obj3d_99`, que `ejecutar.py` copia a `assets/3d/`), el motor monta ese vídeo de la primera palabra al fin del gancho, encima del texto (debajo si `hook.y` < 420). `hook.objeto` y `hook.origen` son de la app: el motor no los usa.
 
 ## Motor carrusel (2026-12-14; diseño `docs/superpowers/specs/2026-12-14-carruseles-design.md` §1)

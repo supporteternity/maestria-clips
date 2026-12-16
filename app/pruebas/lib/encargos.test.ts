@@ -160,6 +160,54 @@ describe("atenderEncargos · publicar", () => {
   });
 });
 
+// 3.2 (DECISIONES-dueño-2026-12-16): cuenta compartida de otro clipper; el vídeo llega por el enlace de Drive del envío.
+// La descarga es la del motor `descargar` en simulación (MCLIPS_SIMULAR=1 en vitest.config): nunca sale a la red.
+describe("atenderEncargos · publicar una versión de otro equipo por Drive (3.2)", () => {
+  const ARCHIVO = "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view?usp=sharing";
+  const VERSION = "01JVERSIONDEOTROCLIPPER000";
+
+  it("sin enlace_drive falla como antes (version_no_esta) y no encola descargas", async () => {
+    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "trial" });
+    await atenderEncargos(db, token);
+    expect(enCentral(id).estado).toBe("fallido");
+    expect((enCentral(id).resultado as { codigo: string }).codigo).toBe("version_no_esta");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM trabajo WHERE tipo = 'descargar'").get()).toEqual({ n: 0 });
+  });
+
+  it("con enlace de archivo de Drive: baja el vídeo (simulado), crea la versión con su id y la publica", async () => {
+    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, enviado_por: "otro-clipper" });
+    expect(await atenderEncargos(db, token)).toBe(1);
+    const e = enCentral(id);
+    expect(e.estado, JSON.stringify(e.resultado)).toBe("hecho");
+    const r = e.resultado as { publicacion_id: string; zernio_post_id: string; traida_de_drive: { bruto_id: string; url: string } };
+    expect(r.zernio_post_id).toBeTruthy();
+    expect(r.traida_de_drive.url).toBe(ARCHIVO);
+    const v = db.prepare("SELECT v.marca_id, v.persona_id, v.limpio, v.ruta, b.url, b.origen FROM version v JOIN clip c ON c.id = v.clip_id JOIN bruto b ON b.id = c.bruto_id WHERE v.id = ?").get(VERSION) as Record<string, unknown>;
+    expect(v).toMatchObject({ marca_id: ID_HUGO, persona_id: MATEO.id, limpio: 1, url: ARCHIVO, origen: "url" });
+    expect(fs.existsSync(path.join(datos, String(v.ruta)))).toBe(true);
+    const pub = db.prepare("SELECT version_id, persona_id, tipo FROM publicacion WHERE id = ?").get(r.publicacion_id);
+    expect(pub).toEqual({ version_id: VERSION, persona_id: MATEO.id, tipo: "normal" });
+  }, 60_000);
+
+  it("con el enlace de una carpeta de Drive falla con drive_carpeta (no sabe qué archivo es) sin descargar", async () => {
+    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "trial", enlace_drive: "https://drive.google.com/drive/folders/1CarpetaDeMateo" });
+    await atenderEncargos(db, token);
+    expect(enCentral(id).estado).toBe("fallido");
+    expect((enCentral(id).resultado as { codigo: string }).codigo).toBe("drive_carpeta");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM trabajo WHERE tipo = 'descargar'").get()).toEqual({ n: 0 });
+  });
+
+  it("si el mismo enlace ya trajo otra versión, la segunda falla con drive_mismo_enlace (no publica dos veces el mismo vídeo)", async () => {
+    const e1 = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO });
+    await atenderEncargos(db, token);
+    expect(enCentral(e1).estado, JSON.stringify(enCentral(e1).resultado)).toBe("hecho");
+    const e2 = encargo("publicar", { version_id: "01JVERSIONDEOTROCLIPPER001", cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO });
+    await atenderEncargos(db, token);
+    expect(enCentral(e2).estado).toBe("fallido");
+    expect((enCentral(e2).resultado as { codigo: string }).codigo).toBe("drive_mismo_enlace");
+  }, 60_000);
+});
+
 describe("horaLibreParaEncargo", () => {
   const ahora = new Date("2026-12-15T12:00:20.000Z");
   const subida = (iso: string, estado = "publicada") =>
@@ -279,7 +327,7 @@ describe("atenderEncargos · encargos del MCP remoto", () => {
   it("crear_versiones con `bruto` = nombre de archivo del bruto: encola las versiones de su clip y queda hecho", async () => {
     const { clip } = clipConVideo("charla.mp4");
     const vistos = motorDeMentira();
-    const id = encargo("crear_versiones", delMcp("charla.mp4", "Salvaje", 3));
+    const id = encargo("crear_versiones", delMcp("charla.mp4", null, 3));
     expect(await atenderEncargos(db, token)).toBe(1);
     expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("hecho");
     expect(vistos).toHaveLength(1);
@@ -298,15 +346,15 @@ describe("atenderEncargos · encargos del MCP remoto", () => {
     expect(vistos.map((v) => (v as { dominio: { clip_id: string } }).dominio.clip_id)).toEqual([a.clip, b.clip]);
   });
 
-  it("el resultado avisa de que el motor de versiones no aplica «estilo» ni «cuantas» (hace sus 5 versiones)", async () => {
+  it("el resultado ya no trae aviso: estilo y cuantas se aplican (encargos-estilo.test.ts) y trae los ids", async () => {
     clipConVideo("charla.mp4");
     motorDeMentira();
-    const id = encargo("crear_versiones", delMcp("charla.mp4", "Salvaje", 2));
+    const id = encargo("crear_versiones", delMcp("charla.mp4", null, 2));
     await atenderEncargos(db, token);
-    const r = enCentral(id).resultado as { aviso?: string; trabajo_id: string };
+    const r = enCentral(id).resultado as { aviso?: string; trabajo_id: string; version_ids: string[] };
     expect(r.trabajo_id).toBeTruthy();
-    expect(r.aviso).toMatch(/5 versiones/);
-    expect(r.aviso).toMatch(/Salvaje/);
+    expect(r.aviso).toBeUndefined();
+    expect(r.version_ids).toHaveLength(1); // la de crearVersion (el motor de mentira no crea ninguna)
   });
 
   it("un bruto que no está en este equipo falla con un error claro", async () => {

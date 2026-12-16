@@ -1,6 +1,7 @@
 // GET/PUT /api/estilos/:id/ajustes (14-dic): panel de ajustes del estilo (tamaño de subtítulos, gráficos y su ritmo, qué
 // gráfico destacar, B-roll y su ritmo). PUT cambia solo esas claves del spec.json (escritura atómica); el estado del estilo
 // no cambia: son ajustes de aspecto, la muestra validada sigue valiendo.
+import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import fs from "node:fs";
 import path from "node:path";
 import { ok, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
@@ -26,6 +27,7 @@ function specDe(db: Database.Database, marca_id: string, id: string): { ruta: st
 export const GET = conSesion<{ id: string }>("estilo.ajustes_leer", async (_req, ctx, { id }) => ok({ ajustes: leerAjustes(specDe(ctx.db, ctx.marca_id, id).spec) }));
 
 export const PUT = conSesion<{ id: string }>("estilo.ajustes_guardar", async (req, ctx, { id }) => {
+  exigirCrearEstilos(ctx);
   const { ruta, spec } = specDe(ctx.db, ctx.marca_id, id);
   const cuerpo = await leerJson(req);
   const r = aplicarAjustes(spec, cuerpo && typeof cuerpo === "object" && !Array.isArray(cuerpo) ? (cuerpo as Record<string, unknown>) : {});

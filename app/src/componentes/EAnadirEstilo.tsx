@@ -1,11 +1,14 @@
 "use client";
 // «Añadir estilo» en Estilos (B6 opción A, regla 26): formulario multipart a POST /api/estilos. Sin transcripción, la API la hace
-// con la muestra (202 + trabajo) y aquí se sigue con SeguirTrabajo. El estilo queda pendiente de validar: no se valida solo.
+// con la muestra (202 + trabajo) y aquí se sigue con SeguirTrabajo.
+// U1 (plan v2 §6): en cuanto el estilo está listo (con transcripción: al crearlo; sin ella: al acabar de transcribir) la app
+// lanza sola la validación (POST /api/estilos/:id/validar, render local: no gasta créditos) y dice en qué punto va y si pasó.
 // T1 (V2-FR-060): en modo central se elige su carpeta del menú (Viral por defecto o «+ Nueva carpeta»).
 import { useRef, useState } from "react";
 import type { TrabajoVisto } from "@/lib/seguir-trabajo";
 import { errorDeResultado } from "@/lib/pantallas-b";
 import { problemasEstilo, claveErrorCrearEstilo, formularioEstilo, medirVideo, type EstiloLista } from "@/lib/edicion-ui";
+import { llamar } from "@/lib/llamar";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 import { useIdioma } from "./Idioma";
 import { Palette, Plus, Upload } from "lucide-react";
@@ -15,11 +18,17 @@ import { ElegirCarpeta, useCarpetasDeEstilos, type EleccionCarpeta } from "./EEs
 
 type Respuesta = { estilo: EstiloLista; trabajo_id?: string } | { error?: ErrorApi };
 
-/** Lo último que pasó al añadir: lo creado (y su transcripción, si la hace la app) o el fallo. */
+/** Lo último que pasó al añadir: lo creado, su transcripción (si la hace la app) y su validación automática. */
 interface Hecho {
+  id: string;
   nombre: string;
   trabajo?: string;
   fin?: TrabajoVisto;
+  /** U1: la validación que lanza la app sola: su trabajo, cómo acabó o por qué no empezó. */
+  validando?: boolean;
+  prueba?: string;
+  finPrueba?: TrabajoVisto;
+  falloPrueba?: string;
 }
 
 export function EAnadirEstilo({ alCambiar }: { alCambiar: () => void }) {
@@ -87,10 +96,13 @@ export function EAnadirEstilo({ alCambiar }: { alCambiar: () => void }) {
     }
     setEnviando(false);
     if (json && "estilo" in json) {
-      setHechos((h) => [{ nombre: json.estilo.nombre, trabajo: json.trabajo_id }, ...h]);
+      const { id, nombre: creado } = json.estilo;
+      setHechos((h) => [{ id, nombre: creado, trabajo: json.trabajo_id }, ...h]);
       limpiar();
       setAbierto(false);
       alCambiar();
+      // Con transcripción ya está listo: se valida ahora. Sin ella, al acabar de transcribir (terminado).
+      if (!json.trabajo_id) void validar(id);
       return;
     }
     const error: ErrorApi = (json && "error" in json && json.error) || { codigo: estado === 401 ? "sin_sesion" : "error_red", mensaje: "" };
@@ -100,8 +112,25 @@ export function EAnadirEstilo({ alCambiar }: { alCambiar: () => void }) {
     setFallo(clave ? t(clave) : error.mensaje || t("app.error_red"));
   }
 
+  const cambiar = (id: string, cambio: Partial<Hecho>) => setHechos((h) => h.map((x) => (x.id === id ? { ...x, ...cambio } : x)));
+
+  async function validar(id: string) {
+    cambiar(id, { validando: true });
+    const r = await llamar<{ trabajo_id: string }>(`/api/estilos/${encodeURIComponent(id)}/validar`, { metodo: "POST" });
+    if (!r.error) return cambiar(id, { validando: false, prueba: r.datos.trabajo_id });
+    const motivo = r.error.codigo === "error_red" ? t("app.error_red") : idioma === "en" && r.error.mensaje_en ? traducirError(r.error, idioma).mensaje : r.error.mensaje;
+    cambiar(id, { validando: false, falloPrueba: motivo });
+  }
+
   function terminado(trabajo: string, fin: TrabajoVisto) {
-    setHechos((h) => h.map((x) => (x.trabajo === trabajo ? { ...x, fin } : x)));
+    const h = hechos.find((x) => x.trabajo === trabajo);
+    setHechos((lista) => lista.map((x) => (x.trabajo === trabajo ? { ...x, fin } : x)));
+    alCambiar();
+    if (h && fin.estado === "hecho") void validar(h.id);
+  }
+
+  function probado(id: string, finPrueba: TrabajoVisto) {
+    cambiar(id, { finPrueba });
     alCambiar();
   }
 
@@ -128,7 +157,7 @@ export function EAnadirEstilo({ alCambiar }: { alCambiar: () => void }) {
           </button>
         )}
       </div>
-      <p className="sub mt-2">{t("e.add_sub")}</p>
+      <p className="sub mt-2">{t("v2.f7.add_sub")}</p>
 
       {abierto && (
         <form ref={formulario} onSubmit={enviar} className="mt-2 flex flex-col" noValidate>
@@ -177,18 +206,27 @@ export function EAnadirEstilo({ alCambiar }: { alCambiar: () => void }) {
       {hechos.length > 0 && (
         <ul className="mt-3 flex flex-col gap-2">
           {hechos.map((h, i) => (
-            <li key={h.trabajo ?? `${h.nombre}-${i}`} className="flex flex-col gap-2">
-              {!h.trabajo && <p role="status" className="aviso-caja info [overflow-wrap:anywhere]">{t("e.add_hecho", { nombre: h.nombre })}</p>}
+            <li key={`${h.id}-${i}`} className="flex flex-col gap-2" data-estilo-creado={h.id}>
               {h.trabajo && !h.fin && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium [overflow-wrap:anywhere]">{t("e.add_transcribiendo", { nombre: h.nombre })}</span>
+                  <span className="font-medium [overflow-wrap:anywhere]">{t("v2.f7.auto_transcribiendo", { nombre: h.nombre })}</span>
                   <SeguirTrabajo id={h.trabajo} alTerminar={(fin) => terminado(h.trabajo as string, fin)} />
                 </div>
               )}
-              {h.fin?.estado === "hecho" && <p role="status" className="aviso-caja info [overflow-wrap:anywhere]">{t("e.add_tr_hecha", { nombre: h.nombre })}</p>}
               {h.fin?.estado === "fallido" && (
                 <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{t("e.add_tr_fallida", { nombre: h.nombre, error: errorDeResultado(h.fin.resultado, idioma) ?? t("trabajo.fallido") })}</p>
               )}
+              {(h.validando || (h.prueba && !h.finPrueba)) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium [overflow-wrap:anywhere]">{t("v2.f7.auto_validando", { nombre: h.nombre })}</span>
+                  {h.prueba && <SeguirTrabajo id={h.prueba} alTerminar={(fin) => probado(h.id, fin)} />}
+                </div>
+              )}
+              {h.finPrueba?.estado === "hecho" && <p role="status" className="aviso-caja info [overflow-wrap:anywhere]">{t("v2.f7.auto_validado", { nombre: h.nombre })}</p>}
+              {h.finPrueba?.estado === "fallido" && (
+                <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{t("v2.f7.auto_no_pasa", { nombre: h.nombre, error: errorDeResultado(h.finPrueba.resultado, idioma) ?? t("trabajo.fallido") })}</p>
+              )}
+              {h.falloPrueba && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{t("v2.f7.auto_no_lanzada", { nombre: h.nombre, error: h.falloPrueba })}</p>}
             </li>
           ))}
         </ul>

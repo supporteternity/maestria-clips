@@ -1,4 +1,5 @@
 // POST /api/transcripciones { video: <id del bruto> }: encola la transcripción local con Whisper (no gasta créditos).
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { leerBruto, rutaEnDatos } from "@/lib/brutos";
 import { colaDeLaApp } from "@/lib/trabajos";
@@ -7,6 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const POST = conSesion("transcripcion.crear", async (req, ctx) => {
+  exigirEditar(ctx);
   const { video, idioma } = await leerJson(req);
   if (typeof video !== "string" || !video.trim()) throw new ErrorApiLocal("datos_invalidos", "Indica el vídeo que quieres transcribir.", 400, { mensaje_en: "Choose the video you want to transcribe.", campo: "video" });
   if (idioma !== undefined && (typeof idioma !== "string" || !/^[a-z]{2,3}(-[A-Za-z]{2,8})?$/.test(idioma))) {

@@ -155,14 +155,21 @@ const CLIENTE = { '--cliente': { campo: 'cliente' } };
 const COMANDOS: Comando[] = [
   { palabras: ['clientes'], herramienta: 'clientes', uso: 'mclips clientes', opciones: {} },
   { palabras: ['metricas'], herramienta: 'metricas', uso: 'mclips metricas --cliente <cliente> [--dias 7]', opciones: { ...CLIENTE, '--dias': { campo: 'dias', tipo: 'entero' } } },
+  // U2: los version_id que ya conoce el central (publicaciones y encargos de versiones hechos), para «publicar --version».
+  { palabras: ['versiones'], herramienta: 'versiones', uso: 'mclips versiones --cliente <cliente> [--dias 30]', opciones: { ...CLIENTE, '--dias': { campo: 'dias', tipo: 'entero' } } },
+  // Hallazgo 12b: estado y resultado de un encargo (sin --id, los últimos) y lo que el central sabe de los brutos.
+  { palabras: ['encargo'], herramienta: 'encargo', uso: 'mclips encargo --cliente <cliente> [--id <encargo>]', opciones: { ...CLIENTE, '--id': { campo: 'id' } } },
+  { palabras: ['brutos'], herramienta: 'brutos', uso: 'mclips brutos --cliente <cliente> [--dias 30]', opciones: { ...CLIENTE, '--dias': { campo: 'dias', tipo: 'entero' } } },
   { palabras: ['clippers'], herramienta: 'clippers', uso: 'mclips clippers --cliente <cliente>', opciones: CLIENTE },
   { palabras: ['cuentas'], herramienta: 'cuentas', uso: 'mclips cuentas --cliente <cliente>', opciones: CLIENTE },
   { palabras: ['logs'], herramienta: 'logs', uso: 'mclips logs --cliente <cliente>', opciones: CLIENTE },
   {
     palabras: ['versiones', 'crear'],
     herramienta: 'crear_versiones',
-    uso: 'mclips versiones crear --cliente <cliente> --bruto <archivo> [--estilo <estilo>] [--cuantas 3] [--confirmar]',
-    opciones: { ...CLIENTE, '--bruto': { campo: 'bruto' }, '--estilo': { campo: 'estilo' }, '--cuantas': { campo: 'cuantas', tipo: 'entero' } },
+    // Hallazgo 12a: con --estilo, la app edita el clip con ese estilo validado y saca las versiones del clip editado; el motor
+    // hace 5 y --cuantas (1–5) dice con cuántas se queda.
+    uso: 'mclips versiones crear --cliente <cliente> --bruto <archivo|id> [--estilo <estilo>] [--palabra <palabra>] [--cuantas 1-5] [--confirmar]',
+    opciones: { ...CLIENTE, '--bruto': { campo: 'bruto' }, '--estilo': { campo: 'estilo' }, '--palabra': { campo: 'palabra' }, '--cuantas': { campo: 'cuantas', tipo: 'entero' } },
     confirma: true,
   },
   {

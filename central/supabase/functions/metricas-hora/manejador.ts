@@ -6,10 +6,17 @@ import { leerMetricasHora } from './leer.ts';
 
 type Entorno = Record<string, string | undefined>;
 
-/** fetch que deja pasar todo menos Zernio, que recibe la respuesta grabada de GET /v1/analytics. */
+/**
+ * fetch que deja pasar todo menos Zernio, que recibe la respuesta grabada de GET /v1/analytics. T4: GET /v1/posts/:id
+ * (una programada con la hora ya pasada) la da por publicada ahora.
+ */
 function conZernioSimulado(f: typeof fetch): typeof fetch {
   return (async (entrada: string | URL | Request, init?: RequestInit) => {
     const url = new URL(entrada instanceof Request ? entrada.url : String(entrada));
+    const post = /^\/api\/v1\/posts\/([^/]+)$/.exec(url.pathname);
+    if (url.hostname === 'zernio.com' && post) {
+      return Response.json({ post: { _id: decodeURIComponent(post[1]), status: 'published', publishedAt: new Date().toISOString() } });
+    }
     if (url.hostname === 'zernio.com') return Response.json(analiticasGrabadas.cuerpo, { status: analiticasGrabadas.status });
     return f(entrada, init);
   }) as typeof fetch;

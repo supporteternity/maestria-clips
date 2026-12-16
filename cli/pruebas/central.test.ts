@@ -113,6 +113,33 @@ describe('con login de central', () => {
     expect(r.llamadas[0].cuerpo!.params).toEqual({ name: 'crear_versiones', arguments: { cliente: 'hugo', bruto: 'video.mp4', estilo: 'viral2' } });
   });
 
+  it('U2 · versiones --cliente --dias → herramienta versiones (para elegir el version_id de publicar); «versiones crear» sigue igual', async () => {
+    const r = await correr(['versiones', '--cliente', 'hugo', '--dias', '30'], () => resultado('VER-1 · trial · publicada', { publicaciones: [{ version_id: 'VER-1' }] }));
+    expect(r.codigo).toBe(0);
+    expect(r.llamadas[0].cuerpo!.params).toEqual({ name: 'versiones', arguments: { cliente: 'hugo', dias: 30 } });
+    expect(r.salida).toContain('VER-1');
+    const c = await correr(['versiones', 'crear', '--cliente', 'hugo', '--bruto', 'v.mp4']);
+    expect(c.llamadas[0].cuerpo!.params!.name).toBe('crear_versiones');
+    expect((await correr(['ayuda'])).salida).toContain('mclips versiones --cliente <cliente>');
+  });
+
+  it('hallazgo 12a · versiones crear --estilo --palabra --cuantas → crear_versiones con los tres; la ayuda dice 1–5', async () => {
+    const r = await correr(['versiones', 'crear', '--cliente', 'hugo', '--bruto', 'v.mp4', '--estilo', 'Salvaje', '--palabra', 'GUIA', '--cuantas', '2']);
+    expect(r.llamadas[0].cuerpo!.params).toEqual({ name: 'crear_versiones', arguments: { cliente: 'hugo', bruto: 'v.mp4', estilo: 'Salvaje', palabra: 'GUIA', cuantas: 2 } });
+    expect((await correr(['ayuda'])).salida).toContain('[--cuantas 1-5]');
+  });
+
+  it('hallazgo 12b · encargo --cliente [--id] → herramienta encargo; brutos --cliente [--dias] → herramienta brutos', async () => {
+    const e = await correr(['encargo', '--cliente', 'hugo', '--id', 'E1'], () => resultado('Encargo E1 (crear_versiones): hecho. Versiones: V1, V2.', { encargo: { id: 'E1' } }));
+    expect(e.llamadas[0].cuerpo!.params).toEqual({ name: 'encargo', arguments: { cliente: 'hugo', id: 'E1' } });
+    expect(e.salida).toContain('V1, V2');
+    const b = await correr(['brutos', '--cliente', 'hugo', '--dias', '30']);
+    expect(b.llamadas[0].cuerpo!.params).toEqual({ name: 'brutos', arguments: { cliente: 'hugo', dias: 30 } });
+    const ayuda = (await correr(['ayuda'])).salida;
+    expect(ayuda).toContain('mclips encargo --cliente <cliente> [--id <encargo>]');
+    expect(ayuda).toContain('mclips brutos --cliente <cliente>');
+  });
+
   it('sin permiso: sale con 1 y lo dice por stderr', async () => {
     const r = await correr(['publicar', '--cliente', 'hugo', '--cuenta', 'C1', '--version', 'V1', '--confirmar'], () =>
       resultado('No tienes permiso para publicar con esta clave.', { error: { codigo: 'sin_permiso' } }, true),

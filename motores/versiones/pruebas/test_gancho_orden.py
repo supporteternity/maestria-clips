@@ -2,8 +2,9 @@
 
 El gancho es el texto que se ve arriba (en la versión «base», solo los 3 primeros segundos, como en MaesTrials). Llega en
 `opciones.ganchos` (5 textos distintos) o, si no, sale de `opciones.titulo_texto` con 5 plantillas. Cada uno lo dibuja
-HyperFrames (comun/titulo.py). El orden de la información: el clip se parte en tramos (`opciones.tramos` o 3 iguales) y
-cada versión los monta en otro orden. Las pruebas rápidas usan el HyperFrames falso de test_titulo.py.
+HyperFrames (comun/titulo.py). El orden de la información: el clip se parte en tramos (`opciones.tramos` o, sin ellos,
+el cierre como último 30 % y lo de antes en 3) y cada versión monta los de antes del cierre en otro orden; el cierre
+(CTA y logo) queda siempre al final. Las pruebas rápidas usan el HyperFrames falso de test_titulo.py.
 """
 from __future__ import annotations
 
@@ -48,9 +49,9 @@ def duracion(video: Path) -> float:
 
 def test_cinco_ordenes_distintos_y_el_primero_es_el_original():
     from versiones import ejecutar as ver  # noqa: PLC0415
-    ordenes = ver.ordenes_de_tramos(3)
+    ordenes = ver.ordenes_con_cierre(4)     # 3 tramos y el cierre: el mínimo con 5 órdenes distintos
     assert len(ordenes) == 5 and len({tuple(o) for o in ordenes}) == 5
-    assert ordenes[0] == [0, 1, 2] and all(sorted(o) == [0, 1, 2] for o in ordenes)
+    assert ordenes[0] == [0, 1, 2, 3] and all(sorted(o) == [0, 1, 2, 3] and o[-1] == 3 for o in ordenes)
 
 
 def test_ganchos_de_un_titulo_son_cinco_distintos_y_caben():
@@ -94,8 +95,13 @@ def test_cinco_versiones_con_gancho_y_orden_de_tramos_distintos(crear_trabajo, c
     vs = res["datos"]["versiones"]
     assert [v["gancho"] for v in vs] == GANCHOS
     assert len({tuple(v["cambios"]["orden_tramos"]) for v in vs}) == 5
-    assert res["datos"]["tramos"] == [[0.0, pytest.approx(14 / 3, abs=0.01)], [pytest.approx(14 / 3, abs=0.01),
-                                       pytest.approx(28 / 3, abs=0.01)], [pytest.approx(28 / 3, abs=0.01), 14.0]]
+    assert all(v["cambios"]["orden_tramos"][-1] == 3 for v in vs)    # el cierre, siempre al final
+    # sin opciones.tramos ni silencios (seno continuo): cierre = último 30 % (9,8–14) y lo de antes en 3 iguales
+    c = 14 * 0.7
+    assert res["datos"]["tramos"] == [[0.0, pytest.approx(c / 3, abs=0.01)],
+                                      [pytest.approx(c / 3, abs=0.01), pytest.approx(2 * c / 3, abs=0.01)],
+                                      [pytest.approx(2 * c / 3, abs=0.01), pytest.approx(c, abs=0.01)],
+                                      [pytest.approx(c, abs=0.01), 14.0]]
     assert registro.read_text().count("render") == 5            # un gancho dibujado por versión
     for v in vs:                                                  # reordenar no cambia la duración
         c = v["cambios"]

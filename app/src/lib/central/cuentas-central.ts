@@ -271,9 +271,21 @@ export async function cambiarCuentaCentral(
   return leerCuenta(db, id);
 }
 
-/** Guarda (o rota) la clave de Zernio de quien llama en el Vault del central. La clave no sale en ningún error. */
+/**
+ * Guarda (o rota) la clave de Zernio de quien llama en el Vault del central. La clave no sale en ningún error.
+ * T6 (20261218001500): el rol usuario (y quien no tiene rol en ningún cliente) no puede: el central da 42501.
+ */
 export async function guardarClaveZernioCentral(token: string, clave: string): Promise<void> {
-  await consulta(crearClienteCentral(token).rpc("guardar_clave_zernio", { clave }));
+  try {
+    await consulta(crearClienteCentral(token).rpc("guardar_clave_zernio", { clave }));
+  } catch (e) {
+    if (e instanceof ErrorApiLocal && e.codigo === "sin_permiso") {
+      throw new ErrorApiLocal("sin_permiso", "Tu rol no puede conectar Zernio. Lo conecta un admin, un director, un admin de clippers o un clipper.", 403, {
+        mensaje_en: "Your role cannot connect Zernio. An admin, a director, a clipper admin or a clipper connects it.",
+      });
+    }
+    throw e;
+  }
 }
 
 /** Clippers del cliente (para «Asignar a clipper»). La RLS decide a quién se ve: el clipper, solo a sí mismo. */

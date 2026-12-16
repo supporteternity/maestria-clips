@@ -18,6 +18,8 @@ export const es = {
   "v2.e1.tipo.persona": "Equipo",
   "v2.e1.tipo.cuenta": "Cuenta",
   "v2.e1.tipo.clip": "Clip",
+  // U1 (V2-FR-006): aviso tras entrar sin red, bajo la cabecera.
+  "v2.e1.entrada_sin_red": "Has entrado sin conexión: trabajas en local con tu último cliente y rol. Lo que hagas para el central se subirá cuando vuelva la red. Para recuperar lo del central, sal y vuelve a entrar con red.",
 };
 
 export const en: typeof es = {
@@ -38,4 +40,5 @@ export const en: typeof es = {
   "v2.e1.tipo.persona": "Team",
   "v2.e1.tipo.cuenta": "Account",
   "v2.e1.tipo.clip": "Clip",
+  "v2.e1.entrada_sin_red": "You signed in offline: you are working locally with your last client and role. What you do for the central server will upload when the connection is back. To get the central server's data back, sign out and sign in again online.",
 };

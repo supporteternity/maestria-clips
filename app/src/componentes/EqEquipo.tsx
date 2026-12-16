@@ -2,7 +2,7 @@
 // F2 · pantalla Equipo y roles (V.equipo de docs/maqueta-v2.html): pestañas Personas y Solicitudes, «Invitar» si el rol
 // puede (permisos.ts) y «Editar» (cambiar el rol o quitar del cliente). El servidor (RLS y funciones) decide de verdad.
 import { useCallback, useEffect, useState } from "react";
-import { Check, UserCog, UserPlus, X } from "lucide-react";
+import { Check, Link2, UserCog, UserPlus, X } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { puede, quienPuedeInvitar } from "@/lib/permisos";
 import type { PersonaEquipo, SolicitudPendiente } from "@/lib/central/equipo";
@@ -14,6 +14,50 @@ import { Cargando, AvisoFallo, type Fallo } from "./Estados";
 import { VentanaF2, VentanaInvitar, claveRol } from "./EqInvitar";
 
 export type PestanaEquipo = "personas" | "solicitudes";
+
+/**
+ * DECISIONES 3.8: el enlace para pedir acceso a este cliente (GET /api/central/equipo/enlace-acceso). Se copia y, por si
+ * el portapapeles no deja, se enseña para copiarlo a mano.
+ */
+export function BotonEnlaceAcceso() {
+  const { t } = useIdioma();
+  const [enlace, setEnlace] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn-borde"
+        onClick={async () => {
+          setError(null);
+          const r = await llamar<{ enlace: string }>("/api/central/equipo/enlace-acceso");
+          if (r.error) return setError(r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje);
+          setEnlace(r.datos.enlace);
+          try {
+            await navigator.clipboard.writeText(r.datos.enlace);
+          } catch {
+            // Sin permiso para el portapapeles: queda a la vista para copiarlo a mano.
+          }
+        }}
+      >
+        <Link2 aria-hidden="true" />
+        {t("v2.f2.enlace_acceso")}
+      </button>
+      {(enlace || error) && (
+        <div className="basis-full" data-enlace-acceso>
+          {error ? (
+            <p role="alert" className="aviso-caja">{error}</p>
+          ) : (
+            <>
+              <p role="status" className="sub">{t("v2.f2.enlace_acceso_copiado")}</p>
+              <input readOnly className="mt-1 w-full" value={enlace ?? ""} aria-label={t("v2.f2.enlace_acceso")} onFocus={(e) => e.currentTarget.select()} />
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
 
 const MIN = 60_000;
 const HORA = 60 * MIN;
@@ -76,6 +120,7 @@ export function EquipoVista({
           <button type="button" role="tab" aria-selected={pestana === "solicitudes"} onClick={() => alPestana("solicitudes")}>{t("v2.f2.solicitudes", { n: solicitudes.length })}</button>
         </div>
         <span className="sp" />
+        {puede(rol, "invitar") && <BotonEnlaceAcceso />}
         {puede(rol, "invitar") && (
           <button type="button" className="btn btn-primario" onClick={alInvitar}>
             <UserPlus aria-hidden="true" />

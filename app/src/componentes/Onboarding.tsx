@@ -10,13 +10,15 @@ import { cuerpoUbicacion, textoUbicacion, type CamposUbicacion } from "@/lib/cue
 import { enIdioma, type ErrorApi } from "@/lib/errores-ui";
 import { useIdioma } from "./Idioma";
 import { BotonReintentar, useFalloRed } from "./Conexion";
-import { avisarSesion, LogoMaestria, LogoPropio } from "./Cabecera";
+import { anotarEntradaSinRed, avisarSesion, LogoMaestria, LogoPropio } from "./Cabecera";
 import { useCarga } from "./useCarga";
 import { AvisoFallo } from "./Estados";
-import { EnlacePideAcceso } from "./EqPedirAcceso";
+import { EnlacePideAcceso, guardarCodigoAcceso } from "./EqPedirAcceso";
+import { FormContrasenaInvitacion, FormUnirme, invitacionEnLaUrl, type TokensInvitacion } from "./Unirme";
 import type { ClaveTexto } from "@/i18n/textos";
 
-type Paso = "cuenta" | "recuperar" | "clave" | "conexiones" | "ubicacion" | "listo";
+// R3: «unirme» (pegar el enlace de invitación) y «contrasena_inv» (elegir la contraseña con el enlace del email).
+type Paso = "cuenta" | "recuperar" | "unirme" | "contrasena_inv" | "clave" | "conexiones" | "ubicacion" | "listo";
 
 /** Orden de los pasos que se enseñan arriba («recuperar» cuenta como «cuenta»). */
 export const ORDEN_PASOS = ["cuenta", "clave", "conexiones", "ubicacion", "listo"] as const;
@@ -60,7 +62,7 @@ const NOMBRES: Record<Servicio, string> = {
 function Pasos({ actual }: { actual: Paso }) {
   const { t } = useIdioma();
   const orden: [Paso, ClaveTexto][] = ORDEN_PASOS.map((p) => [p, TEXTO_PASO[p]]);
-  const indice = orden.findIndex(([p]) => p === (actual === "recuperar" ? "cuenta" : actual));
+  const indice = orden.findIndex(([p]) => p === (actual === "recuperar" || actual === "unirme" || actual === "contrasena_inv" ? "cuenta" : actual));
   return (
     <ol className="flex flex-wrap justify-center gap-2" aria-label={t("a3.pasos")}>
       {orden.map(([p, clave], i) => (
@@ -153,9 +155,11 @@ export function FormCuenta({ alEntrar, alOlvidar, central = false }: { alEntrar:
         e.preventDefault();
         setEnviando(true);
         setError(null);
-        const r = await llamar<{ creada: boolean; clave_recuperacion?: string }>("/api/sesion", { metodo: "POST", cuerpo: { email, contrasena } });
+        const r = await llamar<{ creada: boolean; clave_recuperacion?: string; sin_red?: boolean }>("/api/sesion", { metodo: "POST", cuerpo: { email, contrasena } });
         setEnviando(false);
         if (r.error) return setError(r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje);
+        // U1 (V2-FR-006): sin red, la cabecera avisa de que se trabaja en local con lo último conocido.
+        anotarEntradaSinRed(window.sessionStorage, r.datos.sin_red === true);
         avisarSesion();
         alEntrar(r.datos.creada, r.datos.clave_recuperacion);
       }}
@@ -667,12 +671,33 @@ export function Onboarding() {
   // que nunca da 401 (antes era /api/conexiones: un 401 en la consola en cada visita sin sesión).
   // En modo central (v2), con la sesión abierta se va a Inicio: el onboarding allí es OnboardingV2, no estos pasos.
   const modo = useRef<string | undefined>(undefined);
+  // R3: el enlace del email de invitación abierto en la app (/bienvenida?unirme=…#access_token=…&type=invite). Se lee UNA
+  // vez (StrictMode corre el efecto dos veces) y se quita de la barra de direcciones: los tokens no se quedan en el historial.
+  const invitacion = useRef<{ enlace: string | null; tokens: TokensInvitacion | null } | null>(null);
+  const [enlaceInicial, setEnlaceInicial] = useState("");
+  const [tokensInv, setTokensInv] = useState<TokensInvitacion | null>(null);
+  const [avisoEntrada, setAvisoEntrada] = useState<string | null>(null);
   useEffect(() => {
     let vivo = true;
+    if (!invitacion.current) {
+      guardarCodigoAcceso(window.location.href);
+      invitacion.current = invitacionEnLaUrl(window.location.href);
+      if (invitacion.current.enlace || invitacion.current.tokens) history.replaceState(null, "", window.location.pathname);
+    }
+    const inv = invitacion.current;
+    /** true si la URL traía una invitación: en local, a unirse; ya conectada, a elegir la contraseña con sus tokens. */
+    const seguirInvitacion = (m: string | undefined): boolean => {
+      if (inv.enlace) setEnlaceInicial(inv.enlace);
+      if (inv.tokens) setTokensInv(inv.tokens);
+      const paso: Paso | null = m === "central" ? (inv.tokens ? "contrasena_inv" : null) : inv.enlace ? "unirme" : null;
+      if (paso) setPaso(paso);
+      return !!paso;
+    };
     void llamar<{ sesion_abierta?: boolean; modo?: string }>("/api/sesion").then((r) => {
       if (!vivo || r.error) return;
       modo.current = r.datos.modo;
       setCentral(r.datos.modo === "central");
+      if (seguirInvitacion(r.datos.modo)) return;
       if (!r.datos.sesion_abierta) return;
       if (destinoTrasEntrar(r.datos.modo, false) === "inicio") window.location.assign("/");
       else setPaso((p) => (p === "cuenta" ? "conexiones" : p));
@@ -706,6 +731,7 @@ export function Onboarding() {
         <Pasos actual={paso} />
       </div>
       <div className="mt-4 border-t border-[var(--borde)] pt-2 text-left">
+        {paso === "cuenta" && avisoEntrada && <Aviso tipo="info" texto={avisoEntrada} />}
         {paso === "cuenta" && (
           <FormCuenta
             central={central}
@@ -724,6 +750,37 @@ export function Onboarding() {
                   else setPaso("conexiones");
                 });
               }
+            }}
+          />
+        )}
+        {paso === "cuenta" && central === false && (
+          <p className="sub mt-2 text-center" data-ir-unirme>
+            {t("v2.f2.unirme_pregunta")}{" "}
+            <button type="button" className={ENLACE} onClick={() => setPaso("unirme")}>{t("v2.f2.unirme_ir")}</button>
+          </p>
+        )}
+        {paso === "unirme" && (
+          <FormUnirme
+            inicial={enlaceInicial}
+            tokens={tokensInv}
+            abrirEnlaceAuth
+            alVolver={() => setPaso("cuenta")}
+            alUnir={() => {
+              modo.current = "central";
+              setCentral(true);
+              if (tokensInv) return setPaso("contrasena_inv");
+              setAvisoEntrada(t("v2.f2.unirme_hecho"));
+              setPaso("cuenta");
+            }}
+          />
+        )}
+        {paso === "contrasena_inv" && tokensInv && (
+          <FormContrasenaInvitacion
+            tokens={tokensInv}
+            alHecho={() => {
+              setTokensInv(null);
+              setAvisoEntrada(t("v2.f2.unirme_cn_hecha"));
+              setPaso("cuenta");
             }}
           />
         )}

@@ -100,7 +100,8 @@ describe("GET /api/central/panel", () => {
     expect(d.umbral_pegando).toBe(10000);
     expect(d.por_red).toHaveLength(2);
     expect(d.pegando.map((p) => p.clave)).toEqual(["PUB-1"]);
-    expect(d.objetivos).toEqual({ clips_hoy: 3, trials_hoy: 1, meta_clips_dia: 5, meta_trials_dia: 10 });
+    // 2.4 de DECISIONES-dueño-2026-12-16: la meta de clips cuenta los editados (como el aviso y D2), no los subidos.
+    expect(d.objetivos).toEqual({ clips_hoy: 4, trials_hoy: 1, meta_clips_dia: 5, meta_trials_dia: 10 });
     // Todas las llamadas con el cliente activo; los KPIs de vistas, en las últimas 24 h.
     expect(pedidas.every((p) => p.args.cliente === ID_HUGO)).toBe(true);
     const k24 = pedidas.filter((p) => p.nombre === "kpis").map((p) => Date.parse(p.args.hasta as string) - Date.parse(p.args.desde as string));

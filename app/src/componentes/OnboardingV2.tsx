@@ -2,13 +2,16 @@
 // F9 · onboarding de la v2 (onboarding() de la maqueta v2): 6 pasos con pestañas Mac y Windows, cada uno con su prompt
 // para copiar. El progreso se guarda en el central por persona (GET/PUT /api/central/formacion/onboarding).
 // Solo en modo central: el de la v1 (Onboarding.tsx, /bienvenida) sigue igual en modo local.
+// U2: al abrirse mira GET /api/conexiones/estado (solo lecturas locales, nada que gaste créditos) y guarda como hechos
+// los pasos en verde (pasosComprobados). Nunca quita uno; se siguen pudiendo marcar y desmarcar a mano.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Apple, Check, Copy, Monitor, Sparkles, X } from "lucide-react";
 import type { ClaveTexto } from "@/i18n/textos";
 import { llamar } from "@/lib/llamar";
-import { PASOS_ONBOARDING, type PasoOnboarding, type Plataforma, type ProgresoOnboarding } from "@/app/api/central/formacion/tipos";
+import { PASOS_ONBOARDING, pasosComprobados, unirComprobados, type PasoOnboarding, type Plataforma, type ProgresoOnboarding } from "@/app/api/central/formacion/tipos";
+import type { FilaEstadoConexion } from "@/lib/conexiones-estado";
 import { useIdioma } from "./Idioma";
 
 /** Dónde se hace cada paso en la app (ffmpeg y Python, solo con el prompt). */
@@ -64,6 +67,7 @@ export function OnboardingV2Cuerpo({
   alAbrir,
   alAlternar,
   guardando,
+  comprobados = [],
 }: {
   progreso: ProgresoOnboarding;
   abierto: PasoOnboarding | null;
@@ -71,6 +75,8 @@ export function OnboardingV2Cuerpo({
   alAbrir: (p: PasoOnboarding) => void;
   alAlternar: (p: PasoOnboarding) => void;
   guardando: boolean;
+  /** Pasos que la app ha comprobado en este equipo (U2). */
+  comprobados?: readonly PasoOnboarding[];
 }) {
   const { t } = useIdioma();
   const va = siguientePaso(progreso.hechos);
@@ -99,6 +105,7 @@ export function OnboardingV2Cuerpo({
               <button type="button" className={`${clase} w-full text-left`} aria-expanded={abierto === p} onClick={() => alAbrir(p)}>
                 <i aria-hidden="true">{hecho ? <Check className="i14" /> : i + 1}</i>
                 <span className="flex-1">{t(`v2.f9.onb_paso_${p}` as ClaveTexto)}</span>
+                {hecho && comprobados.includes(p) && <span className="chip ok">{t("v2.f9.onb_comprobado")}</span>}
                 <span className="sr-only">({estado})</span>
               </button>
               {abierto === p && (
@@ -144,6 +151,8 @@ export function OnboardingV2({ automatico = false, alCerrar, alCambiar }: { auto
   const [abierto, setAbierto] = useState<PasoOnboarding | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [fallo, setFallo] = useState(false);
+  const [comprobados, setComprobados] = useState<PasoOnboarding[]>([]);
+  const mirado = useRef(false);
   const cerrarRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -192,7 +201,22 @@ export function OnboardingV2({ automatico = false, alCerrar, alCambiar }: { auto
     [progreso, alCambiar],
   );
 
+  // U2: una vez por apertura, los pasos que este equipo ya tiene en verde se guardan como hechos.
+  useEffect(() => {
+    if (!abierta || !progreso || mirado.current) return;
+    mirado.current = true;
+    void llamar<{ filas: FilaEstadoConexion[] }>("/api/conexiones/estado").then((r) => {
+      if (r.error || !Array.isArray(r.datos.filas)) return;
+      const vistos = pasosComprobados(r.datos.filas);
+      setComprobados(vistos);
+      const hechos = unirComprobados(progreso.hechos, vistos);
+      if (hechos.length === progreso.hechos.length) return;
+      void guardar({ hechos }).then((bien) => bien && setAbierto(siguientePaso(hechos)));
+    });
+  }, [abierta, progreso, guardar]);
+
   const cerrar = () => {
+    mirado.current = false;
     setAbierta(false);
     alCerrar?.();
   };
@@ -214,6 +238,7 @@ export function OnboardingV2({ automatico = false, alCerrar, alCambiar }: { auto
           progreso={progreso}
           abierto={abierto}
           guardando={guardando}
+          comprobados={comprobados}
           alPlataforma={(p) => void guardar({ plataforma: p })}
           alAbrir={(p) => setAbierto((a) => (a === p ? null : p))}
           alAlternar={(p) => {

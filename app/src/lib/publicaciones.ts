@@ -20,7 +20,7 @@ import { ubicacionParaCuenta, type Ubicacion } from "./ubicaciones";
 import { ejecutarMotor, carpetaTrabajo } from "./motores";
 import { ERROR_CIERRE_PUBLICANDO } from "./cola";
 import { carruselParaPublicar, avisosLimitesCarrusel } from "./publicar-carrusel";
-import { alQuedarPublicada } from "./central/bandeja";
+import { alQuedarFallida, alQuedarProgramada, alQuedarPublicada } from "./central/bandeja";
 import { hayCentral } from "./central/config";
 import { crearClienteCentral } from "./central/cliente";
 import { tokenCentralDeAlguna } from "./central/sesion-central";
@@ -45,18 +45,26 @@ export interface PublicacionDeCuenta {
   huella_dhash: string | null;
   tipo: string;
   publicada_en: string;
+  /** T6: cuándo se pasó ese trial al feed (`publicaciones_de_cuenta_con_feed`); null si no; sin el campo si el central es viejo. */
+  al_feed_en?: string | null;
 }
+
+/** El central aún no tiene la función (proyecto sin la migración): PostgREST da PGRST202, Postgres 42883. */
+const faltaFuncion = (e: { code?: string } | null) => !!e && (e.code === "PGRST202" || e.code === "42883");
 
 /**
  * V2-FR-026 (Review Focus 2): las publicaciones de TODOS en esa cuenta (también las de otros clientes que la tienen dada
- * de alta), con el JWT de la persona. `publicaciones_de_cuenta` (central, A5) da solo id, huella, tipo y fecha.
+ * de alta), con el JWT de la persona. `publicaciones_de_cuenta_con_feed` (T6) da id, huella, tipo, fecha y `al_feed_en`;
+ * si el central aún no la tiene, la vieja `publicaciones_de_cuenta` (A5), sin `al_feed_en`.
  * Si el central no responde o lo niega: 503 sin_conexion (quien llama decide si sigue con lo local).
  */
 export async function publicacionesDeCuenta(token: string, cuenta: string, desde: Date | string): Promise<PublicacionDeCuenta[]> {
   const iso = typeof desde === "string" ? desde : desde.toISOString();
-  let r: { data: unknown; error: { message?: string } | null };
+  let r: { data: unknown; error: { message?: string; code?: string } | null };
   try {
-    r = (await crearClienteCentral(token).rpc("publicaciones_de_cuenta", { cuenta, desde: iso })) as typeof r;
+    const central = crearClienteCentral(token);
+    r = (await central.rpc("publicaciones_de_cuenta_con_feed", { cuenta, desde: iso })) as typeof r;
+    if (faltaFuncion(r.error)) r = (await central.rpc("publicaciones_de_cuenta", { cuenta, desde: iso })) as typeof r;
   } catch (e) {
     r = { data: null, error: { message: (e as Error)?.message } };
   }
@@ -65,7 +73,7 @@ export async function publicacionesDeCuenta(token: string, cuenta: string, desde
       mensaje_en: "I can't read from the central server what has been published on that account.",
     });
   }
-  return ((r.data ?? []) as PublicacionDeCuenta[]).map((f) => ({ id: f.id, huella_dhash: f.huella_dhash ?? null, tipo: f.tipo, publicada_en: f.publicada_en }));
+  return ((r.data ?? []) as PublicacionDeCuenta[]).map((f) => ({ id: f.id, huella_dhash: f.huella_dhash ?? null, tipo: f.tipo, publicada_en: f.publicada_en, ...("al_feed_en" in f ? { al_feed_en: f.al_feed_en ?? null } : {}) }));
 }
 
 /** Aviso cuando se publica sin poder mirar el central: las reglas solo ven lo de este equipo. */
@@ -214,6 +222,23 @@ export async function comprobarPublicarDirectoDePersona(db: Database.Database, p
     enPrueba = sabido;
   }
   exigirPublicarDirecto(rol, enPrueba);
+}
+
+/**
+ * R5 (T6, `publicacion_crear`): el encargo «publicar» lo ejecuta la app de `persona_id`, sin la ruta de publicar directo.
+ * El central nunca deja crear publicaciones al admin de clippers ni al usuario: se para ANTES de publicar en Zernio (si
+ * no, la publicación sale, la bandeja no la puede subir y acaba en Errores). El rol es el guardado de su sesión en ese
+ * cliente; sin rol conocido, decide el central (no se bloquea a ciegas). El clipper en prueba sí: el encargo es su
+ * aprobación (`publicar_aprobado`).
+ */
+export function exigirPublicarEncargo(db: Database.Database, persona_id: string, marca_id: string): void {
+  if (!hayCentral()) return;
+  const rol = rolGuardadoDePersona(db, persona_id, marca_id)?.rol ?? null;
+  if (rol === "admin_clippers" || rol === "usuario") {
+    throw new ErrorApiLocal("sin_permiso", "Tu rol no publica en este cliente: lo publica el clipper, un director o un admin.", 403, {
+      mensaje_en: "Your role does not post in this client: a clipper, a director or an admin posts it.",
+    });
+  }
 }
 
 export interface PedidoPublicar {
@@ -515,7 +540,7 @@ function comprobarReglas(
 ): { avisos: string[]; avisos_en: string[] } {
   const todas = db
     .prepare(
-      `SELECT p.id, p.version_id, p.tipo, COALESCE(p.publicada_en, p.creado_en) AS cuando, v.huella_dhash AS huella, p.al_feed_en AS al_feed
+      `SELECT p.id, p.version_id, CASE WHEN p.carrusel_id IS NOT NULL THEN 'carrusel' ELSE p.tipo END AS tipo, COALESCE(p.publicada_en, p.creado_en) AS cuando, v.huella_dhash AS huella, p.al_feed_en AS al_feed
          FROM publicacion p LEFT JOIN version v ON v.id = p.version_id
         WHERE p.cuenta_social_id = ? AND p.estado IN ('pendiente','publicada') AND p.eliminado_en IS NULL`,
     )
@@ -524,7 +549,9 @@ function comprobarReglas(
   const locales = new Set(todas.map((p) => p.id));
   for (const e of a.externas ?? []) {
     if (locales.has(e.id)) continue;
-    todas.push({ id: e.id, version_id: null, tipo: e.tipo === "trial" ? "trial" : "normal", cuando: e.publicada_en, huella: e.huella_dhash });
+    // V2-FR-027: «feed» del central es un Reel de feed («normal» en local); carruseles y fijados quedan con su tipo.
+    // T6: un trial que alguien pasó al feed en el central cuenta como feed en el 6:1 (como al_feed_en en local).
+    todas.push({ id: e.id, version_id: null, tipo: e.tipo === "feed" ? "normal" : e.tipo, cuando: e.publicada_en, huella: e.huella_dhash, al_feed: e.al_feed_en ?? null });
   }
   const previas = todas.filter((p) => p.id !== a.excluir);
   const t = a.momento.getTime();
@@ -706,7 +733,9 @@ export async function publicar(
   hecha.avisos.push(...equipo.avisos);
   hecha.avisos_en.push(...equipo.avisos_en);
   // v2 (B4): en modo central, la publicación (y su evento «subido») van a la bandeja del central. En modo local, nada.
+  // T4 (V2-FR-026): una programada también sube (sin evento), para que las reglas de los otros equipos la vean.
   if (hecha.estado === "publicada") alQuedarPublicada(db, hecha.id);
+  else alQuedarProgramada(db, hecha.id);
   return hecha;
 }
 
@@ -722,6 +751,8 @@ async function publicarEnZernio(
   exigirClaveZernio(db, ids.marca_id, simular);
   const reintento = p.pedido.reintentar_id;
   const id = reintento ?? nuevoId();
+  // T4: cómo estaba antes del reintento (si estaba en el central como programada, al fallar sube como fallida).
+  const antes = reintento ? (db.prepare("SELECT estado, publicada_en FROM publicacion WHERE id = ?").get(id) as { estado: string; publicada_en: string | null } | undefined) : undefined;
   if (enVuelo.has(id)) throw new ErrorApiLocal("en_envio", "Esa publicación se está enviando ahora mismo.", 409, { mensaje_en: EN_ENVIO_EN });
   enVuelo.add(id);
   let archivo = p.ruta_absoluta;
@@ -771,6 +802,7 @@ async function publicarEnZernio(
     const fallar = (mensaje: string, detalle: string): never => {
       anotarError(detalle || mensaje);
       db.prepare("UPDATE publicacion SET estado = 'fallida', publicada_en = NULL, actualizado_en = ? WHERE id = ?").run(ahoraIso(), id);
+      alQuedarFallida(db, id, antes);
       throw new ErrorApiLocal("publicacion_fallida", `${mensaje} La publicación quedó como fallida: no se reintenta sola; puedes reintentarla tú.`, 502, {
         mensaje_en: "Zernio could not publish it. The post was marked as failed: it is not retried automatically; you can retry it yourself. The details are in Logs → Errors.",
       });
@@ -851,6 +883,7 @@ async function publicarEnZernio(
           if (reintento) {
             anotarError(detalle);
             db.prepare("UPDATE publicacion SET estado = 'fallida', publicada_en = NULL, actualizado_en = ? WHERE id = ?").run(ahoraIso(), id);
+            alQuedarFallida(db, id, antes);
           } else {
             registrarError(db, { ...ids, sitio: "publicar.zernio", texto: detalle });
             db.prepare("DELETE FROM publicacion WHERE id = ?").run(id);
@@ -908,12 +941,12 @@ export async function resolverDudosas(
   const dudosas = (
     db
       .prepare(
-        `SELECT p.id, p.creado_en, p.actualizado_en, p.texto, c.zernio_cuenta_id, v.descripcion
+        `SELECT p.id, p.creado_en, p.actualizado_en, p.texto, p.publicada_en, c.zernio_cuenta_id, v.descripcion
          FROM publicacion p JOIN cuenta_social c ON c.id = p.cuenta_social_id LEFT JOIN version v ON v.id = p.version_id
          WHERE p.marca_id = ? AND p.estado = 'pendiente' AND p.zernio_post_id IS NULL AND p.eliminado_en IS NULL
          ORDER BY p.creado_en, p.id`,
       )
-      .all(ids.marca_id) as { id: string; creado_en: string; actualizado_en: string; texto: string | null; zernio_cuenta_id: string | null; descripcion: string | null }[]
+      .all(ids.marca_id) as { id: string; creado_en: string; actualizado_en: string; texto: string | null; publicada_en: string | null; zernio_cuenta_id: string | null; descripcion: string | null }[]
   ).filter((d) => d.zernio_cuenta_id && !enVuelo.has(d.id) && ahora - Date.parse(d.actualizado_en) > MINUTOS_ANTES_DE_RESOLVER * MIN);
   if (!dudosas.length) return { halladas, fallidas };
   exigirClaveZernio(db, ids.marca_id, simular);
@@ -933,11 +966,17 @@ export async function resolverDudosas(
     const sigue = "id = ? AND estado = 'pendiente' AND zernio_post_id IS NULL AND eliminado_en IS NULL";
     if (hallada) {
       const r = db.prepare(`UPDATE publicacion SET zernio_post_id = ?, error_id = NULL, actualizado_en = ? WHERE ${sigue}`).run(hallada._id, ahoraIso(), d.id);
-      if (r.changes) halladas.push(d.id);
+      if (r.changes) {
+        halladas.push(d.id);
+        alQuedarProgramada(db, d.id); // T4: si es una programada, el central ya sabe su id de Zernio
+      }
     } else if (d.texto !== null && ahora - Date.parse(d.actualizado_en) > HORAS_PARA_DAR_POR_FALLIDA * 60 * MIN) {
       const e = registrarError(db, { ...ids, sitio: "publicar.zernio", texto: ERROR_DUDOSA_NO_APARECE });
       const r = db.prepare(`UPDATE publicacion SET estado = 'fallida', error_id = ?, publicada_en = NULL, actualizado_en = ? WHERE ${sigue}`).run(e.id, ahoraIso(), d.id);
-      if (r.changes) fallidas.push(d.id);
+      if (r.changes) {
+        fallidas.push(d.id);
+        alQuedarFallida(db, d.id, { estado: "pendiente", publicada_en: d.publicada_en });
+      }
     }
   }
   if (fallo) registrarError(db, { ...ids, sitio: "publicar.resolver_dudosas", texto: `No pude comprobar en Zernio si las publicaciones dudosas llegaron: ${fallo}` });

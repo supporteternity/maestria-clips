@@ -1,4 +1,5 @@
 // GET /api/carruseles (lista) y POST /api/carruseles (crear: guion directo o Instagram confirmado). Regla 56.
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { consumirToken } from "@/lib/confirmacion";
 import { estadoTope } from "@/lib/competencia";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 export const GET = conSesion("carrusel.ver", async (_req, ctx) => ok({ carruseles: listarCarruseles(ctx.db, ctx.marca_id) }));
 
 export const POST = conSesion("carrusel.crear", async (req, ctx) => {
+  exigirEditar(ctx);
   const cuerpo = await leerJson(req);
   if (cuerpo.modo === "guion") return ok({ carrusel: await crearDesdeGuion(ctx.db, ctx, cuerpo) }, 201);
   if (cuerpo.modo === "instagram") {

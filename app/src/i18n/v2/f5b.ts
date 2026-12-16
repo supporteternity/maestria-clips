@@ -45,7 +45,7 @@ export const es = {
   "v2.f5b.cerrar": "Cerrar",
   // Ajustes globales (V.ajustes, solo superadmin)
   "v2.f5b.ag_titulo": "Ajustes globales",
-  "v2.f5b.ag_sub": "Valen para todos los clientes. Una tarifa nueva cuenta desde el mes abierto; los meses cerrados no cambian.",
+  "v2.f5b.ag_sub": "Valen para todos los clientes. Una tarifa nueva cuenta desde el mes siguiente: el mes en curso y los cerrados no cambian.",
   "v2.f5b.ag_tarifa": "Pago por 1.000 vistas ($)",
   "v2.f5b.ag_umbral": "«Pegando» desde (vistas en 24 h)",
   "v2.f5b.ag_meta_clips": "Meta de clips al día",
@@ -108,7 +108,7 @@ export const en: typeof es = {
   "v2.f5b.meta_editar": "Edit now",
   "v2.f5b.cerrar": "Close",
   "v2.f5b.ag_titulo": "Global settings",
-  "v2.f5b.ag_sub": "They apply to every client. A new rate counts from the open month; closed months don't change.",
+  "v2.f5b.ag_sub": "They apply to every client. A new rate counts from the following month: the current month and closed months don't change.",
   "v2.f5b.ag_tarifa": "Pay per 1,000 views ($)",
   "v2.f5b.ag_umbral": "«Taking off» from (views in 24 h)",
   "v2.f5b.ag_meta_clips": "Daily clips goal",

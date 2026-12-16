@@ -43,6 +43,10 @@ export interface ErrorCentral {
 /** Lo que la función necesita del central (en producción, PostgREST con service_role: central-rest.ts). */
 export interface Central {
   publicacionesVivas(): Promise<PublicacionViva[]>;
+  /** T4: las `pendiente` con id de Zernio y la hora programada ya pasada (`publicada_en <= hasta`). */
+  programadasVencidas?(hasta: string): Promise<PublicacionViva[]>;
+  /** T4: Zernio la da por publicada: `publicada` con su hora (solo si sigue `pendiente`). */
+  marcarPublicada?(id: string, publicada_en: string): Promise<void>;
   claveZernio(persona_id: string): Promise<string | null>;
   guardarMetricas(filas: FilaMetrica[]): Promise<void>;
   anotarError(e: ErrorCentral): Promise<void>;
@@ -72,6 +76,35 @@ interface Analitica {
   compartidos: number | null;
   guardados: number | null;
   retencion: number | null;
+}
+
+/** Hora ISO o null. */
+function hora(v: unknown): string | null {
+  const t = typeof v === 'string' ? Date.parse(v) : NaN;
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
+/**
+ * T4: GET /v1/posts/:id. Devuelve la hora de publicación si Zernio la da por publicada (la de su red, o la del post, o
+ * `si_no_hay`); null si aún no (programada, en cola, fallida) o si no la encuentra (404).
+ */
+async function publicadaEn(f: typeof fetch, clave: string, postId: string, red: string, si_no_hay: string): Promise<string | null> {
+  let r: Response;
+  try {
+    r = await f(`${BASE_ZERNIO}/v1/posts/${encodeURIComponent(postId)}`, { headers: { Authorization: `Bearer ${clave}`, Accept: 'application/json' } });
+  } catch (e) {
+    throw new FalloZernio('sin_conexion', `No pude hablar con Zernio (${(e as Error).message}).`);
+  }
+  if (r.status === 404) return null;
+  if (r.status === 401 || r.status === 403) {
+    throw new FalloZernio('clave_caducada', 'Zernio rechaza la clave: está caducada o la han quitado. Vuelve a conectarla en Ajustes.');
+  }
+  if (!r.ok) throw new FalloZernio(`zernio_${r.status}`, `Zernio respondió ${r.status} al mirar una publicación programada.`);
+  const post = ((await r.json().catch(() => ({}))) as { post?: Record<string, unknown> }).post;
+  if (!post || post.status !== 'published') return null;
+  const redes = (Array.isArray(post.platforms) ? post.platforms : []) as Record<string, unknown>[];
+  const suya = redes.find((x) => x.platform === red) ?? redes[0];
+  return hora(suya?.publishedAt) ?? hora(post.publishedAt) ?? si_no_hay;
 }
 
 /** GET /v1/analytics de una red, página a página (como lib/metricas.ts de la app). */
@@ -120,8 +153,16 @@ export async function leerMetricasHora(o: { central: Central; fetch: typeof fetc
   const leida_en = ahora.toISOString();
   const hoy = leida_en.slice(0, 10);
   const pubs = await o.central.publicacionesVivas();
+  // T4: lo programado con la hora ya pasada también se mira. Si el central no lo da, se leen las publicadas igual.
+  let vencidas: PublicacionViva[] = [];
+  try {
+    vencidas = (await o.central.programadasVencidas?.(leida_en)) ?? [];
+  } catch (e) {
+    console.error(`[metricas-hora] no pude leer las programadas vencidas: ${(e as Error).message}`);
+  }
+  const programadas = new Set(vencidas.map((p) => p.id));
   const porPersona = new Map<string, PublicacionViva[]>();
-  for (const p of pubs) porPersona.set(p.persona_id, [...(porPersona.get(p.persona_id) ?? []), p]);
+  for (const p of [...pubs, ...vencidas]) porPersona.set(p.persona_id, [...(porPersona.get(p.persona_id) ?? []), p]);
 
   const resultado: ResultadoLectura = { leidas: 0, personas: porPersona.size, errores: [] };
   const anotar = async (persona_id: string, cliente_id: string, codigo: string, texto: string) => {
@@ -148,19 +189,36 @@ export async function leerMetricasHora(o: { central: Central; fetch: typeof fetc
     }
     const filas: FilaMetrica[] = [];
     try {
-      const redes = [...new Set(suyas.map((p) => p.red))];
+      // T4: una programada vencida solo se lee si Zernio ya la da por publicada; entonces se marca así en el central.
+      const vivas: PublicacionViva[] = [];
+      for (const p of suyas) {
+        if (!programadas.has(p.id)) {
+          vivas.push(p);
+          continue;
+        }
+        const cuando = await publicadaEn(o.fetch, clave, p.zernio_post_id, p.red, leida_en);
+        if (!cuando) continue;
+        try {
+          await o.central.marcarPublicada?.(p.id, cuando);
+        } catch (e) {
+          await anotar(persona, cliente, 'guardar', `No pude marcar como publicada una programada en el central (${(e as Error).message}).`);
+        }
+        vivas.push({ ...p, publicada_en: cuando });
+      }
+      const redes = [...new Set(vivas.map((p) => p.red))];
       for (const red of redes) {
-        const deRed = suyas.filter((p) => p.red === red);
+        const deRed = vivas.filter((p) => p.red === red);
         const desde = deRed.map((p) => p.publicada_en).filter((x): x is string => !!x).sort()[0]?.slice(0, 10) ?? hoy;
         const analiticas = await leerAnaliticas(o.fetch, clave, red, desde, hoy);
         for (const p of deRed) {
           const a = analiticas.find((x) => x.postId === p.zernio_post_id || x.latePostId === p.zernio_post_id);
-          if (!a || [a.vistas, a.likes, a.comentarios, a.compartidos, a.guardados].every((v) => v === null)) continue;
+          // Sin vistas no hay lectura: un 0 falsearía lo ganado (queda la lectura anterior).
+          if (!a || a.vistas === null) continue;
           filas.push({
             id: nuevoUlid(ahora.getTime()),
             publicacion_id: p.id,
             leida_en,
-            vistas: a.vistas ?? 0,
+            vistas: a.vistas,
             likes: a.likes ?? 0,
             comentarios: a.comentarios ?? 0,
             compartidos: a.compartidos ?? 0,

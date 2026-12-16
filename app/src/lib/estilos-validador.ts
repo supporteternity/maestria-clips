@@ -74,8 +74,12 @@ function recorrer(dir: string, prefijo: string, motivos: string[], archivos: Arc
 /**
  * ¿Vale la carpeta de este estilo? Devuelve los motivos (en español) y lo que se publicaría. `soloEstructura` (editar con un
  * estilo ya validado, T2): no mira el contenido de las imágenes ni los huecos de captura, que ya probó su render al validarse.
+ * `huecosCubiertos` (editar con `paginas`): huecos cuya captura llega de una página del clip, no de la carpeta del estilo.
  */
-export function validarCarpetaEstilo(dir: string | null, opciones: { motor?: string; soloEstructura?: boolean } = {}): ResultadoValidador {
+export function validarCarpetaEstilo(
+  dir: string | null,
+  opciones: { motor?: string; soloEstructura?: boolean; huecosCubiertos?: string[] } = {},
+): ResultadoValidador {
   const motivos: string[] = [];
   const archivos: ArchivoEstilo[] = [];
   const omitidos: string[] = [];
@@ -125,7 +129,7 @@ export function validarCarpetaEstilo(dir: string | null, opciones: { motor?: str
   if (specJson && !opciones.soloEstructura) {
     const capturas = new Set(archivos.filter((a) => a.relativa.startsWith("capturas/")).map((a) => path.parse(a.relativa).name));
     for (const hueco of huecosDeSpec(specJson)) {
-      if (!capturas.has(hueco)) motivos.push(`Este estilo necesita la captura «${hueco}» (capturas/${hueco}.png, .jpg o .webp).`);
+      if (!capturas.has(hueco) && !opciones.huecosCubiertos?.includes(hueco)) motivos.push(`Este estilo necesita la captura «${hueco}» (capturas/${hueco}.png, .jpg o .webp).`);
     }
   }
   return fin();

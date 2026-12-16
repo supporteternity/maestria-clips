@@ -105,15 +105,18 @@ describe('solicitud_acceso y aprobar_solicitud', () => {
     await crearUsuario(email);
   });
 
-  it('se pide acceso sin sesión (anon)', async () => {
-    const anon = clienteAnonimo();
-    solicitud = `01JSOLICITUD${marca}`.slice(0, 26);
-    const r = await anon.from('solicitud_acceso').insert({ id: solicitud, email, nombre: 'Pide' });
+  it('se pide acceso sin sesión (anon) con el código del enlace del cliente (DECISIONES 3.8)', async () => {
+    const codigo = (await (await entrarComo('luis@prueba.local')).rpc('enlace_pedir_acceso', { cliente: HUGO })).data as string;
+    const r = await clienteAnonimo().rpc('pedir_acceso', { codigo, email, nombre: 'Pide' });
     expect(r.error).toBeNull();
+    const { data } = await clienteServicio().from('solicitud_acceso').select('id').eq('email', email).eq('estado', 'pendiente').single();
+    solicitud = data!.id as string;
   });
 
-  it('anon no puede pedirla ya aprobada ni con cliente y rol', async () => {
+  it('anon no inserta a mano: ni pendiente, ni aprobada, ni con cliente y rol', async () => {
     const anon = clienteAnonimo();
+    const r0 = await anon.from('solicitud_acceso').insert({ email, nombre: 'Pide' });
+    expect(r0.error).not.toBeNull();
     const r1 = await anon.from('solicitud_acceso').insert({ email, nombre: 'Pide', estado: 'aprobada' });
     expect(r1.error).not.toBeNull();
     const r2 = await anon.from('solicitud_acceso').insert({ email, nombre: 'Pide', cliente_id: HUGO, rol: 'admin' });

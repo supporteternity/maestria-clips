@@ -5,6 +5,7 @@ import { ErrorApiLocal } from "../api";
 import { emailValido } from "../sesion";
 import { quienPuedeInvitar } from "../permisos";
 import { crearClienteCentral } from "./cliente";
+import { modoCentral } from "./config";
 import { misClientes } from "./clientes";
 import { ROLES, type Rol } from "./tipos";
 
@@ -123,12 +124,51 @@ function validarInvitacion(d: { email: unknown; rol: unknown; cliente_id: unknow
   return { email: (d.email as string).trim().toLowerCase(), rol: d.rol as Rol, cliente_id: d.cliente_id.trim() };
 }
 
-/** Invita (o cambia el rol de quien ya está). La app comprueba quienPuedeInvitar; el central lo vuelve a comprobar. */
-export async function invitarPersona(token: string, datos: { email: unknown; rol: unknown; cliente_id: unknown }): Promise<void> {
+/** R3: la dirección de ESTA app (del Host, que exigirPeticionLocal ya validó como local), a la que vuelve el email. */
+export function origenApp(req: Request): string {
+  return `http://${req.headers.get("host") ?? new URL(req.url).host}`;
+}
+
+/** R3: qué pasó con el email de invitación. `no_enviado`: la invitación vale igual (entrará con «Pide acceso»). */
+export type EmailInvitacion = "enviado" | "ya_tiene_cuenta" | "no_enviado";
+
+type ConFunciones = { functions?: { invoke: (nombre: string, o: { body: unknown }) => Promise<{ data: unknown; error: unknown }> } };
+
+/**
+ * R3 (V2-FR-012, 094): pide a la Edge Function `invitar` (con el JWT de quien invita) el email con el enlace para entrar,
+ * que vuelve a `app` (esta app, sacada del Host) con la URL del servidor y su anon. La función comprueba otra vez el
+ * permiso. Nunca lanza: si no hay app, la función no está publicada o falla, la invitación ya guardada vale igual.
+ */
+async function enviarEmailInvitacion(token: string, d: { email: string; rol: Rol; cliente_id: string }, app: string | undefined): Promise<EmailInvitacion> {
+  if (!app) return "no_enviado";
+  try {
+    const c = crearClienteCentral(token) as unknown as ConFunciones;
+    if (!c.functions?.invoke) return "no_enviado";
+    const servidor = modoCentral()?.url;
+    const r = await c.functions.invoke("invitar", { body: { email: d.email, cliente: d.cliente_id, rol: d.rol, app, servidor } });
+    if (r.error) return "no_enviado";
+    const datos = (r.data ?? {}) as { enviado?: unknown; motivo?: unknown };
+    if (datos.enviado === true) return "enviado";
+    return datos.motivo === "ya_tiene_cuenta" ? "ya_tiene_cuenta" : "no_enviado";
+  } catch {
+    return "no_enviado";
+  }
+}
+
+/**
+ * Invita (o cambia el rol de quien ya está). La app comprueba quienPuedeInvitar; el central lo vuelve a comprobar.
+ * Con `app` (la dirección de esta app), además manda el email de invitación (R3).
+ */
+export async function invitarPersona(
+  token: string,
+  datos: { email: unknown; rol: unknown; cliente_id: unknown },
+  opciones: { app?: string } = {},
+): Promise<{ email: EmailInvitacion }> {
   const d = validarInvitacion(datos);
   const mio = await miRolEn(token, d.cliente_id);
   if (!mio || !quienPuedeInvitar(mio).includes(d.rol)) throw SIN_PERMISO(d.rol);
   comprobar(await crearClienteCentral(token).rpc("invitar", { email: d.email, cliente: d.cliente_id, rol: d.rol }));
+  return { email: await enviarEmailInvitacion(token, d, opciones.app) };
 }
 
 /** Quita a alguien del cliente (borrado suave de su membresía). Las reglas las pone quitar_de_cliente del central. */
@@ -140,7 +180,11 @@ export async function quitarDeCliente(token: string, persona: unknown, cliente: 
 }
 
 /** Nuevo cliente (solo superadmin) y, si se dan, las invitaciones de su usuario (cliente final) y su director. */
-export async function crearCliente(token: string, datos: { nombre: unknown; email_usuario?: unknown; email_director?: unknown }): Promise<{ id: string }> {
+export async function crearCliente(
+  token: string,
+  datos: { nombre: unknown; email_usuario?: unknown; email_director?: unknown },
+  opciones: { app?: string } = {},
+): Promise<{ id: string }> {
   const nombre = typeof datos.nombre === "string" ? datos.nombre.trim() : "";
   if (!nombre) throw new ErrorApiLocal("datos_invalidos", "Escribe el nombre de la marca.", 400, { mensaje_en: "Enter the brand name.", campo: "nombre" });
   for (const [campo, v] of [["email_usuario", datos.email_usuario], ["email_director", datos.email_director]] as const) {
@@ -150,7 +194,11 @@ export async function crearCliente(token: string, datos: { nombre: unknown; emai
   const id = comprobar(await c.rpc("crear_cliente", { nombre })) as string;
   const invitaciones: [unknown, Rol][] = [[datos.email_director, "director"], [datos.email_usuario, "usuario"]];
   for (const [email, rol] of invitaciones) {
-    if (typeof email === "string" && email.trim()) comprobar(await c.rpc("invitar", { email: email.trim().toLowerCase(), cliente: id, rol }));
+    if (typeof email === "string" && email.trim()) {
+      const e = email.trim().toLowerCase();
+      comprobar(await c.rpc("invitar", { email: e, cliente: id, rol }));
+      await enviarEmailInvitacion(token, { email: e, rol, cliente_id: id }, opciones.app);
+    }
   }
   return { id };
 }
@@ -217,10 +265,11 @@ export async function rechazarSolicitud(token: string, id: string): Promise<void
 }
 
 /**
- * «Pide acceso» (sin sesión): crea la cuenta en Supabase Auth (la persona nace `pendiente`) y la solicitud pendiente.
- * Si ya estaba invitada, el registro le da sus membresías y puede entrar ya (`activa`), sin solicitud.
+ * «Pide acceso» (sin sesión): crea la cuenta en Supabase Auth (la persona nace `pendiente`) y la solicitud pendiente,
+ * con el cliente del enlace (`codigo`, DECISIONES 3.8). Si ya estaba invitada, el registro le da sus membresías y puede
+ * entrar ya (`activa`), sin solicitud. Con la invitación por email sin abrir: 409 invitacion_pendiente (DECISIONES 2.3).
  */
-export async function pedirAcceso(datos: { nombre: unknown; email: unknown; contrasena: unknown }): Promise<{ estado: "pendiente" | "activa" }> {
+export async function pedirAcceso(datos: { nombre: unknown; email: unknown; contrasena: unknown; codigo?: unknown }): Promise<{ estado: "pendiente" | "activa" }> {
   const nombre = typeof datos.nombre === "string" ? datos.nombre.trim().slice(0, 120) : "";
   if (!nombre) throw new ErrorApiLocal("datos_invalidos", "Escribe tu nombre.", 400, { mensaje_en: "Enter your name.", campo: "nombre" });
   if (!emailValido(datos.email)) throw new ErrorApiLocal("datos_invalidos", "Escribe un email válido.", 400, { mensaje_en: "Enter a valid email.", campo: "email" });
@@ -228,6 +277,12 @@ export async function pedirAcceso(datos: { nombre: unknown; email: unknown; cont
     throw new ErrorApiLocal("datos_invalidos", "La contraseña debe tener al menos 8 caracteres.", 400, { mensaje_en: "The password must be at least 8 characters long.", campo: "contrasena" });
   }
   const email = (datos.email as string).trim().toLowerCase();
+  const codigo = typeof datos.codigo === "string" && datos.codigo.trim() && datos.codigo.length <= 200 ? datos.codigo.trim() : null;
+  // Antes de crear la cuenta en Auth (DECISIONES 2.3 y 3.8): con la invitación por email sin abrir, signUp abriría
+  // sesión en esa cuenta sin poner contraseña; sin el enlace de un cliente, no se pide a ciegas.
+  const estado = comprobar(await crearClienteCentral(null).rpc("estado_pedir_acceso", { email, codigo })) as string | null;
+  if (estado === "invitacion_pendiente") throw INVITACION_PENDIENTE();
+  if (estado !== "con_enlace" && estado !== "invitado") throw SIN_ENLACE();
   const anonimo = crearClienteCentral(null);
   let alta: { data: { user: { id: string } | null; session: { access_token: string } | null }; error: { status?: number; message?: string; code?: string; name?: string } | null };
   try {
@@ -242,14 +297,37 @@ export async function pedirAcceso(datos: { nombre: unknown; email: unknown; cont
     }
     throw new ErrorApiLocal("datos_invalidos", alta.error.message || "El servidor central no acepta estos datos.", 400, { mensaje_en: "The central server does not accept these details." });
   }
+  // Ya invitada (invitación guardada): al registrarse, el central le da la membresía; no hace falta solicitud.
+  if (estado === "invitado") return { estado: "activa" };
   // Con sesión (sin confirmar el email) se sabe si ya estaba invitada: entonces ya está activa y no hace falta solicitud.
   const access = alta.data.session?.access_token;
   if (access && alta.data.user) {
     const p = await crearClienteCentral(access).from("persona").select("estado").eq("id", alta.data.user.id).maybeSingle();
     if (!p.error && (p.data as { estado?: string } | null)?.estado === "activa") return { estado: "activa" };
   }
-  comprobar(await crearClienteCentral(null).from("solicitud_acceso").insert({ email, nombre }));
+  comprobar(await crearClienteCentral(null).rpc("pedir_acceso", { codigo, email, nombre }));
   return { estado: "pendiente" };
+}
+
+const INVITACION_PENDIENTE = () =>
+  new ErrorApiLocal("invitacion_pendiente", "Ya tienes una invitación: abre el enlace del email que te enviamos.", 409, {
+    mensaje_en: "You already have an invitation: open the link in the email we sent you.",
+    campo: "email",
+  });
+
+const SIN_ENLACE = () =>
+  new ErrorApiLocal("sin_enlace", "Para pedir acceso necesitas el enlace que te comparte un administrador o un director de tu equipo. Pídeselo y ábrelo en esta app.", 400, {
+    mensaje_en: "To request access you need the link an administrator or director of your team shares with you. Ask them for it and open it in this app.",
+  });
+
+/** Enlace para pedir acceso a `cliente` (DECISIONES 3.8): lo comparte quien gestiona ese cliente. El central decide quién. */
+export async function enlacePedirAcceso(token: string, cliente: string, app: string): Promise<{ codigo: string; enlace: string }> {
+  const codigo = comprobar(await crearClienteCentral(token).rpc("enlace_pedir_acceso", { cliente })) as string;
+  const c = modoCentral();
+  const u = new URL("/bienvenida", app);
+  if (c) u.searchParams.set("unirme", Buffer.from(JSON.stringify({ url: c.url.replace(/\/+$/, ""), anon: c.anon })).toString("base64url"));
+  u.searchParams.set("acceso", codigo);
+  return { codigo, enlace: u.toString() };
 }
 
 /** 403 si el rol de la sesión (en el cliente activo) no está entre los permitidos. Devuelve el rol. */

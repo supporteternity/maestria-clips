@@ -423,7 +423,7 @@ export async function leerPanel(access: string, cliente: string | null, ahora: D
     por_cuenta: datos.por_cuenta,
     pegando: datos.pegando,
     objetivos: {
-      clips_hoy: kHoy.subidos,
+      clips_hoy: kHoy.editados,
       trials_hoy: pubsHoy.filter((f) => esTrial(f) && enHoy(f)).length,
       meta_clips_dia: a.meta_clips_dia,
       meta_trials_dia: a.meta_trials_dia,

@@ -1,5 +1,6 @@
 // PUT /api/estilos/:id/carpeta { carpeta } (F7, V2-FR-060): mueve un estilo de este equipo a otra carpeta del menú
 // («Viral», «Talking head/Entrevistas»…). Los bajados del central van en la carpeta que dice el central.
+import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import { ok, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { ahoraIso } from "@/lib/fechas";
 import { normalizarCarpeta } from "@/lib/estilos-carpetas";
@@ -8,6 +9,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const PUT = conSesion<{ id: string }>("estilo.carpeta", async (req, ctx, { id }) => {
+  exigirCrearEstilos(ctx);
   const { carpeta } = await leerJson(req);
   const ruta = normalizarCarpeta(carpeta);
   if (!ruta) {

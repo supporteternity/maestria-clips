@@ -8,7 +8,7 @@ import { ClientesVista, SelectorClienteVista } from "@/componentes/EqClientes";
 import { EquipoVista, haceCuanto } from "@/componentes/EqEquipo";
 import { traducir } from "@/i18n/textos";
 import { FormInvitar } from "@/componentes/EqInvitar";
-import { FormPedirAcceso } from "@/componentes/EqPedirAcceso";
+import { AvisoInvitacionPendiente, CLAVE_CODIGO_ACCESO, FormPedirAcceso, codigoAccesoDe, guardarCodigoAcceso } from "@/componentes/EqPedirAcceso";
 import type { PersonaEquipo, ResumenCliente } from "@/lib/central/equipo";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -160,11 +160,50 @@ describe("Invitar", () => {
 });
 
 describe("Pide acceso", () => {
-  it("pide nombre, email y contraseña", () => {
-    const html = pintar(createElement(FormPedirAcceso, { alCancelar: nada }));
+  it("con el código del enlace: pide nombre, email y contraseña (no pregunta el cliente)", () => {
+    const html = pintar(createElement(FormPedirAcceso, { alCancelar: nada, codigo: "c0d1g0" }));
     expect(html).toContain("Tu nombre");
     expect(html).toContain('type="email"');
     expect(html).toContain('type="password"');
     expect(html).toContain("Enviar solicitud");
+    expect(html).not.toMatch(/<select/);
+  });
+
+  // DECISIONES 3.8: sin enlace con cliente no se pide a ciegas; la pantalla lo explica y no enseña el formulario.
+  it("sin código: explica que hace falta el enlace de su equipo y no enseña el formulario", () => {
+    const html = pintar(createElement(FormPedirAcceso, { alCancelar: nada }));
+    expect(html).toContain("necesitas el enlace");
+    expect(html).not.toContain('type="password"');
+    expect(html).not.toContain("Enviar solicitud");
+  });
+
+  // DECISIONES 2.3 (b): «Pide acceso» con un email ya invitado por email.
+  it("invitación pendiente: «abre el enlace del email» y la opción de reenviarlo", () => {
+    const html = pintar(createElement(AvisoInvitacionPendiente, { email: "nuevo@prueba.local" }));
+    expect(html).toContain("Ya tienes una invitación: abre el enlace del email que te enviamos.");
+    expect(html).toContain("Reenviar el email");
+  });
+
+  it("el código sale de ?acceso= de la URL", () => {
+    expect(codigoAccesoDe("http://127.0.0.1:4317/bienvenida?unirme=abc&acceso=c0d1g0")).toBe("c0d1g0");
+    expect(codigoAccesoDe("http://127.0.0.1:4317/bienvenida")).toBeNull();
+    expect(codigoAccesoDe("no es una url")).toBeNull();
+  });
+
+  it("la entrada guarda el código antes de limpiar la URL (y nada si no lo trae)", () => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { setItem: (k: string, v: string) => guardado.set(k, v) });
+    guardarCodigoAcceso("http://127.0.0.1:4317/bienvenida?unirme=abc");
+    expect(guardado.size).toBe(0);
+    guardarCodigoAcceso("http://127.0.0.1:4317/bienvenida?unirme=abc&acceso=c0d1g0");
+    expect(guardado.get(CLAVE_CODIGO_ACCESO)).toBe("c0d1g0");
+  });
+});
+
+describe("Equipo: enlace para pedir acceso (DECISIONES 3.8)", () => {
+  it("quien invita ve «Copiar enlace para pedir acceso»; el clipper no", () => {
+    const base = { personas: [], solicitudes: [], yo: "", pestana: "personas" as const, alPestana: nada, alInvitar: nada, alEditar: nada, alAprobar: nada, alRechazar: nada };
+    expect(pintar(createElement(EquipoVista, { ...base, rol: "director" }))).toContain("Copiar enlace para pedir acceso");
+    expect(pintar(createElement(EquipoVista, { ...base, rol: "clipper" }))).not.toContain("Copiar enlace para pedir acceso");
   });
 });

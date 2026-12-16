@@ -1,6 +1,8 @@
 // Almacén de la función mcp contra PostgREST del central, con la clave de servicio (sin supabase-js: nada que bajar).
 // La clave de servicio salta la RLS: el alcance de cada lectura lo pone nucleo.ts con el rol de la persona de la clave.
-import type { Actividad, Almacen, ClaveUsada, Cuenta, EncargoNuevo, FilaMetrica } from "./nucleo.ts";
+import type { Actividad, Almacen, ClaveUsada, Cuenta, EncargoHecho, EncargoNuevo, EncargoVisto, FilaMetrica, FilaPublicacion } from "./nucleo.ts";
+
+const SELECT_ENCARGO = "id,cliente_id,pedido_por,ejecuta,tipo,estado,datos,resultado,creado_en,actualizado_en";
 
 export interface OpcionesRest {
   url: string;
@@ -30,45 +32,69 @@ export function almacenRest(o: OpcionesRest): Almacen {
     },
     membresias: (persona) => leer("membresia", { persona_id: `eq.${persona}`, select: "cliente_id,rol,en_prueba" }),
     clientes: () => leer("cliente", { select: "id,nombre", order: "nombre" }),
-    async metricas(cliente, desde, soloPersona) {
-      type Fila = Omit<FilaMetrica, "publicacion_id" | "leida_en" | "vistas" | "likes" | "comentarios" | "compartidos"> & {
-        id: string;
-        metrica: { leida_en: string; vistas: number; likes: number; comentarios: number; compartidos: number }[];
-      };
-      const filas = await leer<Fila>("publicacion", {
-        cliente_id: `eq.${cliente}`,
-        publicada_en: `gte.${desde}`,
-        // Lo borrado (publicación o lectura) no cuenta; en la lectura, el filtro va sobre las filas incrustadas.
-        eliminado_en: "is.null",
-        "metrica.eliminado_en": "is.null",
-        ...(soloPersona ? { persona_id: `eq.${soloPersona}` } : {}),
-        select: "id,tipo,persona_id,cuenta_social_id,publicada_en,metrica(leida_en,vistas,likes,comentarios,compartidos)",
-        "metrica.order": "leida_en.desc",
-        "metrica.limit": "1",
-        order: "publicada_en.desc",
-      });
-      return filas.map((p) => {
-        const m = p.metrica?.[0];
-        return {
-          publicacion_id: p.id,
-          tipo: p.tipo,
-          persona_id: p.persona_id,
-          cuenta_social_id: p.cuenta_social_id,
-          publicada_en: p.publicada_en,
-          leida_en: m?.leida_en ?? null,
-          vistas: m?.vistas ?? 0,
-          likes: m?.likes ?? 0,
-          comentarios: m?.comentarios ?? 0,
-          compartidos: m?.compartidos ?? 0,
-        };
-      });
+    // Hallazgo 12c: la misma función que la pantalla de Métricas (kpis y metricas_por la usan): lo ganado en [desde, hasta).
+    async metricas(cliente, desde, hasta) {
+      const filas = await pedir<FilaMetrica[]>("rpc/ganado_en", {}, { method: "POST", body: JSON.stringify({ cliente, desde, hasta }) });
+      return (filas ?? []).map((f) => ({
+        publicacion_id: f.publicacion_id,
+        tipo: f.tipo,
+        persona_id: f.persona_id,
+        cuenta_social_id: f.cuenta_social_id,
+        publicada_en: f.publicada_en,
+        vistas: Number(f.vistas ?? 0),
+        likes: Number(f.likes ?? 0),
+        comentarios: Number(f.comentarios ?? 0),
+        compartidos: Number(f.compartidos ?? 0),
+      }));
     },
-    clippers: (cliente) =>
-      leer("membresia", {
+    async publicaciones(cliente, desde, personas) {
+      const filas = await leer<Omit<FilaPublicacion, "publicacion_id"> & { id: string }>("publicacion", {
+        cliente_id: `eq.${cliente}`,
+        creado_en: `gte.${desde}`,
+        ...(personas ? { persona_id: `in.(${personas.join(",")})` } : {}),
+        select: "id,version_id,cuenta_social_id,persona_id,tipo,estado,publicada_en,creado_en",
+        order: "creado_en.desc",
+        limit: "100",
+      });
+      return filas.map(({ id, ...p }) => ({ publicacion_id: id, ...p }));
+    },
+    async encargosVersiones(cliente, desde, soloPersona) {
+      type Fila = Omit<EncargoHecho, "encargo_id" | "hecho_en"> & { id: string; actualizado_en: string };
+      const filas = await leer<Fila>("encargo", {
+        cliente_id: `eq.${cliente}`,
+        tipo: "eq.crear_versiones",
+        estado: "eq.hecho",
+        actualizado_en: `gte.${desde}`,
+        ...(soloPersona ? { or: `(pedido_por.eq.${soloPersona},ejecuta.eq.${soloPersona})` } : {}),
+        select: "id,pedido_por,ejecuta,datos,resultado,actualizado_en",
+        order: "actualizado_en.desc",
+        limit: "50",
+      });
+      return filas.map(({ id, actualizado_en, ...e }) => ({ encargo_id: id, pedido_por: e.pedido_por, ejecuta: e.ejecuta, datos: e.datos, resultado: e.resultado, hecho_en: actualizado_en }));
+    },
+    // Hallazgo 11: sin email (como resumen_clippers) y, para un admin de clippers, solo los suyos (responsable_id).
+    async clippers(cliente, responsable) {
+      const filas = await leer<{ persona_id: string; en_prueba: boolean; persona: { nombre: string | null } | null }>("membresia", {
         cliente_id: `eq.${cliente}`,
         rol: "eq.clipper",
-        select: "persona_id,en_prueba,responsable_id,persona:persona!membresia_persona_id_fkey(nombre,email)",
+        ...(responsable ? { responsable_id: `eq.${responsable}` } : {}),
+        select: "persona_id,en_prueba,persona:persona!membresia_persona_id_fkey(nombre)",
+      });
+      return filas.map((m) => ({ persona_id: m.persona_id, nombre: m.persona?.nombre ?? null, en_prueba: m.en_prueba }));
+    },
+    async encargo(id) {
+      return (await leer<EncargoVisto>("encargo", { id: `eq.${id}`, select: SELECT_ENCARGO }))[0] ?? null;
+    },
+    encargos: (cliente, desde, persona) =>
+      leer<EncargoVisto>("encargo", {
+        cliente_id: `eq.${cliente}`,
+        creado_en: `gte.${desde}`,
+        ...(persona ? { or: `(pedido_por.eq.${persona},ejecuta.eq.${persona})` } : {}),
+        select: SELECT_ENCARGO,
+        order: "creado_en.desc",
+        limit: "50",
       }),
+    brutosEnlace: (cliente) => leer("bruto_enlace", { cliente_id: `eq.${cliente}`, select: "id,persona_id,url,titulo,creado_en", order: "creado_en.desc", limit: "100" }),
     cuentas: (cliente, soloClipper) =>
       leer<Cuenta>("cuenta_social", {
         cliente_id: `eq.${cliente}`,

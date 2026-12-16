@@ -6,7 +6,7 @@ import type Database from "better-sqlite3";
 import { leerSecreto, simulando } from "./conexiones";
 import { ahoraIso } from "./fechas";
 import { registrarError } from "./registro";
-import { alQuedarPublicada } from "./central/bandeja";
+import { alQuedarFallida, alQuedarPublicada } from "./central/bandeja";
 import { crearClienteZernio, horaPublicacion, type PostZernio } from "@/integraciones/zernio/cliente";
 import type { Fetch } from "@/integraciones/comun/http";
 
@@ -26,7 +26,9 @@ export function aplicarEstadoPost(db: Database.Database, ids: Ids, publicacionId
   if (post.status === "failed" || post.status === "partial" || fallos.length) {
     const motivo = fallos.map((x) => `${x.platform ?? "?"}: ${x.errorMessage ?? "sin motivo"}`).join("; ") || `estado ${post.status}`;
     const e = registrarError(db, { ...ids, sitio, texto: `Zernio no pudo publicar ${post._id}: ${motivo}` });
+    const antes = db.prepare("SELECT estado, publicada_en FROM publicacion WHERE id = ?").get(publicacionId) as { estado: string; publicada_en: string | null } | undefined;
     db.prepare("UPDATE publicacion SET estado = 'fallida', error_id = ?, actualizado_en = ? WHERE id = ?").run(e.id, t, publicacionId);
+    alQuedarFallida(db, publicacionId, antes); // T4: si estaba en el central como programada, sube como fallida
     return "fallida";
   }
   if (post.status === "published") {

@@ -1,5 +1,6 @@
 // GET /api/brutos: vídeos en bruto. POST /api/brutos: sube un archivo o una carpeta del equipo ({ archivo } o { carpeta })
 // o descarga un vídeo por enlace ({ url, aceptar_grande? }; los tres con guion_id? opcional, FR-016, trabajo largo: responde 202 con trabajo_id; al terminar, resultado.datos.bruto_id).
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { listarBrutos, subirBrutos, urlHttpValida, guionDelCuerpo } from "@/lib/brutos";
 import { colaDeLaApp } from "@/lib/trabajos";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 export const GET = conSesion("bruto.listar", async (_req, ctx) => ok({ brutos: listarBrutos(ctx.db, ctx.marca_id) }));
 
 export const POST = conSesion("bruto.subir", async (req, ctx) => {
+  exigirEditar(ctx);
   const cuerpo = await leerJson(req);
   if (cuerpo.url !== undefined) {
     const url = urlHttpValida(cuerpo.url);

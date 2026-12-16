@@ -217,7 +217,7 @@ remoto»).
 |---|---|---|
 | `publicar` | `aprobar_envio` | `version_id`, `cuenta_social_id`, `tipo` (`trial`/`feed`), `envio_id`; `programada_para` (ISO UTC) desde la 2.ª versión o si la cuenta ya tenía una subida cerca |
 | `publicar` | `mcp` | `cuenta_social_id`, `version_id`, `tipo` (`trial`/`feed`, `trial` si no se dice), `descripcion` (texto o `null`), `origen: "mcp"`, `clave` (nombre de la clave) |
-| `crear_versiones` | `mcp` | `bruto` (id de un clip, id de un bruto o nombre de archivo de un bruto), `estilo` (texto o `null`), `cuantas` (1–10, 3 si no se dice), `origen: "mcp"`, `clave` |
+| `crear_versiones` | `mcp` | `bruto` (id de un clip, id de un bruto o nombre de archivo de un bruto), `estilo` (nombre o id de un estilo validado de la app, o `null`), `palabra` (palabra del cierre o `null`), `cuantas` (1–5, 5 si no se dice), `origen: "mcp"`, `clave` |
 
 Cómo los lee la app:
 
@@ -226,12 +226,67 @@ Cómo los lee la app:
   reprograma a la primera hora libre de la cuenta y el resultado lleva `reprogramada: { antes, despues }`.
 - **`crear_versiones`**: `clip_id` (la app) o `bruto`. Un bruto vale si tiene un solo clip. Si no: `bruto_no_esta` (no
   está en ese equipo), `bruto_ambiguo` (varios brutos con ese nombre), `bruto_sin_clips` o `clip_ambiguo` (varios clips:
-  el motivo da sus ids). El motor de versiones hace siempre sus 5 versiones del clip: `estilo` y `cuantas` no se aplican
-  y el `resultado` lo dice en `aviso`. Hecho: `resultado = { trabajo_id, aviso? }`.
+  el motivo da sus ids). Hallazgo 12a (decisión del dueño, 16-dic): con `estilo`, la app hace
+  antes lo mismo que «Editar con un estilo» (`editarConEstilo`: estilo validado, carpeta sana, palabra del cierre,
+  transcripción; reelkit) y saca las versiones del clip EDITADO; si el estilo no está o no está validado, `estilo_no_esta` /
+  `estilo_no_validado` sin encolar nada. El motor hace siempre 5 versiones: `cuantas` (1–5) dice con cuántas se queda y
+  las demás se borran (`eliminado_en`); fuera de 1–5, `dato_malo`. Hecho: `resultado = { clip_id, trabajo_id,
+  version_ids, clip_editado_id?, edicion_id?, estilo_id?, trabajo_edicion_id? }`.
 - Fallido: `resultado = { motivo, codigo? }`.
+
+### Herramientas `encargo` y `brutos` (hallazgo 12b, solo lectura)
+
+- `encargo` (`cliente`, `id` opcional; CLI `mclips encargo --cliente <c> [--id <e>]`): estado y `resultado` de un
+  encargo; sin `id`, los de los últimos 30 días. Alcance de `encargo_leer`: superadmin y admin, todos; el resto, los que
+  pidió o ejecuta. Permiso: la clave lleva `crear_versiones` o `publicar` (y el rol lo deja).
+- `brutos` (`cliente`, `dias` 1–365, 30; CLI `mclips brutos --cliente <c> [--dias 30]`): los `bruto_enlace` del cliente y
+  los brutos pedidos en encargos `crear_versiones`. Los vídeos brutos y sus clips no están en el central (V2-FR-002); una
+  lista completa de los brutos de cada equipo pediría una migración (tabla espejo o un tipo de encargo `listar`).
+  Permiso: `crear_versiones`.
+
+### Alcance por rol de la función `mcp` (hallazgo 11)
+
+La función usa la clave de servicio (sin RLS); el alcance lo pone `nucleo.ts` como la RLS: `metricas` y `versiones`
+como `ve_de_persona` (clipper: lo suyo; admin de clippers: lo suyo y lo de sus clippers, `membresia.responsable_id`;
+el resto: todo el cliente); `clippers` como `resumen_clippers` (sin email); `cuentas` como `cuenta_social_leer`;
+`encargo` como `encargo_leer`. `metricas` usa `ganado_en` (lo ganado en el periodo, como la pantalla de Métricas).
+Intentos con claves que no valen (desconocida, revocada, caducada, sin `mc_live_`): más de 10 por minuto por IP o por
+prefijo de clave → 429 `demasiados_fallos`, en memoria de cada instancia (uno global pediría una tabla).
+
+### Herramienta `versiones` de la función `mcp` (U2, solo lectura)
+
+El `version_id` de un encargo `publicar` es el id **local** de la versión en el equipo que la ejecuta. Para elegirlo
+desde fuera, `versiones` (`cliente`, `dias` 1–365, 30 si no se dice; CLI: `mclips versiones --cliente <c> [--dias 30]`)
+lista lo que el central ya sabe:
+- `publicaciones`: las del cliente creadas en esos días, sin borradas: `publicacion_id`, `version_id`,
+  `cuenta_social_id`, `persona_id`, `tipo`, `estado`, `publicada_en`, `creado_en`. El clipper ve solo las suyas.
+- `encargos_versiones`: los `crear_versiones` en `hecho`: `encargo_id`, `bruto`, `ejecuta`, `hecho_en`, `version_ids`
+  (los de `resultado.version_ids`, que la app deja desde el hallazgo 12a) y `resultado`.
+  Como la RLS de `encargo`: superadmin y admin ven todos; el resto, los que pidió o ejecuta.
+
+**Las versiones no publicadas no están en el central** (V2-FR-002: lo pesado se queda en el equipo que las hizo): su id
+lo da la app de ese equipo. La herramienta lo dice en su descripción y en `aviso`.
+Permiso: `leer_metricas` (rol: `ver_metricas`, todos). Es la herramienta más parecida (`metricas` lee la misma tabla
+`publicacion`) y no cambia nada; `publicar` sería pedir más de lo que hace falta para mirar.
 
 ### Desvíos de la oleada 2
 
 5. **`envio_revision.tipo`** (`trial` o `feed`, 6400): no estaba en el plan. Dice cómo se publica al aprobar y va en los
    `datos` de cada encargo `publicar`.
 6. **`functions.mcp.verify_jwt = false`** en `config.jsonc`: la función entra con la clave `mc_live_`, que no es un JWT.
+
+## T6 · seguridad y reglas (migraciones 20261218001000 a 001700, rama `v2-seguridad-central`, sin unir hasta el sí del dueño)
+
+Auditoría del 16-dic (`docs/AUDITORIA-plan-v2-2026-12-16.md`, hallazgo 1, secciones 3 y 5). Fuente de verdad:
+`central/pruebas/seguridad.test.ts`. Lo de arriba que cambia:
+
+| Migración | Qué cambia |
+|---|---|
+| `001000_metricas_solo_servicio` | `metrica`: ya no la escribe el dueño de la publicación. Solo `service_role` (metricas-hora) y el superadmin para **sus** publicaciones (paso de la v1, `migrar-v1.ts`, upsert por id). |
+| `001100_pasar_al_feed` | `publicacion.al_feed_en timestamptz null` y `al_feed_por uuid null`. `pasar_al_feed(publicacion) → timestamptz`: superadmin, admin o director del cliente (`42501`); solo un `trial` `publicada` (`22023`); no existe o sin acceso `P0002`; repetirla devuelve la primera hora. `publicaciones_de_cuenta_con_feed(cuenta, desde)`: lo mismo que `publicaciones_de_cuenta` más `al_feed_en` (la vieja no cambia de forma). |
+| `001200_publicacion_protegida` | Disparador `publicacion_proteger` (solo con el rol `authenticated`): `estado` en `pendiente`/`publicada`/`fallida` (`22023`); al crear, sin `al_feed_*` y con una cuenta del mismo cliente; al cambiar, `tipo`, `cliente_id`, `cuenta_social_id`, `version_id` y `al_feed_*` fijos, y una `publicada` sigue `publicada` con su `publicada_en` y `zernio_post_id` (`42501`). El borrado suave sí. `publicacion_crear`: superadmin, admin, director y clipper con check; clipper en prueba solo con un encargo `publicar` suyo pedido por otra persona con esa versión, cuenta y tipo (`publicar_aprobado`); admin de clippers y usuario, nunca. |
+| `001300_admin_clippers_sus_clippers` | `ve_de_persona(cliente, persona)`: el admin de clippers ve lo suyo y lo de sus clippers (`responsable_id`). Lo usan `publicacion_leer`, `evento_clip_leer` (y con ellas `metrica`, `ganado_en`, `kpis`), `metricas_por`, `vistas_por_dia`, `pago_mes_leer`, `metas_hoy` y `calcular_pagos`. |
+| `001400_solicitudes_por_cliente` | `solicitud_acceso` con `cliente_id`: la ven y la rechazan el superadmin y quien gestiona ese cliente (`42501` en `rechazar_solicitud`). Sin cliente (la «Pide acceso» pendiente): como antes. |
+| `001500_clave_zernio_sin_usuario` | `guardar_clave_zernio`: `42501` si quien llama no es superadmin ni tiene un rol admin, director, admin de clippers o clipper en algún cliente. |
+| `001600_pegando_24h` | `kpis.pegando`: publicaciones que ganan **más de** `umbral_pegando` vistas en las 24 h que acaban en `hasta`, sea cual sea el periodo. |
+| `001700_tarifa_mes` | Tabla `tarifa_mes (mes date pk, tarifa_por_mil, trials_cuentan_pago)`: la escribe solo el disparador de `ajuste_global` (al primer cambio de un mes hecho por una persona, con sesión, apunta los valores de antes; un cambio sin sesión, de mantenimiento, vale al momento); la leen todos los autenticados. `tarifa_del_mes(mes) → table(tarifa_por_mil, trials_cuentan_pago)`: la del primer mes ≥ `mes` con fila, o `ajuste_global`. `calcular_pagos` usa la del mes: un cambio vale desde el mes siguiente. |

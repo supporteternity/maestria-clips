@@ -1,5 +1,6 @@
 // POST /api/estilos/enlace/vista-previa { url, nombre, carpeta? } (diseño 2026-12-13 estilo-desde-enlace §2): paso 1 de 2.
 // Comprueba el enlace (solo Reels de Instagram) y el nombre, dice el gasto (1 crédito) y da un token. No gasta nada.
+import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import { ok, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { emitirToken } from "@/lib/confirmacion";
 import { estadoTope } from "@/lib/competencia";
@@ -12,6 +13,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const POST = conSesion("estilo.enlace_vista_previa", async (req, ctx) => {
+  exigirCrearEstilos(ctx);
   const cuerpo = await leerJson(req);
   const pedido: { url: string; nombre: string; carpeta?: string } = pedidoEnlaceValido(ctx.db, ctx.marca_id, cuerpo);
   // V2-FR-060: la carpeta del menú donde nacerá el estilo (opcional; sin ella, Viral). Viaja en el token.

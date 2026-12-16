@@ -1,9 +1,11 @@
 // GET /api/clips/:id/versiones (contrato, reglas 17 y 28): solo lectura, las versiones del clip con su gancho y su descripción (o null).
 // POST /api/clips/:id/versiones { titulo? } (contrato, regla 16): encola las 5 versiones de un clip (cada una limpia de metadatos).
+// V2-FR-061: con la transcripción del clip, los tramos van en los límites de frase y, sin título, el gancho es la primera frase.
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { exigirEditar } from "@/lib/central/rol-edicion";
 import { leerClip, rutaEnDatos } from "@/lib/brutos";
 import { colaDeLaApp } from "@/lib/trabajos";
+import { opcionesDeVersiones } from "@/lib/versiones-opciones";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +31,8 @@ export const POST = conSesion<{ id: string }>("clip.versiones", async (req, ctx,
     marca_id: ctx.marca_id,
     persona_id: ctx.persona_id,
     tipo: "versiones",
-    entrada: { entradas: { video }, opciones: tituloTexto ? { titulo_texto: tituloTexto } : {}, dominio: { clip_id: clip.id } },
+    // V2-FR-061: tramos en los límites de frase y, sin título, la primera frase como gancho (si hay transcripción)
+    entrada: { entradas: { video }, opciones: opcionesDeVersiones(ctx.db, ctx.marca_id, clip, tituloTexto ?? null), dominio: { clip_id: clip.id } },
   });
   return ok({ trabajo_id: t.id }, 202);
 });

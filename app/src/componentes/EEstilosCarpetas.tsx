@@ -108,7 +108,8 @@ export function EEstilosCarpetas({ accion, panel, alSaberCentral }: { accion?: R
   const { t } = useIdioma();
   const [datos, setDatos] = useState<Datos | null>(null);
   const [elegida, setElegida] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<{ tipo: "ok" | "mal"; texto: string } | null>(null);
+  // U1: tras bajar, además del resumen, los que llegaron rotos y los que fallaron, cada uno con su motivo.
+  const [aviso, setAviso] = useState<{ tipo: "ok" | "mal"; texto: string; listas?: { titulo: string; lineas: string[] }[] } | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [destinos, setDestinos] = useState<Record<string, EleccionCarpeta>>({});
 
@@ -131,10 +132,19 @@ export function EEstilosCarpetas({ accion, panel, alSaberCentral }: { accion?: R
 
   async function sincronizar() {
     setOcupado("sincronizar");
-    const r = await llamar<{ bajados: string[]; al_dia: number; quitados: number }>("/api/estilos/sincronizar", { metodo: "POST" });
+    const r = await llamar<{ bajados: string[]; al_dia: number; quitados: number; rotos?: { nombre: string; motivos: string[] }[]; fallidos?: { nombre: string; motivo: string }[] }>(
+      "/api/estilos/sincronizar",
+      { metodo: "POST" },
+    );
     setOcupado(null);
     if (r.error) return setAviso({ tipo: "mal", texto: r.error.mensaje });
-    setAviso({ tipo: "ok", texto: t("v2.f7.sincronizado", { bajados: r.datos.bajados.length, al_dia: r.datos.al_dia, quitados: r.datos.quitados }) });
+    const rotos = (r.datos.rotos ?? []).map((x) => t("v2.f7.roto", { nombre: x.nombre, motivo: x.motivos.join(" ") }));
+    const fallidos = (r.datos.fallidos ?? []).map((x) => t("v2.f7.roto", { nombre: x.nombre, motivo: x.motivo }));
+    const listas = [
+      ...(rotos.length ? [{ titulo: t("v2.f7.sinc_rotos"), lineas: rotos }] : []),
+      ...(fallidos.length ? [{ titulo: t("v2.f7.sinc_fallidos"), lineas: fallidos }] : []),
+    ];
+    setAviso({ tipo: "ok", texto: t("v2.f7.sincronizado", { bajados: r.datos.bajados.length, al_dia: r.datos.al_dia, quitados: r.datos.quitados }), ...(listas.length ? { listas } : {}) });
     void cargar();
   }
 
@@ -175,9 +185,17 @@ export function EEstilosCarpetas({ accion, panel, alSaberCentral }: { accion?: R
       <p className="sub">{t("v2.f7.sub")}</p>
       {panel}
       {aviso && (
-        <p role={aviso.tipo === "ok" ? "status" : "alert"} className={`aviso-caja ${aviso.tipo === "ok" ? "info" : ""} [overflow-wrap:anywhere]`}>
-          {aviso.texto}
-        </p>
+        <div role={aviso.tipo === "ok" ? "status" : "alert"} className={`aviso-caja ${aviso.tipo === "ok" && !aviso.listas ? "info" : ""} flex flex-col gap-1 [overflow-wrap:anywhere]`}>
+          <p>{aviso.texto}</p>
+          {aviso.listas?.map((l) => (
+            <div key={l.titulo}>
+              <b>{l.titulo}</b>
+              <ul className="flex flex-col gap-0.5">
+                {l.lineas.map((x, i) => <li key={i}>{x}</li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
         <nav className="vidrio tarjeta" aria-labelledby="f7-carpetas">

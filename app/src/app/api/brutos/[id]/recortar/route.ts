@@ -1,4 +1,5 @@
 // POST /api/brutos/:id/recortar: encola el recorte en clips puntuados. Pide antes la transcripción.
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { leerBruto, rutaEnDatos } from "@/lib/brutos";
 import { colaDeLaApp } from "@/lib/trabajos";
@@ -7,6 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const POST = conSesion<{ id: string }>("bruto.recortar", async (req, ctx, { id }) => {
+  exigirEditar(ctx);
   const bruto = leerBruto(ctx.db, ctx.marca_id, id);
   if (!bruto) return fallo("no_encontrado", "No existe ese vídeo.", 404);
   const video = rutaEnDatos(bruto.ruta);

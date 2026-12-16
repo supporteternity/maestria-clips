@@ -106,13 +106,16 @@ describe('quitar_de_cliente', () => {
 });
 
 describe('Pide acceso y rechazar_solicitud', () => {
+  // DECISIONES 3.8: se pide acceso con el código del enlace que comparte quien gestiona el cliente.
+  const codigoHugo = async () => (await (await entrarComo('navarro@prueba.local')).rpc('enlace_pedir_acceso', { cliente: HUGO })).data as string;
+
   it('alguien se registra y pide acceso: no entra (pendiente) hasta que lo aprueban', async () => {
     const email = correo('nuevo');
     const anon = clienteAnonimo();
     const alta = await anon.auth.signUp({ email, password: CONTRASENA_PRUEBA, options: { data: { nombre: 'Nuevo' } } });
     expect(alta.error).toBeNull();
     usuariosCreados.push(alta.data.user!.id);
-    const pide = await clienteAnonimo().from('solicitud_acceso').insert({ email, nombre: 'Nuevo' });
+    const pide = await clienteAnonimo().rpc('pedir_acceso', { codigo: await codigoHugo(), email, nombre: 'Nuevo' });
     expect(pide.error).toBeNull();
     const sb = clienteServicio();
     const { data: p } = await sb.from('persona').select('estado').eq('id', alta.data.user!.id).single();
@@ -127,7 +130,7 @@ describe('Pide acceso y rechazar_solicitud', () => {
 
   it('un clipper no rechaza solicitudes: 42501; un director sí', async () => {
     const email = correo('rechazo');
-    await clienteAnonimo().from('solicitud_acceso').insert({ email, nombre: 'Rechazo' });
+    await clienteAnonimo().rpc('pedir_acceso', { codigo: await codigoHugo(), email, nombre: 'Rechazo' });
     const { data: s } = await clienteServicio().from('solicitud_acceso').select('id').eq('email', email).single();
     const mal = await (await entrarComo('lucia@prueba.local')).rpc('rechazar_solicitud', { solicitud: s!.id });
     expect(mal.error?.code).toBe('42501');

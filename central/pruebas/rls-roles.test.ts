@@ -155,22 +155,25 @@ describe('publicacion y evento_clip', () => {
     expect(r.error).not.toBeNull();
   });
 
-  it('mateo inserta la suya y no una a nombre de lucía; repetir el upsert no duplica', async () => {
-    const mateo = await entrarComo('mateo@prueba.local');
+  // T6 (20261218001200): mateo está en prueba y ya no publica directo (lo cubre seguridad.test.ts); la prueba pasa a
+  // lucía, clipper con check. El estado inventado ('x') ya no se acepta: solo pendiente, publicada o fallida (22023).
+  it('lucía inserta la suya y no una a nombre de mateo; repetir el upsert no duplica; un estado inventado no entra', async () => {
+    const lucia = await entrarComo('lucia@prueba.local');
     const fila = {
       cliente_id: HUGO,
-      cuenta_social_id: CUENTA_MATEO,
+      cuenta_social_id: CUENTA_LUCIA,
       version_id: 'v1',
       huella_dhash: 'h1',
       tipo: 'feed',
       estado: 'publicada',
     };
-    const ajena = await mateo.from('publicacion').insert({ ...fila, id: nuevoId('01JPUBAJENA'), persona_id: ID.lucia });
+    const ajena = await lucia.from('publicacion').insert({ ...fila, id: nuevoId('01JPUBAJENA'), persona_id: ID.mateo });
     expect(ajena.error).not.toBeNull();
-    const id = nuevoId('01JPUBMATEO');
-    expect((await mateo.from('publicacion').upsert({ ...fila, id, persona_id: ID.mateo })).error).toBeNull();
-    expect((await mateo.from('publicacion').upsert({ ...fila, id, persona_id: ID.mateo, estado: 'x' })).error).toBeNull();
+    const id = nuevoId('01JPUBLUCIA');
+    expect((await lucia.from('publicacion').upsert({ ...fila, id, persona_id: ID.lucia })).error).toBeNull();
     creados.push({ tabla: 'publicacion', id });
+    expect((await lucia.from('publicacion').upsert({ ...fila, id, persona_id: ID.lucia })).error).toBeNull();
+    expect((await lucia.from('publicacion').upsert({ ...fila, id, persona_id: ID.lucia, estado: 'x' })).error?.code).toBe('22023');
     const { count } = await clienteServicio().from('publicacion').select('id', { count: 'exact', head: true }).eq('id', id);
     expect(count).toBe(1);
   });
@@ -225,15 +228,19 @@ describe('bruto_enlace', () => {
 });
 
 describe('metrica', () => {
-  it('el dueño de la publicación escribe métricas; otro clipper no; el usuario las lee', async () => {
+  // T6 (20261218001000): las métricas solo las escribe el servicio (la lectura horaria); antes el dueño podía inflar
+  // su pago. Ni el dueño de la publicación ni otro clipper; la lectura por roles sigue igual.
+  it('solo el servicio escribe métricas: el dueño de la publicación y otro clipper no; el usuario las lee', async () => {
     const mateo = await entrarComo('mateo@prueba.local');
     const lucia = await entrarComo('lucia@prueba.local');
     const base = { publicacion_id: '01JPUBHUGOMATEO000000000', leida_en: new Date().toISOString(), vistas: 10, likes: 1, comentarios: 0, compartidos: 0 };
-    expect((await lucia.from('metrica').insert({ ...base, id: nuevoId('01JMETLUCIA') })).error).not.toBeNull();
-    const id = nuevoId('01JMETMATEO');
-    expect((await mateo.from('metrica').insert({ ...base, id })).error).toBeNull();
+    expect((await lucia.from('metrica').insert({ ...base, id: nuevoId('01JMETLUCIA') })).error?.code).toBe('42501');
+    expect((await mateo.from('metrica').insert({ ...base, id: nuevoId('01JMETMATEO') })).error?.code).toBe('42501');
+    const id = nuevoId('01JMETSERVI');
+    expect((await clienteServicio().from('metrica').insert({ ...base, id })).error).toBeNull();
     creados.push({ tabla: 'metrica', id });
     expect(await ids('hugo@prueba.local', 'metrica')).toContain(id);
+    expect(await ids('mateo@prueba.local', 'metrica')).toContain(id);
     expect(await ids('lucia@prueba.local', 'metrica')).not.toContain(id);
     expect(await ids('ana@prueba.local', 'metrica')).not.toContain(id);
   });

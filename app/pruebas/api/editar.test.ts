@@ -419,15 +419,18 @@ describe("POST /api/estilos/:id/validar", () => {
 });
 
 describe("capturas del estilo (estilos/<id>/capturas/)", () => {
+  /** Cabecera JPEG (FF D8 FF): lo que mira el validador; el motor no llega a abrirla en estas pruebas. */
+  const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]);
   function conCapturas(): string {
     const id = estilo("validado");
     const dir = path.join(datos, "estilos", id, "capturas");
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "producto.jpg"), "jpg");
+    // 3.5 de DECISIONES-dueño-2026-12-16: editar pasa el validador completo, que mira el contenido de las imágenes (antes «jpg»).
+    fs.writeFileSync(path.join(dir, "producto.jpg"), JPG);
     // Un PNG de verdad (1×1): el motor convierte las capturas PNG a JPG y uno falso daría captura_ilegible.
     fs.writeFileSync(path.join(dir, "pagina_oficial.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64"));
     fs.writeFileSync(path.join(dir, "notas.txt"), "no es imagen");
-    fs.writeFileSync(path.join(dir, "Nombre-Raro.jpg"), "nombre no válido para el motor");
+    fs.writeFileSync(path.join(dir, "Nombre-Raro.jpg"), JPG); // nombre no válido para el motor
     return id;
   }
   const entradasDelUltimoTrabajo = () => {
@@ -503,13 +506,18 @@ describe("capturas del estilo (estilos/<id>/capturas/)", () => {
     await colaDeLaApp(db).esperarVacia();
   });
 
-  it("H41: con el spec del estilo validado NO se comprueban los huecos (ya renderizó al validarse): encola como antes", async () => {
+  it("3.5 (DECISIONES-dueño-2026-12-16): con el spec del estilo, un hueco sin captura → 409 estilo_roto; con una página del clip, se encola", async () => {
     const { clip } = clipConBruto();
     const est = estilo("validado"); // sin carpeta capturas/
     const carpeta = (db.prepare("SELECT carpeta FROM estilo WHERE id = ?").get(est) as { carpeta: string }).carpeta;
     fs.writeFileSync(path.join(datos, carpeta, "spec.json"), JSON.stringify({ scenes: [{ layers: [{ type: "window", img: "producto" }] }] }));
     const r = await pedirEditar(clip, { estilo_id: est });
-    expect(r.status, await r.clone().text()).toBe(202);
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.codigo).toBe("estilo_roto");
+    expect((db.prepare("SELECT COUNT(*) n FROM trabajo WHERE tipo = 'reelkit'").get() as { n: number }).n).toBe(0);
+    paginasDelClip(clip);
+    const r2 = await pedirEditar(clip, { estilo_id: est, paginas: { producto: "p1" } });
+    expect(r2.status, await r2.clone().text()).toBe(202);
     await colaDeLaApp(db).esperarVacia();
   });
 

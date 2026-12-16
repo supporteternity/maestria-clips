@@ -1,0 +1,100 @@
+// «Pide acceso» con enlace (DECISIONES 3.8) y la invitación por email pendiente (DECISIONES 2.3, opción c).
+// - Nadie pide acceso a ciegas: la solicitud solo entra con el código de un enlace que comparte quien gestiona el
+//   cliente (admin, director, admin de clippers o superadmin), y se guarda con ESE cliente.
+// - estado_pedir_acceso(email, codigo) le dice a la app qué hacer antes de crear la cuenta en Auth:
+//   invitacion_pendiente (ya tiene la invitación por email sin abrir: que abra el enlace), con_enlace, invitado
+//   (invitación guardada sin cuenta de Auth: al registrarse entra) o sin_enlace.
+// - aprobar_solicitud no cambia el cliente de una solicitud que ya lo trae.
+// Migración: 20261219000100_pedir_acceso_con_enlace.sql.
+import { afterAll, describe, expect, it } from 'vitest';
+import { clienteAnonimo, clienteServicio, CONTRASENA_PRUEBA, CRIS, entrarComo, HUGO } from './ayuda.ts';
+
+const marca = `${Date.now()}`;
+const correo = (n: string) => `pae-${n}-${marca}@prueba.local`;
+const usuarios: string[] = [];
+
+afterAll(async () => {
+  const sb = clienteServicio();
+  for (const id of usuarios) await sb.auth.admin.deleteUser(id);
+  await sb.from('solicitud_acceso').delete().like('email', `pae-%-${marca}@prueba.local`);
+  await sb.from('enlace_acceso').delete().in('cliente_id', [HUGO, CRIS]);
+});
+
+describe('enlace para pedir acceso', () => {
+  it('quien gestiona el cliente lo saca (siempre el mismo); un clipper o anon, no', async () => {
+    const a = await (await entrarComo('navarro@prueba.local')).rpc('enlace_pedir_acceso', { cliente: HUGO });
+    expect(a.error).toBeNull();
+    expect(typeof a.data).toBe('string');
+    expect((a.data as string).length).toBeGreaterThanOrEqual(24);
+    const b = await (await entrarComo('luis@prueba.local')).rpc('enlace_pedir_acceso', { cliente: HUGO });
+    expect(b.data).toBe(a.data);
+    const clipper = await (await entrarComo('mateo@prueba.local')).rpc('enlace_pedir_acceso', { cliente: HUGO });
+    expect(clipper.error?.code).toBe('42501');
+    const otro = await (await entrarComo('navarro@prueba.local')).rpc('enlace_pedir_acceso', { cliente: CRIS });
+    expect(otro.error?.code).toBe('42501');
+    const anon = await clienteAnonimo().rpc('enlace_pedir_acceso', { cliente: HUGO });
+    expect(anon.error).not.toBeNull();
+  });
+
+  it('nadie lee la tabla de enlaces a mano', async () => {
+    const { data } = await (await entrarComo('navarro@prueba.local')).from('enlace_acceso').select('codigo');
+    expect(data ?? []).toEqual([]);
+    const anon = await clienteAnonimo().from('enlace_acceso').select('codigo');
+    expect(anon.data ?? []).toEqual([]);
+  });
+});
+
+describe('pedir_acceso con el código del enlace', () => {
+  it('anon ya no inserta solicitudes a ciegas', async () => {
+    const r = await clienteAnonimo().from('solicitud_acceso').insert({ email: correo('ciega'), nombre: 'Ciega' });
+    expect(r.error).not.toBeNull();
+  });
+
+  it('con código válido la solicitud queda pendiente y con el cliente del enlace; sin código o con uno falso, no', async () => {
+    const codigo = (await (await entrarComo('navarro@prueba.local')).rpc('enlace_pedir_acceso', { cliente: HUGO })).data as string;
+    const email = correo('con');
+    const anon = clienteAnonimo();
+    expect((await anon.rpc('estado_pedir_acceso', { email, codigo })).data).toBe('con_enlace');
+    expect((await anon.rpc('estado_pedir_acceso', { email, codigo: null })).data).toBe('sin_enlace');
+    expect((await anon.rpc('estado_pedir_acceso', { email, codigo: 'falso' })).data).toBe('sin_enlace');
+    const mal = await anon.rpc('pedir_acceso', { codigo: 'falso', email, nombre: 'Con' });
+    expect(mal.error?.code).toBe('22023');
+    const bien = await anon.rpc('pedir_acceso', { codigo, email: email.toUpperCase(), nombre: 'Con' });
+    expect(bien.error).toBeNull();
+    const { data } = await clienteServicio().from('solicitud_acceso').select('email, estado, cliente_id, rol').eq('email', email);
+    expect(data).toEqual([{ email, estado: 'pendiente', cliente_id: HUGO, rol: null }]);
+  });
+
+  it('aprobar_solicitud no la mueve a otro cliente', async () => {
+    const codigo = (await (await entrarComo('navarro@prueba.local')).rpc('enlace_pedir_acceso', { cliente: HUGO })).data as string;
+    const email = correo('mover');
+    await clienteAnonimo().rpc('pedir_acceso', { codigo, email, nombre: 'Mover' });
+    const { data: s } = await clienteServicio().from('solicitud_acceso').select('id').eq('email', email).single();
+    const cris = await entrarComo('fernando@prueba.local');
+    const otro = await cris.rpc('aprobar_solicitud', { solicitud: s!.id, cliente: CRIS, rol: 'clipper' });
+    expect(otro.error?.code).toBe('22023');
+    const bien = await cris.rpc('aprobar_solicitud', { solicitud: s!.id, cliente: HUGO, rol: 'clipper' });
+    expect(bien.error).toBeNull();
+  });
+});
+
+describe('estado_pedir_acceso con invitaciones', () => {
+  it('invitación guardada sin cuenta de Auth: invitado', async () => {
+    const email = correo('guardada');
+    await (await entrarComo('navarro@prueba.local')).rpc('invitar', { email, cliente: HUGO, rol: 'clipper' });
+    expect((await clienteAnonimo().rpc('estado_pedir_acceso', { email, codigo: null })).data).toBe('invitado');
+  });
+
+  it('invitación por email sin abrir (cuenta de Auth sin contraseña): invitacion_pendiente; tras poner contraseña, ya no', async () => {
+    const email = correo('email');
+    await (await entrarComo('navarro@prueba.local')).rpc('invitar', { email, cliente: HUGO, rol: 'clipper' });
+    const inv = await clienteServicio().auth.admin.inviteUserByEmail(email);
+    expect(inv.error).toBeNull();
+    usuarios.push(inv.data.user!.id);
+    const anon = clienteAnonimo();
+    expect((await anon.rpc('estado_pedir_acceso', { email, codigo: null })).data).toBe('invitacion_pendiente');
+    expect((await anon.rpc('estado_pedir_acceso', { email: email.toUpperCase(), codigo: 'x' })).data).toBe('invitacion_pendiente');
+    await clienteServicio().auth.admin.updateUserById(inv.data.user!.id, { password: CONTRASENA_PRUEBA });
+    expect((await anon.rpc('estado_pedir_acceso', { email, codigo: null })).data).not.toBe('invitacion_pendiente');
+  });
+});

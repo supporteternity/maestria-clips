@@ -5,6 +5,7 @@ import type Database from "better-sqlite3";
 import { ErrorApiLocal } from "./api";
 import { ahoraIso } from "./fechas";
 import { calcularGanadores } from "./metricas";
+import { crearClienteCentral } from "./central/cliente";
 
 export interface FilaTrial {
   publicacion_id: string;
@@ -118,4 +119,112 @@ export function pasarAlFeed(
     db.prepare("UPDATE publicacion SET al_feed_en = ?, al_feed_por = ?, actualizado_en = ? WHERE id = ? AND al_feed_en IS NULL").run(cuando, ids.persona_id, cuando, p.id);
   }
   return { publicacion_id: p.id, al_feed_en: cuando, como: COMO_AL_FEED, como_en: COMO_AL_FEED_EN };
+}
+
+// ── Modo central (T6, 20261218001100_pasar_al_feed.sql) ────────────────────────────────────────────────────────────
+
+/** Un Trial del central con su cuenta y su última lectura (la RLS del rol pone el alcance: el director ve todo). */
+interface FilaCentral {
+  id: string;
+  version_id: string | null;
+  publicada_en: string | null;
+  al_feed_en: string | null;
+  cuenta_social: { usuario: string; red: string } | null;
+  metrica: { leida_en: string; vistas: number | null; retencion: number | null; compartidos: number | null; comentarios: number | null }[] | null;
+}
+
+/**
+ * /trials en modo central: «Trials activos» son los Trial publicados del cliente en el central que no están en el feed
+ * (también los de otros equipos y clippers), más los locales que aún no han subido. Lo del central manda (al_feed_en y
+ * lectura). Ganadores, como en local. Si el central no responde, la lista local tal cual.
+ */
+export async function listarTrialsCentral(db: Database.Database, marca_id: string, token: string, ahora: Date = new Date()): Promise<ListaTrials> {
+  const local = listarTrials(db, marca_id, ahora);
+  let r: { data: unknown; error: { message?: string } | null };
+  try {
+    r = (await crearClienteCentral(token)
+      .from("publicacion")
+      .select("id, version_id, publicada_en, al_feed_en, cuenta_social(usuario, red), metrica(leida_en, vistas, retencion, compartidos, comentarios)")
+      .eq("cliente_id", marca_id)
+      .eq("tipo", "trial")
+      .eq("estado", "publicada")
+      .is("eliminado_en", null)
+      .is("metrica.eliminado_en", null)
+      .order("leida_en", { referencedTable: "metrica", ascending: false })
+      .limit(1, { referencedTable: "metrica" })
+      .order("publicada_en", { ascending: false })) as typeof r;
+  } catch (e) {
+    r = { data: null, error: { message: (e as Error)?.message } };
+  }
+  if (r.error) return local;
+  const filas = (r.data ?? []) as FilaCentral[];
+  const umbral = local.umbral_pegando;
+  const porId = new Map(local.activos.map((f) => [f.publicacion_id, f]));
+  const versiones = new Map(
+    (db.prepare("SELECT id, gancho, descripcion, formato FROM version WHERE marca_id = ?").all(marca_id) as { id: string; gancho: string | null; descripcion: string | null; formato: string | null }[]).map((v) => [v.id, v]),
+  );
+  const delCentral = new Set(filas.map((f) => f.id));
+  const activos: FilaTrial[] = [];
+  for (const f of filas) {
+    if (f.al_feed_en) continue;
+    const ya = porId.get(f.id);
+    const m = f.metrica?.[0];
+    const v = f.version_id ? versiones.get(f.version_id) : undefined;
+    const vistas = m?.vistas ?? ya?.vistas ?? null;
+    // Pegando: lo que diga lo local; si no, más vistas que el umbral leídas en sus primeras 24 h.
+    const en24 = !!(m && f.publicada_en && Date.parse(m.leida_en) - Date.parse(f.publicada_en) <= 24 * 3600_000);
+    activos.push({
+      publicacion_id: f.id,
+      version_id: f.version_id,
+      titulo: ya?.titulo ?? titulo({ gancho: v?.gancho ?? null, descripcion: v?.descripcion ?? null, formato: v?.formato ?? null } as FilaBase),
+      usuario: f.cuenta_social?.usuario ?? ya?.usuario ?? "—",
+      red: f.cuenta_social?.red ?? ya?.red ?? "instagram",
+      publicada_en: f.publicada_en,
+      vistas,
+      retencion: m?.retencion ?? ya?.retencion ?? null,
+      compartidos: m?.compartidos ?? ya?.compartidos ?? null,
+      comentarios: m?.comentarios ?? ya?.comentarios ?? null,
+      pegando: (ya?.pegando ?? false) || (en24 && (vistas ?? 0) > umbral),
+      al_feed_en: null,
+    });
+  }
+  // Las locales que el central aún no tiene (la bandeja no las ha subido) siguen.
+  for (const f of local.activos) if (!delCentral.has(f.publicacion_id)) activos.push(f);
+  activos.sort((a, b) => (b.publicada_en ?? "").localeCompare(a.publicada_en ?? "") || b.publicacion_id.localeCompare(a.publicacion_id));
+  const enFeed = new Map(filas.filter((f) => f.al_feed_en).map((f) => [f.id, f.al_feed_en]));
+  const ganadores = local.ganadores.map((g) => (enFeed.has(g.publicacion_id) ? { ...g, al_feed_en: enFeed.get(g.publicacion_id)! } : g));
+  return { activos, ganadores, umbral_pegando: umbral };
+}
+
+/**
+ * «Al feed» en modo central: `pasar_al_feed` del central (superadmin, admin o director: 42501 si no; solo un trial
+ * publicado: 22023; no existe o sin acceso: P0002). Si la publicación está también en local, guarda la misma hora.
+ */
+export async function pasarAlFeedCentral(
+  db: Database.Database,
+  ids: { marca_id: string; persona_id: string },
+  token: string,
+  publicacion_id: unknown,
+): Promise<{ publicacion_id: string; al_feed_en: string; como: string; como_en: string }> {
+  if (typeof publicacion_id !== "string" || !publicacion_id.trim()) {
+    throw new ErrorApiLocal("datos_invalidos", "Indica el Trial Reel que pasas al feed.", 400, { mensaje_en: "Choose the Trial Reel you are moving to the feed.", campo: "publicacion_id" });
+  }
+  const id = publicacion_id.trim();
+  let r: { data: unknown; error: { message?: string; code?: string } | null };
+  try {
+    r = (await crearClienteCentral(token).rpc("pasar_al_feed", { publicacion: id })) as typeof r;
+  } catch (e) {
+    r = { data: null, error: { message: (e as Error)?.message, code: "" } };
+  }
+  if (r.error) {
+    if (r.error.code === "42501") throw new ErrorApiLocal("sin_permiso", "Tu rol no puede pasar Trial Reels al feed.", 403, { mensaje_en: "Your role cannot move Trial Reels to the feed." });
+    if (r.error.code === "22023") throw new ErrorApiLocal("no_es_trial", "Solo se pasan al feed los Trial Reels publicados.", 409, { mensaje_en: "Only published Trial Reels can be moved to the feed." });
+    if (r.error.code === "P0002") throw new ErrorApiLocal("no_encontrado", "No existe esa publicación.", 404, { mensaje_en: "That post does not exist." });
+    throw new ErrorApiLocal("sin_conexion", "No puedo hablar con el servidor central para pasarlo al feed. Vuelve a intentarlo.", 503, {
+      mensaje_en: "I can't reach the central server to move it to the feed. Try again.",
+    });
+  }
+  const cuando = typeof r.data === "string" && r.data ? r.data : ahoraIso();
+  db.prepare("UPDATE publicacion SET al_feed_en = ?, al_feed_por = ?, actualizado_en = ? WHERE id = ? AND marca_id = ? AND al_feed_en IS NULL").run(cuando, ids.persona_id, ahoraIso(), id, ids.marca_id);
+  return { publicacion_id: id, al_feed_en: cuando, como: COMO_AL_FEED, como_en: COMO_AL_FEED_EN };
 }

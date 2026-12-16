@@ -5,9 +5,13 @@ import type Database from "better-sqlite3";
 import { ErrorApiLocal } from "../api";
 import { ahoraIso } from "../fechas";
 import { registrarActividad, registrarError } from "../registro";
-import { prepararPublicacion, exigirSeguidoresTrial, avisosLimites, publicar } from "../publicaciones";
-import { leerBruto, leerClip, listarBrutos, listarClips, rutaEnDatos, type ClipPublico } from "../brutos";
+import { prepararPublicacion, exigirSeguidoresTrial, avisosLimites, publicar, exigirPublicarEncargo } from "../publicaciones";
+import { leerBruto, leerClip, listarBrutos, listarClips, rutaEnDatos, relativaADatos, urlHttpValida, type ClipPublico } from "../brutos";
 import { colaDeLaApp } from "../trabajos";
+import { ejecutarMotor } from "../motores";
+import { nuevoId } from "../ulid";
+import { opcionesDeVersiones } from "../versiones-opciones";
+import { editarConEstilo } from "../editar-con-estilo";
 import type { Cola } from "../cola";
 import { crearClienteCentral } from "./cliente";
 import { personaDelToken } from "./clientes";
@@ -49,9 +53,19 @@ export function horaLibreParaEncargo(db: Database.Database, cuentaId: string, ah
 /** Publicar: las mismas dos fases que la app (vista previa y confirmar), con las reglas FR-031 en las dos. */
 async function publicarEncargo(db: Database.Database, e: EncargoCentral): Promise<Resultado> {
   const d = e.datos ?? {};
+  // R5 (T6): el admin de clippers y el usuario nunca publican; se para antes de llegar a Zernio.
+  exigirPublicarEncargo(db, e.ejecuta, e.cliente_id);
   const version_id = typeof d.version_id === "string" ? d.version_id : "";
   const existe = db.prepare("SELECT 1 FROM version WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(version_id, e.cliente_id);
-  if (!existe) return fallido("Esta versión no está en este equipo.", "version_no_esta");
+  let traida: Record<string, unknown> | null = null;
+  if (!existe) {
+    // 3.2: cuenta compartida de otro clipper; la versión está en su equipo y llega por el enlace de Drive del envío.
+    const enlace = urlHttpValida(d.enlace_drive);
+    if (!version_id || !enlace) return fallido("Esta versión no está en este equipo.", "version_no_esta");
+    const r = await traerVersionDeDrive(db, e, version_id, enlace);
+    if (!("traida" in r)) return r;
+    traida = r.traida;
+  }
   // «Aprobar y publicar» escalona las horas; si la app estaba cerrada y la hora ya pasó (o falta menos de 1 min), se
   // reprograma a la primera hora libre de la cuenta en vez de fallar. Una fecha mal escrita falla como siempre.
   let programada_para = d.programada_para;
@@ -75,7 +89,73 @@ async function publicarEncargo(db: Database.Database, e: EncargoCentral): Promis
   const hecha = await publicar(db, { marca_id: e.cliente_id, persona_id: e.ejecuta }, preparada);
   const resultado: Record<string, unknown> = { publicacion_id: hecha.id, estado: hecha.estado, zernio_post_id: hecha.zernio_post_id, url: hecha.url, avisos: hecha.avisos };
   if (reprogramada) resultado.reprogramada = reprogramada;
+  if (traida) resultado.traida_de_drive = traida;
   return { estado: "hecho", resultado };
+}
+
+/** Un enlace de carpeta de Drive: el motor `descargar` baja un archivo y la carpeta no dice cuál es la versión. */
+function esCarpetaDeDrive(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (u.hostname === "drive.google.com" || u.hostname === "docs.google.com") && /^\/drive\/(u\/\d+\/)?folders\//.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 3.2 (DECISIONES-dueño-2026-12-16): trae a este equipo la versión `version_id` desde su enlace de Drive y la deja lista
+ * para publicar, con el MISMO id que en el central. Camino de los brutos por enlace (trabajo `descargar`, como
+ * POST /api/brutos { url }); después `limpiar` (fuera metadatos) y, si se puede, `huella` (regla de vídeo repetido).
+ * Clip = el bruto entero; versión de quien ejecuta, formato base, limpia. Devuelve `traida` (va al resultado) o un fallo.
+ */
+async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, version_id: string, enlace: string): Promise<{ traida: Record<string, unknown> } | Resultado> {
+  if (esCarpetaDeDrive(enlace)) {
+    return fallido("El enlace de Drive de este envío es una carpeta: hace falta el enlace del archivo de esta versión (Compartir → Copiar enlace del vídeo).", "drive_carpeta");
+  }
+  // Un id que ya existe en la base (borrado o de otra marca) no se reutiliza.
+  if (db.prepare("SELECT 1 FROM version WHERE id = ?").get(version_id)) return fallido("Esta versión no está en este equipo.", "version_no_esta");
+  const otra = db
+    .prepare(
+      `SELECT v.id FROM version v JOIN clip c ON c.id = v.clip_id JOIN bruto b ON b.id = c.bruto_id
+        WHERE b.marca_id = ? AND b.origen = 'url' AND b.url = ? AND v.id <> ? AND v.eliminado_en IS NULL LIMIT 1`,
+    )
+    .get(e.cliente_id, enlace, version_id) as { id: string } | undefined;
+  if (otra) {
+    return fallido(`Ese enlace de Drive ya trajo otra versión (${otra.id}): cada versión necesita el enlace de su propio archivo.`, "drive_mismo_enlace");
+  }
+  const cola = colaDeLaApp(db);
+  const t = cola.encolar({ marca_id: e.cliente_id, persona_id: e.ejecuta, tipo: "descargar", entrada: { entradas: {}, opciones: { url: enlace }, dominio: { url: enlace } } });
+  const fin = await esperarTrabajo(cola, db, t.id);
+  const bruto_id = (fin.resultado?.datos as { bruto_id?: unknown } | undefined)?.bruto_id;
+  if (fin.estado !== "hecho" || typeof bruto_id !== "string") {
+    const codigo = typeof fin.resultado?.codigo === "string" ? fin.resultado.codigo : "descarga_fallida";
+    return { estado: "fallido", resultado: { trabajo_id: t.id, motivo: String(fin.resultado?.error ?? "No se pudo bajar el vídeo de Drive."), codigo } };
+  }
+  const bruto = db.prepare("SELECT ruta, duracion_s FROM bruto WHERE id = ? AND marca_id = ?").get(bruto_id, e.cliente_id) as { ruta: string; duracion_s: number | null } | undefined;
+  const video = bruto ? rutaEnDatos(bruto.ruta) : null;
+  if (!bruto || !video) return fallido("No encuentro el vídeo que se bajó de Drive.", "archivo_falta");
+  const limpio = await ejecutarMotor({ motor: "limpiar", trabajo_id: t.id, subcarpeta: "limpiar", marca_id: e.cliente_id, entradas: { video } });
+  const ruta = limpio.archivos.find((a) => a.tipo === "video")?.ruta_absoluta ?? limpio.archivos[0]?.ruta_absoluta;
+  if (!ruta) return fallido("No se pudieron quitar los metadatos del vídeo bajado de Drive.", "resultado_invalido");
+  let huella: string | null = null;
+  try {
+    const h = await ejecutarMotor({ motor: "huella", trabajo_id: t.id, subcarpeta: "huella", marca_id: e.cliente_id, entradas: { video: ruta } });
+    if (Array.isArray(h.datos.huella_dhash)) huella = JSON.stringify(h.datos.huella_dhash);
+  } catch {
+    // Sin huella (p. ej. un vídeo de menos de 8 s): la regla de los 4 días sigue mirando el id de la versión.
+  }
+  const ahora = ahoraIso();
+  const clip_id = nuevoId();
+  db.transaction(() => {
+    db.prepare("INSERT INTO clip (id, marca_id, persona_id, bruto_id, inicio_s, fin_s, ruta, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)").run(
+      clip_id, e.cliente_id, e.ejecuta, bruto_id, bruto.duracion_s ?? 0, bruto.ruta, ahora, ahora,
+    );
+    db.prepare(
+      "INSERT INTO version (id, marca_id, persona_id, clip_id, formato, huella_dhash, ruta, limpio, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 'base', ?, ?, 1, ?, ?)",
+    ).run(version_id, e.cliente_id, e.ejecuta, clip_id, huella, relativaADatos(ruta), ahora, ahora);
+  })();
+  return { traida: { bruto_id, url: enlace } };
 }
 
 function esperarTrabajo(cola: Cola, db: Database.Database, id: string): Promise<{ estado: string; resultado: Record<string, unknown> | null }> {
@@ -109,13 +189,36 @@ function clipDelBruto(db: Database.Database, cliente: string, bruto: string): Cl
   return clips[0];
 }
 
+/** El motor de versiones hace siempre 5 (motores/versiones): `cuantas` va de 1 a 5 y dice con cuántas se queda. */
+export const VERSIONES_DEL_MOTOR = 5;
+
+/** Un estilo VALIDADO de este equipo por id o por nombre (sin mayúsculas ni espacios de más). */
+function estiloDelEncargo(db: Database.Database, cliente: string, pedido: string): { id: string } | Resultado {
+  const filas = db.prepare("SELECT id, nombre, estado FROM estilo WHERE marca_id = ? AND eliminado_en IS NULL").all(cliente) as { id: string; nombre: string; estado: string }[];
+  const buscado = pedido.trim().toLowerCase();
+  const porId = filas.find((f) => f.id === pedido.trim());
+  const encontrados = porId ? [porId] : filas.filter((f) => f.nombre.trim().toLowerCase() === buscado);
+  if (!encontrados.length) return fallido(`El estilo «${pedido}» no está en este equipo.`, "estilo_no_esta");
+  const validados = encontrados.filter((f) => f.estado === "validado");
+  if (!validados.length) return fallido(`El estilo «${pedido}» todavía no está validado. Valídalo en Estilos antes de usarlo.`, "estilo_no_validado");
+  if (validados.length > 1) return fallido(`Hay ${validados.length} estilos validados llamados «${pedido}»: usa su id (${validados.map((f) => f.id).join(", ")}).`, "estilo_ambiguo");
+  return { id: validados[0].id };
+}
+
+const idsVivos = (db: Database.Database, cliente: string, clip: string) =>
+  (db.prepare("SELECT id FROM version WHERE marca_id = ? AND clip_id = ? AND eliminado_en IS NULL ORDER BY creado_en, id").all(cliente, clip) as { id: string }[]).map((v) => v.id);
+
 /**
- * Crear versiones: el mismo trabajo que POST /api/clips/:id/versiones; el encargo queda hecho cuando termina el motor.
- * `clip_id` (la app) o `bruto` (MCP remoto y CLI: ver clipDelBruto). El motor hace siempre sus 5 versiones del clip:
- * `estilo` y `cuantas` del MCP no tienen dónde ir y el resultado lo avisa.
+ * Crear versiones (hallazgo 12a, decisión del dueño del 16-dic): `clip_id` (la app) o `bruto` (MCP remoto y CLI: ver
+ * clipDelBruto). Con `estilo`, primero lo mismo que «Editar con un estilo» en la app (editarConEstilo: estilo validado,
+ * reelkit, su edición con nombre) y luego las versiones del clip EDITADO, como en la pantalla. El motor de versiones hace
+ * siempre 5: `cuantas` (1–5, 5 si no se dice) dice con cuántas se queda; las demás se borran (eliminado_en). El encargo
+ * queda hecho cuando acaban los dos trabajos y su resultado trae los ids (version_ids) para `publicar`.
  */
 async function crearVersionesEncargo(db: Database.Database, e: EncargoCentral): Promise<Resultado> {
   const d = e.datos ?? {};
+  const cuantas = d.cuantas === undefined || d.cuantas === null ? VERSIONES_DEL_MOTOR : Number(d.cuantas);
+  if (!Number.isInteger(cuantas) || cuantas < 1 || cuantas > VERSIONES_DEL_MOTOR) return fallido(`«cuantas» va de 1 a ${VERSIONES_DEL_MOTOR}: el motor hace ${VERSIONES_DEL_MOTOR} versiones.`, "dato_malo");
   let clip: ClipPublico | null;
   if (typeof d.clip_id === "string") clip = leerClip(db, e.cliente_id, d.clip_id);
   else if (typeof d.bruto === "string" && d.bruto.trim()) {
@@ -124,24 +227,52 @@ async function crearVersionesEncargo(db: Database.Database, e: EncargoCentral): 
     clip = r;
   } else clip = null;
   if (!clip) return fallido("Este clip no está en este equipo.", "clip_no_esta");
-  const video = rutaEnDatos(clip.ruta);
-  if (!video) return fallido("No encuentro el vídeo de este clip.", "archivo_falta");
-  const titulo = typeof d.titulo === "string" && d.titulo.trim() ? d.titulo.trim().slice(0, 120) : null;
   const cola = colaDeLaApp(db);
+  const resultado: Record<string, unknown> = { clip_id: clip.id };
+  const pedidoEstilo = typeof d.estilo === "string" && d.estilo.trim() ? d.estilo.trim() : null;
+  if (pedidoEstilo) {
+    const est = estiloDelEncargo(db, e.cliente_id, pedidoEstilo);
+    if ("estado" in est) return est;
+    let edicion: ReturnType<typeof editarConEstilo>;
+    try {
+      edicion = editarConEstilo({ db, marca_id: e.cliente_id, persona_id: e.ejecuta, clip, estilo_id: est.id, palabra: typeof d.palabra === "string" ? d.palabra : undefined });
+    } catch (err) {
+      if (err instanceof ErrorApiLocal) return fallido(err.message, err.codigo);
+      throw err;
+    }
+    if ("en_curso" in edicion) return fallido("Este clip ya se está editando. Espera a que acabe y vuelve a pedirlo.", "edicion_en_curso");
+    Object.assign(resultado, { estilo_id: est.id, edicion_id: edicion.edicion_id, trabajo_edicion_id: edicion.trabajo_id });
+    const fin = await esperarTrabajo(cola, db, edicion.trabajo_id);
+    const editado = (fin.resultado?.datos as { clip_id?: unknown } | undefined)?.clip_id;
+    if (fin.estado !== "hecho" || typeof editado !== "string") {
+      return { estado: "fallido", resultado: { ...resultado, motivo: String(fin.resultado?.error ?? "La edición con el estilo falló."), codigo: "edicion_fallida" } };
+    }
+    const nuevo = leerClip(db, e.cliente_id, editado);
+    if (!nuevo) return { estado: "fallido", resultado: { ...resultado, motivo: "El clip editado no está en este equipo.", codigo: "edicion_fallida" } };
+    clip = nuevo;
+    resultado.clip_editado_id = nuevo.id;
+  }
+  const video = rutaEnDatos(clip.ruta);
+  if (!video) return { estado: "fallido", resultado: { ...resultado, motivo: "No encuentro el vídeo de este clip.", codigo: "archivo_falta" } };
+  const titulo = typeof d.titulo === "string" && d.titulo.trim() ? d.titulo.trim().slice(0, 120) : null;
   const t = cola.encolar({
     marca_id: e.cliente_id,
     persona_id: e.ejecuta,
     tipo: "versiones",
-    entrada: { entradas: { video }, opciones: titulo ? { titulo_texto: titulo } : {}, dominio: { clip_id: clip.id } },
+    entrada: { entradas: { video }, opciones: opcionesDeVersiones(db, e.cliente_id, clip, titulo), dominio: { clip_id: clip.id } },
   });
+  resultado.trabajo_id = t.id;
   const fin = await esperarTrabajo(cola, db, t.id);
-  const estilo = typeof d.estilo === "string" && d.estilo.trim() ? d.estilo.trim() : null;
-  const aviso =
-    estilo || d.cuantas !== undefined
-      ? `El motor de versiones hace siempre sus 5 versiones del clip${estilo ? ` y no aplica el estilo «${estilo}»` : ""}${d.cuantas !== undefined ? ` (se pidieron ${String(d.cuantas)})` : ""}.`
-      : null;
-  if (fin.estado === "hecho") return { estado: "hecho", resultado: aviso ? { trabajo_id: t.id, aviso } : { trabajo_id: t.id } };
-  return { estado: "fallido", resultado: { trabajo_id: t.id, motivo: String(fin.resultado?.error ?? "El motor de versiones falló.") } };
+  if (fin.estado !== "hecho") return { estado: "fallido", resultado: { ...resultado, motivo: String(fin.resultado?.error ?? "El motor de versiones falló.") } };
+  const vivas = idsVivos(db, e.cliente_id, clip.id);
+  const sobran = vivas.slice(cuantas);
+  if (sobran.length) {
+    const ahora = ahoraIso();
+    const borrar = db.prepare("UPDATE version SET eliminado_en = ?, actualizado_en = ? WHERE id = ? AND marca_id = ? AND id NOT IN (SELECT version_id FROM publicacion WHERE version_id IS NOT NULL AND eliminado_en IS NULL)");
+    db.transaction(() => sobran.forEach((id) => borrar.run(ahora, ahora, id, e.cliente_id)))();
+  }
+  resultado.version_ids = idsVivos(db, e.cliente_id, clip.id);
+  return { estado: "hecho", resultado };
 }
 
 async function ejecutar(db: Database.Database, e: EncargoCentral): Promise<Resultado> {

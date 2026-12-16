@@ -83,3 +83,87 @@ export function hayCentral(): boolean {
     return false;
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// R3 · «Unirme a un servidor» (V2-FR-012, V2-FR-094). El email de invitación (Edge Function `invitar`) vuelve a
+// <app>/bienvenida?unirme=<código>; el código es base64url de {"url","anon"}. Solo la URL y la clave pública (anon):
+// una clave de servicio nunca se acepta aquí.
+
+export interface ServidorUnirme {
+  url: string;
+  anon: string;
+  /** El ref si es un proyecto de Supabase (https://<ref>.supabase.co); null en local o con dominio propio. */
+  ref: string | null;
+}
+
+/** ¿Es una clave de servicio? sb_secret_… o un JWT con role service_role. */
+function esClaveDeServicio(clave: string): boolean {
+  if (clave.startsWith("sb_secret_")) return true;
+  try {
+    const carga = JSON.parse(Buffer.from(clave.split(".")[1] ?? "", "base64url").toString("utf8")) as { role?: unknown };
+    return carga.role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
+/** Comprueba la URL y la anon de un servidor al que unirse. 400 datos_invalidos o clave_de_servicio. */
+export function validarServidorUnirme(url: unknown, anon: unknown): ServidorUnirme {
+  const u = typeof url === "string" ? url.trim().replace(/\/+$/, "") : "";
+  let protocolo = "";
+  let host = "";
+  try {
+    const x = new URL(u);
+    protocolo = x.protocol;
+    host = x.hostname;
+  } catch {
+    protocolo = "";
+  }
+  if (protocolo !== "http:" && protocolo !== "https:") {
+    throw new ErrorApiLocal("datos_invalidos", "La dirección del servidor debe empezar por http:// o https://.", 400, {
+      mensaje_en: "The server address must start with http:// or https://.",
+      campo: "url",
+    });
+  }
+  const a = typeof anon === "string" ? anon.trim() : "";
+  if (!a || /\s/.test(a)) {
+    throw new ErrorApiLocal("datos_invalidos", "Pega la clave pública (anon) del servidor.", 400, { mensaje_en: "Paste the server's public (anon) key.", campo: "anon" });
+  }
+  if (esClaveDeServicio(a)) {
+    throw new ErrorApiLocal("clave_de_servicio", "Esa es la clave de servicio: nunca la pegues en la app. Usa la clave pública (anon).", 400, {
+      mensaje_en: "That is the service key: never paste it in the app. Use the public (anon) key.",
+      campo: "anon",
+    });
+  }
+  const ref = /^([a-z0-9]{20})\.supabase\.co$/.exec(host)?.[1] ?? null;
+  return { url: u, anon: a, ref };
+}
+
+function delCodigo(codigo: string): ServidorUnirme | null {
+  try {
+    const d = JSON.parse(Buffer.from(codigo, "base64url").toString("utf8")) as { url?: unknown; anon?: unknown };
+    return validarServidorUnirme(d.url, d.anon);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lee lo que se pega en «Unirme a un servidor»: el enlace del email (el de Auth, con redirect_to), el enlace al que
+ * vuelve (…/bienvenida?unirme=…) o el código solo. null si no es un enlace de invitación válido.
+ */
+export function leerEnlaceUnirme(texto: unknown, profundidad = 0): ServidorUnirme | null {
+  const t = typeof texto === "string" ? texto.trim() : "";
+  if (!t || profundidad > 2) return null;
+  let u: URL | null = null;
+  try {
+    u = new URL(t);
+  } catch {
+    u = null;
+  }
+  if (!u) return /^[A-Za-z0-9_-]+$/.test(t) ? delCodigo(t) : null;
+  const codigo = u.searchParams.get("unirme");
+  if (codigo) return delCodigo(codigo);
+  const vuelta = u.searchParams.get("redirect_to");
+  return vuelta ? leerEnlaceUnirme(vuelta, profundidad + 1) : null;
+}

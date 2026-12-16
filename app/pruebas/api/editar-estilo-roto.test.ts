@@ -75,4 +75,22 @@ describe("POST /api/clips/:id/editar con un estilo roto", () => {
     expect(r.status).toBe(409);
     expect((await r.json()).error.codigo).toBe("sin_transcripcion");
   });
+
+  // 3.5 de DECISIONES-dueño-2026-12-16 (sí del dueño): validador completo, también el contenido de las imágenes y los huecos.
+  it("una captura que no es imagen de verdad → 409 estilo_roto con su nombre", async () => {
+    const r = await pedir(clip(), { estilo_id: estilo({ "spec.json": JSON.stringify({ scenes: [] }), "capturas/web.png": "no soy un png" }) });
+    expect(r.status).toBe(409);
+    const { error } = await r.json();
+    expect(error.codigo).toBe("estilo_roto");
+    expect(error.mensaje).toContain("capturas/web.png");
+  });
+
+  it("un hueco del spec sin su captura en el estilo → 409 estilo_roto", async () => {
+    const spec = { scenes: [{ layers: [{ type: "window", img: "producto" }] }] };
+    const r = await pedir(clip(), { estilo_id: estilo({ "spec.json": JSON.stringify(spec) }) });
+    expect(r.status).toBe(409);
+    const { error } = await r.json();
+    expect(error.codigo).toBe("estilo_roto");
+    expect(error.mensaje).toContain("producto");
+  });
 });

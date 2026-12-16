@@ -107,13 +107,16 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F2 contra el central local (agente 61)",
   });
 
   describe("Pide acceso", () => {
-    it("crea la solicitud pendiente; la persona no entra hasta que la aprueban", async () => {
+    it("con el enlace del cliente crea la solicitud pendiente (con ese cliente); la persona no entra hasta que la aprueban", async () => {
       const email = correo("pide");
-      const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Pide", email, contrasena: CONTRASENA } }));
+      // DECISIONES 3.8: el código del enlace que comparte navarro (director de Hugo).
+      const codigo = (await (await como(NAVARRO.email)).rpc("enlace_pedir_acceso", { cliente: HUGO })).data as string;
+      const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Pide", email, contrasena: CONTRASENA, codigo } }));
       expect(r.status).toBe(201);
       expect(await r.json()).toEqual({ estado: "pendiente" });
-      const { data: s } = await sb.from("solicitud_acceso").select("id, estado").eq("email", email).single();
+      const { data: s } = await sb.from("solicitud_acceso").select("id, estado, cliente_id").eq("email", email).single();
       expect(s!.estado).toBe("pendiente");
+      expect(s!.cliente_id).toBe(HUGO);
 
       const antes = await sesion.POST(peticion("POST", "/api/sesion", { cuerpo: { email, contrasena: CONTRASENA } }));
       expect(antes.status).toBe(403);

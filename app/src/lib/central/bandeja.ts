@@ -70,6 +70,28 @@ export function alQuedarPublicada(db: Database.Database, id: string): void {
   }
 }
 
+/**
+ * T4 (V2-FR-026): una publicación programada (pendiente con su hora) va al central tal cual, sin evento «subido»: así
+ * las reglas de los otros equipos (4 días, 30–45 min, 10 al día) la ven. Si aún no tiene hora (en curso), no sube.
+ */
+export function alQuedarProgramada(db: Database.Database, id: string): void {
+  if (!hayCentral()) return;
+  const fila = filaPublicacion(db, id);
+  if (!fila || fila.estado !== "pendiente" || !fila.publicada_en) return;
+  encolarCentral(db, "publicacion", fila);
+}
+
+/**
+ * T4: una publicación que ya estaba en el central como programada (`antes`: pendiente con hora) ha fallado: sube como
+ * fallida para que deje de contar en las reglas. Una que nunca subió (en curso, sin hora) no sube al fallar.
+ */
+export function alQuedarFallida(db: Database.Database, id: string, antes: { estado: string; publicada_en: string | null } | undefined): void {
+  if (!hayCentral() || !antes || antes.estado !== "pendiente" || !antes.publicada_en) return;
+  const fila = filaPublicacion(db, id);
+  if (!fila || fila.estado !== "fallida") return;
+  encolarCentral(db, "publicacion", fila);
+}
+
 /** Una pasada de versiones de un clip ha terminado: evento «editado» con el id del trabajo (uno por pasada). */
 export function alTerminarVersiones(db: Database.Database, d: { trabajo_id: string; cliente_id: string; persona_id: string; clip_id: string }): void {
   encolarCentral(db, "evento_clip", { id: d.trabajo_id, cliente_id: d.cliente_id, persona_id: d.persona_id, clip_id: d.clip_id, tipo: "editado", ocurrido_en: ahoraIso() });

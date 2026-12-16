@@ -1,5 +1,6 @@
 // POST /api/competencia/:id/buscar: paso 2 de 2. Con confirmar:true y el token de la vista previa; gasta 1 crédito.
 // Si la búsqueda alcanzaría o superaría el tope mensual, además hace falta confirmar_tope:true.
+import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { consumirToken } from "@/lib/confirmacion";
 import { leerCompetencia, estadoTope, buscarReels, CREDITOS_POR_BUSQUEDA } from "@/lib/competencia";
@@ -8,6 +9,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const POST = conSesion<{ id: string }>("competencia.buscar", async (req, ctx, { id }) => {
+  exigirEditar(ctx);
   const cuerpo = await leerJson(req);
   if (cuerpo.confirmar !== true || typeof cuerpo.token_confirmacion !== "string" || !cuerpo.token_confirmacion) {
     throw new ErrorApiLocal("sin_confirmacion", "Esto gasta créditos: pide antes la vista previa y confirma con su token.");

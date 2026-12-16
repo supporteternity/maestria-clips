@@ -174,8 +174,9 @@ describe('cerrar_mes y la tarifa (Review Focus 4)', () => {
     expect(await fila(HUGO, ID.lucia, NOV)).toMatchObject({ vistas: 2000, tarifa_por_mil: 1, importe: 2, estado: 'cerrado' });
 
     await luis.rpc('calcular_pagos', { mes: DIC });
-    // Diciembre de lucia: 2500 − 2200 (la última de noviembre ya incluye la lectura tardía) = 300 × 2 / 1000.
-    expect(await fila(HUGO, ID.lucia, DIC)).toMatchObject({ vistas: 300, tarifa_por_mil: 2, importe: 0.6, estado: 'abierto' });
+    // Diciembre de lucia: 2500 − 2200 (la última de noviembre ya incluye la lectura tardía) = 300. T6·9 (20261218001700):
+    // la tarifa cambiada en diciembre vale desde enero, así que diciembre sigue a 1 por mil: 300 × 1 / 1000.
+    expect(await fila(HUGO, ID.lucia, DIC)).toMatchObject({ vistas: 300, tarifa_por_mil: 1, importe: 0.3, estado: 'abierto' });
     await ajustar({ tarifa_por_mil: 1 });
   });
 

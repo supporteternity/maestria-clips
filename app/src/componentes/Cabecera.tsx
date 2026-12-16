@@ -30,6 +30,50 @@ export function avisarSesion(): void {
 }
 
 /**
+ * U1 (V2-FR-006): marca «has entrado sin red» (POST /api/sesion con `sin_red: true`). Va en sessionStorage, como el aviso
+ * de la meta: dura lo que la sesión del navegador; entrar con red o «Salir» la quitan.
+ */
+export const CLAVE_ENTRADA_SIN_RED = "mclips.entrada_sin_red";
+interface AlmacenSesion {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+  removeItem(k: string): void;
+}
+export function anotarEntradaSinRed(almacen: AlmacenSesion, sinRed: boolean): void {
+  try {
+    if (sinRed) almacen.setItem(CLAVE_ENTRADA_SIN_RED, "1");
+    else almacen.removeItem(CLAVE_ENTRADA_SIN_RED);
+  } catch {
+    /* sin sessionStorage (modo privado estricto): no hay aviso */
+  }
+}
+function leerEntradaSinRed(): boolean {
+  try {
+    return window.sessionStorage.getItem(CLAVE_ENTRADA_SIN_RED) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** U1: aviso discreto bajo la cabecera tras entrar sin red. Se vuelve a leer cuando el formulario avisa de la sesión. */
+function AvisoEntradaSinRed() {
+  const { t } = useIdioma();
+  const [sinRed, setSinRed] = useState(false);
+  useEffect(() => {
+    const leer = () => setSinRed(leerEntradaSinRed());
+    leer();
+    window.addEventListener(EVENTO_SESION, leer);
+    return () => window.removeEventListener(EVENTO_SESION, leer);
+  }, []);
+  if (!sinRed) return null;
+  return (
+    <p role="status" data-entrada-sin-red className="aviso-caja info">
+      {t("v2.e1.entrada_sin_red")}
+    </p>
+  );
+}
+
+/**
  * URL del logo propio, o null si la marca no tiene (o no se sabe): se pregunta antes a GET /api/marca/publica (regla 39, sin sesión)
  * para no pedir /api/marca/logo a ciegas, que sin logo da 404 y deja dos errores en la consola en cada pantalla (A3).
  */
@@ -214,6 +258,7 @@ function BotonSalir() {
             setSaliendo(false);
             return setFallo(true);
           }
+          anotarEntradaSinRed(window.sessionStorage, false);
           // Recarga completa: ninguna pantalla se queda con datos de la sesión cerrada.
           window.location.assign("/bienvenida");
         }}
@@ -467,6 +512,7 @@ export function CabeceraVista({
             <BotonTema className="btn btn-borde !px-2.5" />
           </header>
         )}
+        {sesion && estado && <AvisoEntradaSinRed />}
         {children}
       </div>
     </div>
