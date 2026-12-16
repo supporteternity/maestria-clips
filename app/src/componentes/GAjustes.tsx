@@ -1,52 +1,26 @@
 "use client";
-// Pantalla Ajustes (A4): conexiones fuera del onboarding (misma fila que Onboarding), idioma de los textos generados (FR-008)
+// Pantalla Ajustes (A4): conexiones fuera del onboarding, idioma de los textos generados (FR-008)
 // y tope mensual de créditos (FR-012). Nunca se muestra una clave: solo «configurada» y sus 4 últimos caracteres (regla 4).
 // P8 (regla 30): créditos usados este mes con GET /api/creditos, con aviso a partir del 80 % del tope.
-import { conexionesVisibles } from "@/lib/conexiones-ui";
+// E3 (v2): rejilla de V.ajustes de docs/maqueta-v2.html: a la izquierda «Conexiones de tu equipo» (AjConexiones, con
+// «Repetir onboarding» al pie); a la derecha «Ajustes globales» o «Mi perfil», y debajo las preferencias de la marca.
 import { useEffect, useState } from "react";
-import type { ConexionPublica, Marca } from "@/contratos/tipos";
+import type { Marca } from "@/contratos/tipos";
 import { llamar } from "@/lib/llamar";
 import { cuerpoAjustes, IDIOMAS_GENERADOS } from "@/lib/configuracion-ui";
 import type { ClaveTexto } from "@/i18n/textos";
-import { FilaConexion } from "./Onboarding";
-import { Coins, Plug, Save, SlidersHorizontal } from "lucide-react";
+import { Coins, Save, SlidersHorizontal } from "lucide-react";
 import { AvisoFallo } from "./Estados";
 import { Esqueleto } from "./Logs";
 import { useCarga } from "./useCarga";
 import { useIdioma } from "./Idioma";
 import { AjustesGlobales } from "./AjustesGlobales";
 import { AjServidor } from "./AjServidor";
-import { AjOnboarding } from "./AjOnboarding";
+import { AjPerfil } from "./AjPerfil";
+import { AjConexiones } from "./AjConexiones";
 
 /** Etiqueta de campo como `label.et` de la maqueta (12 px, seminegrita, texto-2). */
 const ET = "text-[12px] font-semibold text-[var(--texto-2)]";
-
-function Conexiones() {
-  const { t } = useIdioma();
-  const carga = useCarga<{ conexiones: ConexionPublica[] }>("/api/conexiones");
-  const [lista, setLista] = useState<ConexionPublica[] | null>(null);
-  useEffect(() => {
-    if (!carga.carga.cargando && carga.carga.datos) setLista(carga.carga.datos.conexiones);
-  }, [carga.carga]);
-
-  return (
-    <div className="vidrio tarjeta">
-      <h2 className="flex items-center gap-2 text-base font-bold"><Plug />{t("g.aju_conexiones")}</h2>
-      <p className="sub mt-1">{t("g.aju_conexiones_sub")}</p>
-      {carga.carga.cargando || (!carga.carga.fallo && !lista) ? (
-        <div className="mt-3"><Esqueleto filas={5} /></div>
-      ) : carga.carga.fallo ? (
-        <div className="mt-3"><AvisoFallo tipo={carga.carga.fallo} reintentar={carga.recargar} /></div>
-      ) : (
-        <ul className="mt-2">
-          {conexionesVisibles(lista!).map((c) => (
-            <FilaConexion key={c.servicio} c={c} alCambiar={(nueva) => setLista((l) => (l ?? []).map((x) => (x.servicio === nueva.servicio ? nueva : x)))} />
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 interface Creditos {
   usados_mes: number;
@@ -169,13 +143,16 @@ export function GAjustes() {
         <h1 id="titulo-pantalla" className="sr-only">{t("g.aju_titulo")}</h1>
         <p className="sub">{t("g.aju_sub")}</p>
       </div>
-      {/* Como la maqueta: conexiones y preferencias lado a lado en pantallas anchas. */}
+      {/* Como la maqueta: dos columnas en pantallas anchas. Izquierda, las conexiones; derecha, los ajustes. */}
       <div className="grid items-start gap-4 min-[1100px]:grid-cols-2">
-        <Conexiones />
-        <Preferencias />
-        {/* F5b (v2): «Ajustes globales», solo el superadmin en modo central; si no, no pinta nada. */}
-        <AjustesGlobales />
-        <AjOnboarding />
+        <AjConexiones />
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* F5b (v2): «Ajustes globales», solo el superadmin en modo central; si no, no pinta nada. */}
+          <AjustesGlobales />
+          {/* E4: «Mi perfil», en modo central para quien no tiene Ajustes globales; si no, no pinta nada. */}
+          <AjPerfil />
+          <Preferencias />
+        </div>
       </div>
       {/* F1b (A11): Servidor central, solo para el superadmin (la API responde 403 a los demás y no se pinta). */}
       <AjServidor />

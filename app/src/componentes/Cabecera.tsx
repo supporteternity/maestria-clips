@@ -10,9 +10,11 @@ import { ZONA_APP } from "@/lib/fechas";
 import type { ClaveTexto, IdiomaInterfaz } from "@/i18n/textos";
 import { SelectorIdioma, useIdioma } from "./Idioma";
 import { BotonTema } from "./Tema";
+import { Campana } from "./Campana";
 import { GRUPOS_NAVEGACION, NAVEGACION, SUELTOS, claveTitulo, enlaceActivo, tituloDocumento, type EnlaceNav } from "./navegacion";
 import { enlacesDe, menuDe, type ItemMenu } from "./navegacion-v2";
 import { OnboardingV2 } from "./OnboardingV2";
+import { Buscador } from "./Buscador";
 import { SelectorCliente } from "./EqClientes";
 import { ROLES, type Rol } from "@/lib/central/tipos";
 
@@ -223,6 +225,35 @@ function BotonSalir() {
   );
 }
 
+/**
+ * E1: tarjeta «yo» del pie de la barra lateral (docs/maqueta-v2.html): avatar con la inicial, el nombre de la persona y, debajo,
+ * su rol; con Ajustes y Salir. En modo central sin nombre, el email con el rol; en modo local, el email, como antes.
+ * El selector de idioma sigue debajo (no hay otro sitio con él cuando hay sesión).
+ */
+function TarjetaYo({ estado, nombreMarca }: { estado: EstadoCabecera; nombreMarca: string }) {
+  const { t } = useIdioma();
+  const quien = estado.quien ?? estado.email;
+  return (
+    <div className="yo">
+      <div className="ava" aria-hidden="true">{(quien ?? nombreMarca).charAt(0).toUpperCase()}</div>
+      <span className="min-w-0 flex-1 leading-tight">
+        {quien && (
+          <b className={`block ${estado.quien ? "truncate" : "break-all"}`} title={estado.email ?? quien}>
+            {quien}
+          </b>
+        )}
+        {estado.rol && <small className="block">{t(`v2.f2.rol.${estado.rol}`)}</small>}
+      </span>
+      <Link href="/ajustes" className="ic" aria-label={t("nav.ajustes")} title={t("nav.ajustes")}>
+        <Settings />
+      </Link>
+      <BotonSalir />
+      <span className="basis-full" aria-hidden="true" />
+      <SelectorIdioma compacto />
+    </div>
+  );
+}
+
 /** Menú de la v2 por rol: enlaces sueltos arriba y, tras cada cabecera, su grupo (role="group", como el de la v1). */
 function MenuPorRol({ menu, activo, errores }: { menu: ItemMenu[]; activo: string | null; errores: number }) {
   const { t } = useIdioma();
@@ -393,17 +424,7 @@ export function CabeceraVista({
                   </div>
                 ))}
               </nav>
-              <div className="yo">
-                <div className="ava" aria-hidden="true">{(estado.email ?? nombre).charAt(0).toUpperCase()}</div>
-                {estado.email && <b className="min-w-0 flex-1 break-all leading-tight" title={estado.email}>{estado.email}</b>}
-                <span className="basis-full" aria-hidden="true" />
-                <SelectorIdioma compacto />
-                <span className="sp" />
-                <Link href="/ajustes" className="ic" aria-label={t("nav.ajustes")} title={t("nav.ajustes")}>
-                  <Settings />
-                </Link>
-                <BotonSalir />
-              </div>
+              <TarjetaYo estado={estado} nombreMarca={nombre} />
               {/* F9: en modo central, el onboarding de la v2 se abre solo hasta acabarlo o pulsar «Luego» (A12). */}
               {menuRol && <OnboardingV2 automatico />}
             </>
@@ -430,7 +451,10 @@ export function CabeceraVista({
               {/* El título de la pantalla para lectores de pantalla es el <h1> de cada pantalla. */}
               <p className="titulo" aria-hidden="true">{conQuien}</p>
             </div>
+            {/* E1: el buscador de la maqueta v2 (paleta de órdenes, ⌘K); luego el tema y, junto a él, la campana de avisos. */}
+            {hayMenu && <Buscador rol={estado?.rol} enlaces={enlaces} />}
             <BotonTema />
+            <Campana ruta={ruta} rol={estado?.rol} />
           </header>
         ) : (
           <header className="barra-entrada">

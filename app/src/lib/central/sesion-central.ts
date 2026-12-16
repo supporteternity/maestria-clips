@@ -147,6 +147,11 @@ function guardarNombre(hash: string, nombre: unknown): void {
   nombres.set(hash, typeof nombre === "string" && nombre.trim() ? nombre.trim() : null);
 }
 
+/** E4: al guardar «Mi perfil», el saludo de esta sesión pasa al nombre nuevo sin volver a preguntar al central. */
+export function fijarNombreCentral(tokenLocal: string, nombre: string): void {
+  guardarNombre(huella(tokenLocal), nombre);
+}
+
 /** El nombre de la persona de esta sesión central (null si no tiene, no hay sesión o no se puede preguntar ahora). */
 export async function nombreCentralDe(tokenLocal: string): Promise<string | null> {
   const hash = huella(tokenLocal);

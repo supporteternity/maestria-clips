@@ -14,10 +14,10 @@ describe("conexiones que se enseñan en la v1", () => {
     expect(conexionesVisibles(todas).map((c) => c.servicio)).toEqual(["claude", "zernio", "scrapecreators"]);
   });
 
-  it("Bienvenida y Ajustes pintan la lista filtrada", () => {
-    for (const f of ["src/componentes/Onboarding.tsx", "src/componentes/GAjustes.tsx"]) {
+  it("Bienvenida y Ajustes (E3: «Otras conexiones» de AjConexiones) pintan la lista filtrada", () => {
+    for (const f of ["src/componentes/Onboarding.tsx", "src/componentes/AjConexiones.tsx"]) {
       const fuente = fs.readFileSync(path.join(__dirname, "../..", f), "utf8");
-      expect(fuente, f).toMatch(/conexionesVisibles\(lista/);
+      expect(fuente, f).toMatch(/conexionesVisibles\((lista|conexiones)/);
       expect(fuente, f).not.toMatch(/\{lista!?\.map\(\(c\) => \(\s*<FilaConexion/);
     }
   });
