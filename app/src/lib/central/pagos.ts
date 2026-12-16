@@ -7,7 +7,10 @@ import { crearClienteCentral } from "./cliente";
 import { clienteActivoDe } from "./clientes";
 import type { SesionRuta } from "./ruta";
 import type { Rol } from "./tipos";
-import { avisoMeta, mesValido, mesAcabado, validarAjustesGlobales, type AjustesGlobales, type Falta, type Metas } from "../pagos-ui";
+import type Database from "better-sqlite3";
+import { existeUbicacion } from "../ubicaciones";
+import { ubicacionLocal, type UbicacionCentral } from "./cuentas-central";
+import { avisoMeta, mesValido, mesAcabado, validarAjustesGlobales, type AjustesLeidos, type Falta, type Metas } from "../pagos-ui";
 
 interface ErrorCentral {
   message?: string;
@@ -63,10 +66,10 @@ export interface DatosPagos {
   puede_marcar: boolean;
 }
 
-async function leerAjustes(token: string): Promise<AjustesGlobales> {
+async function leerAjustes(token: string): Promise<AjustesLeidos> {
   const r = await crearClienteCentral(token)
     .from("ajuste_global")
-    .select("tarifa_por_mil, umbral_pegando, meta_clips_dia, meta_trials_dia, ubicacion_modo, trials_cuentan_pago")
+    .select("tarifa_por_mil, umbral_pegando, meta_clips_dia, meta_trials_dia, ubicacion_modo, trials_cuentan_pago, ubicacion_global")
     .eq("id", "global")
     .maybeSingle();
   if (r.error) throw traducir(r.error);
@@ -77,8 +80,9 @@ async function leerAjustes(token: string): Promise<AjustesGlobales> {
     umbral_pegando: Number(a.umbral_pegando),
     meta_clips_dia: Number(a.meta_clips_dia),
     meta_trials_dia: Number(a.meta_trials_dia),
-    ubicacion_modo: a.ubicacion_modo as AjustesGlobales["ubicacion_modo"],
+    ubicacion_modo: a.ubicacion_modo as AjustesLeidos["ubicacion_modo"],
     trials_cuentan_pago: !!a.trials_cuentan_pago,
+    ubicacion_global: ubicacionLocal((a.ubicacion_global ?? null) as UbicacionCentral | null, "global"),
   };
 }
 
@@ -149,14 +153,26 @@ export async function metasHoy(token: string, persona: string, zona: string): Pr
 
 export { leerAjustes as leerAjustesGlobales };
 
-/** Guarda los Ajustes globales. Solo el superadmin (lo repite la RLS: si no deja, no vuelve ninguna fila → 403). */
-export async function guardarAjustesGlobales(token: string, rol: Rol | null, cuerpo: Record<string, unknown>): Promise<AjustesGlobales> {
+/**
+ * Guarda los Ajustes globales. Solo el superadmin (lo repite la RLS: si no deja, no vuelve ninguna fila → 403).
+ * C4: con `ubicacion_global_id` en el cuerpo (una ubicación de esta base, o null para quitarla) guarda también la
+ * ubicación global en el central, como objeto con el formato de `cuenta_social.ubicacion`; sin la clave, no la toca.
+ */
+export async function guardarAjustesGlobales(token: string, rol: Rol | null, cuerpo: Record<string, unknown>, db?: Database.Database): Promise<AjustesLeidos> {
   if (!puede(rol, "ajustes_globales")) throw traducir({ code: "42501" });
   const v = validarAjustesGlobales(cuerpo);
   if (!v.ok) {
     throw new ErrorApiLocal("datos_invalidos", "Revisa ese ajuste: el valor no es válido.", 400, { mensaje_en: "Check that setting: the value is not valid.", campo: v.campo });
   }
-  const r = await crearClienteCentral(token).from("ajuste_global").update(v.valores).eq("id", "global").select("id");
+  const cambios: Record<string, unknown> = { ...v.valores };
+  if ("ubicacion_global_id" in cuerpo) {
+    const id = cuerpo.ubicacion_global_id;
+    if (id !== null && (!db || !existeUbicacion(db, id))) {
+      throw new ErrorApiLocal("datos_invalidos", "Elige una ubicación de la lista (o ninguna).", 400, { mensaje_en: "Choose a location from the list (or none).", campo: "ubicacion_global_id" });
+    }
+    cambios.ubicacion_global = id === null ? null : db!.prepare("SELECT id, ciudad, estado, pais, codigo, latitud, longitud FROM ubicacion WHERE id = ?").get(id);
+  }
+  const r = await crearClienteCentral(token).from("ajuste_global").update(cambios).eq("id", "global").select("id");
   if (r.error) throw traducir(r.error);
   if (Array.isArray(r.data) && r.data.length === 0) throw traducir({ code: "42501" });
   return leerAjustes(token);

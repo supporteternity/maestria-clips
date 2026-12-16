@@ -33,7 +33,7 @@ y `evento_clip` exigen el id (mismo ULID que en local).
 | `encargo` | `cliente_id`, `pedido_por uuid`, `ejecuta uuid`, `tipo text check in ('publicar','crear_versiones')`, `datos jsonb default '{}'`, `estado text default 'pendiente' check in ('pendiente','en_curso','hecho','fallido')`, `resultado jsonb null`, `actualizado_en timestamptz` (se pone al día solo en cada cambio) |
 | `solicitud_acceso` | `email text`, `nombre text`, `estado text check in ('pendiente','aprobada','rechazada')`, **`cliente_id text null`, `rol text null`, `responsable_id uuid null`** (desvío 2) |
 | `actividad` | `cliente_id null`, `persona_id uuid null`, `rol text null`, `quien text`, `clave_nombre text null`, `tipo text`, `donde text`, `resultado text`, `detalle jsonb null` |
-| `error_app` | `cliente_id null`, `persona_id uuid null`, `sitio text`, `texto text`, `codigo text null`, `arreglado_en timestamptz null` |
+| `error_app` | `cliente_id null`, `persona_id uuid null`, **`rol text null`, `quien text` (canal), `clave_nombre text null`** (C6), `sitio text`, `texto text`, `codigo text null`, `arreglado_en timestamptz null` |
 | `conexion_zernio` | `persona_id uuid` único, `secreto_id uuid` (id en `vault.secrets`, nombre `zernio:<persona>`), `actualizado_en` |
 
 ## Funciones (`security definer`, `search_path = public`)
@@ -324,3 +324,37 @@ Auditoría del 16-dic (`docs/AUDITORIA-plan-v2-2026-12-16.md`, hallazgo 1, secci
 | `001500_clave_zernio_sin_usuario` | `guardar_clave_zernio`: `42501` si quien llama no es superadmin ni tiene un rol admin, director, admin de clippers o clipper en algún cliente. |
 | `001600_pegando_24h` | `kpis.pegando`: publicaciones que ganan **más de** `umbral_pegando` vistas en las 24 h que acaban en `hasta`, sea cual sea el periodo. |
 | `001700_tarifa_mes` | Tabla `tarifa_mes (mes date pk, tarifa_por_mil, trials_cuentan_pago)`: la escribe solo el disparador de `ajuste_global` (al primer cambio de un mes hecho por una persona, con sesión, apunta los valores de antes; un cambio sin sesión, de mantenimiento, vale al momento); la leen todos los autenticados. `tarifa_del_mes(mes) → table(tarifa_por_mil, trials_cuentan_pago)`: la del primer mes ≥ `mes` con fila, o `ajuste_global`. `calcular_pagos` usa la del mes: un cambio vale desde el mes siguiente. |
+| `002000_logs_sin_falsear` (C1) | `actividad_crear` y `error_app_crear`: además de `persona_id = auth.uid()`, el `cliente_id` (si lo hay) es uno donde quien escribe tiene rol. Disparador `actividad_fijar_autor` (solo `authenticated`): `rol = rol_en(cliente)` (sin cliente, `superadmin` o null), `clave_nombre = null`, `quien` solo `persona`, `claude_mcp`, `claude_cli` o `sistema` (si no, `persona`). `service_role` escribe lo que manda. Prueba: `central/pruebas/logs-sin-falsear.test.ts`. |
+
+## C4 · ubicación global (migración 20261220000300)
+
+- `ajuste_global.ubicacion_global jsonb null`: la ubicación de **todas** las cuentas cuando `ubicacion_modo = 'global'`.
+  Mismo formato que `cuenta_social.ubicacion`: `{ id, ciudad, estado, pais, codigo, latitud, longitud }`. `check`
+  `ajuste_global_ubicacion_global_ok`: null, u objeto con `ciudad` y `pais` texto de 1–80, `latitud` número en
+  [-90, 90] y `longitud` número en [-180, 180] (si no, `23514`). Null = sin elegir: cada cliente usa la de su marca.
+- Permisos: los de la fila (sin RLS nueva): la leen todos los autenticados y la cambia solo el superadmin (update).
+- App: `GET /api/central/ajustes-globales` devuelve `ajustes.ubicacion_global` (objeto o null). `PUT` admite
+  `ubicacion_global_id`: id de una ubicación de la base local (se manda al central como objeto) o null para quitarla;
+  sin la clave no la toca; un id que no existe → 400 `datos_invalidos`, `campo: "ubicacion_global_id"`.
+- Al bajar las cuentas (`sincronizarCuentas`, cada 5 min y tras guardar los Ajustes globales): en `'global'` con
+  ubicación válida, se guarda como ubicación local (mismo id) y todas las cuentas del cliente la llevan
+  (`cuenta_social.ubicacion_id`); al publicar, `ubicacionParaCuenta` la escribe en el vídeo. En `'por_cuenta'`, la
+  de cada cuenta, como antes. Fuente de verdad: `central/pruebas/ubicacion-global.test.ts`.
+
+### Errores con Rol y Quién (C6, `20261220000400_errores_rol_quien.sql`)
+
+Fuente de verdad: `central/pruebas/errores-rol-quien.test.ts`. Errores enseña lo mismo que Logs: quién, rol, cliente y
+clave, fijados en el servidor.
+
+- **`error_app`** gana `rol text null`, `quien text not null` (check: `persona`, `claude_mcp`, `claude_cli`, `sistema`)
+  y `clave_nombre text null`. Filas de antes: `quien = 'sistema'` si `sitio = 'metricas-hora'`, si no `persona`; `rol`,
+  el de su persona en ese cliente.
+- **Disparador `error_app_fijar_autor`** (antes de insertar), como `actividad_fijar_autor`:
+  - con sesión (`authenticated`): `rol = rol_en(cliente_id)` (sin cliente: `superadmin` si lo es, si no null),
+    `clave_nombre = null`, `quien` un canal conocido o `persona`. Lo que mande la app se ignora;
+  - `service_role` (MCP, metricas-hora): se respeta; sin `quien`, `sistema`; sin `rol`, el de `persona_id` en ese
+    cliente (`rol_de_persona(persona, cliente)`, security definer, solo `service_role`).
+- Después no se cambian: `authenticated` solo tiene `update (arreglado_en)`.
+- **App**: `GET /api/errores` en modo central devuelve en cada error `persona_id`, `persona_nombre`, `rol`, `quien`,
+  `clave_nombre` y `cliente_nombre` (`leerErroresCentral`; sin canal, `persona`). La pantalla Errores en modo central
+  añade las columnas Quién (persona · clave «…» y el chip del canal), Rol y Cliente, como Logs; en local, como antes.

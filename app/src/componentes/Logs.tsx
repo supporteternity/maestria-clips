@@ -1,6 +1,7 @@
 "use client";
 // Pantalla Logs (FR-037, FR-038): actividad y errores con contador y «marcar arreglado».
 // Modo central (T2, V2-FR-080): lo que dice el central, con Rol y Cliente, búsqueda y filtro por acción (V.logs de la maqueta v2).
+// C6: Errores en modo central, con Quién, Rol y Cliente como Logs (V.errores de la maqueta v2).
 import { acortarIds } from "@/lib/pantallas-b";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -121,16 +122,19 @@ function claseResultado(resultado: string | null): string {
   return resultado === "ok" || resultado.startsWith("ok:") ? "ok" : "mal";
 }
 
+/** Lo que Logs y Errores del central comparten para decir quién fue (C6: Errores lo enseña igual que Logs). */
+type AutorCentral = { persona_nombre?: string | null; clave_nombre?: string | null; rol?: string | null };
+
 /** Quién en modo central: la persona y, si actuó con una clave de CLI/MCP, su nombre (como la maqueta). */
-function quienCentral(a: Actividad, t: (k: ClaveTexto, v?: Record<string, string | number>) => string): string | null {
-  const c = a as Partial<ActividadCentralVista>;
+function quienCentral(a: object, t: (k: ClaveTexto, v?: Record<string, string | number>) => string): string | null {
+  const c = a as AutorCentral;
   const partes = [c.persona_nombre ?? null, c.clave_nombre ? t("logs.clave", { nombre: c.clave_nombre }) : null].filter(Boolean);
   return partes.length ? partes.join(" · ") : null;
 }
 
 /** El rol con el que actuó, en el idioma de la interfaz («—» si no se sabe, p. ej. el sistema). */
-function rolDe(a: Actividad, t: (k: ClaveTexto) => string): string {
-  const rol = (a as Partial<ActividadCentralVista>).rol;
+function rolDe(a: object, t: (k: ClaveTexto) => string): string {
+  const rol = (a as AutorCentral).rol;
   return rol ? t(`v2.f2.rol.${rol}` as ClaveTexto) : "—";
 }
 
@@ -202,7 +206,7 @@ function TablaErrores() {
   const [soloPendientes, setSoloPendientes] = useState(false);
   // useCarga (A3): al marcar y desmarcar deprisa, la respuesta de la lista anterior ya no pisa a la de la nueva.
   // Con permiso (R4): en modo central, el 403 de quien no tiene «ver_logs» enseña el aviso de permiso, no el de red.
-  const { carga, recargar: cargar } = useCargaConPermiso<{ errores: ErrorRegistrado[] }>(`/api/errores?estado=${soloPendientes ? "pendientes" : "todos"}`);
+  const { carga, recargar: cargar } = useCargaConPermiso<{ errores: ErrorRegistrado[]; central?: boolean }>(`/api/errores?estado=${soloPendientes ? "pendientes" : "todos"}`);
   const estado: Estado<ErrorRegistrado[]> = carga.cargando ? carga : carga.fallo ? { cargando: false, error: carga.fallo } : { cargando: false, datos: carga.datos.errores };
   const [marcando, setMarcando] = useState<string | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
@@ -234,7 +238,7 @@ function TablaErrores() {
       ) : estado.datos.length === 0 ? (
         <p className="vacio">{t("logs.vacio_errores")}</p>
       ) : (
-        <ListaErrores datos={estado.datos} marcando={marcando} onMarcar={(id) => void marcar(id)} />
+        <ListaErrores datos={estado.datos} central={!carga.cargando && !carga.fallo && carga.datos.central === true} marcando={marcando} onMarcar={(id) => void marcar(id)} />
       )}
     </div>
   );
@@ -255,11 +259,22 @@ function sitioPartible(sitio: string) {
 }
 
 /**
- * Los errores ya cargados. La tabla solo se enseña cuando su caja mide 768 px o más (consulta de contenedor @3xl: la barra
+ * Los errores ya cargados. `central` (C6): vienen del central y llevan quién (persona, canal y clave), rol y cliente,
+ * en columnas Quién, Rol y Cliente como Logs (V.errores de la maqueta v2). La tabla solo se enseña cuando su caja mide 768 px o más (consulta de contenedor @3xl: la barra
  * lateral estrecha la caja desde 900 px de ventana, así que un punto de la ventana no sirve); por debajo, la lista con todo
  * visible. Se alternan con display:none para que el lector de pantalla solo oiga una (patrón de Inicio).
  */
-export function ListaErrores({ datos, marcando, onMarcar }: { datos: ErrorRegistrado[]; marcando: string | null; onMarcar: (id: string) => void }) {
+export function ListaErrores({
+  datos,
+  marcando,
+  onMarcar,
+  central = false,
+}: {
+  datos: ErrorRegistrado[];
+  marcando: string | null;
+  onMarcar: (id: string) => void;
+  central?: boolean;
+}) {
   const { t, idioma } = useIdioma();
   const marcarBoton = (e: ErrorRegistrado, clase = "") => (
     <button
@@ -273,15 +288,12 @@ export function ListaErrores({ datos, marcando, onMarcar }: { datos: ErrorRegist
     </button>
   );
   const chipEstado = (e: ErrorRegistrado) => <span className={`chip ${e.arreglado_en ? "ok" : "mal"}`}>{e.arreglado_en ? t("logs.arreglado") : t("logs.pendiente")}</span>;
-  // Modo central (T2): quién lo tuvo y en qué cliente.
-  const deQuien = (e: ErrorRegistrado) => {
-    const c = e as Partial<ErrorCentralVista>;
-    const partes = [c.persona_nombre, c.cliente_nombre].filter(Boolean);
-    return partes.length ? `${partes.join(" · ")} · ` : "";
-  };
+  // Modo central (C6): quién lo tuvo (persona y clave), por qué canal, con qué rol y en qué cliente, como Logs.
+  const canal = (e: ErrorRegistrado) => (e as Partial<ErrorCentralVista>).quien ?? "persona";
+  const chipCanal = (e: ErrorRegistrado) => <span className={`chip ${canal(e) === "persona" ? "gris" : ""}`}>{t(`quien.${canal(e)}`)}</span>;
+  const cliente = (e: ErrorRegistrado) => (e as Partial<ErrorCentralVista>).cliente_nombre ?? "—";
   const fechas = (e: ErrorRegistrado) => (
     <>
-      {deQuien(e)}
       {t("logs.primero")}: {fecha(e.primero_en, idioma)} · {t("logs.ultimo")}: {fecha(e.ultimo_en, idioma)}
       {e.arreglado_en && e.arreglado_por ? ` · ${t("logs.arreglado")}: ${fecha(e.arreglado_en, idioma)} (${t(`quien.${e.arreglado_por}`)})` : ""}
     </>
@@ -298,7 +310,13 @@ export function ListaErrores({ datos, marcando, onMarcar }: { datos: ErrorRegist
               {chipEstado(e)}
               <span className="chip aviso">{t("logs.veces", { n: e.veces })}</span>
               {sitio(e)}
+              {central && <span className="chip gris">{rolDe(e, t)}</span>}
             </div>
+            {central && (
+              <p className="mt-2 [overflow-wrap:anywhere]">
+                <b>{quienCentral(e, t) ?? "—"}</b> · {chipCanal(e)} · <span className="sub">{cliente(e)}</span>
+              </p>
+            )}
             <p className="mt-2 font-medium [overflow-wrap:anywhere]">{textoErrorRegistrado(e, idioma)}</p>
             <p className="sub mt-1">{fechas(e)}</p>
             {!e.arreglado_en && <div className="mt-2">{marcarBoton(e, "!min-h-10")}</div>}
@@ -313,6 +331,9 @@ export function ListaErrores({ datos, marcando, onMarcar }: { datos: ErrorRegist
               <th scope="col">{t("logs.cuando")}</th>
               <th scope="col">{t("logs.donde")}</th>
               <th scope="col">{t("f5.log_col_error")}</th>
+              {central && <th scope="col">{t("logs.quien")}</th>}
+              {central && <th scope="col">{t("logs.rol")}</th>}
+              {central && <th scope="col">{t("logs.cliente")}</th>}
               <th scope="col"><span className="sr-only">{t("f5.log_col_accion")}</span></th>
             </tr>
           </thead>
@@ -329,6 +350,14 @@ export function ListaErrores({ datos, marcando, onMarcar }: { datos: ErrorRegist
                     {fechas(e)}
                   </p>
                 </td>
+                {central && (
+                  <td>
+                    {quienCentral(e, t) && <b className="mr-2 [overflow-wrap:anywhere]">{quienCentral(e, t)}</b>}
+                    {chipCanal(e)}
+                  </td>
+                )}
+                {central && <td><span className="chip gris">{rolDe(e, t)}</span></td>}
+                {central && <td className="[overflow-wrap:anywhere]">{cliente(e)}</td>}
                 <td className="!text-right">{!e.arreglado_en && marcarBoton(e)}</td>
               </tr>
             ))}

@@ -116,6 +116,31 @@ describe('kpis', () => {
     expect(error).not.toBeNull();
   });
 
+  // C8: «Cuentas activas» cuenta solo las cuentas con estado «activa» (como la app local), no las pausadas ni las
+  // desconectadas.
+  it('cuentas_activas no cuenta las pausadas ni las desconectadas', async () => {
+    const s = clienteServicio();
+    const OFICIAL = '01JCUENTAHUGOOFICIAL00000';
+    const CUENTA_LUCIA = '01JCUENTAHUGOLUCIA0000000';
+    try {
+      expect((await s.from('cuenta_social').update({ estado: 'pausada' }).eq('id', OFICIAL)).error).toBeNull();
+      expect((await s.from('cuenta_social').update({ estado: 'desconectada' }).eq('id', CUENTA_LUCIA)).error).toBeNull();
+      expect((await kpisComo('fernando@prueba.local', HUGO)).cuentas_activas).toBe(1);
+      expect((await kpisComo('fernando@prueba.local', null)).cuentas_activas).toBe(2);
+    } finally {
+      await s.from('cuenta_social').update({ estado: 'activa' }).in('id', [OFICIAL, CUENTA_LUCIA]);
+    }
+    expect((await kpisComo('fernando@prueba.local', HUGO)).cuentas_activas).toBe(3);
+  });
+
+  it('una cuenta nueva nace activa y un estado desconocido se rechaza', async () => {
+    const s = clienteServicio();
+    const { data, error } = await s.from('cuenta_social').select('estado').eq('id', '01JCUENTAHUGOMATEO0000000').single();
+    expect(error).toBeNull();
+    expect(data).toEqual({ estado: 'activa' });
+    expect((await s.from('cuenta_social').update({ estado: 'otra' }).eq('id', '01JCUENTAHUGOMATEO0000000')).error).not.toBeNull();
+  });
+
   it('«pegando» sigue a ajuste_global.umbral_pegando', async () => {
     const yo = await entrarComo('fernando@prueba.local');
     const u = await yo.from('ajuste_global').update({ umbral_pegando: 4000 }).eq('id', 'global');

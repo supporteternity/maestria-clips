@@ -92,6 +92,8 @@ beforeAll(async () => {
 afterAll(async () => {
   const sb = clienteServicio();
   await sb.from('pago_mes').delete().in('mes', [NOV, DIC]);
+  // cerrar_mes apunta el cierre (C7): se quita para que la prueba se pueda repetir sin db reset.
+  await sb.from('mes_cerrado').delete().in('mes', [NOV, DIC]);
   await sb.from('publicacion').delete().in('id', Object.values(PUB));
   await sb.from('evento_clip').delete().in('id', [...EVENTOS, ...Object.values(EVENTOS_MATEO)]);
   await ajustar({ tarifa_por_mil: 1, trials_cuentan_pago: true, umbral_pegando: 10000 });
@@ -174,9 +176,11 @@ describe('cerrar_mes y la tarifa (Review Focus 4)', () => {
     expect(await fila(HUGO, ID.lucia, NOV)).toMatchObject({ vistas: 2000, tarifa_por_mil: 1, importe: 2, estado: 'cerrado' });
 
     await luis.rpc('calcular_pagos', { mes: DIC });
-    // Diciembre de lucia: 2500 − 2200 (la última de noviembre ya incluye la lectura tardía) = 300. T6·9 (20261218001700):
-    // la tarifa cambiada en diciembre vale desde enero, así que diciembre sigue a 1 por mil: 300 × 1 / 1000.
-    expect(await fila(HUGO, ID.lucia, DIC)).toMatchObject({ vistas: 300, tarifa_por_mil: 1, importe: 0.3, estado: 'abierto' });
+    // C7: la lectura tardía cuenta en el mes en que llega (no en diciembre si llega en otro mes), así que no es la base
+    // de diciembre. Diciembre de lucia: 2500 − 2000 (lo pagado en noviembre) = 500. Antes salía 300: los 200 de la
+    // lectura tardía no se pagaban nunca. T6·9 (20261218001700): la tarifa cambiada en diciembre vale desde enero, así
+    // que diciembre sigue a 1 por mil: 500 × 1 / 1000.
+    expect(await fila(HUGO, ID.lucia, DIC)).toMatchObject({ vistas: 500, tarifa_por_mil: 1, importe: 0.5, estado: 'abierto' });
     await ajustar({ tarifa_por_mil: 1 });
   });
 

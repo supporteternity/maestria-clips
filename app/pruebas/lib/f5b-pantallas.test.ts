@@ -9,6 +9,8 @@ import { AvisoMetaVista, comprobarAvisoMeta } from "@/componentes/AvisoMeta";
 import { PagMesVista } from "@/componentes/PagMes";
 import { AjustesGlobalesVista } from "@/componentes/AjustesGlobales";
 import type { DatosPagos } from "@/lib/central/pagos";
+import { cuerpoAjustesGlobales } from "@/lib/pagos-ui";
+import { traducir } from "@/i18n/textos";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -137,6 +139,37 @@ describe("Ajustes globales", () => {
     for (const t of ["Ajustes globales", "Pago por 1.000 vistas", "«Pegando» desde", "Meta de clips al día", "Meta de Trial Reels al día", "Ubicación de los vídeos", "Por cada cuenta social", "La misma para todas", "Las vistas de Trial Reels cuentan para el pago", "Guardar"]) {
       expect(html).toContain(t);
     }
+  });
+
+  const MIAMI = { id: "UG1", ciudad: "Miami", estado: "Florida", pais: "Estados Unidos", codigo: "US", latitud: 25.76, longitud: -80.19 };
+  const NEWARK = { id: "U2", ciudad: "Newark", estado: null, pais: "Estados Unidos", codigo: "US", latitud: 40.7, longitud: -74.1 };
+
+  it("C4 · en modo global: el selector de la ubicación global, con las ubicaciones y la elegida", () => {
+    const html = pintar(createElement(AjustesGlobalesVista, { ajustes: { ...ajustes, ubicacion_modo: "global", ubicacion_global: MIAMI }, ubicaciones: [NEWARK], puedeEditar: true, alGuardar: async () => null }));
+    expect(html).toContain("data-ubicacion-global");
+    expect(html).toContain("Ubicación de todas las cuentas");
+    expect(html).toContain("Sin elegir: la de la marca de cada cliente");
+    expect(html).toContain("Newark");
+    // La elegida sale aunque no esté en la lista de este equipo (se guardó desde otro).
+    expect(html).toMatch(/<option value="UG1" selected="">Miami/);
+  });
+
+  it("C4 · los textos nuevos también en inglés", () => {
+    expect(traducir("en", "v2.f5b.ag_ubi_global")).toBe("Location of every account");
+    expect(traducir("en", "v2.f5b.ag_ubi_sin")).toBe("Not chosen: each client's brand location");
+  });
+
+  it("C4 · por cuenta: sin selector de ubicación global", () => {
+    const html = pintar(createElement(AjustesGlobalesVista, { ajustes, ubicaciones: [NEWARK], puedeEditar: true, alGuardar: async () => null }));
+    expect(html).not.toContain("data-ubicacion-global");
+  });
+
+  it("C4 · cuerpoAjustesGlobales manda ubicacion_global_id solo si cambió", () => {
+    const v = { ...ajustes, ubicacion_modo: "global" as const };
+    expect(cuerpoAjustesGlobales(v, "UG1", "UG1")).toEqual(v);
+    expect(cuerpoAjustesGlobales(v, "UG1", "U2")).toEqual({ ...v, ubicacion_global_id: "U2" });
+    expect(cuerpoAjustesGlobales(v, "UG1", "")).toEqual({ ...v, ubicacion_global_id: null });
+    expect(cuerpoAjustesGlobales(v, null, "")).toEqual(v);
   });
 
   it("a cualquier otro rol: nada", () => {

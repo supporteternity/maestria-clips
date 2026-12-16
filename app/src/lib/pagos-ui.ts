@@ -83,6 +83,35 @@ export interface AjustesGlobales {
 
 export type CampoAjuste = keyof AjustesGlobales;
 
+/**
+ * C4: la ubicación de todas las cuentas en modo 'global' (`ajuste_global.ubicacion_global` del central, el mismo
+ * formato que `cuenta_social.ubicacion`). Va aparte de AjustesGlobales: no es un campo del formulario que se valida,
+ * se elige de la lista de ubicaciones y la ruta la manda al central como objeto.
+ */
+export interface UbicacionGlobal {
+  id: string;
+  ciudad: string;
+  estado: string | null;
+  pais: string;
+  codigo: string | null;
+  latitud: number;
+  longitud: number;
+}
+
+/** Lo que devuelve GET /api/central/ajustes-globales: los ajustes y la ubicación global (null = sin elegir). */
+export interface AjustesLeidos extends AjustesGlobales {
+  ubicacion_global: UbicacionGlobal | null;
+}
+
+/**
+ * Cuerpo de PUT /api/central/ajustes-globales: los ajustes validados y, solo si cambió, `ubicacion_global_id`
+ * (null = quitarla). Si no cambió no se manda: la elegida puede venir de otro equipo y no estar en esta base.
+ */
+export function cuerpoAjustesGlobales(valores: AjustesGlobales, inicial: string | null, elegida: string): Record<string, unknown> {
+  const nueva = elegida || null;
+  return nueva === inicial ? { ...valores } : { ...valores, ubicacion_global_id: nueva };
+}
+
 function aNumero(v: unknown): number | null {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
   if (typeof v !== "string" || !v.trim()) return null;

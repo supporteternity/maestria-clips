@@ -56,10 +56,44 @@ describe("Logs en modo central", () => {
   it("Errores enseña quién y de qué cliente cuando vienen del central", () => {
     const e: ErrorCentralVista = {
       id: "01E1", marca_id: "01HUGO", sitio: "trabajo.render", texto: "ffmpeg no encontrado", codigo: null, veces: 1, primero_en: "2026-12-15T10:00:00Z", ultimo_en: "2026-12-15T10:00:00Z",
-      arreglado_en: null, arreglado_por: null, creado_en: "2026-12-15T10:00:00Z", actualizado_en: "2026-12-15T10:00:00Z", eliminado_en: null, persona_nombre: "Mateo R.", cliente_nombre: "Hugo",
+      arreglado_en: null, arreglado_por: null, creado_en: "2026-12-15T10:00:00Z", actualizado_en: "2026-12-15T10:00:00Z", eliminado_en: null,
+      persona_id: "p1", persona_nombre: "Mateo R.", rol: "clipper", quien: "persona", clave_nombre: null, cliente_nombre: "Hugo",
     };
+    const html = renderToStaticMarkup(createElement(ListaErrores, { central: true, datos: [e], marcando: null, onMarcar: () => undefined }));
+    expect(html).toContain("Mateo R.");
+    expect(html).toContain("Hugo");
+  });
+
+  it("C6: Errores en modo central lleva las columnas Quién y Rol, con la persona, su clave, el canal, el rol y el cliente", () => {
+    const base: ErrorCentralVista = {
+      id: "01E1", marca_id: "01HUGO", sitio: "trabajo.render", texto: "ffmpeg no encontrado", codigo: null, veces: 1, primero_en: "2026-12-15T10:00:00Z", ultimo_en: "2026-12-15T10:00:00Z",
+      arreglado_en: null, arreglado_por: null, creado_en: "2026-12-15T10:00:00Z", actualizado_en: "2026-12-15T10:00:00Z", eliminado_en: null,
+      persona_id: "p1", persona_nombre: "Navarro", rol: "director", quien: "persona", clave_nombre: null, cliente_nombre: "Hugo",
+    };
+    const mcp: ErrorCentralVista = { ...base, id: "01E2", persona_nombre: "Fernando", rol: "superadmin", quien: "claude_mcp", clave_nombre: "Claude de Fernando", cliente_nombre: "Fernando" };
+    const html = renderToStaticMarkup(
+      createElement(ListaErrores, {
+        central: true,
+        datos: [base, mcp],
+        marcando: null,
+        onMarcar: () => undefined,
+      }),
+    );
+    expect(html).toContain(">Quién<");
+    expect(html).toContain(">Rol<");
+    expect(html).toContain("Navarro");
+    expect(html).toContain("Director");
+    expect(html).toContain("Fernando · clave «Claude de Fernando»");
+    expect(html).toContain("Superadmin");
+    expect(html).toContain(">Claude · MCP<");
+    expect(html).toContain("Hugo");
+  });
+
+  it("C6: en modo local Errores sigue sin Quién ni Rol", () => {
+    const e = { id: "01E1", marca_id: "m", sitio: "s", texto: "t", codigo: null, veces: 2, primero_en: "2026-12-15T10:00:00Z", ultimo_en: "2026-12-15T10:00:00Z", arreglado_en: null, arreglado_por: null, creado_en: "2026-12-15T10:00:00Z", actualizado_en: "2026-12-15T10:00:00Z", eliminado_en: null };
     const html = renderToStaticMarkup(createElement(ListaErrores, { datos: [e], marcando: null, onMarcar: () => undefined }));
-    expect(html).toContain("Mateo R. · Hugo");
+    expect(html).not.toContain(">Rol<");
+    expect(html).not.toContain(">Quién<");
   });
 
   it("la búsqueda y la acción van en la consulta de /api/actividad", () => {

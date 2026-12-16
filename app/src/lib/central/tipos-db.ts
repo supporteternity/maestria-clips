@@ -34,14 +34,14 @@ isOneToOne: false
                   ]
                 },"ajuste_global": {
                   Row: {
-                    "creado_en": string,"eliminado_en": string | null,"id": string,"meta_clips_dia": number,"meta_trials_dia": number,"tarifa_por_mil": number,"trials_cuentan_pago": boolean,"ubicacion_modo": string,"umbral_pegando": number
+                    "creado_en": string,"eliminado_en": string | null,"id": string,"meta_clips_dia": number,"meta_trials_dia": number,"tarifa_por_mil": number,"trials_cuentan_pago": boolean,"ubicacion_global": Json | null,"ubicacion_modo": string,"umbral_pegando": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "creado_en"?: string,"eliminado_en"?: string | null,"id"?: string,"meta_clips_dia"?: number,"meta_trials_dia"?: number,"tarifa_por_mil"?: number,"trials_cuentan_pago"?: boolean,"ubicacion_modo"?: string,"umbral_pegando"?: number
+                    "creado_en"?: string,"eliminado_en"?: string | null,"id"?: string,"meta_clips_dia"?: number,"meta_trials_dia"?: number,"tarifa_por_mil"?: number,"trials_cuentan_pago"?: boolean,"ubicacion_global"?: Json | null,"ubicacion_modo"?: string,"umbral_pegando"?: number
                   }
                   Update: {
-                    "creado_en"?: string,"eliminado_en"?: string | null,"id"?: string,"meta_clips_dia"?: number,"meta_trials_dia"?: number,"tarifa_por_mil"?: number,"trials_cuentan_pago"?: boolean,"ubicacion_modo"?: string,"umbral_pegando"?: number
+                    "creado_en"?: string,"eliminado_en"?: string | null,"id"?: string,"meta_clips_dia"?: number,"meta_trials_dia"?: number,"tarifa_por_mil"?: number,"trials_cuentan_pago"?: boolean,"ubicacion_global"?: Json | null,"ubicacion_modo"?: string,"umbral_pegando"?: number
                   }
                   Relationships: [
                     
@@ -134,14 +134,14 @@ isOneToOne: true
                   ]
                 },"cuenta_social": {
                   Row: {
-                    "cliente_id": string,"clipper_id": string | null,"compartida": boolean,"creado_en": string,"eliminado_en": string | null,"id": string,"red": string,"ubicacion": Json | null,"usuario": string,"zernio_cuenta_id": string | null
+                    "cliente_id": string,"clipper_id": string | null,"compartida": boolean,"creado_en": string,"eliminado_en": string | null,"estado": string,"id": string,"red": string,"ubicacion": Json | null,"usuario": string,"zernio_cuenta_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cliente_id": string,"clipper_id"?: string | null,"compartida"?: boolean,"creado_en"?: string,"eliminado_en"?: string | null,"id"?: string,"red": string,"ubicacion"?: Json | null,"usuario": string,"zernio_cuenta_id"?: string | null
+                    "cliente_id": string,"clipper_id"?: string | null,"compartida"?: boolean,"creado_en"?: string,"eliminado_en"?: string | null,"estado"?: string,"id"?: string,"red": string,"ubicacion"?: Json | null,"usuario": string,"zernio_cuenta_id"?: string | null
                   }
                   Update: {
-                    "cliente_id"?: string,"clipper_id"?: string | null,"compartida"?: boolean,"creado_en"?: string,"eliminado_en"?: string | null,"id"?: string,"red"?: string,"ubicacion"?: Json | null,"usuario"?: string,"zernio_cuenta_id"?: string | null
+                    "cliente_id"?: string,"clipper_id"?: string | null,"compartida"?: boolean,"creado_en"?: string,"eliminado_en"?: string | null,"estado"?: string,"id"?: string,"red"?: string,"ubicacion"?: Json | null,"usuario"?: string,"zernio_cuenta_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -256,14 +256,14 @@ isOneToOne: false
                   ]
                 },"error_app": {
                   Row: {
-                    "arreglado_en": string | null,"cliente_id": string | null,"codigo": string | null,"creado_en": string,"eliminado_en": string | null,"id": string,"persona_id": string | null,"sitio": string,"texto": string
+                    "arreglado_en": string | null,"clave_nombre": string | null,"cliente_id": string | null,"codigo": string | null,"creado_en": string,"eliminado_en": string | null,"id": string,"persona_id": string | null,"quien": string,"rol": string | null,"sitio": string,"texto": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "arreglado_en"?: string | null,"cliente_id"?: string | null,"codigo"?: string | null,"creado_en"?: string,"eliminado_en"?: string | null,"id"?: string,"persona_id"?: string | null,"sitio": string,"texto": string
+                    "arreglado_en"?: string | null,"clave_nombre"?: string | null,"cliente_id"?: string | null,"codigo"?: string | null,"creado_en"?: string,"eliminado_en"?: string | null,"id"?: string,"persona_id"?: string | null,"quien": string,"rol"?: string | null,"sitio": string,"texto": string
                   }
                   Update: {
-                    "arreglado_en"?: string | null,"cliente_id"?: string | null,"codigo"?: string | null,"creado_en"?: string,"eliminado_en"?: string | null,"id"?: string,"persona_id"?: string | null,"sitio"?: string,"texto"?: string
+                    "arreglado_en"?: string | null,"clave_nombre"?: string | null,"cliente_id"?: string | null,"codigo"?: string | null,"creado_en"?: string,"eliminado_en"?: string | null,"id"?: string,"persona_id"?: string | null,"quien"?: string,"rol"?: string | null,"sitio"?: string,"texto"?: string
                   }
                   Relationships: [
                     {
@@ -448,16 +448,36 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"metrica": {
+                },"mes_cerrado": {
                   Row: {
-                    "comentarios": number,"compartidos": number,"creado_en": string,"eliminado_en": string | null,"guardados": number | null,"id": string,"leida_en": string,"likes": number,"publicacion_id": string,"retencion": number | null,"vistas": number
+                    "cerrado_en": string,"cliente_id": string,"mes": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "comentarios"?: number,"compartidos"?: number,"creado_en"?: string,"eliminado_en"?: string | null,"guardados"?: number | null,"id": string,"leida_en": string,"likes"?: number,"publicacion_id": string,"retencion"?: number | null,"vistas"?: number
+                    "cerrado_en"?: string,"cliente_id": string,"mes": string
                   }
                   Update: {
-                    "comentarios"?: number,"compartidos"?: number,"creado_en"?: string,"eliminado_en"?: string | null,"guardados"?: number | null,"id"?: string,"leida_en"?: string,"likes"?: number,"publicacion_id"?: string,"retencion"?: number | null,"vistas"?: number
+                    "cerrado_en"?: string,"cliente_id"?: string,"mes"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mes_cerrado_cliente_id_fkey"
+      columns: ["cliente_id"]
+isOneToOne: false
+      referencedRelation: "cliente"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"metrica": {
+                  Row: {
+                    "comentarios": number,"compartidos": number,"creado_en": string,"eliminado_en": string | null,"guardados": number | null,"id": string,"leida_en": string,"likes": number,"mes_pago": string,"publicacion_id": string,"retencion": number | null,"vistas": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "comentarios"?: number,"compartidos"?: number,"creado_en"?: string,"eliminado_en"?: string | null,"guardados"?: number | null,"id": string,"leida_en": string,"likes"?: number,"mes_pago": string,"publicacion_id": string,"retencion"?: number | null,"vistas"?: number
+                  }
+                  Update: {
+                    "comentarios"?: number,"compartidos"?: number,"creado_en"?: string,"eliminado_en"?: string | null,"guardados"?: number | null,"id"?: string,"leida_en"?: string,"likes"?: number,"mes_pago"?: string,"publicacion_id"?: string,"retencion"?: number | null,"vistas"?: number
                   }
                   Relationships: [
                     {
@@ -655,6 +675,9 @@ isOneToOne: false
 "cerrar_mes":
 { Args: { "mes": string }; Returns: undefined
                            },
+"cerrar_mes_anterior":
+{ Args: { "hoy"?: string }; Returns: string
+                           },
 "cliente_de_enlace":
 { Args: { "codigo": string }; Returns: string
                            },
@@ -818,6 +841,9 @@ isOneToOne: false
                            },
 "revocar_clave_mcp":
 { Args: { "id": string }; Returns: undefined
+                           },
+"rol_de_persona":
+{ Args: { "cliente": string,"persona": string }; Returns: string
                            },
 "rol_en":
 { Args: { "cliente": string }; Returns: string

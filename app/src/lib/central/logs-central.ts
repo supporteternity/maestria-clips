@@ -29,11 +29,20 @@ export interface ActividadCentralVista extends Actividad {
   cliente_nombre: string | null;
 }
 
-/** Un error del central, con la forma de Errores (el central no cuenta repeticiones: cada fila, 1 vez). */
+/**
+ * Un error del central, con la forma de Errores (el central no cuenta repeticiones: cada fila, 1 vez). C6: con quién
+ * (persona, canal y clave) y su rol, como Logs; rol, quien y clave_nombre los fija el servidor (migración 20261220000400).
+ */
 export interface ErrorCentralVista extends ErrorRegistrado {
+  persona_id: string | null;
   persona_nombre: string | null;
+  rol: string | null;
+  quien: Quien;
+  clave_nombre: string | null;
   cliente_nombre: string | null;
 }
+
+const CANALES: readonly Quien[] = ["persona", "claude_mcp", "claude_cli", "sistema"];
 
 /** Cuántas filas se leen del central como mucho (la búsqueda va sobre ellas). */
 export const TOPE_LECTURA = 1000;
@@ -123,7 +132,7 @@ export async function leerActividadCentral(
 
 /** Errores del central que la RLS deja ver, el más nuevo primero. */
 export async function leerErroresCentral(token: string, opciones: { soloPendientes?: boolean } = {}): Promise<ErrorCentralVista[]> {
-  let q = crearClienteCentral(token).from("error_app").select("id, cliente_id, persona_id, sitio, texto, codigo, arreglado_en, creado_en").is("eliminado_en", null);
+  let q = crearClienteCentral(token).from("error_app").select("id, cliente_id, persona_id, rol, quien, clave_nombre, sitio, texto, codigo, arreglado_en, creado_en").is("eliminado_en", null);
   if (opciones.soloPendientes) q = q.is("arreglado_en", null);
   const filas = (await consultar(q.order("creado_en", { ascending: false }).limit(500) as unknown as PromiseLike<Respuesta>)).sort(masNuevoPrimero);
   const [personas, clientes] = await Promise.all([
@@ -144,7 +153,12 @@ export async function leerErroresCentral(token: string, opciones: { soloPendient
     creado_en: f.creado_en as string,
     actualizado_en: f.creado_en as string,
     eliminado_en: null,
+    persona_id: (f.persona_id as string | null) ?? null,
     persona_nombre: personas.get(f.persona_id as string) ?? null,
+    rol: (f.rol as string | null) ?? null,
+    // Una fila de antes de la migración (o del doble) sin canal: «persona», como pone el servidor por defecto.
+    quien: CANALES.includes(f.quien as Quien) ? (f.quien as Quien) : "persona",
+    clave_nombre: (f.clave_nombre as string | null) ?? null,
     cliente_nombre: clientes.get(f.cliente_id as string) ?? null,
   }));
 }

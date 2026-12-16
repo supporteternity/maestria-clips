@@ -1,13 +1,14 @@
 "use client";
 // F5b · «Ajustes globales» (V2-FR-044, V.ajustes de la maqueta): tarifa, «pegando», metas diarias, ubicación y si cuentan
-// los Trial Reels. Solo para el superadmin en modo central (puede(rol, "ajustes_globales")); la RLS del central lo repite.
+// los Trial Reels; en modo «la misma para todas», cuál es esa ubicación (C4). Solo para el superadmin en modo central (puede(rol, "ajustes_globales")); la RLS del central lo repite.
 // En modo local o con otro rol no pinta nada: GAjustes sigue como en la v1.
 import { useEffect, useState } from "react";
 import { Globe2, Save } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { puede } from "@/lib/permisos";
 import { ROLES, type Rol } from "@/lib/central/tipos";
-import { validarAjustesGlobales, type AjustesGlobales as Ajustes, type CampoAjuste } from "@/lib/pagos-ui";
+import { cuerpoAjustesGlobales, validarAjustesGlobales, type AjustesGlobales as Ajustes, type AjustesLeidos, type CampoAjuste, type UbicacionGlobal } from "@/lib/pagos-ui";
+import { textoUbicacion } from "@/lib/cuentas-ui";
 import type { ClaveTexto } from "@/i18n/textos";
 import { useIdioma } from "./Idioma";
 
@@ -22,8 +23,21 @@ const ETIQUETA: Record<CampoAjuste, ClaveTexto> = {
   trials_cuentan_pago: "v2.f5b.ag_trials",
 };
 
-/** `alGuardar` devuelve null si fue bien o el texto del error. */
-export function AjustesGlobalesVista({ ajustes, puedeEditar, alGuardar }: { ajustes: Ajustes; puedeEditar: boolean; alGuardar: (v: Ajustes) => Promise<string | null> }) {
+/**
+ * `alGuardar` recibe el cuerpo del PUT (los ajustes y, si cambió, `ubicacion_global_id`) y devuelve null si fue bien o
+ * el texto del error. `ubicaciones`: las de esta base (GET /api/ubicaciones), para elegir la global.
+ */
+export function AjustesGlobalesVista({
+  ajustes,
+  ubicaciones = [],
+  puedeEditar,
+  alGuardar,
+}: {
+  ajustes: Ajustes & { ubicacion_global?: UbicacionGlobal | null };
+  ubicaciones?: UbicacionGlobal[];
+  puedeEditar: boolean;
+  alGuardar: (cuerpo: Record<string, unknown>) => Promise<string | null>;
+}) {
   const { t, idioma } = useIdioma();
   const [f, setF] = useState(() => ({
     tarifa_por_mil: ajustes.tarifa_por_mil.toLocaleString(idioma === "en" ? "en-US" : "es-ES", { minimumFractionDigits: 2, useGrouping: false }),
@@ -33,6 +47,8 @@ export function AjustesGlobalesVista({ ajustes, puedeEditar, alGuardar }: { ajus
     ubicacion_modo: ajustes.ubicacion_modo as string,
     trials_cuentan_pago: ajustes.trials_cuentan_pago ? "si" : "no",
   }));
+  const [inicialUbi, setInicialUbi] = useState<string | null>(ajustes.ubicacion_global?.id ?? null);
+  const [ubi, setUbi] = useState(ajustes.ubicacion_global?.id ?? "");
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   if (!puedeEditar) return null;
@@ -45,8 +61,9 @@ export function AjustesGlobalesVista({ ajustes, puedeEditar, alGuardar }: { ajus
     const v = validarAjustesGlobales({ ...f, trials_cuentan_pago: f.trials_cuentan_pago === "si" });
     if (!v.ok) return setAviso({ ok: false, texto: t("v2.f5b.ag_mal", { campo: t(ETIQUETA[v.campo]) }) });
     setGuardando(true);
-    const fallo = await alGuardar(v.valores);
+    const fallo = await alGuardar(cuerpoAjustesGlobales(v.valores, inicialUbi, ubi));
     setGuardando(false);
+    if (!fallo) setInicialUbi(ubi || null);
     setAviso(fallo ? { ok: false, texto: fallo } : { ok: true, texto: t("v2.f5b.ag_guardado") });
   }
 
@@ -75,6 +92,20 @@ export function AjustesGlobalesVista({ ajustes, puedeEditar, alGuardar }: { ajus
             <option value="global">{t("v2.f5b.ag_ubicacion_global")}</option>
           </select>
         </label>
+        {f.ubicacion_modo === "global" && (
+          <label className="flex flex-col gap-1.5" data-ubicacion-global>
+            <span className={ET}>{t("v2.f5b.ag_ubi_global")}</span>
+            <select value={ubi} onChange={(e) => setUbi(e.target.value)}>
+              <option value="">{t("v2.f5b.ag_ubi_sin")}</option>
+              {/* La elegida puede venir de otro equipo y no estar en esta base: sale igual. */}
+              {ajustes.ubicacion_global && !ubicaciones.some((u) => u.id === ajustes.ubicacion_global!.id) && (
+                <option value={ajustes.ubicacion_global.id}>{textoUbicacion(ajustes.ubicacion_global)}</option>
+              )}
+              {ubicaciones.map((u) => <option key={u.id} value={u.id}>{textoUbicacion(u)}</option>)}
+            </select>
+            <span className="sub text-[12px]">{t("v2.f5b.ag_ubi_ayuda")}</span>
+          </label>
+        )}
         <label className="flex flex-col gap-1.5">
           <span className={ET}>{t("v2.f5b.ag_trials")}</span>
           <select value={f.trials_cuentan_pago} onChange={poner("trials_cuentan_pago")}>
@@ -95,14 +126,20 @@ export function AjustesGlobalesVista({ ajustes, puedeEditar, alGuardar }: { ajus
 /** Sección de GAjustes: pregunta al central si hay sesión central; si no (modo local, sin red, otro rol), nada. */
 export function AjustesGlobales() {
   const { t } = useIdioma();
-  const [datos, setDatos] = useState<{ ajustes: Ajustes; puede_editar: boolean } | null>(null);
+  const [datos, setDatos] = useState<{ ajustes: AjustesLeidos; puede_editar: boolean } | null>(null);
+  const [ubicaciones, setUbicaciones] = useState<UbicacionGlobal[]>([]);
   useEffect(() => {
     let vivo = true;
     void (async () => {
       const s = await llamar<{ modo?: string; rol?: string | null }>("/api/sesion");
       if (!vivo || s.error || s.datos.modo !== "central" || !puede(ROLES.includes(s.datos.rol as Rol) ? (s.datos.rol as Rol) : null, "ajustes_globales")) return;
-      const r = await llamar<{ ajustes: Ajustes; puede_editar: boolean }>("/api/central/ajustes-globales");
-      if (vivo && !r.error) setDatos(r.datos);
+      const [r, u] = await Promise.all([
+        llamar<{ ajustes: AjustesLeidos; puede_editar: boolean }>("/api/central/ajustes-globales"),
+        llamar<{ ubicaciones: UbicacionGlobal[] }>("/api/ubicaciones"),
+      ]);
+      if (!vivo) return;
+      if (!u.error) setUbicaciones(u.datos.ubicaciones);
+      if (!r.error) setDatos(r.datos);
     })();
     return () => {
       vivo = false;
@@ -112,9 +149,10 @@ export function AjustesGlobales() {
   return (
     <AjustesGlobalesVista
       ajustes={datos.ajustes}
+      ubicaciones={ubicaciones}
       puedeEditar={datos.puede_editar}
-      alGuardar={async (v) => {
-        const r = await llamar<{ ajustes: Ajustes }>("/api/central/ajustes-globales", { metodo: "PUT", cuerpo: v });
+      alGuardar={async (cuerpo) => {
+        const r = await llamar<{ ajustes: AjustesLeidos }>("/api/central/ajustes-globales", { metodo: "PUT", cuerpo });
         if (r.error) return r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje;
         return null;
       }}

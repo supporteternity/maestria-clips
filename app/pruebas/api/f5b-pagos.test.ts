@@ -2,6 +2,7 @@
 // El doble no aplica RLS: quién ve qué fila se prueba en central/pruebas/pagos.test.ts. Aquí, lo que decide la app.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type Database from "better-sqlite3";
 import { prepararApp, peticion, cookieDe } from "../ayuda";
 import { DobleCentral, MATEO, ANA, FERNANDO, ID_HUGO, activarModoCentral, desactivarModoCentral } from "../doble-central";
 import { fijarFabricaCentral } from "@/lib/central/cliente";
@@ -11,13 +12,14 @@ import * as metas from "@/app/api/central/metas/route";
 import * as ajustes from "@/app/api/central/ajustes-globales/route";
 
 let doble: DobleCentral;
+let db: Database.Database;
 /** Llamadas a funciones del central (nombre y argumentos) y lo que devuelven. */
 let rpcs: { nombre: string; args: unknown }[];
 let respuestaRpc: Record<string, { data?: unknown; error?: { message: string; code: string } | null }>;
 const LUIS = { id: "6b1d2a3c-0000-4000-8000-00000000000d", email: "luis@prueba.local", contrasena: "prueba-1234" };
 
 beforeEach(() => {
-  prepararApp();
+  ({ db } = prepararApp());
   activarModoCentral();
   doble = new DobleCentral();
   // El doble de la Tarea 0 no conoce las funciones de F5b: se envuelve su rpc.
@@ -170,6 +172,54 @@ describe("Ajustes globales", () => {
     const r = await ajustes.PUT(peticion("PUT", "/api/central/ajustes-globales", { cookie: await entrar(FERNANDO), cuerpo: { tarifa_por_mil: -2, umbral_pegando: 1, meta_clips_dia: 1, meta_trials_dia: 1, ubicacion_modo: "global", trials_cuentan_pago: true } }));
     expect(r.status).toBe(400);
     expect((await r.json()).error.campo).toBe("tarifa_por_mil");
+  });
+});
+
+describe("C4 · ubicación global (ajuste_global.ubicacion_global)", () => {
+  const BASE = { tarifa_por_mil: 1, umbral_pegando: 10000, meta_clips_dia: 5, meta_trials_dia: 10, ubicacion_modo: "global", trials_cuentan_pago: true };
+  const MIAMI = { id: "UG1", ciudad: "Miami", estado: "Florida", pais: "Estados Unidos", codigo: "US", latitud: 25.76, longitud: -80.19 };
+  const ponerLocal = () =>
+    db
+      .prepare("INSERT INTO ubicacion (id, ciudad, estado, pais, codigo, latitud, longitud, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, ?, 'x', 'x')")
+      .run(MIAMI.id, MIAMI.ciudad, MIAMI.estado, MIAMI.pais, MIAMI.codigo, MIAMI.latitud, MIAMI.longitud);
+  const guardar = async (cuerpo: Record<string, unknown>) => ajustes.PUT(peticion("PUT", "/api/central/ajustes-globales", { cookie: await entrar(FERNANDO), cuerpo }));
+
+  it("GET la devuelve (null si no hay)", async () => {
+    const cookie = await entrar(MATEO);
+    expect((await (await ajustes.GET(peticion("GET", "/api/central/ajustes-globales", { cookie }))).json()).ajustes.ubicacion_global).toBeNull();
+    doble.tabla("ajuste_global").get("global")!.ubicacion_global = MIAMI;
+    expect((await (await ajustes.GET(peticion("GET", "/api/central/ajustes-globales", { cookie }))).json()).ajustes.ubicacion_global).toEqual(MIAMI);
+  });
+
+  it("el superadmin la elige entre las ubicaciones (ubicacion_global_id) y va al central como objeto; null la quita", async () => {
+    ponerLocal();
+    const r = await guardar({ ...BASE, ubicacion_global_id: "UG1" });
+    expect(r.status).toBe(200);
+    expect(doble.tabla("ajuste_global").get("global")!.ubicacion_global).toEqual(MIAMI);
+    expect((await r.json()).ajustes.ubicacion_global).toEqual(MIAMI);
+    expect((await guardar({ ...BASE, ubicacion_global_id: null })).status).toBe(200);
+    expect(doble.tabla("ajuste_global").get("global")!.ubicacion_global).toBeNull();
+  });
+
+  it("sin ubicacion_global_id en el cuerpo no la toca", async () => {
+    doble.tabla("ajuste_global").get("global")!.ubicacion_global = MIAMI;
+    expect((await guardar({ ...BASE, umbral_pegando: 5 })).status).toBe(200);
+    expect(doble.tabla("ajuste_global").get("global")).toMatchObject({ umbral_pegando: 5, ubicacion_global: MIAMI });
+  });
+
+  it("una ubicación que no existe: 400 con el campo y no cambia nada", async () => {
+    const r = await guardar({ ...BASE, umbral_pegando: 7, ubicacion_global_id: "NO-EXISTE" });
+    expect(r.status).toBe(400);
+    expect((await r.json()).error.campo).toBe("ubicacion_global_id");
+    expect(doble.tabla("ajuste_global").get("global")).toMatchObject({ umbral_pegando: 10000 });
+    expect(doble.tabla("ajuste_global").get("global")!.ubicacion_global ?? null).toBeNull();
+  });
+
+  it("el admin no la cambia (403)", async () => {
+    ponerLocal();
+    const r = await ajustes.PUT(peticion("PUT", "/api/central/ajustes-globales", { cookie: await entrar(LUIS), cuerpo: { ...BASE, ubicacion_global_id: "UG1" } }));
+    expect(r.status).toBe(403);
+    expect(doble.tabla("ajuste_global").get("global")!.ubicacion_global ?? null).toBeNull();
   });
 });
 

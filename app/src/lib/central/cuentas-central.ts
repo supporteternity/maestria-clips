@@ -22,7 +22,7 @@ interface ErrorCentral {
   code?: string;
 }
 
-interface UbicacionCentral {
+export interface UbicacionCentral {
   id?: unknown;
   ciudad?: unknown;
   estado?: unknown;
@@ -72,15 +72,26 @@ async function consulta<T>(p: PromiseLike<{ data: unknown; error: unknown }>): P
 
 /** `ajuste_global.ubicacion_modo` (V2-FR-022). Si no hay fila, por cuenta (el valor por defecto del central). */
 export async function modoUbicacion(token: string): Promise<ModoUbicacion> {
-  const f = await consulta<{ ubicacion_modo?: string } | null>(crearClienteCentral(token).from("ajuste_global").select("ubicacion_modo").eq("id", "global").maybeSingle());
-  return f?.ubicacion_modo === "global" ? "global" : "por_cuenta";
+  return (await ajusteUbicacion(token)).modo;
+}
+
+/**
+ * El modo y, en 'global', la ubicación de todas las cuentas (`ajuste_global.ubicacion_global`, C4) ya validada
+ * (null si no hay o no es válida: entonces cada cuenta usa la de su marca, como antes de C4).
+ */
+async function ajusteUbicacion(token: string): Promise<{ modo: ModoUbicacion; global: ReturnType<typeof ubicacionLocal> }> {
+  const f = await consulta<{ ubicacion_modo?: string; ubicacion_global?: UbicacionCentral | null } | null>(
+    crearClienteCentral(token).from("ajuste_global").select("ubicacion_modo, ubicacion_global").eq("id", "global").maybeSingle(),
+  );
+  const modo: ModoUbicacion = f?.ubicacion_modo === "global" ? "global" : "por_cuenta";
+  return { modo, global: modo === "global" ? ubicacionLocal(f?.ubicacion_global ?? null, "global") : null };
 }
 
 const texto = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
 const numero = (v: unknown, min: number, max: number): number | null => (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : null);
 
-/** La ubicación del central como fila local (misma id); null si no es válida. */
-function ubicacionLocal(u: UbicacionCentral | null, cuenta_id: string) {
+/** La ubicación del central (de una cuenta o la global) como fila local (misma id); null si no es válida. */
+export function ubicacionLocal(u: UbicacionCentral | null, cuenta_id: string) {
   if (!u || typeof u !== "object") return null;
   const ciudad = texto(u.ciudad, 80);
   const pais = texto(u.pais, 80);
@@ -102,7 +113,7 @@ export const CADA_CUENTAS_MS = 5 * 60_000;
  */
 export async function sincronizarCuentas(db: Database.Database, token: string, cliente: string): Promise<number> {
   const persona = personaDelToken(token);
-  const modo = await modoUbicacion(token);
+  const { modo, global } = await ajusteUbicacion(token);
   const filas = await consulta<FilaCuentaCentral[]>(
     crearClienteCentral(token).from("cuenta_social").select("id, red, usuario, clipper_id, compartida, ubicacion, zernio_cuenta_id, eliminado_en").eq("cliente_id", cliente),
   );
@@ -123,7 +134,8 @@ export async function sincronizarCuentas(db: Database.Database, token: string, c
         f.usuario,
         f.id,
       );
-      const u = modo === "por_cuenta" ? ubicacionLocal(f.ubicacion, f.id) : null;
+      // C4: en modo global, la ubicación global (si está elegida) para todas; si no, null → la de la marca.
+      const u = modo === "por_cuenta" ? ubicacionLocal(f.ubicacion, f.id) : global;
       if (u) {
         db.prepare(
           `INSERT INTO ubicacion (id, marca_id, persona_id, ciudad, estado, pais, codigo, latitud, longitud, creado_en, actualizado_en)

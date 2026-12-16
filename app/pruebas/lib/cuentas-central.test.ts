@@ -12,6 +12,7 @@ import { tokenCentralDe } from "@/lib/central/sesion-central";
 import { personaDelToken } from "@/lib/central/clientes";
 import { sincronizarCuentas, crearCuentaCentral, cambiarCuentaCentral, guardarClaveZernioCentral, pasadaCuentas } from "@/lib/central/cuentas-central";
 import { crearCuenta, listarCuentas } from "@/lib/cuentas";
+import { ubicacionParaCuenta } from "@/lib/ubicaciones";
 import * as cuentasRuta from "@/app/api/cuentas/route";
 import * as cuentaRuta from "@/app/api/cuentas/[id]/route";
 import * as conexionRuta from "@/app/api/conexiones/[servicio]/route";
@@ -120,6 +121,39 @@ describe("sincronizarCuentas: baja las cuentas del central con el mismo id", () 
   it("ubicación global (ajuste_global.ubicacion_modo = 'global'): la cuenta usa la de la marca", async () => {
     doble.tabla("ajuste_global").get("global")!.ubicacion_modo = "global";
     cuentaCentral("CU", { ubicacion: { id: "U1", ciudad: "Newark", estado: null, pais: "US", codigo: null, latitud: 40, longitud: -74 } });
+    await sincronizarCuentas(db, token, ID_HUGO);
+    expect(local("CU")!.ubicacion_id).toBeNull();
+  });
+
+  it("C4 · ubicación global elegida (ajuste_global.ubicacion_global): baja como ubicación local y todas las cuentas la usan al publicar", async () => {
+    const g = doble.tabla("ajuste_global").get("global")!;
+    g.ubicacion_modo = "global";
+    g.ubicacion_global = { id: "UG", ciudad: "Miami", estado: "Florida", pais: "Estados Unidos", codigo: "US", latitud: 25.76, longitud: -80.19 };
+    cuentaCentral("CU", { ubicacion: { id: "U1", ciudad: "Newark", estado: null, pais: "US", codigo: null, latitud: 40, longitud: -74 } });
+    cuentaCentral("CV");
+    await sincronizarCuentas(db, token, ID_HUGO);
+    expect(local("CU")!.ubicacion_id).toBe("UG");
+    expect(local("CV")!.ubicacion_id).toBe("UG");
+    // Lo que usa prepararPublicacion (publicaciones.ts) para escribir la ubicación en el vídeo.
+    expect(ubicacionParaCuenta(db, ID_HUGO, "CU")).toMatchObject({ id: "UG", ciudad: "Miami", latitud: 25.76 });
+    expect(ubicacionParaCuenta(db, ID_HUGO, "CV")).toMatchObject({ id: "UG", ciudad: "Miami" });
+  });
+
+  it("C4 · con 'por_cuenta' la ubicación global guardada no cuenta: cada cuenta usa la suya", async () => {
+    const g = doble.tabla("ajuste_global").get("global")!;
+    g.ubicacion_global = { id: "UG", ciudad: "Miami", estado: null, pais: "US", codigo: null, latitud: 25.76, longitud: -80.19 };
+    cuentaCentral("CU", { ubicacion: { id: "U1", ciudad: "Newark", estado: null, pais: "US", codigo: null, latitud: 40, longitud: -74 } });
+    cuentaCentral("CV");
+    await sincronizarCuentas(db, token, ID_HUGO);
+    expect(ubicacionParaCuenta(db, ID_HUGO, "CU")).toMatchObject({ id: "U1", ciudad: "Newark" });
+    expect(local("CV")!.ubicacion_id).toBeNull();
+  });
+
+  it("C4 · modo global sin ubicación elegida (o no válida): como antes, la de la marca", async () => {
+    const g = doble.tabla("ajuste_global").get("global")!;
+    g.ubicacion_modo = "global";
+    g.ubicacion_global = { ciudad: "Miami", pais: "US", latitud: 999, longitud: 0 };
+    cuentaCentral("CU");
     await sincronizarCuentas(db, token, ID_HUGO);
     expect(local("CU")!.ubicacion_id).toBeNull();
   });

@@ -37,8 +37,8 @@ beforeEach(() => {
   fila("01A3", FERNANDO.id, ID_CRIS, "superadmin", "mcp.metricas", "MCP", "2026-12-15T12:00:00Z", { quien: "claude_mcp", clave_nombre: "Claude de Fernando" });
   fila("01A4", MATEO.id, ID_HUGO, "admin", "clip.versiones", "POST /api/clips/x/versiones", "2026-12-15T09:00:00Z");
   doble.poner("actividad", { id: "01A5", cliente_id: ID_HUGO, persona_id: MATEO.id, rol: "admin", quien: "persona", tipo: "cuenta.crear", donde: "POST /api/cuentas", resultado: "ok", creado_en: "2026-12-15T08:00:00Z", eliminado_en: "2026-12-15T08:30:00Z" });
-  doble.poner("error_app", { id: "01E1", cliente_id: ID_HUGO, persona_id: MATEO.id, sitio: "trabajo.render", texto: "ffmpeg no encontrado", codigo: null, arreglado_en: null, creado_en: "2026-12-15T10:00:00Z" });
-  doble.poner("error_app", { id: "01E2", cliente_id: ID_CRIS, persona_id: FERNANDO.id, sitio: "zernio.publicar", texto: "429", codigo: null, arreglado_en: "2026-12-15T12:00:00Z", creado_en: "2026-12-15T11:00:00Z" });
+  doble.poner("error_app", { id: "01E1", cliente_id: ID_HUGO, persona_id: MATEO.id, rol: "admin", quien: "persona", clave_nombre: null, sitio: "trabajo.render", texto: "ffmpeg no encontrado", codigo: null, arreglado_en: null, creado_en: "2026-12-15T10:00:00Z" });
+  doble.poner("error_app", { id: "01E2", cliente_id: ID_CRIS, persona_id: FERNANDO.id, rol: "superadmin", quien: "claude_mcp", clave_nombre: "Claude de Fernando", sitio: "zernio.publicar", texto: "429", codigo: null, arreglado_en: "2026-12-15T12:00:00Z", creado_en: "2026-12-15T11:00:00Z" });
 });
 
 afterEach(() => {
@@ -112,6 +112,20 @@ describe("Errores en modo central", () => {
     expect(lista[1]).toMatchObject({ sitio: "trabajo.render", texto: "ffmpeg no encontrado", veces: 1, arreglado_en: null, persona_nombre: "mateo", cliente_nombre: "Hugo · Digital Guidance" });
     const p = await (await errores.GET(peticion("GET", "/api/errores?estado=pendientes", { cookie }))).json();
     expect(p.errores.map((e: { id: string }) => e.id)).toEqual(["01E1"]);
+  });
+
+  it("C6: cada error lleva Rol y Quién (canal y clave) como Logs, tal como los fijó el servidor", async () => {
+    const { cookie } = await entrarComo(FERNANDO);
+    const { errores: lista } = await (await errores.GET(peticion("GET", "/api/errores", { cookie }))).json();
+    expect(lista[0]).toMatchObject({ id: "01E2", persona_id: FERNANDO.id, persona_nombre: "fernando", rol: "superadmin", quien: "claude_mcp", clave_nombre: "Claude de Fernando", cliente_nombre: "Fernando" });
+    expect(lista[1]).toMatchObject({ id: "01E1", persona_id: MATEO.id, rol: "admin", quien: "persona", clave_nombre: null });
+  });
+
+  it("C6: una fila vieja sin quien sale como «persona» y sin rol", async () => {
+    doble.poner("error_app", { id: "01E3", cliente_id: ID_HUGO, persona_id: MATEO.id, sitio: "x", texto: "viejo", codigo: null, arreglado_en: null, creado_en: "2026-12-15T13:00:00Z" });
+    const { cookie } = await entrarComo(FERNANDO);
+    const { errores: lista } = await (await errores.GET(peticion("GET", "/api/errores", { cookie }))).json();
+    expect(lista[0]).toMatchObject({ id: "01E3", rol: null, quien: "persona", clave_nombre: null });
   });
 
   it("«Marcar arreglado» lo marca en el central; un id que no existe, 404", async () => {
