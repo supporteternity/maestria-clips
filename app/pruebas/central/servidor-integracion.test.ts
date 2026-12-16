@@ -80,7 +80,9 @@ describe.skipIf(!URL_CENTRAL || !ANON || !VACIO_PERMITIDO)("Preparar contra el S
     expect("filas" in tablas && (tablas.filas[0] as { n: number }).n).toBe(5);
     // Algún trozo fue más pequeño que la migración entera: se troceó de verdad.
     expect(api.estado.sql.some((s) => !s.startsWith("begin;") && s.includes("create policy"))).toBe(true);
-  });
+    // Aplica todas las migraciones troceadas contra Postgres de verdad: con el Mac cargado pasa de los 30 s de serie
+    // (en todas.sh se vio 30,4 s y el caso siguiente caía en cadena).
+  }, 180_000);
 
   it("preparar otra vez no manda nada que cambie el proyecto", async () => {
     const antes = api.escrituras().length;

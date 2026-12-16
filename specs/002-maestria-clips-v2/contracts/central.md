@@ -269,6 +269,40 @@ lo da la app de ese equipo. La herramienta lo dice en su descripción y en `avis
 Permiso: `leer_metricas` (rol: `ver_metricas`, todos). Es la herramienta más parecida (`metricas` lee la misma tabla
 `publicacion`) y no cambia nada; `publicar` sería pedir más de lo que hace falta para mirar.
 
+### Ganadores de MaesTrials (C3, `20261220000100_ganadores.sql`)
+
+Fuente de verdad: `central/pruebas/ganadores.test.ts`. Antes solo estaban en la base local de cada equipo.
+
+- **Tabla `ganador`** (los marcados a mano): `id` (ULID que manda la app), `cliente_id`, `publicacion_id`,
+  `huella_dhash` (la de la publicación), `persona_id` (quién lo marcó), `marcado_en`, `creado_en`, `eliminado_en`.
+  Único `(cliente_id, huella_dhash)` entre los vivos: el mismo vídeo exacto no se marca dos veces (23505); los
+  parecidos los evita la app antes de insertar.
+  - RLS leer: si quien llama ve su publicación (la RLS de `publicacion` pone el alcance).
+  - RLS crear: `persona_id = auth.uid()`, con rol en el cliente y no `usuario`, y la publicación (que debe verse) es de
+    ese cliente, no está borrada y tiene esa huella. Si no, 42501. Sin update ni delete para `authenticated`.
+- **`ganadores(cliente, ahora default now()) → jsonb`** (security invoker): `{ p80, medidas, minimo: 5, horas: 48,
+  umbral_pegando, publicaciones: [...], manuales: [...] }`.
+  - `p80` y `medidas` salen de `ganadores_p80` con **todo** el cliente: P80 por rango más cercano
+    (`percentile_disc(0.8)`) de la última lectura de las publicaciones `publicada`, no borradas y con ≥ 48 h; `null`
+    si hay menos de 5. Sin rol en el cliente: 42501.
+  - `publicaciones`: las que quien llama ve (clipper: las suyas; director, admin, superadmin y usuario: todo el
+    cliente), no borradas: `id`, `persona_id`, `huella_dhash`, `estado`, `publicada_en`, `vistas` (última lectura o
+    null), `elegible` (entra en el P80), `ganadora_p80` (elegible, ≥ P80 y > 0) y `pegando` (alguna lectura de sus
+    primeras 24 h con más de `umbral_pegando` de `ajuste_global`). Orden: publicadas primero y la más reciente.
+  - `manuales`: los de `ganador` no borrados que ve: `id`, `publicacion_id`, `huella_dhash`, `persona_id`, `marcado_en`.
+  - «Una por vídeo» (huellas dHash parecidas) no se hace en SQL: la app agrupa con `agruparGanadores`
+    (`app/src/lib/metricas.ts`), la misma regla que en local.
+- **`ganadores_p80(cliente, ahora)`** (security definer, de apoyo): `(p80, medidas)` con todo el cliente.
+- **App**: en modo central, `GET /api/ganadores` llama a `ganadores` y devuelve lo mismo que en local (`ganadores`,
+  `p80`, `aviso`, `aviso_en`, `pegando`, `umbral_pegando`); si el central no responde, la lista local. `POST
+  /api/ganadores` inserta en `ganador` (404 si el central no tiene o no deja ver la publicación; 403 con 42501; 503
+  sin red). `GET /api/trials` en modo central saca su columna «Ganadores» de la misma RPC (si no responde, los
+  locales).
+- Con el paquete T6/R5: `publicacion_leer` va con `ve_de_persona` (el admin de clippers, solo sus clippers), y
+  `ganadores` y `ganador_leer` lo siguen solos (invoker y subconsulta a `publicacion`). El P80 cuenta solo
+  `estado = 'publicada'`, como los recuentos de R5. El «pegando» de cada publicación es el de la app (más del umbral
+  en sus primeras 24 h), no el KPI de `kpis` (más del umbral en las 24 h que acaban en `hasta`).
+
 ### Desvíos de la oleada 2
 
 5. **`envio_revision.tipo`** (`trial` o `feed`, 6400): no estaba en el plan. Dice cómo se publica al aprobar y va en los

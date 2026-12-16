@@ -7,6 +7,7 @@ import * as ganadores from "@/app/api/ganadores/route";
 import { calcularGanadores, percentil, leerMetricasAhora, UMBRAL_PEGANDO } from "@/lib/metricas";
 import { guardarClave } from "@/lib/conexiones";
 import { fetchFalso } from "@/integraciones/comun/fetch-falso";
+import { crearClienteZernio } from "@/integraciones/zernio/cliente";
 import { nuevoId } from "@/lib/ulid";
 import analiticasGrabadas from "@/integraciones/zernio/grabadas/analiticas.json";
 import type Database from "better-sqlite3";
@@ -67,6 +68,22 @@ describe("métricas", () => {
     expect(l).toHaveLength(1);
     expect(l[0]).toMatchObject({ publicacion_id: buena, vistas: 14800, likes: 342, comentarios: 28, compartidos: 12, guardados: 45, retencion: null });
     expect((await (await metricas.GET(peticion("GET", `/api/metricas?publicacion=${rara}`, { cookie }))).json()).metricas).toEqual([]);
+  });
+
+  it("simulado: dos posts creados en Zernio (cada uno con su id) reciben cada uno su lectura grabada", async () => {
+    const zernio = crearClienteZernio({ simular: true });
+    const pedido = { cuentaId: "Z1", texto: "t", videoUrl: "u", trial: null, claveIdempotencia: "k" };
+    const [ida, idb] = [(await zernio.crearPublicacion(pedido)).postId!, (await zernio.crearPublicacion(pedido)).postId!];
+    expect(ida).not.toBe(idb);
+    const a = publicacion({ publicada_hace_h: 5, zernio: ida });
+    const b = publicacion({ publicada_hace_h: 4, zernio: idb });
+    const j = await (await leerAhora.POST(peticion("POST", "/api/metricas/leer-ahora", { cookie }))).json();
+    expect(j).toEqual({ lecturas: 2, sin_datos: [], actualizadas: 0, retiradas: [], a_cero: [] });
+    for (const p of [a, b]) {
+      const l = (await (await metricas.GET(peticion("GET", `/api/metricas?publicacion=${p}`, { cookie }))).json()).metricas;
+      expect(l).toHaveLength(1);
+      expect(l[0]).toMatchObject({ vistas: 14800, likes: 342, comentarios: 28, compartidos: 12, guardados: 45 });
+    }
   });
 
   it("sin simulación: sin clave no pide nada; con clave la manda por cabecera y el fallo del servicio no deja lecturas", async () => {

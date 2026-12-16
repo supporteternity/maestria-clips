@@ -8,6 +8,10 @@ import crearPost from './grabadas/crear-post.json';
 import crearPostParcial from './grabadas/crear-post-parcial.json';
 import crearPost409 from './grabadas/crear-post-409.json';
 import crearPostCarrusel from './grabadas/crear-post-carrusel.json';
+import crearPostTiktok from './grabadas/crear-post-tiktok.json';
+import crearPostYoutube from './grabadas/crear-post-youtube.json';
+import crearPostFacebook from './grabadas/crear-post-facebook.json';
+import crearPostProgramada from './grabadas/crear-post-programada.json';
 import listarPosts from './grabadas/listar-posts.json';
 import analiticas from './grabadas/analiticas.json';
 import error401 from './grabadas/error-401.json';
@@ -141,6 +145,59 @@ describe('Zernio · modo simulado', () => {
     expect(programada).toMatchObject({ estado: 'pendiente', duplicado: false });
     expect(programada.postId).toBeTruthy();
     expect((await c.crearPublicacion(base)).estado).toBe('publicada');
+  });
+
+  // Un post de Zernio, una publicación viva (índice único del central): en simulación cada post creado tiene su propio
+  // id, como en Zernio de verdad. Empieza por el id de su grabada, así lo simulado que busca por id lo reconoce.
+  describe('cada post creado tiene su propio id', () => {
+    const base = { cuentaId: '66b2e19d8c3f5a7e9d0b1c2d', texto: 't', videoUrl: 'u', trial: null, claveIdempotencia: 'k' };
+    const variantes: [string, Record<string, unknown>, string][] = [
+      ['instagram', {}, crearPost.cuerpo.post._id],
+      ['carrusel', { videoUrl: undefined, imagenes: ['https://x/1.jpg'] }, crearPostCarrusel.cuerpo.post._id],
+      ['tiktok', { plataforma: 'tiktok' }, crearPostTiktok.cuerpo.post._id],
+      ['youtube', { plataforma: 'youtube', titulo: 'T' }, crearPostYoutube.cuerpo.post._id],
+      ['facebook', { plataforma: 'facebook' }, crearPostFacebook.cuerpo.post._id],
+      ['programada', { programadaPara: '2026-12-31T18:00:00.000Z' }, crearPostProgramada.cuerpo.post._id],
+    ];
+    it.each(variantes)('%s: dos posts, dos ids distintos que empiezan por el de su grabada', async (_n, extra, grabado) => {
+      const c = crearClienteZernio({ simular: true });
+      const a = await c.crearPublicacion({ ...base, ...extra } as Parameters<typeof c.crearPublicacion>[0]);
+      const b = await c.crearPublicacion({ ...base, ...extra } as Parameters<typeof c.crearPublicacion>[0]);
+      expect(a.postId).not.toBe(b.postId);
+      for (const r of [a, b]) {
+        expect(r.postId!.startsWith(grabado)).toBe(true);
+        expect(r.postId).not.toBe(grabado);
+      }
+    });
+
+    it('GET /v1/posts/:id responde con ese mismo id', async () => {
+      const c = crearClienteZernio({ simular: true });
+      const { postId } = await c.crearPublicacion(base);
+      expect((await c.obtenerPublicacion(postId!))?._id).toBe(postId);
+    });
+
+    it('buscarPublicaciones lo encuentra con su id (y sigue dando el de la grabada tal cual)', async () => {
+      const c = crearClienteZernio({ simular: true });
+      const a = (await c.crearPublicacion(base)).postId!;
+      const b = (await c.crearPublicacion(base)).postId!;
+      const posts = await c.buscarPublicaciones({ ids: [a, b, crearPost.cuerpo.post._id, 'NO'] });
+      expect(posts.map((p) => p._id).sort()).toEqual([a, b, crearPost.cuerpo.post._id].sort());
+      expect(posts.every((p) => p.status === 'published')).toBe(true);
+    });
+
+    it('leerAnaliticas da a cada id pedido las cifras grabadas; sin ids, solo la grabada', async () => {
+      const c = crearClienteZernio({ simular: true });
+      const a = (await c.crearPublicacion(base)).postId!;
+      const b = (await c.crearPublicacion(base)).postId!;
+      const carrusel = (await c.crearPublicacion({ ...base, videoUrl: undefined, imagenes: ['https://x/1.jpg'] })).postId!;
+      const pedir = { plataforma: 'instagram', desde: '2026-12-01', hasta: '2026-12-08' };
+      const r = await c.leerAnaliticas({ ...pedir, ids: [a, b, carrusel] });
+      for (const id of [a, b]) expect(r.find((x) => x.postId === id)).toMatchObject({ vistas: 14800, likes: 342, comentarios: 28, compartidos: 12, guardados: 45 });
+      // La grabada de analíticas no trae el carrusel: como antes, sin datos.
+      expect(r.find((x) => x.postId === carrusel)).toBeUndefined();
+      expect(r.find((x) => x.postId === analiticas.cuerpo.posts[0]._id)?.vistas).toBe(14800);
+      expect((await c.leerAnaliticas(pedir)).map((x) => x.postId)).toEqual([analiticas.cuerpo.posts[0]._id]);
+    });
   });
 });
 
@@ -333,7 +390,9 @@ describe('Zernio · carrusel de imágenes (C7)', () => {
   it('modo simulado: responde con la grabada del carrusel', async () => {
     const c = crearClienteZernio({ simular: true });
     const r = await c.crearPublicacion(pedido);
-    expect(r).toMatchObject({ estado: 'publicada', postId: crearPostCarrusel.cuerpo.post._id, url: 'https://www.instagram.com/p/CAR123xyz/' });
+    expect(r).toMatchObject({ estado: 'publicada', url: 'https://www.instagram.com/p/CAR123xyz/' });
+    // Su propio id (cada post simulado tiene el suyo), que empieza por el de la grabada del carrusel.
+    expect(r.postId!.startsWith(crearPostCarrusel.cuerpo.post._id)).toBe(true);
   });
 
   it('buscarDuplicado también reconoce un carrusel por sus imágenes (todas)', async () => {

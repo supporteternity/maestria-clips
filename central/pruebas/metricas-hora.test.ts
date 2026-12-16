@@ -18,6 +18,7 @@ const PUB_MATEO = '01JPUBHUGOMATEO000000000';
 const PUB_LUCIA = '01JPUBHUGOLUCIA000000000';
 const PUB_ANA = '01JPUBCRISANA0000000000';
 const POST = analiticasGrabadas.cuerpo.posts[0]._id;
+const POST_LUCIA = analiticasGrabadas.cuerpo.posts[0].latePostId;
 const PUERTO = 4466; // el puerto del agente 66
 const CARPETA_CENTRAL = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FUNCION = join(CARPETA_CENTRAL, 'supabase', 'functions', 'metricas-hora', 'index.ts');
@@ -56,8 +57,13 @@ beforeAll(async () => {
     const { error } = await (await entrarComo(email)).rpc('guardar_clave_zernio', { clave: `clave-simulada-${email}` });
     if (error) throw new Error(error.message);
   }
-  const { error } = await clienteServicio().from('publicacion').update({ zernio_post_id: POST }).in('id', [PUB_MATEO, PUB_LUCIA, PUB_ANA]);
-  if (error) throw new Error(error.message);
+  // Un post de Zernio, una publicación viva (20261218002100): cada una con su id. Mateo con el _id del post grabado y
+  // Lucía con su latePostId (el lector acepta los dos), así la respuesta grabada (también con MCLIPS_SIMULAR=1) les da
+  // métrica a los dos. Ana no tiene clave: su id da igual.
+  for (const [id, post] of [[PUB_MATEO, POST], [PUB_LUCIA, POST_LUCIA], [PUB_ANA, `${POST}-ana`]]) {
+    const { error } = await clienteServicio().from('publicacion').update({ zernio_post_id: post }).eq('id', id);
+    if (error) throw new Error(error.message);
+  }
 });
 
 // La semilla no trae métricas: lo que escriben aquí la función y el cron se quita al acabar, para no cambiar los números

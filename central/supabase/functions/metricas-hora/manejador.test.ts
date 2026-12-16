@@ -79,3 +79,32 @@ Deno.test('sin SUPABASE_URL o sin clave de servicio, 500 claro', async () => {
   const r = await crearManejador({ env: {}, fetch: mundo().f })(new Request('http://f/', { method: 'POST', headers: { Authorization: 'Bearer x' } }));
   igual(r.status, 500);
 });
+
+Deno.test('con MCLIPS_SIMULAR=1 cada post simulado («<id de la grabada>~…») recibe su analítica con su propio id', async () => {
+  // Un post de Zernio, una publicación viva (20261218002100): en simulación cada publicación tiene su propio id, que
+  // empieza por el de la grabada (_id o latePostId). Uno que no es de la grabada no recibe nada, como antes.
+  const LATE = analiticasGrabadas.cuerpo.posts[0].latePostId;
+  const pubs = [
+    ['PUB-1', `${POST}~a1`],
+    ['PUB-2', `${POST}~b2`],
+    ['PUB-3', `${LATE}~c3`],
+    ['PUB-4', 'otro~d4'],
+  ];
+  const metricas: { publicacion_id: string; vistas: number }[] = [];
+  const f = (async (entrada: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(entrada));
+    if (url.hostname === 'zernio.com') throw new Error('no debe salir a Zernio');
+    if (url.pathname === '/rest/v1/publicacion' && (init?.method ?? 'GET') === 'GET') {
+      if (url.searchParams.get('estado') !== 'eq.publicada') return Response.json([]);
+      return Response.json(pubs.map(([id, z]) => ({ id, cliente_id: 'C', persona_id: 'P', zernio_post_id: z, publicada_en: '2026-12-10T00:00:00Z', cuenta_social: { red: 'instagram' } })));
+    }
+    if (url.pathname === '/rest/v1/rpc/leer_clave_zernio') return Response.json('clave');
+    if (url.pathname === '/rest/v1/metrica') metricas.push(...[JSON.parse(String(init?.body))].flat());
+    return new Response(null, { status: 201 });
+  }) as typeof fetch;
+  const r = await crearManejador({ env: env({ MCLIPS_SIMULAR: '1' }), fetch: f })(
+    new Request('http://f/', { method: 'POST', headers: { Authorization: `Bearer ${SERVICIO}` } }),
+  );
+  igual((await r.json()).leidas, 3);
+  igual(metricas.map((m) => [m.publicacion_id, m.vistas]).sort(), [['PUB-1', 14800], ['PUB-2', 14800], ['PUB-3', 14800]]);
+});

@@ -24,9 +24,26 @@ export const ID_POST_PROGRAMADO_SIMULADO = crearPostProgramada.cuerpo.post._id;
  *  buscarPublicaciones sepa por sí solo si ya salió. Solo lo crea y lo lee el cliente simulado. */
 const SEPARADOR_PROGRAMADA = '@';
 function horaDeProgramadaSimulada(id: string): number | null {
-  if (!id.startsWith(ID_POST_PROGRAMADO_SIMULADO + SEPARADOR_PROGRAMADA)) return null;
-  const t = Date.parse(id.slice(ID_POST_PROGRAMADO_SIMULADO.length + 1));
+  const base = baseDeIdSimulado(id);
+  if (!base.startsWith(ID_POST_PROGRAMADO_SIMULADO + SEPARADOR_PROGRAMADA)) return null;
+  const t = Date.parse(base.slice(ID_POST_PROGRAMADO_SIMULADO.length + 1));
   return Number.isFinite(t) ? t : null;
+}
+
+/**
+ * Modo simulado: cada post creado lleva su propio id, «<id de la grabada>~<sufijo único>», como en Zernio de verdad
+ * (un post de Zernio, una publicación viva: índice único del central, 20261218002100). Lo simulado que busca por id
+ * (GET /v1/posts/:id, la lista, las analíticas) reconoce la grabada por lo que va antes de «~». La lectura horaria
+ * simulada del central (functions/metricas-hora/manejador.ts) sigue la misma regla.
+ */
+export const SEPARADOR_ID_SIMULADO = '~';
+function idSimulado(base: string): string {
+  return `${base}${SEPARADOR_ID_SIMULADO}${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+}
+/** El id de la grabada de un id simulado (el mismo id si no lo es). */
+export function baseDeIdSimulado(id: string): string {
+  const i = id.indexOf(SEPARADOR_ID_SIMULADO);
+  return i < 0 ? id : id.slice(0, i);
 }
 
 const GRABADAS: Record<string, Grabada> = {
@@ -270,9 +287,11 @@ export function crearClienteZernio(o: OpcionesZernio = {}) {
     else if (post.status === 'published') estado = 'publicada';
     else estado = 'pendiente'; // scheduled, draft, pending_approval
     // H43, solo en simulación: la grabada de una programada trae siempre el mismo id; se le añade su hora.
-    const postId = simular && p.programadaPara && post._id === ID_POST_PROGRAMADO_SIMULADO && Number.isFinite(Date.parse(p.programadaPara))
+    const grabado = simular && p.programadaPara && post._id === ID_POST_PROGRAMADO_SIMULADO && Number.isFinite(Date.parse(p.programadaPara))
       ? `${ID_POST_PROGRAMADO_SIMULADO}${SEPARADOR_PROGRAMADA}${new Date(p.programadaPara).toISOString()}`
       : txt(post._id);
+    // Solo en simulación: la grabada trae siempre el mismo id; cada post creado recibe el suyo.
+    const postId = simular && grabado ? idSimulado(grabado) : grabado;
     return {
       postId,
       estado,
@@ -357,6 +376,14 @@ export function crearClienteZernio(o: OpcionesZernio = {}) {
       const { posts, paginas } = await listarPublicaciones({ pagina, limite: 50 });
       for (const p of posts) {
         if (faltan.delete(p._id)) halladas.push(p);
+        // Simulado: los posts creados llevan el id de su grabada más un sufijo; se devuelven con su propio id.
+        if (simular) {
+          for (const id of [...faltan]) {
+            if (baseDeIdSimulado(id) !== p._id) continue;
+            faltan.delete(id);
+            halladas.push({ ...structuredClone(p), _id: id });
+          }
+        }
       }
       if (!posts.length || paginas === null || pagina >= paginas) break;
     }
@@ -368,7 +395,9 @@ export function crearClienteZernio(o: OpcionesZernio = {}) {
     try {
       const r = await peticion({ metodo: 'GET', ruta: `/v1/posts/${encodeURIComponent(id)}`, claveGrabada: 'GET /v1/posts/:id' });
       const post = (r.cuerpo as { post?: PostZernio })?.post;
-      return post && typeof post === 'object' ? post : null;
+      if (!post || typeof post !== 'object') return null;
+      // Simulado: la grabada trae siempre el mismo id; responde con el que se pidió, como Zernio.
+      return simular ? { ...post, _id: id } : post;
     } catch (e) {
       if (e instanceof ErrorIntegracion && e.status === 404) return null;
       throw e;
@@ -390,13 +419,25 @@ export function crearClienteZernio(o: OpcionesZernio = {}) {
     return n === null || n < 0 ? null : { seguidores: n, actualizado_en: txt(c?.followersLastUpdated) };
   }
 
-  async function leerAnaliticas(a: { plataforma: string; desde: string; hasta: string; perfilId?: string; pagina?: number }): Promise<AnaliticaPost[]> {
+  /**
+   * GET /v1/analytics. `ids` solo cuenta en modo simulado: la grabada trae un solo post, y cada id pedido que sea de un
+   * post simulado de esa grabada («<_id o latePostId>~…») recibe sus mismas cifras con su propio id (en la primera página).
+   */
+  async function leerAnaliticas(a: { plataforma: string; desde: string; hasta: string; perfilId?: string; pagina?: number; ids?: string[] }): Promise<AnaliticaPost[]> {
     const r = await peticion({
       metodo: 'GET',
       ruta: '/v1/analytics',
       query: { platform: a.plataforma, fromDate: a.desde, toDate: a.hasta, profileId: a.perfilId, page: a.pagina },
     });
-    const posts = ((r.cuerpo as { posts?: unknown[] })?.posts ?? []) as Record<string, unknown>[];
+    let posts = ((r.cuerpo as { posts?: unknown[] })?.posts ?? []) as Record<string, unknown>[];
+    if (simular && a.ids?.length && (a.pagina ?? 1) === 1) {
+      const copias = a.ids.flatMap((id) => {
+        const base = baseDeIdSimulado(id);
+        const p = base !== id && posts.find((x) => x._id === base || (x.latePostId != null && x.latePostId === base));
+        return p ? [{ ...p, _id: id, latePostId: null }] : [];
+      });
+      posts = [...posts, ...copias];
+    }
     return posts.map((p) => {
       const m = (p.analytics ?? {}) as Record<string, unknown>;
       return {

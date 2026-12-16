@@ -190,6 +190,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"enlace_acceso": {
+                  Row: {
+                    "cliente_id": string,"codigo": string,"creado_en": string,"creado_por": string | null,"eliminado_en": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cliente_id": string,"codigo"?: string,"creado_en"?: string,"creado_por"?: string | null,"eliminado_en"?: string | null
+                  }
+                  Update: {
+                    "cliente_id"?: string,"codigo"?: string,"creado_en"?: string,"creado_por"?: string | null,"eliminado_en"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "enlace_acceso_cliente_id_fkey"
+      columns: ["cliente_id"]
+isOneToOne: false
+      referencedRelation: "cliente"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "enlace_acceso_creado_por_fkey"
+      columns: ["creado_por"]
+isOneToOne: false
+      referencedRelation: "persona"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"envio_revision": {
                   Row: {
                     "cliente_id": string,"clipper_id": string,"comentario": string | null,"creado_en": string,"cuenta_social_id": string,"eliminado_en": string | null,"enlace_drive": string,"estado": string,"id": string,"revisado_en": string | null,"revisado_por": string | null,"tipo": string,"version_ids": (string)[]
@@ -303,6 +329,38 @@ isOneToOne: false
       columns: ["persona_id"]
 isOneToOne: false
       referencedRelation: "persona"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ganador": {
+                  Row: {
+                    "cliente_id": string,"creado_en": string,"eliminado_en": string | null,"huella_dhash": string,"id": string,"marcado_en": string,"persona_id": string,"publicacion_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cliente_id": string,"creado_en"?: string,"eliminado_en"?: string | null,"huella_dhash": string,"id"?: string,"marcado_en"?: string,"persona_id": string,"publicacion_id": string
+                  }
+                  Update: {
+                    "cliente_id"?: string,"creado_en"?: string,"eliminado_en"?: string | null,"huella_dhash"?: string,"id"?: string,"marcado_en"?: string,"persona_id"?: string,"publicacion_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ganador_cliente_id_fkey"
+      columns: ["cliente_id"]
+isOneToOne: false
+      referencedRelation: "cliente"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ganador_persona_id_fkey"
+      columns: ["persona_id"]
+isOneToOne: false
+      referencedRelation: "persona"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ganador_publicacion_id_fkey"
+      columns: ["publicacion_id"]
+isOneToOne: false
+      referencedRelation: "publicacion"
       referencedColumns: ["id"]
     }
                   ]
@@ -597,6 +655,9 @@ isOneToOne: false
 "cerrar_mes":
 { Args: { "mes": string }; Returns: undefined
                            },
+"cliente_de_enlace":
+{ Args: { "codigo": string }; Returns: string
+                           },
 "comprobar_rol_dado":
 { Args: { "cliente": string,"rol": string }; Returns: undefined
                            },
@@ -617,6 +678,9 @@ isOneToOne: false
                            },
 "en_prueba_en":
 { Args: { "cliente": string }; Returns: boolean
+                           },
+"enlace_pedir_acceso":
+{ Args: { "cliente": string }; Returns: string
                            },
 "envio_para_revisar":
 { Args: { "envio": string }; Returns: {
@@ -643,12 +707,23 @@ isOneToOne: false
 "es_superadmin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"estado_pedir_acceso":
+{ Args: { "codigo": string,"email": string }; Returns: string
+                           },
 "fijar_destino_metricas":
 { Args: { "clave": string,"url": string }; Returns: undefined
                            },
 "ganado_en":
 { Args: { "cliente": string,"desde": string,"hasta": string }; Returns: {
               "cliente_id": string,"comentarios": number,"compartidos": number,"cuenta_social_id": string,"likes": number,"persona_id": string,"publicacion_id": string,"publicada_en": string,"tipo": string,"vistas": number
+            }[]
+                           },
+"ganadores":
+{ Args: { "ahora"?: string,"cliente": string }; Returns: Json
+                           },
+"ganadores_p80":
+{ Args: { "ahora"?: string,"cliente": string }; Returns: {
+              "medidas": number,"p80": number
             }[]
                            },
 "gestiona_algun_cliente":
@@ -695,6 +770,9 @@ isOneToOne: false
                            },
 "pasar_al_feed":
 { Args: { "publicacion": string }; Returns: string
+                           },
+"pedir_acceso":
+{ Args: { "codigo": string,"email": string,"nombre": string }; Returns: undefined
                            },
 "pedir_cambios":
 { Args: { "comentario": string,"envio": string }; Returns: undefined

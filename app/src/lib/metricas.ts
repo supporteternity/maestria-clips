@@ -62,7 +62,7 @@ export async function leerMetricasAhora(
   const posts = await conIntegracion(db, ids, "metricas.leer", async () => {
     const todas: AnaliticaPost[] = [];
     for (let pagina = 1; pagina <= MAX_PAGINAS_ANALITICAS; pagina++) {
-      const lote = await zernio.leerAnaliticas({ plataforma: "instagram", desde: desde.slice(0, 10), hasta: ahora.toISOString().slice(0, 10), pagina });
+      const lote = await zernio.leerAnaliticas({ plataforma: "instagram", desde: desde.slice(0, 10), hasta: ahora.toISOString().slice(0, 10), pagina, ids: pubs.map((p) => p.zernio_post_id) });
       todas.push(...lote);
       if (lote.length < POR_PAGINA_ANALITICAS) return todas;
     }
@@ -248,38 +248,77 @@ export function calcularGanadores(
   const medidas = pubs.filter((p) => ultimas.has(p.id)).map((p) => ({ ...p, vistas: ultimas.get(p.id)!.vistas as number }));
   const umbral_pegando = umbralPegando(db, marca_id);
   const pegando = pegandoPublicaciones(db, marca_id, umbral_pegando);
-  const ganadores: GanadorPublico[] = [];
   let p80: number | null = null;
-  let aviso: string | null = null;
-  let aviso_en: string | null = null; // regla 32: el mismo aviso en inglés
+  let candidatas: { id: string; huella_dhash: string; vistas: number }[] = [];
   if (medidas.length >= MINIMO_PARA_P80) {
-    p80 = percentil(medidas.map((m) => m.vistas), 80);
-    for (const m of medidas) {
-      if (!(m.vistas >= p80 && m.vistas > 0 && m.huella_dhash)) continue;
-      // Regla 44: otra publicación del mismo vídeo no es otro ganador; la de más vistas lo representa.
-      const ya = ganadores.find((g) => mismoVideo(g.huella_dhash, m.huella_dhash));
-      if (!ya) ganadores.push({ publicacion_id: m.id, huella_dhash: m.huella_dhash, motivo: "p80", vistas: m.vistas, pegando: false, publicaciones: [] });
-      else if (m.vistas > (ya.vistas ?? 0)) Object.assign(ya, { publicacion_id: m.id, huella_dhash: m.huella_dhash, vistas: m.vistas });
-    }
-  } else {
-    aviso = `Hacen falta al menos ${MINIMO_PARA_P80} publicaciones con ${HORAS_MINIMAS_GANADOR} horas y métricas para calcular el 20 % mejor (hay ${medidas.length}).`;
-    aviso_en = `At least ${MINIMO_PARA_P80} posts that are ${HORAS_MINIMAS_GANADOR} hours old and have metrics are needed to work out the top 20% (there are ${medidas.length}).`;
+    const corte = percentil(medidas.map((m) => m.vistas), 80);
+    p80 = corte;
+    candidatas = medidas.filter((m): m is typeof m & { huella_dhash: string } => m.vistas >= corte && m.vistas > 0 && !!m.huella_dhash);
   }
-  const todas = publicacionesConHuella(db, marca_id);
-  for (const g of db.prepare("SELECT huella_dhash FROM ganador WHERE marca_id = ? AND motivo = 'manual' AND eliminado_en IS NULL").all(marca_id) as { huella_dhash: string }[]) {
-    if (ganadores.some((x) => mismoVideo(x.huella_dhash, g.huella_dhash))) continue;
+  const manuales = (db.prepare("SELECT huella_dhash FROM ganador WHERE marca_id = ? AND motivo = 'manual' AND eliminado_en IS NULL").all(marca_id) as { huella_dhash: string }[]).map((g) => g.huella_dhash);
+  const ganadores = agruparGanadores({
+    candidatas,
+    elegibles: pubs,
+    todas: publicacionesConHuella(db, marca_id),
+    manuales,
+    vistasDe: (id) => ultimas.get(id)?.vistas ?? null,
+    pegando,
+  });
+  return { ganadores, p80, ...avisoGanadores(p80, medidas.length), pegando: [...pegando], umbral_pegando };
+}
+
+/** El aviso (regla 32: en español y en inglés) cuando no hay bastantes publicaciones para el P80; null si las hay. */
+export function avisoGanadores(p80: number | null, medidas: number): { aviso: string | null; aviso_en: string | null } {
+  if (p80 !== null) return { aviso: null, aviso_en: null };
+  return {
+    aviso: `Hacen falta al menos ${MINIMO_PARA_P80} publicaciones con ${HORAS_MINIMAS_GANADOR} horas y métricas para calcular el 20 % mejor (hay ${medidas}).`,
+    aviso_en: `At least ${MINIMO_PARA_P80} posts that are ${HORAS_MINIMAS_GANADOR} hours old and have metrics are needed to work out the top 20% (there are ${medidas}).`,
+  };
+}
+
+export interface EntradaGanadores {
+  /** Las publicaciones que llegan al P80 (vistas ≥ P80 y > 0, con huella). */
+  candidatas: { id: string; huella_dhash: string; vistas: number }[];
+  /** Las publicadas con 48 h (con o sin lectura): las primeras donde buscar la publicación de un manual. */
+  elegibles: { id: string; huella_dhash: string | null }[];
+  /** Todas las no borradas con huella, primero las publicadas y la más reciente (para reunir las de cada vídeo). */
+  todas: { id: string; huella_dhash: string }[];
+  /** Huellas de los marcados a mano (no borrados). */
+  manuales: string[];
+  vistasDe: (publicacion_id: string) => number | null;
+  pegando: Set<string>;
+}
+
+/**
+ * Una fila por vídeo (regla 44): las candidatas del mismo vídeo (huella igual o parecida) son un ganador, el de más
+ * vistas; luego los manuales de otros vídeos; y a cada ganador, todas sus publicaciones y si alguna va «pegando».
+ * La usan el modo local (calcularGanadores) y el central (lib/central/ganadores.ts): el parecido no se hace en SQL.
+ */
+export function agruparGanadores(e: EntradaGanadores): GanadorPublico[] {
+  const ganadores: GanadorPublico[] = [];
+  for (const m of e.candidatas) {
+    // Regla 44: otra publicación del mismo vídeo no es otro ganador; la de más vistas lo representa.
+    const ya = ganadores.find((g) => mismoVideo(g.huella_dhash, m.huella_dhash));
+    if (!ya) ganadores.push({ publicacion_id: m.id, huella_dhash: m.huella_dhash, motivo: "p80", vistas: m.vistas, pegando: false, publicaciones: [] });
+    else if (m.vistas > (ya.vistas ?? 0)) Object.assign(ya, { publicacion_id: m.id, huella_dhash: m.huella_dhash, vistas: m.vistas });
+  }
+  for (const huella of e.manuales) {
+    if (ganadores.some((x) => mismoVideo(x.huella_dhash, huella))) continue;
     // A6: si su publicación aún no tiene 48 h (o no está en el cálculo), se busca igualmente para unirla a su fila.
-    const pub = pubs.find((p) => mismoVideo(p.huella_dhash, g.huella_dhash)) ?? todas.find((p) => mismoVideo(p.huella_dhash, g.huella_dhash));
-    ganadores.push({ publicacion_id: pub?.id ?? null, huella_dhash: g.huella_dhash, motivo: "manual", vistas: pub ? (ultimas.get(pub.id)?.vistas ?? null) : null, pegando: false, publicaciones: [] });
+    const pub = e.elegibles.find((p) => mismoVideo(p.huella_dhash, huella)) ?? e.todas.find((p) => mismoVideo(p.huella_dhash, huella));
+    ganadores.push({ publicacion_id: pub?.id ?? null, huella_dhash: huella, motivo: "manual", vistas: pub ? e.vistasDe(pub.id) : null, pegando: false, publicaciones: [] });
   }
   for (const g of ganadores) {
-    const delVideo = todas.filter((p) => mismoVideo(p.huella_dhash, g.huella_dhash)).map((p) => p.id);
+    const delVideo = e.todas.filter((p) => mismoVideo(p.huella_dhash, g.huella_dhash)).map((p) => p.id);
     if (g.publicacion_id && !delVideo.includes(g.publicacion_id)) delVideo.unshift(g.publicacion_id);
     g.publicaciones = delVideo;
-    g.pegando = delVideo.some((id) => pegando.has(id));
+    g.pegando = delVideo.some((id) => e.pegando.has(id));
   }
-  return { ganadores, p80, aviso, aviso_en, pegando: [...pegando], umbral_pegando };
+  return ganadores;
 }
+
+/** ¿Es el mismo vídeo? (para lib/central/ganadores.ts, que no marca dos veces el mismo). */
+export const esMismoVideo = mismoVideo;
 
 export function marcarGanadorManual(db: Database.Database, ids: { marca_id: string; persona_id: string }, publicacion_id: unknown): GanadorPublico {
   if (typeof publicacion_id !== "string" || !publicacion_id.trim()) throw new ErrorApiLocal("datos_invalidos", "Indica la publicación que quieres marcar como ganadora.", 400, {

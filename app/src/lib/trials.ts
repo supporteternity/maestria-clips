@@ -6,6 +6,7 @@ import { ErrorApiLocal } from "./api";
 import { ahoraIso } from "./fechas";
 import { calcularGanadores } from "./metricas";
 import { crearClienteCentral } from "./central/cliente";
+import { leerGanadoresCentral } from "./central/ganadores";
 
 export interface FilaTrial {
   publicacion_id: string;
@@ -136,7 +137,7 @@ interface FilaCentral {
 /**
  * /trials en modo central: «Trials activos» son los Trial publicados del cliente en el central que no están en el feed
  * (también los de otros equipos y clippers), más los locales que aún no han subido. Lo del central manda (al_feed_en y
- * lectura). Ganadores, como en local. Si el central no responde, la lista local tal cual.
+ * lectura). Ganadores, del central (C3); si no los da, los locales. Si el central no responde, la lista local tal cual.
  */
 export async function listarTrialsCentral(db: Database.Database, marca_id: string, token: string, ahora: Date = new Date()): Promise<ListaTrials> {
   const local = listarTrials(db, marca_id, ahora);
@@ -164,16 +165,14 @@ export async function listarTrialsCentral(db: Database.Database, marca_id: strin
     (db.prepare("SELECT id, gancho, descripcion, formato FROM version WHERE marca_id = ?").all(marca_id) as { id: string; gancho: string | null; descripcion: string | null; formato: string | null }[]).map((v) => [v.id, v]),
   );
   const delCentral = new Set(filas.map((f) => f.id));
-  const activos: FilaTrial[] = [];
-  for (const f of filas) {
-    if (f.al_feed_en) continue;
-    const ya = porId.get(f.id);
+  const enFila = (f: FilaCentral): FilaTrial => {
+    const ya = porId.get(f.id) ?? local.ganadores.find((g) => g.publicacion_id === f.id);
     const m = f.metrica?.[0];
     const v = f.version_id ? versiones.get(f.version_id) : undefined;
     const vistas = m?.vistas ?? ya?.vistas ?? null;
     // Pegando: lo que diga lo local; si no, más vistas que el umbral leídas en sus primeras 24 h.
     const en24 = !!(m && f.publicada_en && Date.parse(m.leida_en) - Date.parse(f.publicada_en) <= 24 * 3600_000);
-    activos.push({
+    return {
       publicacion_id: f.id,
       version_id: f.version_id,
       titulo: ya?.titulo ?? titulo({ gancho: v?.gancho ?? null, descripcion: v?.descripcion ?? null, formato: v?.formato ?? null } as FilaBase),
@@ -185,14 +184,32 @@ export async function listarTrialsCentral(db: Database.Database, marca_id: strin
       compartidos: m?.compartidos ?? ya?.compartidos ?? null,
       comentarios: m?.comentarios ?? ya?.comentarios ?? null,
       pegando: (ya?.pegando ?? false) || (en24 && (vistas ?? 0) > umbral),
-      al_feed_en: null,
-    });
-  }
+      al_feed_en: f.al_feed_en,
+    };
+  };
+  const activos: FilaTrial[] = filas.filter((f) => !f.al_feed_en).map(enFila);
   // Las locales que el central aún no tiene (la bandeja no las ha subido) siguen.
   for (const f of local.activos) if (!delCentral.has(f.publicacion_id)) activos.push(f);
   activos.sort((a, b) => (b.publicada_en ?? "").localeCompare(a.publicada_en ?? "") || b.publicacion_id.localeCompare(a.publicacion_id));
   const enFeed = new Map(filas.filter((f) => f.al_feed_en).map((f) => [f.id, f.al_feed_en]));
-  const ganadores = local.ganadores.map((g) => (enFeed.has(g.publicacion_id) ? { ...g, al_feed_en: enFeed.get(g.publicacion_id)! } : g));
+  let ganadores = local.ganadores.map((g) => (enFeed.has(g.publicacion_id) ? { ...g, al_feed_en: enFeed.get(g.publicacion_id)! } : g));
+  // C3: los ganadores salen del central (ganadores(cliente), con el alcance del rol): el director ve los de sus
+  // clippers aunque se publicaran en otro equipo. Se enseñan los Trial que el central da (o, si no, la fila local).
+  try {
+    const delCliente = await leerGanadoresCentral(token, marca_id, ahora);
+    const filaCentral = new Map(filas.map((f) => [f.id, f]));
+    const filaLocal = new Map([...local.activos, ...local.ganadores].map((f) => [f.publicacion_id, f]));
+    ganadores = delCliente.ganadores
+      .filter((g) => g.publicacion_id && (filaCentral.has(g.publicacion_id) || filaLocal.has(g.publicacion_id)))
+      .map((g) => {
+        const c = filaCentral.get(g.publicacion_id!);
+        const base = c ? enFila(c) : filaLocal.get(g.publicacion_id!)!;
+        return { ...base, vistas: g.vistas ?? base.vistas, pegando: g.pegando };
+      })
+      .sort((a, b) => (b.vistas ?? -1) - (a.vistas ?? -1));
+  } catch (e) {
+    if (!(e instanceof ErrorApiLocal && e.codigo === "sin_conexion")) throw e;
+  }
   return { activos, ganadores, umbral_pegando: umbral };
 }
 

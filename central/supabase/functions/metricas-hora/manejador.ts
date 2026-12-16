@@ -2,24 +2,57 @@
 // Con MCLIPS_SIMULAR=1 no sale a Zernio: contesta con la respuesta grabada (pruebas y local).
 import { analiticasGrabadas } from './grabadas.ts';
 import { centralPorRest } from './central-rest.ts';
-import { leerMetricasHora } from './leer.ts';
+import { leerMetricasHora, type Central } from './leer.ts';
 
 type Entorno = Record<string, string | undefined>;
 
 /**
- * fetch que deja pasar todo menos Zernio, que recibe la respuesta grabada de GET /v1/analytics. T4: GET /v1/posts/:id
- * (una programada con la hora ya pasada) la da por publicada ahora.
+ * Modo simulado: los posts que crea la app simulada llevan su propio id, «<id de la grabada>~<sufijo>»
+ * (app/src/integraciones/zernio/cliente.ts, idSimulado), porque un post de Zernio es una sola publicación viva
+ * (índice único 20261218002100). Lo que va antes de «~» es el id de la grabada.
  */
-function conZernioSimulado(f: typeof fetch): typeof fetch {
+const SEPARADOR_ID_SIMULADO = '~';
+const baseDeIdSimulado = (id: string) => (id.includes(SEPARADOR_ID_SIMULADO) ? id.slice(0, id.indexOf(SEPARADOR_ID_SIMULADO)) : id);
+
+/**
+ * fetch que deja pasar todo menos Zernio, que recibe la respuesta grabada de GET /v1/analytics más, por cada id simulado
+ * que la función ha leído del central (`ids()`) y que es de un post de la grabada (_id o latePostId), una copia con sus
+ * mismas cifras y su propio id. T4: GET /v1/posts/:id (una programada con la hora ya pasada) la da por publicada ahora.
+ */
+function conZernioSimulado(f: typeof fetch, ids: () => Iterable<string>): typeof fetch {
   return (async (entrada: string | URL | Request, init?: RequestInit) => {
     const url = new URL(entrada instanceof Request ? entrada.url : String(entrada));
     const post = /^\/api\/v1\/posts\/([^/]+)$/.exec(url.pathname);
     if (url.hostname === 'zernio.com' && post) {
       return Response.json({ post: { _id: decodeURIComponent(post[1]), status: 'published', publishedAt: new Date().toISOString() } });
     }
-    if (url.hostname === 'zernio.com') return Response.json(analiticasGrabadas.cuerpo, { status: analiticasGrabadas.status });
+    if (url.hostname === 'zernio.com') {
+      const grabados = analiticasGrabadas.cuerpo.posts;
+      const primera = (Number(url.searchParams.get('page')) || 1) === 1;
+      const copias = primera
+        ? [...ids()].flatMap((id) => {
+          const base = baseDeIdSimulado(id);
+          const p = base !== id && grabados.find((x) => x._id === base || x.latePostId === base);
+          return p ? [{ ...p, _id: id, latePostId: null }] : [];
+        })
+        : [];
+      return Response.json({ ...analiticasGrabadas.cuerpo, posts: [...grabados, ...copias] }, { status: analiticasGrabadas.status });
+    }
     return f(entrada, init);
   }) as typeof fetch;
+}
+
+/** El central, anotando los ids de Zernio que lee (para que el Zernio simulado sepa a qué ids responder). */
+function anotandoIds(c: Central, ids: Set<string>): Central {
+  const anotar = <T extends { zernio_post_id: string }[]>(filas: T) => {
+    for (const p of filas) ids.add(p.zernio_post_id);
+    return filas;
+  };
+  return {
+    ...c,
+    publicacionesVivas: async () => anotar(await c.publicacionesVivas()),
+    ...(c.programadasVencidas ? { programadasVencidas: async (hasta: string) => anotar(await c.programadasVencidas!(hasta)) } : {}),
+  };
 }
 
 export function crearManejador(o: { env: Entorno; fetch?: typeof fetch }): (req: Request) => Promise<Response> {
@@ -31,9 +64,12 @@ export function crearManejador(o: { env: Entorno; fetch?: typeof fetch }): (req:
     const dada = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
     if (!permitidas.includes(dada)) return Response.json({ error: 'Sin permiso' }, { status: 401 });
     const base = o.fetch ?? fetch;
-    const f = o.env.MCLIPS_SIMULAR === '1' ? conZernioSimulado(base) : base;
+    const simular = o.env.MCLIPS_SIMULAR === '1';
+    const ids = new Set<string>();
+    const f = simular ? conZernioSimulado(base, () => ids) : base;
+    const rest = centralPorRest({ url, clave: servicio, fetch: base });
     try {
-      const r = await leerMetricasHora({ central: centralPorRest({ url, clave: servicio, fetch: base }), fetch: f });
+      const r = await leerMetricasHora({ central: simular ? anotandoIds(rest, ids) : rest, fetch: f });
       return Response.json(r);
     } catch (e) {
       return Response.json({ error: (e as Error).message }, { status: 502 });
