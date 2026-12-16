@@ -48,6 +48,12 @@ label.et { display: block; font-size: 12px; font-weight: 600; color: var(--texto
 /* Iconos lucide-react (llevan la clase `lucide`): 18 px como en la maqueta; .i14 para los pequeños. */
 svg.lucide { width: 18px; height: 18px; stroke-width: 1.9; flex-shrink: 0; }
 .i14 svg.lucide, svg.lucide.i14 { width: 14px; height: 14px; }
+/* D1: el <h3> de las tarjetas como en la maqueta (lo de serie del navegador, que Tailwind quita). Los que ya dicen su
+   tamaño o su peso (text-*, font-*) se quedan como estaban; titulo-seccion (components) gana igual. */
+.tarjeta h3:not([class*="text-"]):not([class*="font-"]) {
+font-size: 1.17em;
+font-weight: 700;
+}
 
 }
 

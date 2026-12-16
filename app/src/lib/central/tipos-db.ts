@@ -724,6 +724,11 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"ultimo_acceso":
+{ Args: { "personas": (string)[] }; Returns: {
+              "persona_id": string,"ultimo_acceso": string
+            }[]
+                           },
 "usar_clave_mcp":
 { Args: { "clave": string }; Returns: Json
                            },

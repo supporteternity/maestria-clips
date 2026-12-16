@@ -10,7 +10,7 @@ vi.mock("@/componentes/Idioma", async (original) => {
   return { ...real, useIdioma: () => ({ idioma: "es", cambiar: () => undefined, t: (k: ClaveTexto, v?: Record<string, string | number>) => traducir("es", k, v) }) };
 });
 
-import { ClipTabla, filtrarClippers, kpisClippers, notaCumplen, dinero } from "@/componentes/ClipLista";
+import { ClipTabla, FiltrosClippers, filtrarClippers, kpisClippers, notaCumplen, dinero } from "@/componentes/ClipLista";
 import { ClipFichaCuerpo } from "@/componentes/ClipFicha";
 import PaginaClippers from "@/app/clippers/page";
 import { es, en } from "@/i18n/v2/f3b";
@@ -36,6 +36,22 @@ describe("filtrarClippers", () => {
     expect(nombres("en_prueba")).toEqual(["Mateo"]);
     expect(nombres("con_check")).toEqual(["Lucía", "Diego"]);
     expect(nombres("bajo_meta")).toEqual(["Mateo", "Diego"]);
+  });
+});
+
+// C4 (pasada visual, 375 px): «Bajo la meta» se iba sola a una segunda línea. Las pestañas van en una línea y, si no
+// caben, se desplazan en horizontal dentro de su tarjeta.
+describe("FiltrosClippers", () => {
+  const pintar = () => renderToStaticMarkup(createElement(FiltrosClippers, { filtro: "todos", alFiltro: () => undefined }));
+  it("las cuatro pestañas, la elegida marcada", () => {
+    const h = pintar();
+    for (const f of ["todos", "en_prueba", "con_check", "bajo_meta"]) expect(h).toContain(t(`v2.f3b.filtro_${f}` as ClaveTexto));
+    expect(h).toMatch(/aria-pressed="true"[^>]*>Todos</);
+  });
+  it("en una sola línea, con desplazamiento horizontal y sin partir ninguna pestaña", () => {
+    const h = pintar();
+    expect(h).toMatch(/<div class="[^"]*subrayadas[^"]*!flex-nowrap[^"]*overflow-x-auto[^"]*"/);
+    expect((h.match(/<button[^>]*class="[^"]*shrink-0[^"]*whitespace-nowrap/g) ?? []).length).toBe(4);
   });
 });
 

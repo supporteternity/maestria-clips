@@ -17,6 +17,10 @@ export interface PersonaEquipo {
   responsable_id: string | null;
   /** El cliente de esta membresía (con «Todos los clientes», una fila por membresía); null en los superadmin. */
   cliente_id: string | null;
+  /** C4 (ampliarEquipo): nombres de todos sus clientes que quien mira puede ver. */
+  clientes?: string[];
+  /** C4 (ampliarEquipo): último inicio de sesión; null = nunca ha entrado; undefined = el central no lo sabe dar. */
+  ultimo_acceso?: string | null;
 }
 
 type ErrorSupabase = { code?: string | null; message?: string | null } | null;
@@ -63,6 +67,41 @@ export async function listarEquipo(token: string, cliente: string | null): Promi
     for (const s of supers) lista.push({ persona_id: s.id, nombre: s.nombre, email: s.email, rol: "superadmin", en_prueba: false, responsable_id: null, cliente_id: null });
   }
   return lista.sort(porNombre);
+}
+
+/** El central aún no tiene la función (PostgREST PGRST202 o Postgres 42883): central sin migrar. */
+const sinFuncion = (e: ErrorSupabase) => e?.code === "PGRST202" || e?.code === "42883";
+
+/**
+ * C4 · columnas «Clientes» y «Último acceso» de Equipo y roles: a cada persona le añade los nombres de sus clientes
+ * (los que la RLS deja ver a quien mira) y su último inicio de sesión (función ultimo_acceso del central, con la misma
+ * regla que la RLS de `persona`). Si el central aún no tiene ultimo_acceso, el último acceso queda sin dato.
+ */
+export async function ampliarEquipo(token: string, personas: PersonaEquipo[]): Promise<PersonaEquipo[]> {
+  const ids = [...new Set(personas.map((p) => p.persona_id))];
+  if (!ids.length) return [];
+  const c = crearClienteCentral(token);
+  const [membresias, mios, acceso] = await Promise.all([
+    c.from("membresia").select("persona_id, cliente_id").in("persona_id", ids).is("eliminado_en", null),
+    misClientes(token),
+    c.rpc("ultimo_acceso", { personas: ids }),
+  ]);
+  const nombres = new Map(mios.map((x) => [x.id, x.nombre]));
+  const clientesDe = new Map<string, string[]>();
+  for (const m of (comprobar(membresias) ?? []) as { persona_id: string; cliente_id: string }[]) {
+    const nombre = nombres.get(m.cliente_id);
+    if (nombre) clientesDe.set(m.persona_id, [...(clientesDe.get(m.persona_id) ?? []), nombre]);
+  }
+  let accesos: Map<string, string | null> | null = null;
+  if (!sinFuncion(acceso.error)) {
+    const filas = (comprobar(acceso) ?? []) as { persona_id: string; ultimo_acceso: string | null }[];
+    accesos = new Map(filas.map((f) => [f.persona_id, f.ultimo_acceso]));
+  }
+  return personas.map((p) => ({
+    ...p,
+    clientes: (clientesDe.get(p.persona_id) ?? []).sort((a, b) => a.localeCompare(b, "es")),
+    ultimo_acceso: accesos ? (accesos.has(p.persona_id) ? accesos.get(p.persona_id)! : undefined) : undefined,
+  }));
 }
 
 /** El rol de quien llama en ese cliente (superadmin en todos); null si no tiene acceso. */
@@ -122,22 +161,34 @@ export interface ResumenCliente {
   directores: string[];
   cuentas: number;
   clippers: number;
+  /** Vistas ganadas este mes (kpis del central, del día 1 del mes a ahora), con la RLS de quien mira. */
+  vistas_mes: number;
 }
 
-/** Tarjetas de la pantalla Clientes: nombre, directores, nº de cuentas y de clippers (lo que la RLS deja ver). */
-export async function resumenClientes(token: string): Promise<ResumenCliente[]> {
+/** Vistas ganadas por un cliente del día 1 del mes (hora de este equipo) a `ahora` (kpis del central). */
+async function vistasDelMes(token: string, cliente: string, ahora: Date): Promise<number> {
+  const desde = new Date(ahora.getFullYear(), ahora.getMonth(), 1).toISOString();
+  const d = comprobar(await crearClienteCentral(token).rpc("kpis", { cliente, desde, hasta: ahora.toISOString() })) as unknown;
+  const fila = ((Array.isArray(d) ? d[0] : d) ?? {}) as { vistas?: unknown };
+  return Number(fila.vistas ?? 0) || 0;
+}
+
+/** Tarjetas de la pantalla Clientes: nombre, directores, nº de cuentas y de clippers y vistas del mes (lo que la RLS deja ver). */
+export async function resumenClientes(token: string, ahora: Date = new Date()): Promise<ResumenCliente[]> {
   const clientes = await misClientes(token);
   if (!clientes.length) return [];
   const ids = clientes.map((x) => x.id);
   const c = crearClienteCentral(token);
   const equipo = await listarEquipo(token, null);
   const cuentas = (comprobar(await c.from("cuenta_social").select("id, cliente_id").in("cliente_id", ids).is("eliminado_en", null)) ?? []) as { cliente_id: string }[];
-  return clientes.map((cl) => ({
+  const vistas = await Promise.all(ids.map((id) => vistasDelMes(token, id, ahora)));
+  return clientes.map((cl, i) => ({
     id: cl.id,
     nombre: cl.nombre,
     directores: equipo.filter((p) => p.cliente_id === cl.id && p.rol === "director").map((p) => p.nombre),
     cuentas: cuentas.filter((x) => x.cliente_id === cl.id).length,
     clippers: equipo.filter((p) => p.cliente_id === cl.id && p.rol === "clipper").length,
+    vistas_mes: vistas[i],
   }));
 }
 

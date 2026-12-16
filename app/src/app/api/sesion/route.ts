@@ -20,7 +20,7 @@ import {
 import { registrarActividad } from "@/lib/registro";
 import { bloqueado, anotarFallo, anotarAcierto, respuestaDemasiadosIntentos } from "@/lib/intentos";
 import { modoCentral, hayCentral } from "@/lib/central/config";
-import { entrarCentral, salirCentral, personaPublicaCentral } from "@/lib/central/sesion-central";
+import { entrarCentral, salirCentral, personaPublicaCentral, nombreCentralDe } from "@/lib/central/sesion-central";
 import { clienteActivoDe } from "@/lib/central/clientes";
 
 export const runtime = "nodejs";
@@ -36,7 +36,9 @@ export async function GET(req: Request): Promise<Response> {
     const persona = token ? personaPublicaCentral(db, token) : null;
     // Oleada 2 (Tarea 0): el rol en el cliente elegido, para que la barra lateral pinte menuDe(rol). null sin cliente elegido.
     const rol = token && persona ? (clienteActivoDe(db, token)?.rol_activo ?? null) : null;
-    return ok({ modo: "central", hay_cuenta: true, sesion_abierta: !!persona, persona, rol });
+    // D1: el nombre de la persona (saludo de la cabecera en Inicio).
+    const nombre = token && persona ? await nombreCentralDe(token) : null;
+    return ok({ modo: "central", hay_cuenta: true, sesion_abierta: !!persona, persona, rol, nombre });
   }
   const id = leerSesion(tokenDe(req));
   const persona = id ? personaPublica(db, id) : null;

@@ -10,7 +10,7 @@ import { ZONA_APP } from "@/lib/fechas";
 import type { ClaveTexto, IdiomaInterfaz } from "@/i18n/textos";
 import { SelectorIdioma, useIdioma } from "./Idioma";
 import { BotonTema } from "./Tema";
-import { GRUPOS_NAVEGACION, NAVEGACION, SUELTOS, enlaceActivo, tituloDocumento, type EnlaceNav } from "./navegacion";
+import { GRUPOS_NAVEGACION, NAVEGACION, SUELTOS, claveTitulo, enlaceActivo, tituloDocumento, type EnlaceNav } from "./navegacion";
 import { enlacesDe, menuDe, type ItemMenu } from "./navegacion-v2";
 import { OnboardingV2 } from "./OnboardingV2";
 import { SelectorCliente } from "./EqClientes";
@@ -146,10 +146,14 @@ export interface EstadoCabecera {
   errores: number;
   /** Modo central (v2): el rol en el cliente elegido (GET /api/sesion); con él la barra pinta menuDe(rol). Sin él, la de la v1. */
   rol?: Rol;
+  /** D1: nombre de la persona del central (`nombre` de GET /api/sesion), para «Buenas tardes, <nombre>» en Inicio. Sin él, solo el saludo. */
+  quien?: string;
 }
 
 export async function cargarEstadoCabecera(): Promise<EstadoCabecera> {
-  const s = await llamar<{ hay_cuenta: boolean; sesion_abierta: boolean; persona?: { email?: unknown } | null; modo?: unknown; rol?: unknown }>("/api/sesion");
+  const s = await llamar<{ hay_cuenta: boolean; sesion_abierta: boolean; persona?: { email?: unknown } | null; modo?: unknown; rol?: unknown; nombre?: unknown }>(
+    "/api/sesion",
+  );
   if (s.error || (!s.datos.sesion_abierta && !s.datos.hay_cuenta)) return { sesion: false, nombre: null, email: null, errores: 0 };
   // Sin sesión, el nombre sale de GET /api/marca/publica (regla 39), que no pide sesión.
   const sesion = s.datos.sesion_abierta;
@@ -161,7 +165,8 @@ export async function cargarEstadoCabecera(): Promise<EstadoCabecera> {
   const email = sesion && typeof s.datos.persona?.email === "string" ? s.datos.persona.email : null;
   const errores = e && !e.error && Array.isArray(e.datos.errores) ? e.datos.errores.length : 0;
   const rol = sesion && s.datos.modo === "central" && ROLES.includes(s.datos.rol as Rol) ? (s.datos.rol as Rol) : undefined;
-  return rol ? { sesion, nombre, email, errores, rol } : { sesion, nombre, email, errores };
+  const quien = sesion && s.datos.modo === "central" && typeof s.datos.nombre === "string" && s.datos.nombre.trim() ? s.datos.nombre.trim() : undefined;
+  return { sesion, nombre, email, errores, ...(rol ? { rol } : {}), ...(quien ? { quien } : {}) };
 }
 
 /** Repaso visual A5: el enlace activo del menú lateral se ve entero (el menú se desplaza lo justo; la página no se mueve). */
@@ -172,6 +177,17 @@ export function verEnlaceActivo(nav: HTMLElement | null): void {
   const r = a.getBoundingClientRect();
   if (r.bottom > n.bottom) nav.scrollTop += r.bottom - n.bottom;
   else if (r.top < n.top) nav.scrollTop -= n.top - r.top;
+}
+
+/**
+ * Dónde se queda el menú lateral al cambiar de pantalla. C3: el menú del rol (v2, modo central) se queda arriba como en
+ * docs/maqueta-v2.html, para que «Inicio» se vea siempre (aunque el activo, p. ej. «Ajustes», quede por debajo); como el <nav>
+ * no se vuelve a montar entre pantallas, hay que devolverlo arriba. El de la v1 (modo local) enseña el activo (A5).
+ */
+export function colocarMenu(nav: HTMLElement | null, menuDelRol: boolean): void {
+  if (!nav) return;
+  if (menuDelRol) nav.scrollTop = 0;
+  else verEnlaceActivo(nav);
 }
 
 /** Botón «Salir» (A4): DELETE /api/sesion y a /bienvenida. Solo se pinta con la sesión abierta. */
@@ -303,9 +319,12 @@ export function CabeceraVista({
   const activo = enlaceActivo(ruta, pestana, enlaces);
   const menu = useRef<HTMLElement>(null);
   const hayMenu = !!(sesion && estado);
-  useEffect(() => verEnlaceActivo(menu.current), [activo, hayMenu]);
+  const conMenuRol = !!menuRol;
+  useEffect(() => colocarMenu(menu.current, conMenuRol), [ruta, activo, hayMenu, conMenuRol]);
   // Inicio: el saludo (F6, como la maqueta); la entrada: «Bienvenida»; el resto: el nombre de su entrada del menú.
-  const titulo = t(ruta === "/" ? saludo : ruta === "/bienvenida" ? "f6.titulo_bienvenida" : (enlaces.find((e) => e.href === activo)?.clave ?? "app.nombre"));
+  const titulo = t(ruta === "/" ? saludo : ruta === "/bienvenida" ? "f6.titulo_bienvenida" : (claveTitulo(ruta, pestana, enlaces) ?? "app.nombre"));
+  // D1: en modo central, el saludo lleva el nombre de la persona, como la maqueta v2 (no antes de saber la hora).
+  const conQuien = ruta === "/" && saludo !== "nav.bienvenida" && estado?.quien ? t("v2.d1.saludo_nombre", { saludo: titulo, nombre: estado.quien }) : titulo;
 
   // La fecha y el saludo solo en el navegador: en el servidor saldrían los del momento de compilar.
   useEffect(() => {
@@ -409,7 +428,7 @@ export function CabeceraVista({
             <div className="min-w-0 flex-1">
               <p className="fecha">{fecha}</p>
               {/* El título de la pantalla para lectores de pantalla es el <h1> de cada pantalla. */}
-              <p className="titulo" aria-hidden="true">{titulo}</p>
+              <p className="titulo" aria-hidden="true">{conQuien}</p>
             </div>
             <BotonTema />
           </header>

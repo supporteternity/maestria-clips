@@ -95,12 +95,25 @@ export function enlaceActivo(ruta: string, pestana: string | null, enlaces: Enla
 }
 
 /**
+ * La clave del nombre de la pantalla (título de la pestaña y de la cabecera). Primero el menú en uso; si la pantalla no está en
+ * él (C3: /sistema con un admin, cuyo menú v2 no la trae), la lista completa de la v1, que nombra todas las rutas de la app.
+ * Solo nombra: no marca ningún enlace del menú como activo.
+ */
+export function claveTitulo(ruta: string, pestana: string | null, enlaces: EnlaceNav[] = NAVEGACION): ClaveTexto | null {
+  for (const lista of enlaces === NAVEGACION ? [enlaces] : [enlaces, NAVEGACION]) {
+    const activo = enlaceActivo(ruta, pestana, lista);
+    const clave = lista.find((e) => e.href === activo)?.clave;
+    if (clave) return clave;
+  }
+  return null;
+}
+
+/**
  * Título de la pestaña del navegador (opción d): «<pantalla> · Maestria Clips», así VoiceOver dice en qué pantalla estás.
  * Inicio usa «Inicio» (no el saludo de la cabecera); una ruta sin entrada en el menú, solo «Maestria Clips».
  */
 export function tituloDocumento(ruta: string, pestana: string | null, t: (clave: ClaveTexto) => string, enlaces: EnlaceNav[] = NAVEGACION): string {
   const app = t("app.nombre");
-  const activo = enlaceActivo(ruta, pestana, enlaces);
-  const clave = ruta === "/bienvenida" ? "f6.titulo_bienvenida" : enlaces.find((e) => e.href === activo)?.clave;
+  const clave = ruta === "/bienvenida" ? "f6.titulo_bienvenida" : claveTitulo(ruta, pestana, enlaces);
   return clave ? `${t(clave)} · ${app}` : app;
 }

@@ -8,11 +8,36 @@ import { puede, quienPuedeInvitar } from "@/lib/permisos";
 import type { PersonaEquipo, SolicitudPendiente } from "@/lib/central/equipo";
 import type { ClienteMio } from "@/lib/central/clientes";
 import type { Rol } from "@/lib/central/tipos";
+import type { ClaveTexto } from "@/i18n/textos";
 import { useIdioma } from "./Idioma";
 import { Cargando, AvisoFallo, type Fallo } from "./Estados";
 import { VentanaF2, VentanaInvitar, claveRol } from "./EqInvitar";
 
 export type PestanaEquipo = "personas" | "solicitudes";
+
+const MIN = 60_000;
+const HORA = 60 * MIN;
+const DIA = 24 * HORA;
+
+/** «Último acceso» como la maqueta: ahora, hace 20 min, hace 2 h, ayer, hace 5 días; null = nunca; undefined = sin dato. */
+export function haceCuanto(iso: string | null | undefined, ahora: Date): { clave: ClaveTexto; n: number } {
+  if (iso === undefined) return { clave: "v2.c4.acceso_sin_dato", n: 0 };
+  if (iso === null) return { clave: "v2.c4.nunca", n: 0 };
+  const ms = ahora.getTime() - Date.parse(iso);
+  if (!Number.isFinite(ms)) return { clave: "v2.c4.acceso_sin_dato", n: 0 };
+  if (ms < MIN) return { clave: "v2.c4.ahora", n: 0 };
+  if (ms < HORA) return { clave: "v2.c4.hace_min", n: Math.floor(ms / MIN) };
+  if (ms < DIA) return { clave: "v2.c4.hace_h", n: Math.floor(ms / HORA) };
+  if (ms < 2 * DIA) return { clave: "v2.c4.ayer", n: 1 };
+  return { clave: "v2.c4.hace_dias", n: Math.floor(ms / DIA) };
+}
+
+function Acceso({ iso, ahora }: { iso: string | null | undefined; ahora: Date }) {
+  const { t } = useIdioma();
+  const h = haceCuanto(iso, ahora);
+  const texto = t(h.clave, { n: h.n });
+  return iso ? <time dateTime={iso} title={new Date(iso).toLocaleString()}>{texto}</time> : <>{texto}</>;
+}
 
 export function EquipoVista({
   rol,
@@ -25,6 +50,7 @@ export function EquipoVista({
   alEditar,
   alAprobar,
   alRechazar,
+  ahora,
 }: {
   rol: Rol;
   personas: PersonaEquipo[];
@@ -36,9 +62,12 @@ export function EquipoVista({
   alEditar: (p: PersonaEquipo) => void;
   alAprobar: (id: string, rol: Rol) => void;
   alRechazar: (id: string) => void;
+  /** Para «Último acceso» (las pruebas lo fijan); por defecto, la hora de ahora. */
+  ahora?: Date;
 }) {
   const { t } = useIdioma();
   const roles = quienPuedeInvitar(rol);
+  const [reloj] = useState(() => ahora ?? new Date());
   return (
     <>
       <div className="fila">
@@ -59,12 +88,14 @@ export function EquipoVista({
           personas.length === 0 ? (
             <p className="sub">{t("v2.f2.sin_personas")}</p>
           ) : (
-            <table className="min-w-[560px]">
+            <table className="min-w-[760px]">
               <thead>
                 <tr>
                   <th scope="col">{t("v2.f2.col_persona")}</th>
                   <th scope="col">{t("v2.f2.col_rol")}</th>
+                  <th scope="col">{t("v2.c4.col_clientes")}</th>
                   <th scope="col">{t("v2.f2.col_estado")}</th>
+                  <th scope="col">{t("v2.c4.col_acceso")}</th>
                   <th scope="col"><span className="sr-only">{t("v2.f2.editar")}</span></th>
                 </tr>
               </thead>
@@ -81,7 +112,9 @@ export function EquipoVista({
                       </div>
                     </td>
                     <td><span className={`chip ${p.rol === "superadmin" ? "" : "gris"}`}>{t(claveRol(p.rol))}</span></td>
+                    <td className="max-w-[220px] [overflow-wrap:anywhere]">{p.rol === "superadmin" ? t("v2.c4.todos") : p.clientes?.length ? p.clientes.join(", ") : <span className="sub">—</span>}</td>
                     <td>{p.rol === "clipper" ? <span className={`chip ${p.en_prueba ? "aviso" : "ok"}`}>{p.en_prueba ? t("v2.f2.en_prueba") : t("v2.f2.con_check")}</span> : <span className="sub">—</span>}</td>
+                    <td className="sub whitespace-nowrap"><Acceso iso={p.ultimo_acceso} ahora={reloj} /></td>
                     <td className="text-right">
                       {p.persona_id !== yo && p.rol !== "superadmin" && roles.includes(p.rol) && (
                         <button type="button" className="btn btn-borde btn-peq" onClick={() => alEditar(p)}>{t("v2.f2.editar")}</button>

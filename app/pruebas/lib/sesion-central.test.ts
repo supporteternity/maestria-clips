@@ -169,7 +169,7 @@ describe("/api/sesion en modo central", () => {
 
   it("GET dice modo central, sin cuenta local que crear", async () => {
     const r = await sesion.GET(peticion("GET", "/api/sesion"));
-    expect(await r.json()).toEqual({ modo: "central", hay_cuenta: true, sesion_abierta: false, persona: null, rol: null });
+    expect(await r.json()).toEqual({ modo: "central", hay_cuenta: true, sesion_abierta: false, persona: null, rol: null, nombre: null });
   });
 
   it("POST entra con Supabase (sin crear cuenta local ni clave de recuperación) y GET ve la sesión", async () => {
@@ -180,13 +180,21 @@ describe("/api/sesion en modo central", () => {
     expect(doble.llamadas.entrar).toBe(1);
     const cookie = cookieDe(r);
     const g = await sesion.GET(peticion("GET", "/api/sesion", { cookie }));
-    expect(await g.json()).toEqual({ modo: "central", hay_cuenta: true, sesion_abierta: true, persona: { id: MATEO.id, email: MATEO.email, idioma_interfaz: "es" }, rol: null });
+    expect(await g.json()).toEqual({ modo: "central", hay_cuenta: true, sesion_abierta: true, persona: { id: MATEO.id, email: MATEO.email, idioma_interfaz: "es" }, rol: null, nombre: "mateo" });
     expect(db.prepare("SELECT COUNT(*) AS n FROM marca").get()).toEqual({ n: 0 });
     // Tarea 0 (oleada 2): con cliente elegido, GET dice el rol para que la barra pinte menuDe(rol).
     const token = cookie.slice(cookie.indexOf("=") + 1);
     fijarClienteActivo(db, token, { id: "CLI1", nombre: "Hugo", rol: "clipper" });
     const g2 = await sesion.GET(peticion("GET", "/api/sesion", { cookie }));
     expect((await g2.json()).rol).toBe("clipper");
+  });
+
+  it("D1: GET da el nombre de la persona del central (saludo de la cabecera) sin volver a preguntarlo en cada llamada", async () => {
+    doble.tabla("persona").get(MATEO.id)!.nombre = "Mateo R.";
+    const cookie = cookieDe(await sesion.POST(peticion("POST", "/api/sesion", { cuerpo: datos })));
+    doble.tabla("persona").get(MATEO.id)!.nombre = "Otro";
+    const g = await sesion.GET(peticion("GET", "/api/sesion", { cookie }));
+    expect((await g.json()).nombre).toBe("Mateo R.");
   });
 
   it("POST con credenciales malas → 401 credenciales, el mismo texto que la v1", async () => {

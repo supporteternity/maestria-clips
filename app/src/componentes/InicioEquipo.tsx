@@ -1,8 +1,10 @@
 "use client";
-// Inicio por rol en modo central (F5a, V2-FR-041), como V.inicio de docs/maqueta-v2.html: 8 KPIs y los filtros Resumen,
-// Por plataforma, Por clipper, Por cuenta y Objetivos. Los números los da el central (GET /api/central/panel) con la RLS
-// del rol: el clipper ve lo suyo y el usuario todo su cliente, en solo lectura. En modo local sigue Inicio.tsx (v1).
-import { useCallback, useEffect, useState } from "react";
+// Inicio por rol en modo central (F5a, V2-FR-041; portada C1), como V.inicio de docs/maqueta-v2.html: filtros con
+// periodos, búsqueda y «Solo Trial Reels»; «Vistas por día» y el podio «Top clippers»; 8 KPIs con su cambio frente al
+// periodo anterior; las pestañas Resumen, Por plataforma, Por clipper, Por cuenta y Objetivos, y «Clippers hoy». Los
+// números los da el central (GET /api/central/panel) con la RLS del rol: el clipper ve lo suyo y el usuario todo su
+// cliente, en solo lectura. En modo local sigue Inicio.tsx (v1).
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, FlaskConical, Flame, Heart, MessageCircle, Share2, Sparkles, Upload, Clapperboard, Users, type LucideIcon } from "lucide-react";
@@ -10,13 +12,14 @@ import { llamar } from "@/lib/llamar";
 import type { ErrorApi } from "@/lib/errores-ui";
 import type { ClaveTexto } from "@/i18n/textos";
 import type { Rol } from "@/lib/central/tipos";
-import type { Panel, FilaDesglose } from "@/lib/central/panel";
+import type { Panel, FilaDesglose, PortadaPanel } from "@/lib/central/panel";
 import { puede } from "@/lib/permisos";
-import { numero } from "@/lib/formato-graficos";
+import { diaCorto, numero } from "@/lib/formato-graficos";
 import { useIdioma } from "./Idioma";
 import { BotonReintentar, useFalloRed } from "./Conexion";
+import { consultaUrl, FiltrosPortada, GraficoVistasDia, normalizar, notaCambio, PodioClippers, TablaClippersHoy, textoFuente, type Consulta } from "./InicioEquipoPortada";
 
-export type DatosPanel = Panel & { rol: Rol | null };
+export type DatosPanel = Panel & PortadaPanel & { rol: Rol | null };
 export type Filtro = "resumen" | "plataforma" | "clipper" | "cuenta" | "objetivos";
 
 const FILTROS: { id: Filtro; clave: ClaveTexto }[] = [
@@ -49,7 +52,7 @@ export function useNombres() {
   };
 }
 
-function Kpi({ icono: Icono, rotulo, valor }: { icono: LucideIcon; rotulo: string; valor: string }) {
+function Kpi({ icono: Icono, rotulo, valor, nota }: { icono: LucideIcon; rotulo: string; valor: string; nota?: { texto: string; tono?: "ok" | "mal" } }) {
   return (
     <div className="tarjeta vidrio kpi">
       <div className="rotulo">
@@ -57,8 +60,15 @@ function Kpi({ icono: Icono, rotulo, valor }: { icono: LucideIcon; rotulo: strin
         {rotulo}
       </div>
       <b>{valor}</b>
+      {nota && <small className={nota.tono}>{nota.texto}</small>}
     </div>
   );
+}
+
+/** Con la búsqueda puesta y nada que coincida, lo dice (en vez del «aún no hay» de la tabla). */
+function SinCoincidencias({ q }: { q: string }) {
+  const { t } = useIdioma();
+  return <p className="sub">{t("v2.c1.sin_resultados", { q })}</p>;
 }
 
 /** Tabla de los que pegan (también la usa Contenido publicado). */
@@ -142,23 +152,91 @@ function Objetivo({ rotulo, hecho, meta }: { rotulo: string; hecho: number; meta
   );
 }
 
-export function InicioEquipoVista({ datos, filtroInicial = "resumen" }: { datos: DatosPanel; filtroInicial?: Filtro }) {
+const DESDE_CONSULTA = (d: DatosPanel): Consulta => ({ periodo: d.periodo ?? "hoy", soloTrial: !!d.solo_trial });
+
+export function InicioEquipoVista({
+  datos,
+  filtroInicial = "resumen",
+  busquedaInicial = "",
+  consulta: consultaFija,
+  alCambiarConsulta,
+  cargando = false,
+  ahora = new Date(),
+}: {
+  datos: DatosPanel;
+  filtroInicial?: Filtro;
+  busquedaInicial?: string;
+  /** Periodo e interruptor elegidos (si no, los de los datos). */
+  consulta?: Consulta;
+  alCambiarConsulta?: (c: Consulta) => void;
+  /** Hay otra consulta en camino: se atenúa lo de debajo de los filtros. */
+  cargando?: boolean;
+  ahora?: Date;
+}) {
   const { t, idioma } = useIdioma();
   const nombres = useNombres();
   const [filtro, setFiltro] = useState<Filtro>(filtroInicial);
+  const [busqueda, setBusqueda] = useState(busquedaInicial);
+  const consulta = consultaFija ?? DESDE_CONSULTA(datos);
   const { kpis: k, rol } = datos;
+  const antes = datos.kpis_antes ?? null;
   const soloLectura = !puede(rol, "editar");
   const num = (v: number) => numero(v, idioma);
-  const tarjetas: { icono: LucideIcon; rotulo: string; valor: string }[] = [
-    { icono: Upload, rotulo: t("v2.f5a.kpi_subidos"), valor: num(k.subidos) },
-    { icono: Clapperboard, rotulo: t("v2.f5a.kpi_editados"), valor: num(k.editados) },
-    { icono: Flame, rotulo: t("v2.f5a.kpi_pegando", { n: num(datos.umbral_pegando) }), valor: num(k.pegando) },
-    { icono: Eye, rotulo: t("v2.f5a.kpi_vistas"), valor: num(k.vistas) },
-    { icono: Heart, rotulo: t("v2.f5a.kpi_likes"), valor: num(k.likes) },
-    { icono: MessageCircle, rotulo: t("v2.f5a.kpi_comentarios"), valor: num(k.comentarios) },
-    { icono: Share2, rotulo: t("v2.f5a.kpi_compartidos"), valor: num(k.compartidos) },
+  const periodo = datos.periodo ?? "hoy";
+
+  // Rótulos: «hoy» con los de la F5a (hoy / 24 h); el resto, «Vistas · 7 días».
+  const p =
+    periodo === "fechas"
+      ? `${diaCorto(diaLocal(new Date(datos.desde)), idioma)} – ${diaCorto(diaLocal(new Date(Date.parse(datos.hasta) - 1)), idioma)}`
+      : periodo === "hoy"
+        ? ""
+        : t(`v2.c1.p_${periodo}` as ClaveTexto);
+  const rotulo = (f5a: ClaveTexto, c1: ClaveTexto, extra: Record<string, string> = {}) => (periodo === "hoy" ? t(f5a, extra) : t(c1, { p, ...extra }));
+  const vs = periodo === "todo" ? "" : t(`v2.c1.vs_${periodo}` as ClaveTexto);
+  const nota = (clave: keyof typeof k, enNumero = false) => (antes ? notaCambio(k[clave], antes[clave], vs, idioma, t, enNumero) : undefined);
+  const umbral = num(datos.umbral_pegando);
+  const tarjetas: { icono: LucideIcon; rotulo: string; valor: string; nota?: ReturnType<typeof nota> }[] = [
+    { icono: Upload, rotulo: rotulo("v2.f5a.kpi_subidos", "v2.c1.kpi_subidos"), valor: num(k.subidos), nota: nota("subidos") },
+    { icono: Clapperboard, rotulo: rotulo("v2.f5a.kpi_editados", "v2.c1.kpi_editados"), valor: num(k.editados), nota: nota("editados") },
+    { icono: Flame, rotulo: periodo === "hoy" ? t("v2.f5a.kpi_pegando", { n: umbral }) : t("v2.c1.kpi_pegando", { n: umbral, p }), valor: num(k.pegando), nota: nota("pegando", true) },
+    { icono: Eye, rotulo: rotulo("v2.f5a.kpi_vistas", "v2.c1.kpi_vistas"), valor: num(k.vistas), nota: nota("vistas") },
+    { icono: Heart, rotulo: rotulo("v2.f5a.kpi_likes", "v2.c1.kpi_likes"), valor: num(k.likes), nota: nota("likes") },
+    { icono: MessageCircle, rotulo: rotulo("v2.f5a.kpi_comentarios", "v2.c1.kpi_comentarios"), valor: num(k.comentarios), nota: nota("comentarios") },
+    { icono: Share2, rotulo: rotulo("v2.f5a.kpi_compartidos", "v2.c1.kpi_compartidos"), valor: num(k.compartidos), nota: nota("compartidos") },
     { icono: Users, rotulo: t("v2.f5a.kpi_cuentas"), valor: num(k.cuentas_activas) },
   ];
+
+  // Búsqueda: clip (su cuenta), cuenta, clipper o red; sin tildes ni mayúsculas.
+  const q = normalizar(busqueda);
+  const casa = (...textos: (string | null)[]) => !q || textos.some((x) => x && normalizar(x).includes(q));
+  const filtrar = {
+    filas: (filas: FilaDesglose[]) => filas.filter((f) => casa(f.nombre, f.red ? nombres.red(f.red) : null)),
+    red: (filas: FilaDesglose[]) => filas.filter((f) => casa(nombres.red(f.clave))),
+  };
+  const conBusqueda = (filas: FilaDesglose[], tabla: (f: FilaDesglose[]) => ReactNode, filtrador = filtrar.filas) => {
+    const quedan = filtrador(filas);
+    return q && filas.length && !quedan.length ? <SinCoincidencias q={busqueda.trim()} /> : tabla(quedan);
+  };
+  const clippersHoy = datos.clippers_hoy && rol !== "usuario" ? datos.clippers_hoy : null;
+  const clippersVisibles = clippersHoy?.filter((c) => casa(c.nombre)) ?? [];
+
+  const pestanas = (
+    <div className="subrayadas !border-b-0" role="tablist" aria-label={t("v2.f5a.filtros")}>
+      {FILTROS.map((f) => (
+        <button
+          key={f.id}
+          type="button"
+          role="tab"
+          aria-selected={filtro === f.id}
+          aria-controls="inicio-equipo-panel"
+          id={`inicio-equipo-${f.id}`}
+          onClick={() => setFiltro(f.id)}
+        >
+          {t(f.clave)}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <>
@@ -168,84 +246,100 @@ export function InicioEquipoVista({ datos, filtroInicial = "resumen" }: { datos:
           {t("v2.f5a.solo_lectura_inicio")}
         </div>
       )}
-      <div className="tarjeta vidrio !pt-1 !pb-3.5">
-        <div className="fila items-end">
-          <div className="subrayadas !border-b-0" role="tablist" aria-label={t("v2.f5a.filtros")}>
-            {FILTROS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                role="tab"
-                aria-selected={filtro === f.id}
-                aria-controls="inicio-equipo-panel"
-                id={`inicio-equipo-${f.id}`}
-                onClick={() => setFiltro(f.id)}
-              >
-                {t(f.clave)}
-              </button>
-            ))}
-          </div>
-          <span className="sp" />
-          <p className="sub">{t("v2.f5a.fuente")}</p>
+      <FiltrosPortada pestanas={pestanas} consulta={consulta} alCambiar={(c) => alCambiarConsulta?.(c)} busqueda={busqueda} alBuscar={setBusqueda} />
+      {consulta.soloTrial && (
+        <p className="sub flex items-center gap-2" role="status">
+          <FlaskConical aria-hidden="true" className="size-4" />
+          {t("v2.c1.trial_activo")}
+        </p>
+      )}
+      <div aria-busy={cargando || undefined} className={`contents${cargando ? " [&>*]:opacity-60 [&>*]:transition-opacity" : ""}`}>
+        <div className="rejilla grid-cols-1 lg:!grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <section className="tarjeta vidrio" aria-labelledby="inicio-equipo-vistas-dia">
+            <h2 id="inicio-equipo-vistas-dia" className="text-[17px] font-bold">{t("v2.c1.vistas_dia_titulo")}</h2>
+            <p className="sub">{textoFuente(datos.actualizado_en ?? null, ahora, t)}</p>
+            <GraficoVistasDia dias={datos.vistas_dia ?? []} />
+            <div className="fila">
+              {!soloLectura && (
+                <Link href="/versiones" className="btn btn-primario">
+                  <Sparkles aria-hidden="true" />
+                  {t("v2.f5a.crear_versiones")}
+                </Link>
+              )}
+              <Link href={soloLectura ? "/publicado" : "/trials"} className="btn btn-borde">
+                <FlaskConical aria-hidden="true" />
+                {t("v2.f5a.ver_trials")}
+              </Link>
+            </div>
+          </section>
+          <section className="tarjeta vidrio" aria-labelledby="inicio-equipo-top">
+            <div id="inicio-equipo-top" className="titulo-seccion">{t("v2.c1.top_titulo")}</div>
+            <PodioClippers top={datos.top_clippers ?? []} />
+          </section>
         </div>
-      </div>
-      <div className="rejilla g4">
-        {tarjetas.map((x) => (
-          <Kpi key={x.rotulo} {...x} />
-        ))}
-      </div>
-      <div id="inicio-equipo-panel" role="tabpanel" aria-labelledby={`inicio-equipo-${filtro}`} className="contents">
-        {filtro === "resumen" && (
-          <div className="rejilla g2">
-            <section className="tarjeta vidrio" aria-labelledby="inicio-equipo-pegando">
-              <h3 id="inicio-equipo-pegando" className="mb-1.5">{t("v2.f5a.pegando_titulo")}</h3>
-              <TablaPegando filas={datos.pegando} umbral={datos.umbral_pegando} />
+        <div className="rejilla g4">
+          {tarjetas.map((x) => (
+            <Kpi key={x.rotulo} {...x} />
+          ))}
+        </div>
+        <div id="inicio-equipo-panel" role="tabpanel" aria-labelledby={`inicio-equipo-${filtro}`} className="contents">
+          {filtro === "resumen" && (
+            <div className="rejilla g2">
+              <section className="tarjeta vidrio" aria-labelledby="inicio-equipo-pegando">
+                <h3 id="inicio-equipo-pegando" className="mb-1.5">{t("v2.f5a.pegando_titulo")}</h3>
+                {conBusqueda(datos.pegando, (f) => <TablaPegando filas={f} umbral={datos.umbral_pegando} />)}
+              </section>
+              <section className="tarjeta vidrio" aria-labelledby="inicio-equipo-red">
+                <h3 id="inicio-equipo-red" className="mb-1.5">{t("v2.f5a.por_red_titulo")}</h3>
+                {conBusqueda(datos.por_red, (f) => <TablaDesglose filas={f} columna="v2.f5a.col_red" nombre={(x) => nombres.red(x.clave)} />, filtrar.red)}
+              </section>
+            </div>
+          )}
+          {filtro === "plataforma" && (
+            <section className="tarjeta vidrio">
+              <h3 className="mb-1.5">{t("v2.f5a.por_red_titulo")}</h3>
+              {conBusqueda(datos.por_red, (f) => <TablaDesglose filas={f} columna="v2.f5a.col_red" nombre={(x) => nombres.red(x.clave)} />, filtrar.red)}
             </section>
-            <section className="tarjeta vidrio" aria-labelledby="inicio-equipo-red">
-              <h3 id="inicio-equipo-red" className="mb-1.5">{t("v2.f5a.por_red_titulo")}</h3>
-              <TablaDesglose filas={datos.por_red} columna="v2.f5a.col_red" nombre={(f) => nombres.red(f.clave)} />
+          )}
+          {filtro === "clipper" && (
+            <section className="tarjeta vidrio">
+              <h3 className="mb-1.5">{t("v2.f5a.por_clipper_titulo")}</h3>
+              {conBusqueda(datos.por_clipper, (f) => <TablaDesglose filas={f} columna="v2.f5a.col_clipper" nombre={(x) => x.nombre} />)}
             </section>
-          </div>
-        )}
-        {filtro === "plataforma" && (
-          <section className="tarjeta vidrio">
-            <h3 className="mb-1.5">{t("v2.f5a.por_red_titulo")}</h3>
-            <TablaDesglose filas={datos.por_red} columna="v2.f5a.col_red" nombre={(f) => nombres.red(f.clave)} />
+          )}
+          {filtro === "cuenta" && (
+            <section className="tarjeta vidrio">
+              <h3 className="mb-1.5">{t("v2.f5a.por_cuenta_titulo")}</h3>
+              {conBusqueda(datos.por_cuenta, (f) => <TablaDesglose filas={f} columna="v2.f5a.col_cuenta" nombre={(x) => `@${x.nombre} · ${nombres.red(x.red)}`} />)}
+            </section>
+          )}
+          {filtro === "objetivos" && (
+            <section aria-label={t("v2.f5a.objetivos_titulo")} className="rejilla g2">
+              <Objetivo rotulo={t("v2.f5a.objetivo_clips", { n: datos.objetivos.meta_clips_dia })} hecho={datos.objetivos.clips_hoy} meta={datos.objetivos.meta_clips_dia} />
+              <Objetivo rotulo={t("v2.f5a.objetivo_trials", { n: datos.objetivos.meta_trials_dia })} hecho={datos.objetivos.trials_hoy} meta={datos.objetivos.meta_trials_dia} />
+            </section>
+          )}
+        </div>
+        {clippersHoy && (
+          <section className="tarjeta vidrio" aria-labelledby="inicio-equipo-clippers-hoy">
+            <h3 id="inicio-equipo-clippers-hoy" className="mb-1.5">{t("v2.c1.clippers_hoy_titulo")}</h3>
+            {!clippersHoy.length ? (
+              <p className="sub">{t("v2.c1.clippers_hoy_vacio")}</p>
+            ) : !clippersVisibles.length ? (
+              <SinCoincidencias q={busqueda.trim()} />
+            ) : (
+              <TablaClippersHoy filas={clippersVisibles} metas={{ clips: datos.objetivos.meta_clips_dia, trials: datos.objetivos.meta_trials_dia }} />
+            )}
           </section>
         )}
-        {filtro === "clipper" && (
-          <section className="tarjeta vidrio">
-            <h3 className="mb-1.5">{t("v2.f5a.por_clipper_titulo")}</h3>
-            <TablaDesglose filas={datos.por_clipper} columna="v2.f5a.col_clipper" nombre={(f) => f.nombre} />
-          </section>
-        )}
-        {filtro === "cuenta" && (
-          <section className="tarjeta vidrio">
-            <h3 className="mb-1.5">{t("v2.f5a.por_cuenta_titulo")}</h3>
-            <TablaDesglose filas={datos.por_cuenta} columna="v2.f5a.col_cuenta" nombre={(f) => `@${f.nombre} · ${nombres.red(f.red)}`} />
-          </section>
-        )}
-        {filtro === "objetivos" && (
-          <section aria-label={t("v2.f5a.objetivos_titulo")} className="rejilla g2">
-            <Objetivo rotulo={t("v2.f5a.objetivo_clips", { n: datos.objetivos.meta_clips_dia })} hecho={datos.objetivos.clips_hoy} meta={datos.objetivos.meta_clips_dia} />
-            <Objetivo rotulo={t("v2.f5a.objetivo_trials", { n: datos.objetivos.meta_trials_dia })} hecho={datos.objetivos.trials_hoy} meta={datos.objetivos.meta_trials_dia} />
-          </section>
-        )}
-      </div>
-      <div className="fila">
-        {!soloLectura && (
-          <Link href="/versiones" className="btn btn-primario">
-            <Sparkles aria-hidden="true" />
-            {t("v2.f5a.crear_versiones")}
-          </Link>
-        )}
-        <Link href={soloLectura ? "/publicado" : "/trials"} className="btn btn-borde">
-          <FlaskConical aria-hidden="true" />
-          {t("v2.f5a.ver_trials")}
-        </Link>
       </div>
     </>
   );
+}
+
+/** Día local «AAAA-MM-DD». */
+function diaLocal(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /** Pantalla: lee GET /api/central/panel y la pinta; sin sesión, a la entrada; si falla, aviso con Reintentar. */
@@ -256,6 +350,8 @@ export function InicioEquipo() {
   const [datos, setDatos] = useState<DatosPanel | null>(null);
   const [error, setError] = useState<ErrorApi | null>(null);
   const [vuelta, setVuelta] = useState(0);
+  const [consulta, setConsulta] = useState<Consulta>({ periodo: "hoy", soloTrial: false });
+  const [cargando, setCargando] = useState(false);
   const reintentar = useCallback(() => {
     setError(null);
     setDatos(null);
@@ -265,8 +361,10 @@ export function InicioEquipo() {
   useEffect(() => {
     let vivo = true;
     void (async () => {
-      const r = await llamar<DatosPanel>("/api/central/panel");
+      setCargando(true);
+      const r = await llamar<DatosPanel>(`/api/central/panel${consultaUrl(consulta)}`);
       if (!vivo) return;
+      setCargando(false);
       if (r.error) {
         if (r.estado === 401) return router.replace("/bienvenida");
         return setError(r.error);
@@ -276,7 +374,7 @@ export function InicioEquipo() {
     return () => {
       vivo = false;
     };
-  }, [router, vuelta]);
+  }, [router, vuelta, consulta]);
 
   if (error)
     return (
@@ -297,5 +395,5 @@ export function InicioEquipo() {
         <div className="esqueleto h-[260px]" />
       </div>
     );
-  return <InicioEquipoVista datos={datos} />;
+  return <InicioEquipoVista datos={datos} consulta={consulta} alCambiarConsulta={setConsulta} cargando={cargando} />;
 }

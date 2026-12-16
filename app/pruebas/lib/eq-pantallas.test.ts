@@ -5,7 +5,8 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProveedorIdioma } from "@/componentes/Idioma";
 import { ClientesVista, SelectorClienteVista } from "@/componentes/EqClientes";
-import { EquipoVista } from "@/componentes/EqEquipo";
+import { EquipoVista, haceCuanto } from "@/componentes/EqEquipo";
+import { traducir } from "@/i18n/textos";
 import { FormInvitar } from "@/componentes/EqInvitar";
 import { FormPedirAcceso } from "@/componentes/EqPedirAcceso";
 import type { PersonaEquipo, ResumenCliente } from "@/lib/central/equipo";
@@ -21,8 +22,8 @@ const HUGO = "01JCJ0HN000000000000000000";
 const CRIS = "01JCCR1S000000000000000000";
 
 const CLIENTES: ResumenCliente[] = [
-  { id: CRIS, nombre: "Fernando Ortiz", directores: [], cuentas: 1, clippers: 1 },
-  { id: HUGO, nombre: "Hugo · Digital Guidance", directores: ["Navarro"], cuentas: 3, clippers: 2 },
+  { id: CRIS, nombre: "Fernando Ortiz", directores: [], cuentas: 1, clippers: 1, vistas_mes: 1 },
+  { id: HUGO, nombre: "Hugo · Digital Guidance", directores: ["Navarro"], cuentas: 3, clippers: 2, vistas_mes: 98500 },
 ];
 
 describe("Clientes", () => {
@@ -33,6 +34,24 @@ describe("Clientes", () => {
     expect(html).toContain("Director: Navarro");
     expect(html).toContain("3 cuentas");
     expect(html).toContain("2 clippers");
+  });
+
+  // C4 (pasada visual): «1 cuentas» y «1 clippers»; y faltaban las vistas del mes de la maqueta.
+  it("singular con 1 y las vistas del mes en cada tarjeta", () => {
+    const html = pintar(createElement(ClientesVista, { rol: "superadmin", clientes: CLIENTES, alAbrir: nada, alNuevo: nada }));
+    expect(html).toContain("1 cuenta<");
+    expect(html).toContain("1 clipper<");
+    expect(html).not.toMatch(/>1 (cuentas|clippers)</);
+    expect(html).toContain("98.500 vistas/mes");
+    expect(html).toContain("1 vista/mes");
+  });
+
+  it("en inglés también singular y plural", () => {
+    expect(traducir("en", "v2.f2.cuentas", { n: 1 })).toBe("1 account");
+    expect(traducir("en", "v2.f2.cuentas", { n: 3 })).toBe("3 accounts");
+    expect(traducir("en", "v2.f2.clippers", { n: 1 })).toBe("1 clipper");
+    expect(traducir("en", "v2.f2.clippers", { n: 2 })).toBe("2 clippers");
+    expect(traducir("en", "v2.c4.vistas_mes", { n: 2, v: "2" })).toBe("2 views/month");
   });
 
   it("admin: ve los clientes pero no «Nuevo cliente»", () => {
@@ -86,6 +105,38 @@ describe("Equipo y roles", () => {
   it("en móvil la tabla tiene un ancho mínimo y se desplaza dentro de su tarjeta", () => {
     const html = pintar(createElement(EquipoVista, { ...props, rol: "director", pestana: "personas", alPestana: nada }));
     expect(html).toMatch(/<div class="[^"]*overflow-x-auto[^"]*"><table class="[^"]*min-w-\[\d+px\]/);
+  });
+
+  // C4 (pasada visual): columnas «Clientes» y «Último acceso» de la maqueta.
+  it("columnas Clientes y Último acceso", () => {
+    const ahora = new Date("2026-12-15T12:00:00Z");
+    const personas: PersonaEquipo[] = [
+      { ...persona("Navarro", "director"), clientes: ["Hugo · Digital Guidance", "Fernando Ortiz"], ultimo_acceso: "2026-12-15T11:40:00Z" },
+      { ...persona("fernando", "superadmin"), cliente_id: null, clientes: [], ultimo_acceso: "2026-12-14T09:00:00Z" },
+      { ...persona("mateo", "clipper", true), clientes: ["Hugo · Digital Guidance"], ultimo_acceso: null },
+    ];
+    const html = pintar(createElement(EquipoVista, { ...props, personas, ahora, rol: "director", pestana: "personas", alPestana: nada }));
+    expect(html).toContain(">Clientes<");
+    expect(html).toContain(">Último acceso<");
+    expect(html).toContain("Hugo · Digital Guidance, Fernando Ortiz");
+    expect(html).toContain(">Todos<");
+    expect(html).toContain("hace 20 min");
+    expect(html).toContain("ayer");
+    expect(html).toContain("Nunca");
+  });
+
+  it("haceCuanto: ahora, minutos, horas, ayer, días, nunca y sin dato", () => {
+    const ahora = new Date("2026-12-15T12:00:00Z");
+    const h = (ms: number) => haceCuanto(new Date(ahora.getTime() - ms).toISOString(), ahora);
+    expect(h(30_000)).toEqual({ clave: "v2.c4.ahora", n: 0 });
+    expect(h(20 * 60_000)).toEqual({ clave: "v2.c4.hace_min", n: 20 });
+    expect(h(2 * 3_600_000)).toEqual({ clave: "v2.c4.hace_h", n: 2 });
+    expect(h(30 * 3_600_000)).toEqual({ clave: "v2.c4.ayer", n: 1 });
+    expect(h(5 * 86_400_000)).toEqual({ clave: "v2.c4.hace_dias", n: 5 });
+    expect(haceCuanto(null, ahora)).toEqual({ clave: "v2.c4.nunca", n: 0 });
+    expect(haceCuanto(undefined, ahora)).toEqual({ clave: "v2.c4.acceso_sin_dato", n: 0 });
+    // Un reloj algo adelantado en el central no da «hace -1 min».
+    expect(h(-60_000)).toEqual({ clave: "v2.c4.ahora", n: 0 });
   });
 
   it("pestaña Solicitudes: aprobar como (roles que puede dar) y rechazar", () => {

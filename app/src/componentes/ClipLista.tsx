@@ -127,6 +127,30 @@ export function ClipTabla({ datos, filas, alVer }: { datos: ResumenClippers; fil
   );
 }
 
+/**
+ * Pestañas de filtro (filtros() de la maqueta). En una línea: en móvil (375 px) «Bajo la meta» se iba sola a una
+ * segunda; si no caben, se desplazan en horizontal dentro de la tarjeta (sin barra visible, como las pestañas nativas).
+ */
+export function FiltrosClippers({ filtro, alFiltro }: { filtro: FiltroClippers; alFiltro: (f: FiltroClippers) => void }) {
+  const { t } = useIdioma();
+  return (
+    <div className="tarjeta vidrio !px-0" style={{ paddingTop: 4, paddingBottom: 14 }}>
+      <div
+        className="subrayadas !flex-nowrap overflow-x-auto !gap-[18px] px-4 [scrollbar-width:none] sm:!gap-[22px] sm:px-5 [&::-webkit-scrollbar]:hidden"
+        style={{ borderBottom: 0 }}
+        role="group"
+        aria-label={t("v2.f3b.filtro")}
+      >
+        {FILTROS.map((f) => (
+          <button key={f} type="button" aria-pressed={f === filtro} className={`shrink-0 whitespace-nowrap${f === filtro ? " on" : ""}`} onClick={() => alFiltro(f)}>
+            {t(`v2.f3b.filtro_${f}` as ClaveTexto)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 type CargaClippers = { cargando: true } | { cargando: false; error: ErrorApi } | { cargando: false; datos: ResumenClippers };
 
 export function ClipLista() {
@@ -169,15 +193,7 @@ export function ClipLista() {
     const filas = filtrarClippers(d.clippers, filtro, d.metas);
     cuerpo = (
       <>
-        <div className="tarjeta vidrio" style={{ padding: "4px 20px 14px" }}>
-          <div className="subrayadas" style={{ borderBottom: 0 }} role="group" aria-label={t("v2.f3b.filtro")}>
-            {FILTROS.map((f) => (
-              <button key={f} type="button" aria-pressed={f === filtro} className={f === filtro ? "on" : undefined} onClick={() => setFiltro(f)}>
-                {t(`v2.f3b.filtro_${f}` as ClaveTexto)}
-              </button>
-            ))}
-          </div>
-        </div>
+        <FiltrosClippers filtro={filtro} alFiltro={setFiltro} />
         <div className="rejilla g4">
           <Kpi icono={Users} rotulo={t("v2.f3b.kpi_activos")} valor={String(k.activos)} />
           <Kpi

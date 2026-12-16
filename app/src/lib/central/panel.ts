@@ -123,38 +123,280 @@ function inicioDelDia(ahora: Date): Date {
 
 const pegan = (filas: FilaDesglose[], umbral: number) => filas.filter((f) => f.vistas > 0 && f.vistas >= umbral);
 
-/** Inicio por rol (V2-FR-041): 8 KPIs (subidos y editados de hoy; el resto, 24 h), desgloses y objetivos del día. */
-export async function leerPanel(access: string, cliente: string | null, ahora: Date = new Date()): Promise<Panel> {
+/** Periodos de la portada (C1, como la maqueta): Hoy, Ayer, Semana, Mes, Todo y unas fechas elegidas. */
+export const PERIODOS = ["hoy", "ayer", "semana", "mes", "todo", "fechas"] as const;
+export type Periodo = (typeof PERIODOS)[number];
+
+export interface OpcionesPanel {
+  periodo?: Periodo;
+  /** Solo con periodo «fechas»: días «AAAA-MM-DD» (los dos incluidos, en la hora de este equipo). */
+  desde?: string;
+  hasta?: string;
+  /** Interruptor «Solo Trial Reels»: las métricas de publicaciones, solo con los trials. */
+  soloTrial?: boolean;
+  /** Rol en el cliente activo: el usuario no ve «Clippers hoy». */
+  rol?: string | null;
+}
+
+export interface Tramo {
+  desde: string;
+  hasta: string;
+}
+
+/** Ventanas de un periodo: la de los eventos (subidos/editados), la de las métricas y las del periodo anterior. */
+export interface Ventanas {
+  eventos: Tramo;
+  metricas: Tramo;
+  antes: { eventos: Tramo; metricas: Tramo } | null;
+}
+
+export interface VistasDia {
+  /** «AAAA-MM-DD» en la hora de este equipo. */
+  dia: string;
+  vistas: number;
+}
+
+export interface FilaClipperHoy {
+  persona_id: string;
+  nombre: string;
+  cuentas: number;
+  clips_hoy: number;
+  trials_hoy: number;
+  en_prueba: boolean;
+}
+
+export interface PortadaPanel {
+  periodo: Periodo;
+  solo_trial: boolean;
+  /** Los KPIs del periodo anterior (para «+12 % vs ayer»); null con «todo». */
+  kpis_antes: KpisPanel | null;
+  /** Vistas ganadas cada día de los 14 que acaban con el periodo. */
+  vistas_dia: VistasDia[];
+  /** Los 3 clippers con más vistas en 30 días (el podio). */
+  top_clippers: { clave: string; nombre: string; vistas: number }[];
+  /** Clips y trials de hoy por clipper; null para el usuario o sin cliente elegido. */
+  clippers_hoy: FilaClipperHoy[] | null;
+  /** Última lectura de métricas que ve esta persona (para «actualizadas hace 12 min»). */
+  actualizado_en: string | null;
+}
+
+const DIAS_GRAFICO = 14;
+const DIAS_PODIO = 30;
+
+/** Día local «AAAA-MM-DD» de una fecha. */
+export function diaLocalDe(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** «AAAA-MM-DD» → medianoche local de ese día; null si no es una fecha real. */
+function diaDe(texto: string | undefined): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto ?? "");
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return diaLocalDe(d) === texto ? d : null;
+}
+
+const conDias = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+const tramo = (desde: Date, hasta: Date): Tramo => ({ desde: desde.toISOString(), hasta: hasta.toISOString() });
+
+function periodoInvalido(mensaje: string, mensaje_en: string): ErrorApiLocal {
+  return new ErrorApiLocal("datos_invalidos", mensaje, 400, { mensaje_en, campo: "periodo" });
+}
+
+/**
+ * Ventanas de cada periodo. «hoy» es el de la F5a: subidos y editados desde medianoche y el resto en 24 h, frente a la
+ * misma franja de ayer. «ayer», de medianoche a medianoche; «semana» y «mes», los últimos 7 y 30 días; «todo», desde
+ * siempre (sin comparación); «fechas», del primer día a las 00:00 al día siguiente del último.
+ */
+export function ventanasDe(periodo: Periodo, ahora: Date, desde?: string, hasta?: string): Ventanas {
+  const hoy = inicioDelDia(ahora);
+  const atras = (n: number): Ventanas => {
+    const t = tramo(new Date(ahora.getTime() - n * DIA_MS), ahora);
+    const a = tramo(new Date(ahora.getTime() - 2 * n * DIA_MS), new Date(ahora.getTime() - n * DIA_MS));
+    return { eventos: t, metricas: t, antes: { eventos: a, metricas: a } };
+  };
+  switch (periodo) {
+    case "hoy":
+      return {
+        eventos: tramo(hoy, ahora),
+        metricas: tramo(new Date(ahora.getTime() - DIA_MS), ahora),
+        antes: { eventos: tramo(conDias(hoy, -1), conDias(ahora, -1)), metricas: tramo(new Date(ahora.getTime() - 2 * DIA_MS), new Date(ahora.getTime() - DIA_MS)) },
+      };
+    case "ayer": {
+      const t = tramo(conDias(hoy, -1), hoy);
+      const a = tramo(conDias(hoy, -2), conDias(hoy, -1));
+      return { eventos: t, metricas: t, antes: { eventos: a, metricas: a } };
+    }
+    case "semana":
+      return atras(7);
+    case "mes":
+      return atras(30);
+    case "todo": {
+      const t = { desde: SIEMPRE, hasta: ahora.toISOString() };
+      return { eventos: t, metricas: t, antes: null };
+    }
+    case "fechas": {
+      const d = diaDe(desde);
+      const h = diaDe(hasta);
+      if (!d || !h) throw periodoInvalido("Elige las fechas con el formato AAAA-MM-DD.", "Pick the dates as YYYY-MM-DD.");
+      if (d > h) throw periodoInvalido("La fecha de inicio va antes que la de fin.", "The start date must come before the end date.");
+      const fin = conDias(h, 1);
+      const dias = Math.round((fin.getTime() - d.getTime()) / DIA_MS);
+      const t = tramo(d, fin);
+      const a = tramo(conDias(d, -dias), d);
+      return { eventos: t, metricas: t, antes: { eventos: a, metricas: a } };
+    }
+  }
+}
+
+/** Lee el periodo de la consulta (?periodo=…&desde=…&hasta=…&trial=1); sin periodo, «hoy». */
+export function opcionesDeConsulta(q: URLSearchParams): OpcionesPanel {
+  const p = q.get("periodo") ?? "hoy";
+  if (!(PERIODOS as readonly string[]).includes(p)) throw periodoInvalido(`Periodo desconocido: ${p}.`, `Unknown period: ${p}.`);
+  return { periodo: p as Periodo, desde: q.get("desde") ?? undefined, hasta: q.get("hasta") ?? undefined, soloTrial: q.get("trial") === "1" };
+}
+
+const esTrial = (f: FilaDesglose) => f.tipo === "trial";
+const suma = (filas: FilaDesglose[], k: "vistas" | "likes" | "comentarios" | "compartidos") => filas.reduce((s, f) => s + f[k], 0);
+
+/** Junta filas de publicaciones por una clave (desglose hecho en la app, para «Solo Trial Reels»). */
+function juntar(filas: FilaDesglose[], clave: (f: FilaDesglose) => string | null, nombre: (f: FilaDesglose) => string, red: (f: FilaDesglose) => string | null): FilaDesglose[] {
+  const m = new Map<string, FilaDesglose>();
+  for (const f of filas) {
+    const k = clave(f);
+    if (k === null) continue;
+    const x = m.get(k) ?? { clave: k, nombre: nombre(f), red: red(f), tipo: null, publicada_en: null, publicados: 0, vistas: 0, likes: 0, comentarios: 0, compartidos: 0 };
+    x.publicados += 1;
+    x.vistas += f.vistas;
+    x.likes += f.likes;
+    x.comentarios += f.comentarios;
+    x.compartidos += f.compartidos;
+    m.set(k, x);
+  }
+  return [...m.values()].sort((a, b) => b.vistas - a.vistas || a.clave.localeCompare(b.clave));
+}
+
+/** De qué clipper es cada publicación (la RLS de `publicacion` decide qué se ve). */
+async function personasDe(access: string, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const r = await crearClienteCentral(access).from("publicacion").select("id, persona_id").in("id", ids);
+  if (r.error) throw falloCentral(r.error);
+  return new Map(((r.data ?? []) as { id: string; persona_id: string }[]).map((x) => [x.id, String(x.persona_id)]));
+}
+
+/** Los KPIs de métricas (vistas, likes, comentarios, compartidos y pegando) con solo los trials. */
+function kpisTrial(base: KpisPanel, pubs: FilaDesglose[], umbral: number): KpisPanel {
+  const t = pubs.filter(esTrial);
+  return { ...base, vistas: suma(t, "vistas"), likes: suma(t, "likes"), comentarios: suma(t, "comentarios"), compartidos: suma(t, "compartidos"), pegando: pegan(t, umbral).length };
+}
+
+async function ultimaLectura(access: string): Promise<string | null> {
+  try {
+    const r = await crearClienteCentral(access).from("metrica").select("leida_en").is("eliminado_en", null).order("leida_en", { ascending: false }).limit(1);
+    const f = ((r.data ?? []) as { leida_en?: string }[])[0];
+    return r.error ? null : s(f?.leida_en);
+  } catch {
+    return null; // Solo es el «actualizadas hace…»: sin él, la portada sigue.
+  }
+}
+
+async function clippersHoy(rpc: Rpc, cliente: string, ahora: Date): Promise<FilaClipperHoy[]> {
+  const hoy = inicioDelDia(ahora);
+  const d = await llamarRpc(rpc, "resumen_clippers", { cliente, desde: hoy.toISOString(), hasta: conDias(hoy, 1).toISOString() });
+  return ((Array.isArray(d) ? d : []) as Record<string, unknown>[]).map((f) => ({
+    persona_id: String(f.persona_id ?? ""),
+    nombre: String(f.nombre ?? ""),
+    cuentas: n(f.cuentas),
+    clips_hoy: n(f.clips),
+    trials_hoy: n(f.trials),
+    en_prueba: !!f.en_prueba,
+  }));
+}
+
+/** Inicio por rol (V2-FR-041 y portada C1): KPIs del periodo y del anterior, desgloses, vistas por día, podio,
+ *  «Clippers hoy» y objetivos del día. Con «Solo Trial Reels», lo que sale de publicaciones cuenta solo los trials. */
+export async function leerPanel(access: string, cliente: string | null, ahora: Date = new Date(), opciones: OpcionesPanel = {}): Promise<Panel & PortadaPanel> {
   const c = crearClienteCentral(access);
   const rpc: Rpc = (nombre, args) => c.rpc(nombre, args);
-  const hasta = ahora.toISOString();
-  const desde = new Date(ahora.getTime() - DIA_MS).toISOString();
+  const periodo = opciones.periodo ?? "hoy";
+  const soloTrial = !!opciones.soloTrial;
+  const v = ventanasDe(periodo, ahora, opciones.desde, opciones.hasta);
   const hoy = inicioDelDia(ahora).toISOString();
-  const [k24, kHoy, por_red, por_clipper, por_cuenta, pubs, a] = await Promise.all([
-    kpis(rpc, cliente, desde, hasta),
-    kpis(rpc, cliente, hoy, hasta),
-    desglose(rpc, cliente, desde, hasta, "red"),
-    desglose(rpc, cliente, desde, hasta, "clipper"),
-    desglose(rpc, cliente, desde, hasta, "cuenta"),
-    desglose(rpc, cliente, desde, hasta, "publicacion"),
+  const m = v.metricas;
+  // Los 14 días del gráfico acaban el día en que acaba el periodo (sin pasar de ahora).
+  const finGrafico = new Date(Math.min(Date.parse(m.hasta), ahora.getTime()) - 1);
+  const dias = Array.from({ length: DIAS_GRAFICO }, (_, i) => conDias(inicioDelDia(finGrafico), i - (DIAS_GRAFICO - 1)));
+  const podio = tramo(new Date(ahora.getTime() - DIAS_PODIO * DIA_MS), ahora);
+  const conKpis = async (t: { eventos: Tramo; metricas: Tramo }) => {
+    const [ev, me] = await Promise.all([kpis(rpc, cliente, t.eventos.desde, t.eventos.hasta), kpis(rpc, cliente, t.metricas.desde, t.metricas.hasta)]);
+    return { ...me, subidos: ev.subidos, editados: ev.editados };
+  };
+  const [k, kAntes, kHoy, por_red, por_clipper, por_cuenta, pubs, pubsAntes, porDia, clippers30, pubs30, a, actualizado_en, hoyClippers] = await Promise.all([
+    conKpis(v),
+    v.antes ? conKpis(v.antes) : Promise.resolve(null),
+    kpis(rpc, cliente, hoy, ahora.toISOString()),
+    desglose(rpc, cliente, m.desde, m.hasta, "red"),
+    desglose(rpc, cliente, m.desde, m.hasta, "clipper"),
+    desglose(rpc, cliente, m.desde, m.hasta, "cuenta"),
+    desglose(rpc, cliente, m.desde, m.hasta, "publicacion"),
+    soloTrial && v.antes ? desglose(rpc, cliente, v.antes.metricas.desde, v.antes.metricas.hasta, "publicacion") : Promise.resolve([]),
+    Promise.all(
+      dias.map(async (d) => {
+        const fin = new Date(Math.min(conDias(d, 1).getTime(), ahora.getTime()));
+        const filas = await desglose(rpc, cliente, d.toISOString(), fin.toISOString(), "publicacion");
+        return { dia: diaLocalDe(d), vistas: suma(soloTrial ? filas.filter(esTrial) : filas, "vistas") };
+      }),
+    ),
+    desglose(rpc, cliente, podio.desde, podio.hasta, "clipper"),
+    soloTrial ? desglose(rpc, cliente, podio.desde, podio.hasta, "publicacion") : Promise.resolve([]),
     ajustes(access),
+    ultimaLectura(access),
+    cliente && opciones.rol !== "usuario" ? clippersHoy(rpc, cliente, ahora) : Promise.resolve(null),
   ]);
   const enHoy = (f: FilaDesglose) => !!f.publicada_en && Date.parse(f.publicada_en) >= Date.parse(hoy);
+  // Los trials de hoy (objetivos) salen de las publicaciones de hoy, sea cual sea el periodo.
+  const pubsHoy = periodo === "hoy" ? pubs : await desglose(rpc, cliente, hoy, ahora.toISOString(), "publicacion");
+
+  let datos = { kpis: k, kpis_antes: kAntes, por_red, por_clipper, por_cuenta, pegando: pegan(pubs, a.umbral_pegando), top: clippers30 };
+  if (soloTrial) {
+    const trials = pubs.filter(esTrial);
+    const trials30 = pubs30.filter(esTrial);
+    const personas = await personasDe(access, [...new Set([...trials, ...trials30].map((f) => f.clave))]);
+    const nombres = new Map([...por_clipper, ...clippers30].map((f) => [f.clave, f.nombre]));
+    const porPersona = (filas: FilaDesglose[]) =>
+      juntar(filas, (f) => personas.get(f.clave) ?? null, (f) => nombres.get(personas.get(f.clave) ?? "") ?? "—", () => null);
+    datos = {
+      kpis: kpisTrial(k, pubs, a.umbral_pegando),
+      kpis_antes: kAntes ? kpisTrial(kAntes, pubsAntes, a.umbral_pegando) : null,
+      por_red: juntar(trials, (f) => f.red, (f) => f.red ?? "", (f) => f.red),
+      por_clipper: porPersona(trials),
+      por_cuenta: juntar(trials, (f) => `${f.red ?? ""}:${f.nombre}`, (f) => f.nombre, (f) => f.red),
+      pegando: pegan(trials, a.umbral_pegando),
+      top: porPersona(trials30),
+    };
+  }
   return {
-    desde,
-    hasta,
-    kpis: { ...k24, subidos: kHoy.subidos, editados: kHoy.editados },
+    desde: m.desde,
+    hasta: m.hasta,
+    kpis: datos.kpis,
     umbral_pegando: a.umbral_pegando,
-    por_red,
-    por_clipper,
-    por_cuenta,
-    pegando: pegan(pubs, a.umbral_pegando),
+    por_red: datos.por_red,
+    por_clipper: datos.por_clipper,
+    por_cuenta: datos.por_cuenta,
+    pegando: datos.pegando,
     objetivos: {
       clips_hoy: kHoy.subidos,
-      trials_hoy: pubs.filter((f) => f.tipo === "trial" && enHoy(f)).length,
+      trials_hoy: pubsHoy.filter((f) => esTrial(f) && enHoy(f)).length,
       meta_clips_dia: a.meta_clips_dia,
       meta_trials_dia: a.meta_trials_dia,
     },
+    periodo,
+    solo_trial: soloTrial,
+    kpis_antes: datos.kpis_antes,
+    vistas_dia: porDia,
+    top_clippers: datos.top.filter((f) => f.vistas > 0).slice(0, 3).map((f) => ({ clave: f.clave, nombre: f.nombre, vistas: f.vistas })),
+    clippers_hoy: hoyClippers,
+    actualizado_en,
   };
 }
 

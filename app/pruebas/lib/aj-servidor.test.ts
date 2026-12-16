@@ -1,6 +1,6 @@
 // A11 · F1b: qué paso enseña Ajustes → Servidor central según el estado (V2-FR-090, 094 y 095).
-import { describe, it, expect } from "vitest";
-import { pasoServidor, type EstadoServidor } from "@/componentes/AjServidor";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { leerEstadoServidor, pasoServidor, type EstadoServidor } from "@/componentes/AjServidor";
 import { es, en } from "@/i18n/v2/f1b";
 
 const BASE: EstadoServidor = {
@@ -46,5 +46,59 @@ describe("textos de f1b", () => {
   it("las mismas claves en español e inglés, todas v2.f1b.*", () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(es).sort());
     expect(Object.keys(es).every((k) => k.startsWith("v2.f1b."))).toBe(true);
+  });
+});
+
+describe("C3: Ajustes → Servidor central solo pregunta si el rol puede (sin 403 en la consola)", () => {
+  beforeEach(() => vi.stubGlobal("localStorage", { getItem: () => null }));
+  afterEach(() => vi.unstubAllGlobals());
+  const conSesion = (sesion: object) => {
+    const pedidas: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        pedidas.push(url);
+        if (url === "/api/sesion") return new Response(JSON.stringify(sesion), { status: 200 });
+        return new Response(JSON.stringify({ ...BASE, modo: "central" }), { status: 200 });
+      }),
+    );
+    return pedidas;
+  };
+
+  it("modo central con admin: no pide /api/central/servidor y se oculta", async () => {
+    const pedidas = conSesion({ modo: "central", hay_cuenta: true, sesion_abierta: true, rol: "admin" });
+    expect(await leerEstadoServidor()).toEqual({ oculto: true });
+    expect(pedidas).not.toContain("/api/central/servidor");
+  });
+
+  it("modo central sin rol (sin cliente elegido): tampoco pregunta", async () => {
+    const pedidas = conSesion({ modo: "central", hay_cuenta: true, sesion_abierta: true, rol: null });
+    expect(await leerEstadoServidor()).toEqual({ oculto: true });
+    expect(pedidas).not.toContain("/api/central/servidor");
+  });
+
+  it("modo central con superadmin: lo pide y lo enseña", async () => {
+    const pedidas = conSesion({ modo: "central", hay_cuenta: true, sesion_abierta: true, rol: "superadmin" });
+    const r = await leerEstadoServidor();
+    expect(pedidas).toContain("/api/central/servidor");
+    expect("estado" in r && r.estado.modo).toBe("central");
+  });
+
+  it("modo local: lo pide como siempre (la dueña de la instalación lo prepara)", async () => {
+    const pedidas = conSesion({ modo: "local", hay_cuenta: true, sesion_abierta: true });
+    expect("estado" in (await leerEstadoServidor())).toBe(true);
+    expect(pedidas).toContain("/api/central/servidor");
+  });
+
+  it("si la API niega igualmente (403), se oculta sin error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/sesion"
+          ? new Response(JSON.stringify({ modo: "local", sesion_abierta: true }), { status: 200 })
+          : new Response(JSON.stringify({ error: { codigo: "sin_permiso", mensaje: "No" } }), { status: 403 }),
+      ),
+    );
+    expect(await leerEstadoServidor()).toEqual({ oculto: true });
   });
 });

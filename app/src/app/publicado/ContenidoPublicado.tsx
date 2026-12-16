@@ -33,34 +33,37 @@ export function PublicadoVista({ datos }: { datos: DatosPublicado }) {
         {datos.publicaciones.length === 0 ? (
           <p className="vacio">{t("v2.f5a.publicado_vacio")}</p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t("v2.f5a.col_cuenta")}</th>
-                <th scope="col">{t("v2.f5a.col_tipo")}</th>
-                <th scope="col">{t("v2.f5a.col_publicado")}</th>
-                <th scope="col">{t("v2.f5a.col_vistas")}</th>
-                <th scope="col">{t("v2.f5a.col_likes")}</th>
-                <th scope="col">{t("v2.f5a.col_comentarios")}</th>
-                <th scope="col">{t("v2.f5a.col_compartidos")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {datos.publicaciones.map((f) => (
-                <tr key={f.clave}>
-                  <td>
-                    <b>@{f.nombre}</b> <span className="sub">{nombres.red(f.red)}</span>
-                  </td>
-                  <td><span className="chip">{nombres.tipo(f.tipo)}</span></td>
-                  <td className="sub">{fecha(f.publicada_en)}</td>
-                  <td>{numero(f.vistas, idioma)}</td>
-                  <td>{numero(f.likes, idioma)}</td>
-                  <td>{numero(f.comentarios, idioma)}</td>
-                  <td>{numero(f.compartidos, idioma)}</td>
+          // D1: en 375 px se desliza la tabla, no la página (como TablaPegando).
+          <div className="overflow-x-auto">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{t("v2.f5a.col_cuenta")}</th>
+                  <th scope="col">{t("v2.f5a.col_tipo")}</th>
+                  <th scope="col">{t("v2.f5a.col_publicado")}</th>
+                  <th scope="col">{t("v2.f5a.col_vistas")}</th>
+                  <th scope="col">{t("v2.f5a.col_likes")}</th>
+                  <th scope="col">{t("v2.f5a.col_comentarios")}</th>
+                  <th scope="col">{t("v2.f5a.col_compartidos")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {datos.publicaciones.map((f) => (
+                  <tr key={f.clave}>
+                    <td>
+                      <b>@{f.nombre}</b> <span className="sub">{nombres.red(f.red)}</span>
+                    </td>
+                    <td><span className="chip">{nombres.tipo(f.tipo)}</span></td>
+                    <td className="sub">{fecha(f.publicada_en)}</td>
+                    <td>{numero(f.vistas, idioma)}</td>
+                    <td>{numero(f.likes, idioma)}</td>
+                    <td>{numero(f.comentarios, idioma)}</td>
+                    <td>{numero(f.compartidos, idioma)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
       <section className="tarjeta vidrio" aria-labelledby="publicado-pegando">

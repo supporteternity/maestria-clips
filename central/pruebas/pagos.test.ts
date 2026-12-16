@@ -23,6 +23,9 @@ const PUB = {
   mateoFijado: id('01JPAGOMX'), mateoCarrusel: id('01JPAGOMC'),
 };
 const EVENTOS = [id('01JPAGOEV1'), id('01JPAGOEV2'), id('01JPAGOEV3')];
+// D2: eventos de mateo sembrados como los manda la app (bandeja.ts): «subido» con el id de la publicación y «editado»
+// con el id del trabajo de versiones.
+const EVENTOS_MATEO = { subido1: id('01JPAGOMS1'), subido2: id('01JPAGOMS2'), editado1: id('01JPAGOME1'), editado2: id('01JPAGOME2') };
 
 function publicacion(pid: string, cliente: string, cuenta: string, persona: string, tipo: string, publicada_en: string) {
   return { id: pid, cliente_id: cliente, cuenta_social_id: cuenta, persona_id: persona, version_id: pid, huella_dhash: '0123456789abcdef', tipo, estado: 'publicada', publicada_en };
@@ -90,7 +93,7 @@ afterAll(async () => {
   const sb = clienteServicio();
   await sb.from('pago_mes').delete().in('mes', [NOV, DIC]);
   await sb.from('publicacion').delete().in('id', Object.values(PUB));
-  await sb.from('evento_clip').delete().in('id', EVENTOS);
+  await sb.from('evento_clip').delete().in('id', [...EVENTOS, ...Object.values(EVENTOS_MATEO)]);
   await ajustar({ tarifa_por_mil: 1, trials_cuentan_pago: true, umbral_pegando: 10000 });
 });
 
@@ -230,6 +233,29 @@ describe('metas_hoy', () => {
     expect(e2).toBeNull();
     expect(data![0]).toEqual({ clips: antes.clips + 2, trials: antes.trials, meta_clips: 5, meta_trials: 10 });
     expect(antes.trials).toBeGreaterThanOrEqual(1); // su Trial Reel de hoy
+  });
+
+  // D2: «Clips hoy» salía 0/5 tras sembrar 2 eventos «subido». Es lo esperado: el clip de la meta diaria es «un clip
+  // con sus versiones generadas ese día» (spec 002, decisión del diseñador), que la app manda como «editado» al acabar
+  // una pasada de versiones (alTerminarVersiones). «subido» (alQuedarPublicada) va a los KPIs, no a la meta de clips.
+  it('para mateo, con la zona del navegador, «subido» no suma a la meta de clips y «editado» sí', async () => {
+    const mateo = await entrarComo('mateo@prueba.local');
+    const zona = 'Europe/Madrid';
+    const antes = (await mateo.rpc('metas_hoy', { persona: ID.mateo, zona })).data![0];
+    const sb = clienteServicio();
+    const ev = (eid: string, clip: string, tipo: 'subido' | 'editado') =>
+      ({ id: eid, cliente_id: HUGO, persona_id: ID.mateo, clip_id: `${clip}${sufijo}`, tipo, ocurrido_en: new Date().toISOString() });
+    expect((await sb.from('evento_clip').insert([
+      ev(EVENTOS_MATEO.subido1, 'm1', 'subido'), ev(EVENTOS_MATEO.subido2, 'm2', 'subido'),
+    ])).error).toBeNull();
+    const trasSubir = (await mateo.rpc('metas_hoy', { persona: ID.mateo, zona })).data![0];
+    expect(trasSubir.clips).toBe(antes.clips);
+    expect((await sb.from('evento_clip').insert([
+      ev(EVENTOS_MATEO.editado1, 'm1', 'editado'), ev(EVENTOS_MATEO.editado2, 'm2', 'editado'),
+    ])).error).toBeNull();
+    const { data, error } = await mateo.rpc('metas_hoy', { persona: ID.mateo, zona });
+    expect(error).toBeNull();
+    expect(data![0].clips).toBe(antes.clips + 2);
   });
 
   it('otro clipper no lee las metas ajenas; el superadmin sí', async () => {

@@ -58,4 +58,17 @@ describe("barra lateral por rol", () => {
   it("el título de la pantalla sale del menú del rol (p. ej. /trials → «Trial Reels»)", () => {
     expect(pintar({ ...base, rol: "director" }, "/trials")).toContain("Trial Reels · Maestria Clips");
   });
+
+  it("C3: /sistema se titula «Claude CLI y MCP» para cualquier rol, aunque su menú no lo tenga (admin)", () => {
+    for (const rol of ["superadmin", "admin", "director", "admin_clippers", "clipper", "usuario"] as const) {
+      const html = pintar({ ...base, rol }, "/sistema");
+      expect(html).toContain("<title>Claude CLI y MCP · Maestria Clips</title>");
+      // y la cabecera azul dice lo mismo
+      expect(html).toMatch(/<p class="titulo" aria-hidden="true">Claude CLI y MCP<\/p>/);
+    }
+  });
+
+  it("C3: fuera del menú del rol no se marca ningún enlace como activo", () => {
+    expect(pintar({ ...base, rol: "admin" }, "/sistema")).not.toContain('aria-current="page"');
+  });
 });

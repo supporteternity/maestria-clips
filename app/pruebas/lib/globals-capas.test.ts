@@ -42,4 +42,11 @@ describe("globals.css en capas", () => {
     expect(de("components")).toMatch(/(^|\n)\.btn \{/);
     expect(de("components")).toMatch(/(^|\n)th, td \{/);
   });
+  it("D1: el <h3> de una tarjeta es el de la maqueta (1.17em y negrita, lo de serie del navegador que quita Tailwind), en base", () => {
+    // Sin esto «Tu estado», «Mis últimos clips», «Los que están pegando», «Clippers hoy»… salían a 14 px y sin negrita.
+    // En base: cualquier clase (titulo-seccion, text-*, font-*) gana sin `!`.
+    const capas = bloques(css).filter((b) => b.cabecera.startsWith("@layer"));
+    const base = capas.filter((b) => b.cabecera === "@layer base").map((b) => b.cuerpo).join("\n");
+    expect(base).toMatch(/(^|\n)\.tarjeta h3:not\(\[class\*="text-"\]\):not\(\[class\*="font-"\]\) \{\s*font-size: 1\.17em;\s*font-weight: 700;\s*\}/);
+  });
 });

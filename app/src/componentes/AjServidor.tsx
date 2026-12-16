@@ -1,11 +1,14 @@
 "use client";
 // Ajustes → Servidor central (F1b, V2-FR-090–095). Asistente: token limitado → comprobar → vista previa → preparar →
-// primera cuenta; luego «Actualizar mi Supabase» si la app trae un esquema más nuevo. Solo lo ve el superadmin: la API
-// responde 403 a cualquier otro rol (puede(rol, "ajustes_globales") en la guardia) y entonces la sección no se pinta.
+// primera cuenta; luego «Actualizar mi Supabase» si la app trae un esquema más nuevo. Solo lo ve el superadmin: en modo central
+// ni se pregunta si el rol de la sesión no tiene puede(rol, "ajustes_globales") (C3: sin 403 en la consola); la API lo sigue
+// negando con 403 (guardia.ts) y, si aun así llega, la sección no se pinta.
 // El token nunca vuelve del servidor: aquí solo se escribe y se manda una vez.
 import { useCallback, useEffect, useState } from "react";
 import { Database, ExternalLink, KeyRound, RefreshCw, Server, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { puede } from "@/lib/permisos";
+import { ROLES, type Rol } from "@/lib/central/tipos";
 import type { ClaveTexto } from "@/i18n/textos";
 import { useIdioma } from "./Idioma";
 import { Esqueleto } from "./Logs";
@@ -60,6 +63,26 @@ function Lista({ titulo, cosas }: { titulo: ClaveTexto; cosas: string[] }) {
   );
 }
 
+/**
+ * Primera lectura de la sección (C3). En modo central mira antes el rol de la sesión (GET /api/sesion, como la cabecera) y,
+ * sin permiso, no pide GET /api/central/servidor: así un admin no deja un 403 en la consola en cada carga. En modo local
+ * (o si /api/sesion falla) pregunta como siempre: la guardia decide.
+ */
+export async function leerEstadoServidor(): Promise<{ oculto: true } | { estado: EstadoServidor } | { fallo: { codigo: string; mensaje: string } }> {
+  const s = await llamar<{ modo?: unknown; rol?: unknown }>("/api/sesion");
+  if (!s.error && s.datos.modo === "central") {
+    const rol = ROLES.includes(s.datos.rol as Rol) ? (s.datos.rol as Rol) : null;
+    if (!puede(rol, "ajustes_globales")) return { oculto: true };
+  }
+  const r = await llamar<EstadoServidor>("/api/central/servidor");
+  if (r.error) {
+    // 403 (no es superadmin) o 401: la sección no es para esta persona.
+    if (r.estado === 403 || r.estado === 401) return { oculto: true };
+    return { fallo: r.error };
+  }
+  return { estado: r.datos };
+}
+
 export function AjServidor() {
   const { t } = useIdioma();
   const [estado, setEstado] = useState<EstadoServidor | null>(null);
@@ -84,16 +107,13 @@ export function AjServidor() {
   }, [mensaje]);
 
   const cargar = useCallback(async () => {
-    const r = await llamar<EstadoServidor>("/api/central/servidor");
-    if (r.error) {
-      // 403 (no es superadmin) o 404 (ruta sin central): la sección no es para esta persona.
-      if (r.estado === 403 || r.estado === 401) return setOculto(true);
-      return setFallo(mensaje(r.error));
-    }
-    setEstado(r.datos);
-    if (r.datos.ref) setRef(r.datos.ref);
+    const r = await leerEstadoServidor();
+    if ("oculto" in r) return setOculto(true);
+    if ("fallo" in r) return setFallo(mensaje(r.fallo));
+    setEstado(r.estado);
+    if (r.estado.ref) setRef(r.estado.ref);
     // Ya en uso y con token: se mira solo si hay que actualizar (V2-FR-095).
-    if (r.datos.activo && r.datos.token_guardado && r.datos.origen !== "entorno") void leerPrevia();
+    if (r.estado.activo && r.estado.token_guardado && r.estado.origen !== "entorno") void leerPrevia();
   }, [leerPrevia, mensaje]);
 
   useEffect(() => {

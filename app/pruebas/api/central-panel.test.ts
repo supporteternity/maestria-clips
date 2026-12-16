@@ -31,6 +31,8 @@ const fila = (clave: string, extra: Record<string, unknown> = {}) => ({
 function rpcDoble(nombre: string, args: Record<string, unknown>) {
   pedidas.push({ nombre, args });
   if (nombre === "kpis") return { data: [KPIS], error: null };
+  if (nombre === "resumen_clippers")
+    return { data: [{ persona_id: MATEO.id, nombre: "Mateo", cuentas: 2, clips: 3, trials: 4, vistas: 11000, en_prueba: true }], error: null };
   if (nombre === "metricas_por") {
     const por = args.por as string;
     if (por === "red") return { data: [fila("instagram", { vistas: 11000 }), fila("tiktok", { vistas: 5000 })], error: null };
@@ -94,7 +96,7 @@ describe("GET /api/central/panel", () => {
     expect(pedidas.every((p) => p.args.cliente === ID_HUGO)).toBe(true);
     const k24 = pedidas.filter((p) => p.nombre === "kpis").map((p) => Date.parse(p.args.hasta as string) - Date.parse(p.args.desde as string));
     expect(k24).toContain(24 * 3_600_000);
-    expect(pedidas.filter((p) => p.nombre === "metricas_por").map((p) => p.args.por).sort()).toEqual(["clipper", "cuenta", "publicacion", "red"]);
+    expect([...new Set(pedidas.filter((p) => p.nombre === "metricas_por").map((p) => p.args.por as string))].sort()).toEqual(["clipper", "cuenta", "publicacion", "red"]);
   });
 
   it("si el central falla, 503 con el mensaje en los dos idiomas", async () => {
@@ -106,6 +108,83 @@ describe("GET /api/central/panel", () => {
     });
     const r = await panel.GET(peticion("GET", "/api/central/panel", { cookie }));
     expect(r.status).toBe(503);
+  });
+});
+
+// C1: la portada de la maqueta (periodos, «Solo Trial Reels», vistas por día, podio y «Clippers hoy») con datos del central.
+describe("GET /api/central/panel · portada C1", () => {
+  const HORA = 3_600_000;
+  const pedir = async (consulta = "") => {
+    const cookie = await entrar();
+    const r = await panel.GET(peticion("GET", `/api/central/panel${consulta}`, { cookie }));
+    return { r, d: (await r.json()) as Record<string, unknown> & Record<string, never> };
+  };
+  const ventanasKpis = () => pedidas.filter((p) => p.nombre === "kpis").map((p) => Date.parse(p.args.hasta as string) - Date.parse(p.args.desde as string));
+
+  it("sin parámetros: periodo «hoy», KPIs del periodo anterior, 14 días de vistas, podio de 30 días", async () => {
+    const { r, d } = await pedir();
+    expect(r.status).toBe(200);
+    expect(d.periodo).toBe("hoy");
+    expect(d.solo_trial).toBe(false);
+    expect(d.kpis_antes).toEqual(KPIS);
+    const dias = d.vistas_dia as unknown as { dia: string; vistas: number }[];
+    expect(dias).toHaveLength(14);
+    expect(dias.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.dia) && x.vistas === 16000)).toBe(true);
+    expect(new Set(dias.map((x) => x.dia)).size).toBe(14);
+    // El podio: metricas_por por clipper en 30 días, como mucho 3.
+    expect(pedidas.some((p) => p.nombre === "metricas_por" && p.args.por === "clipper" && Date.parse(p.args.hasta as string) - Date.parse(p.args.desde as string) === 30 * 24 * HORA)).toBe(true);
+    expect(d.top_clippers).toEqual([{ clave: MATEO.id, nombre: "Mateo", vistas: 11000 }]);
+    // El usuario no ve «Clippers hoy».
+    expect(d.clippers_hoy).toBeNull();
+  });
+
+  it("«semana» y «mes»: los KPIs en 7 y 30 días, comparados con los 7 y 30 anteriores", async () => {
+    await pedir("?periodo=semana");
+    expect(ventanasKpis().filter((v) => v === 7 * 24 * HORA)).toHaveLength(4);
+    pedidas = [];
+    await pedir("?periodo=mes");
+    expect(ventanasKpis().filter((v) => v === 30 * 24 * HORA)).toHaveLength(4);
+  });
+
+  it("«todo»: desde siempre y sin comparación", async () => {
+    const { d } = await pedir("?periodo=todo");
+    expect(d.periodo).toBe("todo");
+    expect(d.kpis_antes).toBeNull();
+    expect(pedidas.some((p) => p.nombre === "kpis" && Date.parse(p.args.desde as string) < Date.parse("2000-01-01"))).toBe(true);
+  });
+
+  it("«fechas»: del primer día a las 00:00 al día siguiente del último; mal escritas, 400", async () => {
+    const { d } = await pedir("?periodo=fechas&desde=2026-12-01&hasta=2026-12-07");
+    expect(d.periodo).toBe("fechas");
+    const k = pedidas.find((p) => p.nombre === "kpis")!;
+    expect(k.args.desde).toBe(new Date(2026, 11, 1).toISOString());
+    expect(k.args.hasta).toBe(new Date(2026, 11, 8).toISOString());
+    expect((await pedir("?periodo=fechas&desde=ayer")).r.status).toBe(400);
+    expect((await pedir("?periodo=fechas&desde=2026-12-09&hasta=2026-12-01")).r.status).toBe(400);
+    expect((await pedir("?periodo=siglo")).r.status).toBe(400);
+  });
+
+  it("«Solo Trial Reels»: vistas, pegando y desgloses solo con los trials", async () => {
+    doble.poner("publicacion", { id: "PUB-1", persona_id: MATEO.id, cliente_id: ID_HUGO });
+    doble.poner("publicacion", { id: "PUB-2", persona_id: "otra", cliente_id: ID_HUGO });
+    const { d } = await pedir("?trial=1");
+    expect(d.solo_trial).toBe(true);
+    const k = d.kpis as unknown as typeof KPIS;
+    expect(k).toMatchObject({ vistas: 11000, pegando: 1, subidos: 3, editados: 4, cuentas_activas: 3 });
+    expect((d.por_red as unknown as { clave: string; vistas: number }[]).map((f) => [f.clave, f.vistas])).toEqual([["instagram", 11000]]);
+    expect((d.por_cuenta as unknown as { nombre: string }[]).map((f) => f.nombre)).toEqual(["hugo.clips.mateo"]);
+    expect((d.por_clipper as unknown as { clave: string; nombre: string; vistas: number }[]).map((f) => [f.nombre, f.vistas])).toEqual([["Mateo", 11000]]);
+    expect((d.vistas_dia as unknown as { vistas: number }[]).every((x) => x.vistas === 11000)).toBe(true);
+    expect(d.top_clippers).toEqual([{ clave: MATEO.id, nombre: "Mateo", vistas: 11000 }]);
+  });
+
+  it("director: «Clippers hoy» con las metas del día (resumen_clippers de hoy)", async () => {
+    doble.membresia(MATEO.id, ID_HUGO, "director");
+    const { d } = await pedir();
+    expect(d.clippers_hoy).toEqual([{ persona_id: MATEO.id, nombre: "Mateo", cuentas: 2, clips_hoy: 3, trials_hoy: 4, en_prueba: true }]);
+    const rc = pedidas.find((p) => p.nombre === "resumen_clippers")!;
+    expect(rc.args.cliente).toBe(ID_HUGO);
+    expect(Date.parse(rc.args.hasta as string) - Date.parse(rc.args.desde as string)).toBeGreaterThanOrEqual(23 * HORA);
   });
 });
 

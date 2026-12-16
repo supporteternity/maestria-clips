@@ -105,5 +105,8 @@ describe("título de la pestaña por pantalla (opción d, VoiceOver lo anuncia a
     expect(tituloDocumento("/logs", "errores", es)).toBe(`${TEXTOS.es["f1.errores"]} · Maestria Clips`);
     expect(tituloDocumento("/bienvenida", null, es)).toBe("Bienvenida · Maestria Clips");
     expect(tituloDocumento("/no-existe", null, es)).toBe("Maestria Clips");
+    // C3: con el menú de un rol que no tiene la pantalla, el título sale igual (de la lista completa).
+    expect(tituloDocumento("/sistema", null, es, [NAVEGACION[0]])).toBe("Claude CLI y MCP · Maestria Clips");
+    expect(tituloDocumento("/no-existe", null, es, [NAVEGACION[0]])).toBe("Maestria Clips");
   });
 });

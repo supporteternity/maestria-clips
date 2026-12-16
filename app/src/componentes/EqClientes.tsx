@@ -14,7 +14,7 @@ import { Cargando, AvisoFallo, type Fallo } from "./Estados";
 import { VentanaF2 } from "./EqInvitar";
 
 export function ClientesVista({ rol, clientes, alAbrir, alNuevo }: { rol: Rol; clientes: ResumenCliente[]; alAbrir: (id: string, destino: "/" | "/equipo") => void; alNuevo: () => void }) {
-  const { t } = useIdioma();
+  const { t, idioma } = useIdioma();
   return (
     <>
       {rol === "superadmin" && (
@@ -42,6 +42,7 @@ export function ClientesVista({ rol, clientes, alAbrir, alNuevo }: { rol: Rol; c
               <div className="fila my-3.5">
                 <span className="chip gris">{t("v2.f2.cuentas", { n: c.cuentas })}</span>
                 <span className="chip gris">{t("v2.f2.clippers", { n: c.clippers })}</span>
+                <span className="chip">{t("v2.c4.vistas_mes", { n: c.vistas_mes, v: c.vistas_mes.toLocaleString(idioma === "en" ? "en-US" : "es-ES") })}</span>
               </div>
               <div className="fila">
                 <button type="button" className="btn btn-borde btn-peq" onClick={() => alAbrir(c.id, "/")}>

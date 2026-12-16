@@ -79,8 +79,8 @@ export async function entrarCentral(email: string, contrasena: string): Promise<
   const s = data.session;
   const correo = (s.user.email ?? email).trim().toLowerCase();
   // La persona tiene que estar aprobada (Pide acceso → aprobar). La RLS deja leer la propia fila.
-  const { data: p } = (await crearClienteCentral(s.access_token).from("persona").select("estado").eq("id", s.user.id).maybeSingle()) as {
-    data: { estado: string } | null;
+  const { data: p } = (await crearClienteCentral(s.access_token).from("persona").select("estado, nombre").eq("id", s.user.id).maybeSingle()) as {
+    data: { estado: string; nombre?: string | null } | null;
   };
   if (p && p.estado !== "activa") {
     const bloqueada = p.estado === "bloqueada";
@@ -99,6 +99,7 @@ export async function entrarCentral(email: string, contrasena: string): Promise<
     `INSERT INTO sesion_central (token_local_hash, persona_id, email, access_cifrado, refresh_cifrado, caduca_en, creado_en, actualizado_en)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(huella(token), s.user.id, correo, cifrar(s.access_token, clave), cifrar(s.refresh_token, clave), caducaEn(s), ahora, ahora);
+  guardarNombre(huella(token), p?.nombre);
   // B3: el primer cliente (por nombre) queda elegido; sin ninguno, las rutas responden 409 sin_cliente hasta elegir uno.
   try {
     const [primero] = await misClientes(s.access_token);
@@ -134,6 +135,35 @@ export function sesionCentralDe(db: Database.Database, tokenLocal: string): { pe
 export function personaPublicaCentral(db: Database.Database, tokenLocal: string): PersonaPublica | null {
   const s = sesionCentralDe(db, tokenLocal);
   return s ? publica(db, s.persona_id, s.email) : null;
+}
+
+/**
+ * D1: nombre de la persona del central por sesión (huella del token local), para el saludo de la cabecera («Buenas tardes,
+ * Mateo»). Se lee al entrar; si el servidor se reinició, se pregunta una vez al central. Solo en memoria: no hace falta migración.
+ */
+const nombres = new Map<string, string | null>();
+
+function guardarNombre(hash: string, nombre: unknown): void {
+  nombres.set(hash, typeof nombre === "string" && nombre.trim() ? nombre.trim() : null);
+}
+
+/** El nombre de la persona de esta sesión central (null si no tiene, no hay sesión o no se puede preguntar ahora). */
+export async function nombreCentralDe(tokenLocal: string): Promise<string | null> {
+  const hash = huella(tokenLocal);
+  if (nombres.has(hash)) return nombres.get(hash) ?? null;
+  const db = obtenerBase();
+  const f = filaDe(db, tokenLocal);
+  if (!f) return null;
+  const access = await tokenDeFila(db, f);
+  if (!access) return null;
+  try {
+    const r = await crearClienteCentral(access).from("persona").select("nombre").eq("id", f.persona_id).maybeSingle();
+    if (r.error) return null;
+    guardarNombre(hash, (r.data as { nombre?: unknown } | null)?.nombre);
+  } catch {
+    return null; // sin red: se vuelve a probar en la próxima llamada
+  }
+  return nombres.get(hash) ?? null;
 }
 
 /** Refrescos en marcha por sesión: dos peticiones a la vez gastan un solo refresh token (Supabase solo acepta uno). */
@@ -252,6 +282,7 @@ export async function salirCentral(tokenLocal: string): Promise<void> {
   const f = filaDe(db, tokenLocal);
   if (!f) return;
   db.prepare("DELETE FROM sesion_central WHERE token_local_hash = ?").run(f.token_local_hash);
+  nombres.delete(f.token_local_hash);
   try {
     // supabase-js no guarda la sesión (persistSession: false): se cierra con el JWT de esta sesión (POST /logout).
     const access = descifrar(f.access_cifrado, claveMaestra());
