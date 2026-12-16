@@ -1,0 +1,4 @@
+# Los scripts de Windows se guardan tal cual: .cmd con CRLF y .ps1 en UTF-8 con BOM y CRLF (PowerShell 5.1 lee
+# sin BOM como ANSI y rompería los acentos).
+*.cmd -text
+*.ps1 -text

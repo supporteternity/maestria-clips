@@ -113,5 +113,6 @@ git -C "$COPIA" reflog expire --expire=now --all
 git -C "$COPIA" bundle create -q "$BUNDLE" main || { echo "No se pudo crear el .bundle."; exit 1; }
 git -C "$COPIA" bundle verify -q "$BUNDLE" >/dev/null 2>&1 || { echo "El .bundle creado no se puede leer desde la copia: no lo mandes."; exit 1; }
 echo "  ✓ $ZIP  (instalación nueva: el cliente lo descomprime en su carpeta de inicio)"
-echo "  ✓ $BUNDLE  (actualización: el cliente lo deja en Maestria Clips/mac y abre «Actualizar Maestria Clips.command»)"
+echo "  ✓ $BUNDLE  (actualización: el cliente lo deja en Maestria Clips/mac y abre «Actualizar Maestria Clips.command»;
+    en Windows, en Maestria Clips\\windows y abre «Actualizar Maestria Clips.cmd»)"
 echo "  (la copia de trabajo quedó en $TEMPORAL; macOS limpia esa carpeta solo)"

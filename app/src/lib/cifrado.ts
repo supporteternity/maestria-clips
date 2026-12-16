@@ -1,6 +1,9 @@
 // Claves de servicios cifradas con AES-256-GCM. La clave maestra vive en el llavero del sistema (research.md).
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, win32 } from "node:path";
 
 const SERVICIO_LLAVERO = "maestria-clips";
 /** En simulación (MCLIPS_SIMULAR=1) la clave maestra va aparte: las pruebas y los ensayos nunca tocan el elemento real del dueño. */
@@ -63,11 +66,104 @@ export function claveDelLlaveroMac(ejecutar: Orden = ordenReal, servicio: string
   }
 }
 
-let proveedor: () => Buffer = () => {
-  if (process.platform !== "darwin") {
-    throw new Error("El llavero de este sistema aún no está soportado (Windows llega en la Fase 9)");
+/** Carpeta del almacén de claves en Windows: %LOCALAPPDATA%\\MaestriaClips\\claves (si falta la variable, <inicio>\\AppData\\Local). */
+export function carpetaClavesWindows(
+  entorno: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+  inicio: string = homedir(),
+): string {
+  const local = entorno.LOCALAPPDATA || win32.join(inicio, "AppData", "Local");
+  return win32.join(local, "MaestriaClips", "claves");
+}
+
+const ERROR_ALMACEN_WINDOWS = "No se pudo usar el almacén de claves de Windows (DPAPI de este usuario)";
+
+/** Script de PowerShell: lee base64 por la entrada estándar, aplica DPAPI (ámbito del usuario actual) y escribe base64. Sin secretos dentro. */
+function scriptDpapi(operacion: "Protect" | "Unprotect"): string {
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    "Add-Type -AssemblyName System.Security",
+    "$entrada = [Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())",
+    `$salida = [System.Security.Cryptography.ProtectedData]::${operacion}($entrada, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)`,
+    "[Console]::Out.Write([Convert]::ToBase64String($salida))",
+  ].join("; ");
+}
+
+/** Ejecuta DPAPI con Windows PowerShell 5.1 (viene con Windows 10/11). El script va en -EncodedCommand y los datos, por stdin. */
+function dpapi(ejecutar: Orden, operacion: "Protect" | "Unprotect", datos: Buffer): Buffer {
+  const codificado = Buffer.from(scriptDpapi(operacion), "utf16le").toString("base64");
+  try {
+    const salida = ejecutar(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", codificado],
+      datos.toString("base64") + "\n",
+    );
+    return Buffer.from(salida.trim(), "base64");
+  } catch (e) {
+    if ((e as { code?: string }).code === "ENOENT") {
+      throw new Error(`${ERROR_ALMACEN_WINDOWS}: no se encontró PowerShell (powershell.exe).`);
+    }
+    const que = operacion === "Protect" ? "proteger la clave maestra nueva" : "abrir la clave maestra guardada";
+    throw new Error(`${ERROR_ALMACEN_WINDOWS}: no se pudo ${que}. Entra con el mismo usuario de Windows que la creó y vuelve a intentarlo.`);
   }
-  return claveDelLlaveroMac();
+}
+
+function desprotegerArchivo(ejecutar: Orden, blob: string): Buffer {
+  const clave = dpapi(ejecutar, "Unprotect", Buffer.from(blob.trim(), "base64"));
+  if (clave.length !== 32) throw new Error(`${ERROR_ALMACEN_WINDOWS}: la clave guardada no tiene 32 bytes.`);
+  return clave;
+}
+
+/**
+ * Almacén de claves de Windows: la clave maestra se protege con DPAPI del usuario actual
+ * (`ProtectedData::Protect`, `CurrentUser`) mediante Windows PowerShell y en disco solo queda el blob protegido, en
+ * `<carpeta>\\<servicio>.clave` (por defecto %LOCALAPPDATA%\\MaestriaClips\\claves). Sin dependencias nativas: DPAPI viene
+ * con Windows y solo lo puede abrir el mismo usuario en el mismo equipo. La clave nunca va en claro a disco ni en los
+ * argumentos (viaja por stdin; el script va en -EncodedCommand y no lleva secretos). Se crea solo si el archivo no existe:
+ * si existe y no se puede abrir, se propaga el error y no se sobrescribe (cifra datos). La creación es atómica
+ * (archivo temporal + `link`, que falla si ya existe): en una carrera gana el primero y los demás usan su clave.
+ * Sin probar en un PC real (decisión del dueño): solo pruebas con el `Orden` simulado.
+ */
+export function claveDelLlaveroWindows(
+  ejecutar: Orden = ordenReal,
+  servicio: string = servicioLlavero(),
+  carpeta: string = carpetaClavesWindows(),
+): Buffer {
+  const archivo = join(carpeta, `${servicio}.clave`);
+  const leer = (): string | null => {
+    try {
+      return readFileSync(archivo, "utf8");
+    } catch (e) {
+      if ((e as { code?: string }).code === "ENOENT") return null;
+      throw new Error(`${ERROR_ALMACEN_WINDOWS}: no se pudo leer ${archivo}.`);
+    }
+  };
+
+  const guardado = leer();
+  if (guardado !== null) return desprotegerArchivo(ejecutar, guardado);
+
+  const nueva = randomBytes(32);
+  const blob = dpapi(ejecutar, "Protect", nueva).toString("base64");
+  mkdirSync(carpeta, { recursive: true });
+  const temporal = `${archivo}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  writeFileSync(temporal, blob + "\n", { mode: 0o600, flag: "wx" });
+  try {
+    linkSync(temporal, archivo);
+  } catch (e) {
+    // Otro proceso la guardó justo antes: se usa la que ganó, nunca la nuestra.
+    if ((e as { code?: string }).code !== "EEXIST") throw new Error(`${ERROR_ALMACEN_WINDOWS}: no se pudo guardar ${archivo}.`);
+    const ganadora = leer();
+    if (ganadora === null) throw new Error(`${ERROR_ALMACEN_WINDOWS}: no se pudo guardar ${archivo}.`);
+    return desprotegerArchivo(ejecutar, ganadora);
+  } finally {
+    unlinkSync(temporal);
+  }
+  return nueva;
+}
+
+let proveedor: () => Buffer = () => {
+  if (process.platform === "darwin") return claveDelLlaveroMac();
+  if (process.platform === "win32") return claveDelLlaveroWindows();
+  throw new Error("El llavero de este sistema aún no está soportado (solo macOS y Windows)");
 };
 let cache: Buffer | null = null;
 

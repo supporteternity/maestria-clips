@@ -9,7 +9,7 @@ const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export default defineConfig({
   root: raiz,
   test: {
-    include: ['app/src/integraciones/**/*.test.ts', 'cli/pruebas/**/*.test.ts', 'mac/pruebas/**/*.test.ts'],
+    include: ['app/src/integraciones/**/*.test.ts', 'cli/pruebas/**/*.test.ts', 'mac/pruebas/**/*.test.ts', 'windows/pruebas/**/*.test.ts'],
     // Ninguna prueba puede salir a internet: cada cliente usa respuestas grabadas.
     env: { MCLIPS_SIMULAR: '1' },
     setupFiles: ['cli/pruebas/sin-red.ts'],
