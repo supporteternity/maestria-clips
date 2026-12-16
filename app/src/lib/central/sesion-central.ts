@@ -6,7 +6,7 @@ import type Database from "better-sqlite3";
 import { obtenerBase } from "../base";
 import { cifrar, descifrar, claveMaestra } from "../cifrado";
 import { ahoraIso } from "../fechas";
-import { huella, type PersonaPublica } from "../sesion";
+import { huella, hashear, comprobarHash, type PersonaPublica } from "../sesion";
 import { ErrorApiLocal } from "../api";
 import { crearClienteCentral } from "./cliente";
 import { misClientes, fijarClienteActivo } from "./clientes";
@@ -62,18 +62,126 @@ function publica(db: Database.Database, id: string, email: string): PersonaPubli
   return { id, email, idioma_interfaz: f.idioma_interfaz };
 }
 
-export async function entrarCentral(email: string, contrasena: string): Promise<{ token: string; persona: PersonaPublica }> {
+/*
+ * V2-FR-006 (diseño 2026-12-16-entrar-sin-red): verificador local para entrar sin red. En `persona.hash_contrasena` de
+ * la persona del central va «central:» + scrypt con sal de email + "\n" + contraseña (nunca la contraseña). El email va
+ * dentro para reconocer también a quien tiene el email local `central+<id>@maestria.local`. La entrada v1 no lo acepta
+ * (comprobarHash solo admite el tipo scrypt). En `persona.hash_recuperacion` (sin uso en modo central) va
+ * «central:» + JSON con el último cliente, rol y en_prueba, para entrar sin red tras haber salido.
+ */
+const PREFIJO = "central:";
+
+function textoVerificador(correo: string, contrasena: string): string {
+  return `${correo}\n${contrasena}`;
+}
+
+/** Personas del central de este equipo con verificador para ese email cuyo verificador acepta esa contraseña. */
+function verificadas(db: Database.Database, correo: string, contrasena: string): { id: string }[] {
+  const filas = db
+    .prepare(
+      `SELECT id, hash_contrasena FROM persona WHERE eliminado_en IS NULL AND hash_contrasena LIKE 'central:scrypt:%'
+          AND (email = ? OR email LIKE 'central+%@maestria.local') ORDER BY email = ? DESC, id`,
+    )
+    .all(correo, correo) as { id: string; hash_contrasena: string }[];
+  return filas
+    .filter((f) => comprobarHash(textoVerificador(correo, contrasena), f.hash_contrasena.slice(PREFIJO.length)))
+    .map((f) => ({ id: f.id }));
+}
+
+function guardarVerificador(db: Database.Database, persona_id: string, correo: string, contrasena: string): void {
+  db.prepare("UPDATE persona SET hash_contrasena = ?, actualizado_en = ? WHERE id = ? AND hash_contrasena LIKE 'central%'").run(
+    PREFIJO + hashear(textoVerificador(correo, contrasena)),
+    ahoraIso(),
+    persona_id,
+  );
+}
+
+interface Ultimo {
+  cliente: string;
+  rol: Rol | null;
+  en_prueba: number | null;
+}
+
+/** Guarda en la persona el cliente, rol y en_prueba de esta sesión (si tiene cliente) para la próxima entrada sin red. */
+function guardarUltimo(db: Database.Database, hash: string): void {
+  const f = db.prepare("SELECT persona_id, cliente_activo, rol_activo, en_prueba FROM sesion_central WHERE token_local_hash = ?").get(hash) as
+    | { persona_id: string; cliente_activo: string | null; rol_activo: Rol | null; en_prueba: number | null }
+    | undefined;
+  if (!f?.cliente_activo) return;
+  const ultimo: Ultimo = { cliente: f.cliente_activo, rol: f.rol_activo, en_prueba: f.en_prueba };
+  db.prepare("UPDATE persona SET hash_recuperacion = ? WHERE id = ? AND hash_recuperacion LIKE 'central%'").run(PREFIJO + JSON.stringify(ultimo), f.persona_id);
+}
+
+function ultimoDe(db: Database.Database, persona_id: string): Ultimo | null {
+  const s = db
+    .prepare("SELECT cliente_activo, rol_activo, en_prueba FROM sesion_central WHERE persona_id = ? AND cliente_activo IS NOT NULL ORDER BY actualizado_en DESC LIMIT 1")
+    .get(persona_id) as { cliente_activo: string; rol_activo: Rol | null; en_prueba: number | null } | undefined;
+  let u: Ultimo | null = s ? { cliente: s.cliente_activo, rol: s.rol_activo, en_prueba: s.en_prueba } : null;
+  if (!u) {
+    const p = db.prepare("SELECT hash_recuperacion FROM persona WHERE id = ?").get(persona_id) as { hash_recuperacion: string } | undefined;
+    if (p?.hash_recuperacion.startsWith(PREFIJO + "{")) {
+      try {
+        u = JSON.parse(p.hash_recuperacion.slice(PREFIJO.length)) as Ultimo;
+      } catch {
+        u = null;
+      }
+    }
+  }
+  if (!u || !db.prepare("SELECT 1 FROM marca WHERE id = ? AND eliminado_en IS NULL").get(u.cliente)) return null;
+  return u;
+}
+
+/**
+ * Sin red: si esa persona ya entró con el central en este equipo, comprueba la contraseña contra el verificador local.
+ * Si ya tiene una sesión con tokens del central, esa sesión pasa al token nuevo (sin copiar tokens: el refresh solo
+ * vale una vez); si no, sesión sin tokens (access y refresh '') con el último cliente y rol: lo local funciona y lo del
+ * central responde sin_conexion hasta volver a entrar con red.
+ */
+function entrarSinRed(db: Database.Database, correo: string, contrasena: string): { token: string; persona: PersonaPublica; sin_red: true } {
+  const hay = db
+    .prepare("SELECT 1 FROM persona WHERE eliminado_en IS NULL AND hash_contrasena LIKE 'central:scrypt:%' AND (email = ? OR email LIKE 'central+%@maestria.local') LIMIT 1")
+    .get(correo);
+  if (!hay) throw SIN_CONEXION();
+  const [ok] = verificadas(db, correo, contrasena);
+  if (!ok) throw new ErrorApiLocal("credenciales", "El email o la contraseña no son correctos.", 401);
+  const token = randomBytes(32).toString("base64url");
+  const hash = huella(token);
+  const ahora = ahoraIso();
+  const conTokens = db
+    .prepare("SELECT token_local_hash FROM sesion_central WHERE persona_id = ? AND access_cifrado <> '' ORDER BY actualizado_en DESC LIMIT 1")
+    .get(ok.id) as { token_local_hash: string } | undefined;
+  if (conTokens) {
+    db.prepare("UPDATE sesion_central SET token_local_hash = ?, actualizado_en = ? WHERE token_local_hash = ?").run(hash, ahora, conTokens.token_local_hash);
+    const nombre = nombres.get(conTokens.token_local_hash);
+    nombres.delete(conTokens.token_local_hash);
+    if (nombre !== undefined) nombres.set(hash, nombre);
+  } else {
+    const u = ultimoDe(db, ok.id);
+    db.prepare(
+      `INSERT INTO sesion_central (token_local_hash, persona_id, email, access_cifrado, refresh_cifrado, caduca_en, creado_en, actualizado_en, cliente_activo, rol_activo, en_prueba)
+       VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?)`,
+    ).run(hash, ok.id, correo, ahora, ahora, ahora, u?.cliente ?? null, u?.cliente ? u.rol : null, u?.cliente ? u.en_prueba : null);
+  }
+  return { token, persona: publica(db, ok.id, correo), sin_red: true };
+}
+
+export async function entrarCentral(email: string, contrasena: string): Promise<{ token: string; persona: PersonaPublica; sin_red?: true }> {
   const db = obtenerBase();
   const anonimo = crearClienteCentral(null);
+  const correoEscrito = email.trim().toLowerCase();
   let respuesta: { data: { session: SesionSupabase | null }; error: ErrorAuth | null };
   try {
-    respuesta = (await anonimo.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: contrasena })) as typeof respuesta;
+    respuesta = (await anonimo.auth.signInWithPassword({ email: correoEscrito, password: contrasena })) as typeof respuesta;
   } catch {
-    throw SIN_CONEXION();
+    return entrarSinRed(db, correoEscrito, contrasena);
   }
   const { data, error } = respuesta;
   if (error || !data.session) {
-    if (esErrorDeRed(error)) throw SIN_CONEXION();
+    if (esErrorDeRed(error)) return entrarSinRed(db, correoEscrito, contrasena);
+    // El central dice que no: esa contraseña deja de abrir sin red (la cambiaron en el central).
+    for (const v of verificadas(db, correoEscrito, contrasena)) {
+      db.prepare("UPDATE persona SET hash_contrasena = 'central', actualizado_en = ? WHERE id = ?").run(ahoraIso(), v.id);
+    }
     throw new ErrorApiLocal("credenciales", "El email o la contraseña no son correctos.", 401);
   }
   const s = data.session;
@@ -92,6 +200,7 @@ export async function entrarCentral(email: string, contrasena: string): Promise<
     );
   }
   asegurarPersonaLocal(db, s.user.id, correo);
+  guardarVerificador(db, s.user.id, correo, contrasena);
   const token = randomBytes(32).toString("base64url");
   const ahora = ahoraIso();
   const clave = claveMaestra();
@@ -110,6 +219,7 @@ export async function entrarCentral(email: string, contrasena: string): Promise<
   } catch {
     /* sin clientes legibles ahora: se elige luego en el selector (PUT /api/central/clientes) */
   }
+  guardarUltimo(db, huella(token));
   return { token, persona: publica(db, s.user.id, correo) };
 }
 
@@ -266,13 +376,15 @@ export async function tokenCentralDe(tokenLocal: string): Promise<string | null>
  * persona. null si no hay ninguna abierta o no se puede refrescar.
  */
 export async function tokenCentralDeAlguna(db: Database.Database): Promise<{ token: string; persona_id: string } | null> {
-  const f = db.prepare("SELECT * FROM sesion_central ORDER BY actualizado_en DESC LIMIT 1").get() as FilaSesion | undefined;
+  // Las sesiones abiertas sin red (sin tokens, V2-FR-006) no sirven: lo encolado espera a una con tokens.
+  const f = db.prepare("SELECT * FROM sesion_central WHERE access_cifrado <> '' ORDER BY actualizado_en DESC LIMIT 1").get() as FilaSesion | undefined;
   if (!f) return null;
   const token = await tokenDeFila(db, f);
   return token ? { token, persona_id: f.persona_id } : null;
 }
 
 async function tokenDeFila(db: Database.Database, f: FilaSesion): Promise<string | null> {
+  if (!f.access_cifrado) return null; // sesión abierta sin red: no tiene tokens del central
   if (Date.parse(f.caduca_en) - Date.now() > MARGEN_REFRESCO_MS) return descifrar(f.access_cifrado, claveMaestra());
   const enMarcha = refrescando.get(f.token_local_hash);
   if (enMarcha) return enMarcha;
@@ -286,8 +398,10 @@ export async function salirCentral(tokenLocal: string): Promise<void> {
   const db = obtenerBase();
   const f = filaDe(db, tokenLocal);
   if (!f) return;
+  guardarUltimo(db, f.token_local_hash);
   db.prepare("DELETE FROM sesion_central WHERE token_local_hash = ?").run(f.token_local_hash);
   nombres.delete(f.token_local_hash);
+  if (!f.access_cifrado) return; // abierta sin red: no hay sesión del central que cerrar
   try {
     // supabase-js no guarda la sesión (persistSession: false): se cierra con el JWT de esta sesión (POST /logout).
     const access = descifrar(f.access_cifrado, claveMaestra());

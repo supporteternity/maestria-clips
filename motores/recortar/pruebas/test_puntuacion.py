@@ -1,4 +1,4 @@
-"""Puntuación de tramos (adaptada de content-dashboard-2/lib/clips/score.ts, solo reglas, sin IA)."""
+"""Puntuación de tramos (adaptada de lib/clips/score.ts de Content-Dashboard-2, proyecto del dueño; solo reglas, sin IA)."""
 from __future__ import annotations
 
 import importlib.util

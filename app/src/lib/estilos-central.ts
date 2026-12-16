@@ -3,6 +3,8 @@
 // su ficha en estilo_publicado; volver a publicar el mismo nombre en la misma carpeta sube la versión.
 // sincronizarEstilos baja a este equipo los estilos que le tocan (los globales y los del cliente): lo nuevo o con otra
 // versión se baja a una carpeta temporal, se valida y solo entonces entra en el menú; lo que el central ya no da, se quita.
+// Auditoría 16-dic §6: la validación es la de carpeta (sin render, que es caro). Si una versión nueva llega rota, el estilo
+// bajado queda «roto» (fuera del menú) y el motivo va a error_app; si uno no se puede bajar, los demás siguen.
 import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
@@ -16,6 +18,7 @@ import { crearClienteCentral } from "./central/cliente";
 import { personaDelToken } from "./central/clientes";
 import { validarCarpetaEstilo } from "./estilos-validador";
 import { carpetaDeCliente, normalizarCarpeta, CARPETA_POR_DEFECTO } from "./estilos-carpetas";
+import { registrarError } from "./registro";
 
 export const BUCKET_ESTILOS = "estilos";
 const NOMBRE_SEGURO = /^[A-Za-z0-9._-]{1,120}$/;
@@ -144,6 +147,8 @@ export interface ResultadoSincronizar {
   al_dia: number;
   /** Los que llegan rotos: no se bajan ni salen en el menú. */
   rotos: { nombre: string; motivos: string[] }[];
+  /** Los que no se pudieron bajar (red, permisos…): se reintentan en la próxima bajada. */
+  fallidos: { nombre: string; motivo: string }[];
   /** Estilos del central que este equipo tenía y el central ya no da (de baja o sin acceso). */
   quitados: number;
 }
@@ -168,7 +173,8 @@ export async function sincronizarEstilos(
     .or(`cliente_id.eq.${clienteId},cliente_id.is.null`);
   if (error) throw errorDelCentral(error);
   const filas = (data ?? []) as FilaPublicada[];
-  const resultado: ResultadoSincronizar = { bajados: [], al_dia: 0, rotos: [], quitados: 0 };
+  const resultado: ResultadoSincronizar = { bajados: [], al_dia: 0, rotos: [], fallidos: [], quitados: 0 };
+  const apuntar = (texto: string, codigo?: string) => registrarError(db, { marca_id: clienteId, persona_id: persona, sitio: "estilos.sincronizar", texto, codigo });
 
   for (const f of filas) {
     // Publicado desde este equipo: el original es el local.
@@ -197,6 +203,9 @@ export async function sincronizarEstilos(
       const v = validarCarpetaEstilo(temporal, { motor: "reelkit" });
       if (!v.ok) {
         resultado.rotos.push({ nombre: f.nombre, motivos: v.motivos });
+        apuntar(`El estilo «${f.nombre}» del central (versión ${f.version}) no pasa el validador: ${v.motivos.join(" ")}`, "estilo_roto");
+        // La versión que había deja de valer: sale del menú hasta que llegue una buena (publicado_version no cambia: se reintenta).
+        if (local) db.prepare("UPDATE estilo SET estado = 'roto', actualizado_en = ? WHERE id = ?").run(ahoraIso(), local.id);
         continue;
       }
       const estiloId = local?.id ?? nuevoId();
@@ -216,6 +225,10 @@ export async function sincronizarEstilos(
         ).run(estiloId, clienteId, persona, f.nombre, relativa, ahora, ahora, ahora, carpetaMenu, f.id, f.version);
       }
       resultado.bajados.push(f.nombre);
+    } catch (err) {
+      const motivo = (err as Error)?.message || String(err);
+      resultado.fallidos.push({ nombre: f.nombre, motivo });
+      apuntar(`No se pudo bajar el estilo «${f.nombre}» del central: ${motivo}`, err instanceof ErrorApiLocal ? err.codigo : undefined);
     } finally {
       fs.rmSync(temporal, { recursive: true, force: true });
     }

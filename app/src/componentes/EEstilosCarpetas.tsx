@@ -8,11 +8,16 @@
 // T1: «+ Nueva carpeta» como en la maqueta (al final del desplegable de carpetas): `ElegirCarpeta` sirve para mover un
 // estilo y para crearlo (EAnadirEstilo, EEstiloEnlace, con `useCarpetasDeEstilos`). La carpeta nueva existe en cuanto un
 // estilo entra en ella (no hay tabla de carpetas: sale del carpeta_menu de los estilos).
+// S2 (auditoría 16-dic §6): bloque «Motores» de la maqueta bajo las carpetas, solo lectura: los motores de motores/ con su
+// para qué (una prueba vigila que la lista sea la de las carpetas con ejecutar.py).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, CloudDownload, Folder, FolderOpen, Send } from "lucide-react";
+import { Check, CloudDownload, Cog, Folder, FolderOpen, Send } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { carpetaElegida, rutasDeCarpetas, NUEVA_CARPETA } from "@/lib/estilos-carpetas";
 import { useIdioma } from "./Idioma";
+
+/** Los motores que trae la app (carpetas de motores/ con ejecutar.py), en el orden del trabajo. */
+export const MOTORES_DE_LA_APP = ["transcribir", "recortar", "reelkit", "versiones", "huella", "limpiar", "descargar", "carrusel", "fijado_youtube", "objeto3d"] as const;
 
 interface EstiloMenu {
   id: string;
@@ -197,6 +202,21 @@ export function EEstilosCarpetas({ accion, panel, alSaberCentral }: { accion?: R
               );
             })}
           </ul>
+          <div role="group" aria-labelledby="f7-motores" className="mt-4">
+            <h3 id="f7-motores" className="titulo-seccion mb-1.5">{t("v2.f7.motores")}</h3>
+            <p className="sub mb-1.5 text-[12px]">{t("v2.f7.motores_sub")}</p>
+            <ul className="flex flex-col gap-1.5">
+              {MOTORES_DE_LA_APP.map((m) => (
+                <li key={m} className="flex items-start gap-2 px-2.5 py-1 text-[13px]">
+                  <Cog className="i14 mt-0.5 shrink-0 text-[var(--texto-3)]" aria-hidden="true" />
+                  <span className="min-w-0">
+                    <span className="font-medium text-[var(--texto-2)]">{m}</span>
+                    <span className="block text-[12px] text-[var(--texto-3)]">{t(`v2.f7.motor_${m}`)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </nav>
         <div className="flex min-w-0 flex-col gap-3">
           <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{actual?.ruta}</h3>

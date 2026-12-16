@@ -101,14 +101,15 @@ export async function POST(req: Request): Promise<Response> {
   return ok({ creada: false, persona }, 200, { "set-cookie": cookieSesion(abrirSesion(persona.id)) });
 }
 
-/** Modo central (B2): entra con Supabase. Mismos textos y mismo límite de intentos (regla 40) que la v1. */
+/** Modo central (B2): entra con Supabase (o sin red, con el verificador local: V2-FR-006). Mismos textos y mismo límite de intentos (regla 40) que la v1. */
 async function entrarConCentral(email: string, contrasena: string): Promise<Response> {
   const espera = bloqueado("entrar", email);
   if (espera !== null) return respuestaDemasiadosIntentos(espera);
   try {
-    const { token, persona } = await entrarCentral(email, contrasena);
+    const { token, persona, sin_red } = await entrarCentral(email, contrasena);
     anotarAcierto(email);
-    return ok({ creada: false, persona }, 200, { "set-cookie": cookieSesion(token) });
+    // V2-FR-006: sin red entra con el verificador local; `sin_red` avisa de que lo del central espera a volver a entrar con red.
+    return ok(sin_red ? { creada: false, persona, sin_red } : { creada: false, persona }, 200, { "set-cookie": cookieSesion(token) });
   } catch (e) {
     if (!(e instanceof ErrorApiLocal)) throw e;
     if (e.codigo === "credenciales") anotarFallo("entrar", email);

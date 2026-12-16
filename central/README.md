@@ -41,6 +41,8 @@ cd central/supabase/functions/metricas-hora && deno test -A
 cd central/supabase/functions/mcp && deno test -A
 ```
 
+Todas de una vez (cada función con pruebas; dice cuáles fallan): `bash central/scripts/deno-todas.sh`.
+
 Para probarlas servidas sí hace falta el candado. `mcp` no verifica JWT (`config.jsonc`: entra con su clave `mc_live_`);
 `metricas-hora` sí:
 

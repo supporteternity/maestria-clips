@@ -1,4 +1,4 @@
-"""Reencuadre 9:16 que sigue la cara (adaptado de content-dashboard-2/worker/video/reframe.py).
+"""Reencuadre 9:16 que sigue la cara (adaptado de worker/video/reframe.py de Content-Dashboard-2, proyecto del dueño).
 
 Las piezas puras se prueban con caras inventadas; el detector YuNet real solo si su modelo está.
 """

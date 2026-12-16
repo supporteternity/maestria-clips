@@ -1,7 +1,10 @@
 // Paso de una instalación v1 al central (B6, V2-FR-005). La marca sube como cliente con el mismo id (marca_id de la
 // v1 = cliente.id), y con ella sus cuentas, publicaciones y métricas, por la bandeja de B4 (upsert por id: repetirla no
 // duplica). Solo el superadmin. La persona v1 no existe en el central: las publicaciones quedan a nombre de quien migra
-// (la RLS de `publicacion` exige persona_id = auth.uid()).
+// (la RLS de `publicacion` exige persona_id = auth.uid()). «Su persona como superadmin» = quien migra, que ya lo es; en
+// local, sus publicaciones de la v1 también pasan a esa persona (diseño 2026-12-16-entrar-sin-red §2), para que si
+// vuelven a la bandeja no lleven el ULID de la persona v1. Las personas del central llevan hash «central» o, con el
+// verificador para entrar sin red, «central:scrypt:…».
 import type Database from "better-sqlite3";
 import { ErrorApiLocal } from "../api";
 import { crearClienteCentral } from "./cliente";
@@ -66,7 +69,7 @@ export interface PreviaMigrado {
 /** V2-FR-005: lo que `migrarV1` subiría, sin encolar ni enviar nada. Solo el superadmin. */
 export async function previaMigrarV1(db: Database.Database, token: string, opciones: { marca_id?: string } = {}): Promise<PreviaMigrado> {
   await exigirSuperadmin(token);
-  const hayV1 = !!db.prepare("SELECT 1 FROM persona WHERE hash_contrasena <> 'central' LIMIT 1").get();
+  const hayV1 = !!db.prepare("SELECT 1 FROM persona WHERE hash_contrasena NOT LIKE 'central%' LIMIT 1").get();
   let marca: { id: string; nombre: string };
   try {
     marca = marcaV1(db, opciones.marca_id);
@@ -96,6 +99,12 @@ export async function migrarV1(db: Database.Database, token: string, opciones: {
     .all(marca.id) as { id: string; red: string; usuario: string; zernio_cuenta_id: string | null }[];
   for (const c of cuentas) {
     encolarCentral(db, "cuenta_social", { id: c.id, cliente_id: marca.id, red: c.red, usuario: c.usuario, clipper_id: null, compartida: false, ubicacion: null, zernio_cuenta_id: c.zernio_cuenta_id });
+  }
+  // La persona v1 es quien migra: en local, sus publicaciones de esta marca pasan a la persona del central (mismo uid).
+  if (db.prepare("SELECT 1 FROM persona WHERE id = ?").get(uid)) {
+    db.prepare(
+      "UPDATE publicacion SET persona_id = ? WHERE marca_id = ? AND persona_id IN (SELECT id FROM persona WHERE hash_contrasena NOT LIKE 'central%')",
+    ).run(uid, marca.id);
   }
   const pubs = db.prepare("SELECT id FROM publicacion WHERE marca_id = ? AND eliminado_en IS NULL ORDER BY id").all(marca.id) as { id: string }[];
   for (const p of pubs) encolarCentral(db, "publicacion", { ...filaPublicacion(db, p.id)!, persona_id: uid });

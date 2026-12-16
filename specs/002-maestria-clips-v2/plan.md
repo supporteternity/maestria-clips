@@ -87,7 +87,7 @@ Estado: **hecho** (se usa tal cual) · **se adapta** · **nuevo** · **dudoso**.
 | 8 Carruseles y fijados | carruseles hecho; fijados nuevo | 219cb03 | F8 |
 | 9 Formación y panel | nuevo / se adapta | — | F5, F9 |
 | Remotion | dudoso → fuera | regla del 14-dic (CLAUDE.md) | — |
-| Content-Dashboard-2 | solo inspiración | sin LICENSE; `package.json` `"private": true` | — |
+| Content-Dashboard-2 | se puede adaptar (es del dueño, aclarado el 16-dic) | sin LICENSE en la copia de `referencias/`, pero el autor es el dueño | `motores/recortar` |
 
 ## Fases renumeradas (cada una termina solo si pasa su prueba)
 
@@ -159,4 +159,4 @@ pequeños en español, archivos por nombre.
 
 ## Qué no se hace
 
-Remotion, autopilot, copiar Content-Dashboard-2, OAuth de Drive, pagos reales, voz y avatar.
+Remotion, autopilot, OAuth de Drive, pagos reales, voz y avatar.

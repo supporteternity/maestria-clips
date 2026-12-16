@@ -20,7 +20,7 @@ cerrada en main (`1f1c109`, `a5b7b93`). Lo que ya hace la v1 no se vuelve a cons
 - Q: ¿Dónde corre la API central y el MCP remoto? → A: El plan no fija un hospedaje; el dueño elige **funciones de Supabase**.
 - Q: ¿Windows? → A: **Sí, adaptado para Mac y Windows**, en la última oleada. Se acepta que quede **sin probar** en un
   PC real.
-- Q: ¿Content-Dashboard-2? → A: **Solo inspiración, como Arko.** No tiene licencia (`"private": true`, sin LICENSE):
+- Q: ¿Content-Dashboard-2? → A: *Corrección del 16-dic: el dueño aclara que Content-Dashboard-2 es suyo; se puede adaptar su código (`motores/recortar` lo hace).* Antes ponía: **Solo inspiración, como Arko.** No tiene licencia (`"private": true`, sin LICENSE):
   todos los derechos reservados. No se copia código.
 - Q: ¿Remotion? → A: **Fuera.** Todo el vídeo con HyperFrames (regla del 14-dic) y el 3D con Blender.
 - Q: ¿Revisión con Drive? → A: **Como dice el plan («por ahora»)**: cada persona crea su carpeta de Drive y pega
@@ -304,7 +304,7 @@ Numeración propia de la v2 (`V2-FR-…`). Cuando un requisito amplía uno de la
 ## Fuera de la v2
 
 - Remotion. Autopilot (publicar solo): «luego vemos»; publica siempre una persona.
-- Copiar código de Content-Dashboard-2 (solo inspiración).
+- ~~Copiar código de Content-Dashboard-2 (solo inspiración).~~ Corregido el 16-dic: es del dueño y se puede adaptar.
 - Subida automática a Google Drive con OAuth (se pegan enlaces «por ahora»).
 - Pagar de verdad (la app calcula y marca; no mueve dinero).
 - Voz clonada y avatar (FR-017 de la v1): el plan v2 no los incluye.

@@ -1,6 +1,6 @@
 """Reencuadre de horizontal a vertical (9:16) que sigue la cara.
 
-Adaptado de content-dashboard-2/worker/video/reframe.py (sin el ffmpeg, los errores ni el
+Adaptado de worker/video/reframe.py de Content-Dashboard-2 (proyecto del dueño de Maestria Clips) (sin el ffmpeg, los errores ni el
 registro propios de aquel worker; las palabras usan las claves «inicio»/«fin» del motor transcribir).
 Los nombres de funciones se mantienen como en el original para poder comparar con él.
 

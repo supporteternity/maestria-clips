@@ -1,4 +1,4 @@
-"""Puntuación de los momentos de un vídeo largo (adaptado de content-dashboard-2/lib/clips/score.ts).
+"""Puntuación de los momentos de un vídeo largo (adaptado de lib/clips/score.ts de Content-Dashboard-2, proyecto del dueño de Maestria Clips).
 
 Solo la parte de reglas medibles: sin IA y sin ranking de ganchos de la persona (eso lo puede
 añadir la app después). La puntuación es RELATIVA dentro del vídeo: compara sus tramos entre sí.
