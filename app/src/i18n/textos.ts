@@ -13,6 +13,7 @@ import { es as es_f7, en as en_f7 } from "./v2/f7";
 import { es as es_f8, en as en_f8 } from "./v2/f8";
 import { es as es_f1b, en as en_f1b } from "./v2/f1b";
 import { es as es_f9, en as en_f9 } from "./v2/f9";
+import { es as es_c5, en as en_c5 } from "./v2/c5";
 export type IdiomaInterfaz = "es" | "en";
 
 const es = {
@@ -1841,6 +1842,7 @@ const es = {
   ...es_f8,
   ...es_f1b,
   ...es_f9,
+  ...es_c5,
 };
 
 type Claves = keyof typeof es;
@@ -3667,6 +3669,7 @@ const en: Record<Claves, string> = {
   ...en_f8,
   ...en_f1b,
   ...en_f9,
+  ...en_c5,
 };
 
 export type ClaveTexto = Claves;

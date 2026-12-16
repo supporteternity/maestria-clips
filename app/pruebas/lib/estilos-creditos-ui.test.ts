@@ -67,12 +67,13 @@ describe("F4: Versiones y Estilos con las piezas de la maqueta v1", () => {
     }
   });
 
-  it("Estilos: el resumen de la izquierda solo cuenta (sin botones) y la carga es un esqueleto con texto para lectores", () => {
+  it("Estilos: el resumen de la izquierda solo cuenta (sin botones) y la carga es un esqueleto con texto visible", () => {
     const s = fuente("EEstilos.tsx");
     const resumen = s.slice(s.indexOf("<aside"), s.indexOf("</aside>"));
     expect(resumen).not.toMatch(/<button|onClick/);
     expect(s).toMatch(/className="esqueleto/);
-    expect(s).toMatch(/<span className="sr-only">\{t\("app\.cargando"\)\}<\/span>/);
+    // C5: el texto de carga ya es visible (antes solo para lectores), dentro del role="status".
+    expect(s).toMatch(/<p className="sub">\{t\("v2\.c5\.cargando"\)\}<\/p>/);
     expect(s).toMatch(/className="vidrio tarjeta vacio/);
   });
 

@@ -3,7 +3,9 @@
 // la derecha). Solo en modo central: en local (v1) no pinta nada. Lee GET /api/estilos/carpetas (solo estilos que pasan el
 // validador; los rotos van aparte), publica (POST /api/estilos/:id/publicar) si el rol puede y baja los del central
 // (POST /api/estilos/sincronizar). Los permisos de los botones salen de puede() en el servidor; la barrera es la RLS.
-import { useCallback, useEffect, useMemo, useState } from "react";
+// C5: la pantalla Estilos pone en la cabecera su botón «Añadir nuevo estilo de edición» (`accion`) y, abierto, su panel
+// (`panel`) debajo; `alSaberCentral` le dice si hay central (un fallo cuenta como local, para no perder nada).
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, CloudDownload, Folder, FolderOpen, Send } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { useIdioma } from "./Idioma";
@@ -35,7 +37,7 @@ function aplanar(nodos: Nodo[], nivel = 0): { nodo: Nodo; nivel: number }[] {
   return nodos.flatMap((n) => [{ nodo: n, nivel }, ...aplanar(n.subcarpetas, nivel + 1)]);
 }
 
-export function EEstilosCarpetas() {
+export function EEstilosCarpetas({ accion, panel, alSaberCentral }: { accion?: ReactNode; panel?: ReactNode; alSaberCentral?: (central: boolean) => void } = {}) {
   const { t } = useIdioma();
   const [datos, setDatos] = useState<Datos | null>(null);
   const [elegida, setElegida] = useState<string | null>(null);
@@ -43,8 +45,13 @@ export function EEstilosCarpetas() {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [destinos, setDestinos] = useState<Record<string, string>>({});
 
+  const avisar = useRef(alSaberCentral);
+  useEffect(() => {
+    avisar.current = alSaberCentral;
+  });
   const cargar = useCallback(async () => {
     const r = await llamar<Datos>("/api/estilos/carpetas");
+    avisar.current?.(!r.error && r.datos.central === true);
     if (!r.error) setDatos(r.datos);
   }, []);
   useEffect(() => {
@@ -93,8 +100,10 @@ export function EEstilosCarpetas() {
           <CloudDownload className="i14" aria-hidden="true" />
           {ocupado === "sincronizar" ? t("v2.f7.sincronizando") : t("v2.f7.sincronizar")}
         </button>
+        {accion}
       </div>
       <p className="sub">{t("v2.f7.sub")}</p>
+      {panel}
       {aviso && (
         <p role={aviso.tipo === "ok" ? "status" : "alert"} className={`aviso-caja ${aviso.tipo === "ok" ? "info" : ""} [overflow-wrap:anywhere]`}>
           {aviso.texto}

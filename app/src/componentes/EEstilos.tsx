@@ -1,6 +1,9 @@
 "use client";
 // Pantalla Estilos (A3): lista de GET /api/estilos y «Validar» con POST /api/estilos/:id/validar (regla 15, FR-020).
 // «Añadir estilo» (B6, regla 26) va en EAnadirEstilo; al crear o terminar su transcripción, la lista se vuelve a leer.
+// C5 (v2): en modo central, como V.estilos de la maqueta v2, las carpetas van arriba y copiar desde un enlace y añadir
+// estilo quedan tras un solo botón «Añadir nuevo estilo de edición». En local (o si no se sabe) los dos bloques siguen
+// a la vista como en la v1.
 // P8 (regla 29): «Borrar» con confirmación en la propia tarjeta (DELETE /api/estilos/:id) y, en los estilos en borrador,
 // «Transcribir la muestra» (POST /api/estilos/:id/transcribir) con SeguirTrabajo. GET /api/estilos no dice si falta la
 // transcripción: el botón sale en todo borrador y el 409 estilo_completo se explica con un texto claro.
@@ -19,7 +22,7 @@ import { EElegirMuestra, EOrigenEstilo } from "./EOrigenEstilo";
 import { EAjustesEstilo } from "./EAjustesEstilo";
 import { Pantalla } from "./Pantalla";
 import { useIdioma } from "./Idioma";
-import { Check, CircleDot, Cog, Palette, Trash2 } from "lucide-react";
+import { Check, CircleDot, Cog, Palette, Plus, Trash2 } from "lucide-react";
 
 /** H34 (FR-020): sin muestra.mp4 validarlo de nuevo falla siempre, así que no se ofrece. Lo dice GET /api/estilos
  *  (`tiene_muestra`); si no lo dice (API antigua), el botón sigue como antes. */
@@ -59,6 +62,9 @@ export function EEstilos() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+  // C5: null hasta que /api/estilos/carpetas conteste; un fallo cuenta como local.
+  const [central, setCentral] = useState<boolean | null>(null);
+  const [abierto, setAbierto] = useState(false);
   const [pruebas, setPruebas] = useState<Record<string, Prueba>>({});
   const poner = (id: string, p: Prueba) => setPruebas((x) => ({ ...x, [id]: p }));
 
@@ -115,12 +121,35 @@ export function EEstilos() {
     <Pantalla titulo="e.est_titulo">
       <p className="sub">{t("e.est_sub")}</p>
 
+      {/* F7 (v2): carpetas, publicar y bajar estilos del central. En modo local no pinta nada. C5: van arriba. */}
+      <EEstilosCarpetas
+        alSaberCentral={setCentral}
+        accion={
+          central ? (
+            <button type="button" className="btn btn-primario btn-peq" aria-expanded={abierto} aria-controls="c5-anadir" onClick={() => setAbierto((x) => !x)}>
+              <Plus className="i14" aria-hidden="true" />
+              {t("v2.c5.anadir")}
+            </button>
+          ) : undefined
+        }
+        panel={
+          central && abierto ? (
+            <div id="c5-anadir" role="region" aria-label={t("v2.c5.panel")} className="flex min-w-0 flex-col gap-4">
+              <EEstiloEnlace alCambiar={() => void cargar()} />
+              <EAnadirEstilo alCambiar={() => void cargar()} />
+            </div>
+          ) : undefined
+        }
+      />
+
       <div className={`grid items-start gap-4 ${conLista ? "lg:grid-cols-[260px_minmax(0,1fr)]" : ""}`}>
         <div className={`flex min-w-0 flex-col gap-4 ${conLista ? "lg:col-start-2 lg:row-start-1" : ""}`}>
-          <EEstiloEnlace alCambiar={() => void cargar()} />
-          <EAnadirEstilo alCambiar={() => void cargar()} />
-          {/* F7 (v2): carpetas, publicar y bajar estilos del central. En modo local no pinta nada. */}
-          <EEstilosCarpetas />
+          {central === false && (
+            <>
+              <EEstiloEnlace alCambiar={() => void cargar()} />
+              <EAnadirEstilo alCambiar={() => void cargar()} />
+            </>
+          )}
 
           <section className="flex min-w-0 flex-col gap-3.5" aria-labelledby="est-lista">
             <h2 id="est-lista" className="text-lg font-semibold">{t("e.est_lista")}</h2>
@@ -130,11 +159,14 @@ export function EEstilos() {
             {falloLista ? (
               <AvisoFallo tipo={falloLista} reintentar={() => void cargar()} />
             ) : lista === null ? (
-              <div role="status" className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
-                <span className="sr-only">{t("app.cargando")}</span>
-                <div aria-hidden="true" className="esqueleto h-64" />
-                <div aria-hidden="true" className="esqueleto h-64" />
-                <div aria-hidden="true" className="esqueleto h-64" />
+              // C5: la carga se dice con texto visible; en móvil, una sola tarjeta de espera (no tres vacías apiladas).
+              <div role="status" className="flex flex-col gap-3">
+                <p className="sub">{t("v2.c5.cargando")}</p>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+                  <div aria-hidden="true" className="esqueleto h-64" />
+                  <div aria-hidden="true" className="esqueleto hidden h-64 sm:block" />
+                  <div aria-hidden="true" className="esqueleto hidden h-64 sm:block" />
+                </div>
               </div>
             ) : lista.length === 0 ? (
               <div className="vidrio tarjeta vacio flex flex-col items-center gap-2">
