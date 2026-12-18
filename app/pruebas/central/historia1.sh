@@ -26,7 +26,7 @@ exec bash "$RAIZ/central/scripts/candado.sh" bash -c '
   ANON="$(printf "%s\n" "$ESTADO" | sed -n "s/^ANON_KEY=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p")"
   case "$API" in http://127.0.0.1:*|http://localhost:*) ;; *) echo "Solo contra el local, no contra $API" >&2; parar_local; exit 1 ;; esac
   CLAVE_METRICAS="h1-$(od -An -N12 -tx1 /dev/urandom | tr -d " \n")"
-  printf "MCLIPS_SIMULAR=1\nMETRICAS_HORA_CLAVE=%s\n" "$CLAVE_METRICAS" >"$ENTORNO"
+  printf "MCLIPS_SIMULAR=1\nMETRICAS_HORA_CLAVE=%s\nMCLIPS_URL_PUBLICA=%s\n" "$CLAVE_METRICAS" "$API" >"$ENTORNO"
   supabase functions serve --no-verify-jwt --env-file "$ENTORNO" >"$REGISTRO" 2>&1 &
   SERVE=$!
   parar() { kill -INT "$SERVE" 2>/dev/null; wait "$SERVE" 2>/dev/null; rm -f "$ENTORNO"; }

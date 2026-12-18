@@ -41,4 +41,5 @@ fi
 
 [ "${1:-}" = "--solo-arrancar" ] && exit 0
 export BLENDER_HOST=127.0.0.1 BLENDER_PORT="$PUERTO"
-exec uvx blender-mcp
+# C7-5: versión fija (la que había en la caché de uv el 17-dic). Para subirla, revisar sus cambios y cambiarla aquí.
+exec uvx blender-mcp==2.0.0

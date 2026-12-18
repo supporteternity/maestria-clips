@@ -13,6 +13,7 @@ import { llamar } from "@/lib/llamar";
 import { PASOS_ONBOARDING, pasosComprobados, unirComprobados, type PasoOnboarding, type Plataforma, type ProgresoOnboarding } from "@/app/api/central/formacion/tipos";
 import type { FilaEstadoConexion } from "@/lib/conexiones-estado";
 import { useIdioma } from "./Idioma";
+import { useVentanaModal } from "./useVentanaModal";
 
 /** Dónde se hace cada paso en la app (ffmpeg y Python, solo con el prompt). */
 const SITIO: Partial<Record<PasoOnboarding, { href: string; clave: ClaveTexto }>> = {
@@ -154,6 +155,12 @@ export function OnboardingV2({ automatico = false, alCerrar, alCambiar }: { auto
   const [comprobados, setComprobados] = useState<PasoOnboarding[]>([]);
   const mirado = useRef(false);
   const cerrarRef = useRef<HTMLButtonElement>(null);
+  const cerrar = () => {
+    mirado.current = false;
+    setAbierta(false);
+    alCerrar?.();
+  };
+  const modal = useVentanaModal<HTMLDivElement>(cerrar, abierta && !!progreso);
 
   useEffect(() => {
     let vigente = true;
@@ -215,18 +222,13 @@ export function OnboardingV2({ automatico = false, alCerrar, alCambiar }: { auto
     });
   }, [abierta, progreso, guardar]);
 
-  const cerrar = () => {
-    mirado.current = false;
-    setAbierta(false);
-    alCerrar?.();
-  };
 
   if (!abierta || !progreso) return null;
   const acabado = !siguientePaso(progreso.hechos);
 
   return createPortal(
     <div className="capa">
-      <div className="ventana" role="dialog" aria-modal="true" aria-labelledby="onb-v2-titulo" onKeyDown={(e) => e.key === "Escape" && cerrar()}>
+      <div ref={modal} className="ventana" role="dialog" aria-modal="true" aria-labelledby="onb-v2-titulo">
         <h2 id="onb-v2-titulo">
           <Sparkles aria-hidden="true" />
           {t("v2.f9.onb_titulo")}

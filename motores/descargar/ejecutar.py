@@ -11,6 +11,9 @@ Simulación (MCLIPS_SIMULAR=1): no sale a internet ni llama a yt-dlp. Copia el v
 anota con datos.simulado = true. Los enlaces a la propia máquina (127.0.0.1, localhost, ::1) sí se bajan con yt-dlp: no salen
 a internet y el ensayo (cli/ensayo) baja así su reel de prueba.
 
+Tope (M5-2): sin opciones.aceptar_grande, nada pasa de 5 GB: yt-dlp lleva --max-filesize y Drive se corta por
+Content-Length o por lo ya leído. Error `archivo_grande`, como la subida (FR-046).
+
 Google Drive (V2-FR-062): un enlace compartido (drive.google.com/file/d/<id>/view, open?id=, uc?id=) no pasa por yt-dlp:
 se pide el archivo a drive.usercontent.google.com/download?id=<id>&export=download&confirm=t. Si Drive responde con su
 aviso de «no se puede analizar en busca de virus» (archivos grandes), se sigue su formulario una vez. Si responde con
@@ -69,6 +72,23 @@ NO_PUBLICO = ("Ese archivo de Google Drive no es público. En Drive, pulsa Compa
 CAMPO_OCULTO = re.compile(r'<input[^>]*type="hidden"[^>]*name="([^"]+)"[^>]*value="([^"]*)"', re.IGNORECASE)
 ACCION_FORM = re.compile(r'<form[^>]*id="download-form"[^>]*action="([^"]+)"', re.IGNORECASE)
 TROZO = 1024 * 1024
+# M5-2: el mismo tope de 5 GB que la app (AVISO_ARCHIVO_GRANDE_BYTES, FR-046), pero mirado al bajar y no después:
+# un enlace a un vídeo de 40 GB llenaba el disco. Con opciones.aceptar_grande no hay tope. MCLIPS_PRUEBA_TOPE_BYTES: pruebas.
+TOPE_BYTES = 5 * 1024 ** 3
+MAS_DEL_TOPE = re.compile(r"larger than max-filesize \((\d+) bytes")
+
+
+def tope(ctx: motor.Contexto) -> int | None:
+    if ctx.opciones.get("aceptar_grande") is True:
+        return None
+    return int(os.environ.get("MCLIPS_PRUEBA_TOPE_BYTES") or TOPE_BYTES)
+
+
+def archivo_grande(bytes_: int | None) -> motor.ErrorMotor:
+    """El mismo código y forma de mensaje que brutos.ts: la pantalla pide confirmar y reenvía con aceptar_grande."""
+    peso = f"pesa {bytes_ / 1024 ** 3:.1f} GB, ".replace(".", ",") if bytes_ else "pesa "
+    return motor.ErrorMotor("archivo_grande", f"El vídeo {peso}más de 5 GB: tardará bastante y ocupará mucho. Si quieres "
+                            "guardarlo igualmente, vuelve a intentarlo aceptando el tamaño.", f"tope de descarga: {bytes_} bytes")
 
 
 def id_de_drive(url: str) -> str | None:
@@ -136,14 +156,22 @@ def descargar_de_drive(ctx: motor.Contexto, url: str, ident: str) -> None:
         raise motor.ErrorMotor("drive_no_publico", NO_PUBLICO, f"Drive repitió el aviso para el id {ident}")
     video = ctx.salida / "video.mp4"
     total = int(respuesta.headers.get("Content-Length") or 0)
+    maximo = tope(ctx)
+    if maximo is not None and total > maximo:
+        raise archivo_grande(total)
     leido = 0
     try:
         with open(video, "wb") as f:
             while trozo := respuesta.read(TROZO):
                 f.write(trozo)
                 leido += len(trozo)
+                if maximo is not None and leido > maximo:
+                    raise archivo_grande(None)
                 if total:
                     ctx.progreso(0.02 + 0.9 * leido / total, "descargando")
+    except motor.ErrorMotor:
+        video.unlink(missing_ok=True)
+        raise
     except OSError as e:
         video.unlink(missing_ok=True)
         raise motor.fallo_externo("descarga_fallida", "No se pudo guardar el vídeo de Google Drive.", f"{e!r}", e)
@@ -208,6 +236,7 @@ def trabajo(ctx: motor.Contexto) -> None:
     proc = subprocess.Popen(
         ["yt-dlp", "--ignore-config", "--no-playlist", "--newline", "--socket-timeout", "30", "--retries", "3",
          "--force-overwrites",
+         *(["--max-filesize", str(maximo)] if (maximo := tope(ctx)) is not None else []),
          "-f", "b[ext=mp4]/bv*+ba/b", "--merge-output-format", "mp4",
          "-o", str(ctx.salida / "video.%(ext)s"), "--", url],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
@@ -220,6 +249,11 @@ def trabajo(ctx: motor.Contexto) -> None:
             ctx.progreso(0.02 + 0.9 * float(m.group(1)) / 100, "descargando")
     proc.wait()
     archivos = sorted(p for p in ctx.salida.glob("video.*") if p.suffix not in (".part", ".ytdl", ".temp"))
+    grande = MAS_DEL_TOPE.search("".join(cola))
+    if grande:  # yt-dlp no lo trata como error: sale sin archivo y solo lo dice en la salida
+        for resto in ctx.salida.glob("video.*"):
+            resto.unlink(missing_ok=True)
+        raise archivo_grande(int(grande.group(1)))
     if proc.returncode != 0 and SIN_RED.search("".join(cola)):
         raise motor.ErrorMotor("sin_conexion", "Sin conexión a internet: no se pudo descargar el vídeo. "
                                "Revisa la conexión y vuelve a intentarlo.",

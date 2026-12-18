@@ -174,6 +174,7 @@ describe("/api/brutos por enlace (motor descargar)", () => {
         await colaDeLaApp(db).esperarVacia();
         const entrada = JSON.parse((db.prepare("SELECT entrada_json FROM trabajo WHERE id = ?").get(trabajo_id) as { entrada_json: string }).entrada_json);
         expect(entrada.dominio.aceptar_grande).toBe(esperado);
+        expect(entrada.opciones.aceptar_grande).toBe(esperado ? true : undefined); // M5-2: el motor quita su tope de 5 GB
       }
     });
   });

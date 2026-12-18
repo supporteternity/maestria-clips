@@ -162,6 +162,19 @@ try {
     if (-not (Invoke-Paso 'npm.cmd' @('install', '--no-fund', '--no-audit') $carpeta)) { Restore-Anterior "No se pudieron instalar las dependencias de $dir\ (¿hay internet?)." }
   }
 
+  # 4a. HyperFrames de la versión nueva y su navegador (C7-3): los motores lo lanzan SIN red, así que se deja en la caché
+  #     de npx ahora. La versión se lee del comun.ps1 ya actualizado (el cargado al empezar es el de antes). Sin internet,
+  #     se avisa y la actualización sigue.
+  $lineaHf = Select-String -LiteralPath (Join-Path $PSScriptRoot 'comun.ps1') -Pattern "VersionHyperframes = '([^']+)'" | Select-Object -First 1
+  $hfNueva = if ($lineaHf) { $lineaHf.Matches[0].Groups[1].Value } else { '' }
+  if ($hfNueva) {
+    Write-Host "  · HyperFrames $hfNueva y su navegador"
+    $env:HYPERFRAMES_NO_TELEMETRY = '1'; $env:DO_NOT_TRACK = '1'; $env:HYPERFRAMES_NO_UPDATE_CHECK = '1'
+    if (-not ((Invoke-Paso 'npx.cmd' @('--yes', "hyperframes@$hfNueva", '--version')) -and (Invoke-Paso 'npx.cmd' @('--yes', "hyperframes@$hfNueva", 'browser', 'ensure')))) {
+      Write-Host "    ! no se pudo dejar HyperFrames $hfNueva preparado (¿hay internet?): los títulos pueden fallar hasta que abras «Instalar Maestria Clips.cmd»"
+    }
+  }
+
   # 4b. Paquetes de Python de los motores (en .venv\). pip no vuelve atrás; si un motor fallara, se arregla con el instalador.
   if (Test-Path -LiteralPath $Script:PythonVenv -PathType Leaf) {
     Write-Host '  · paquetes de Python de los motores (.venv)'

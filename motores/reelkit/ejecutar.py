@@ -633,7 +633,7 @@ def trabajo(ctx: motor.Contexto) -> None:
     if not reel.is_file():
         raise motor.ErrorMotor("render_fallido", "No se pudo renderizar el reel.", salida_kit[-3000:])
     destino = ctx.salida / "reel.mp4"
-    shutil.copyfile(reel, destino)
+    os.replace(reel, destino)  # M5-1: moverlo, no copiarlo (el reel quedaba dos veces)
     ctx.anadir_archivo(destino, "video")
     for linea in salida_kit.splitlines():
         if linea.startswith("AVISO:"):
@@ -648,6 +648,22 @@ def trabajo(ctx: motor.Contexto) -> None:
     ruta_calidad.write_text(json.dumps(informe, ensure_ascii=False, indent=1), encoding="utf-8")
     ctx.anadir_archivo(ruta_calidad, "json")
     ctx.datos["calidad"] = informe
+    if not os.environ.get("MCLIPS_REELKIT_CONSERVAR"):  # para depurar un render se pueden conservar los intermedios
+        borrar_intermedios(proyecto)
+
+
+# La app solo lee estos tres de proyecto/ (cambiar-edicion.ts, versiones-opciones.ts); el resto pesa cientos de MB por reel.
+CONSERVAR = {"spec.json", "segments.json", "transcript.json"}
+
+
+def borrar_intermedios(proyecto: Path) -> None:
+    for hijo in proyecto.iterdir():
+        if hijo.name in CONSERVAR:
+            continue
+        if hijo.is_dir() and not hijo.is_symlink():
+            shutil.rmtree(hijo, ignore_errors=True)
+        else:
+            hijo.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

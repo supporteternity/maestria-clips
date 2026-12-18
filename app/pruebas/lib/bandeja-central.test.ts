@@ -5,10 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
 import { prepararApp, peticion } from "../ayuda";
-import { DobleCentral, MATEO, ID_HUGO, activarModoCentral, desactivarModoCentral } from "../doble-central";
+import { DobleCentral, MATEO, ANA, ID_HUGO, activarModoCentral, desactivarModoCentral } from "../doble-central";
 import { crearCuenta, crearVersion, entrarComo, type Ids } from "../central-fixtura";
 import { encolarCentral, vaciarBandeja } from "@/lib/central/bandeja";
-import { tokenCentralDe } from "@/lib/central/sesion-central";
+import { salirCentral, tokenCentralDe } from "@/lib/central/sesion-central";
 import { registrarActividad, registrarError } from "@/lib/registro";
 import { olvidarTokens } from "@/lib/confirmacion";
 import { reiniciarLimites } from "@/lib/limite";
@@ -228,5 +228,36 @@ describe("pasada de fondo (instrumentation, cada 60 s)", () => {
     expect(r?.enviadas).toBeGreaterThanOrEqual(1);
     expect(bandeja()).toEqual([]);
     expect(doble.tabla("actividad").has("01JACT0000000000000000000E")).toBe(true);
+  });
+});
+
+describe("D3-2 · dos personas en el mismo equipo", () => {
+  const act = (id: string, persona: string) => ({ id, cliente_id: ID_HUGO, persona_id: persona, quien: "persona", tipo: "x", donde: "y", resultado: "ok" });
+
+  it("cada fila sube con el token de SU persona; sin sesión de esa persona espera sin gastar intentos", async () => {
+    activarModoCentral();
+    doble.usuario(ANA);
+    doble.membresia(ANA.id, ID_HUGO, "clipper");
+    doble.rlsPersona = true;
+    const ana = await entrarComo(ANA);
+    await entrarComo(MATEO); // la sesión más reciente es la de mateo
+    db.prepare("DELETE FROM bandeja_central").run();
+    const { pasadaBandeja } = await import("@/lib/central/fondo");
+    encolarCentral(db, "actividad", act("01JACTD320000000000000000A", ANA.id));
+    encolarCentral(db, "actividad", act("01JACTD320000000000000000B", MATEO.id));
+    expect(await pasadaBandeja(db)).toEqual({ enviadas: 2, fallidas: 0 });
+    expect(doble.filas("actividad").map((f) => f.id).sort()).toEqual(["01JACTD320000000000000000A", "01JACTD320000000000000000B"]);
+    // Ana se va; lo suyo espera (no se tira tras 10 rechazos) y lo de mateo sigue subiendo.
+    await salirCentral(ana.tokenLocal);
+    encolarCentral(db, "actividad", act("01JACTD320000000000000000C", ANA.id));
+    for (let i = 0; i < 12; i++) await pasadaBandeja(db);
+    encolarCentral(db, "actividad", act("01JACTD320000000000000000D", MATEO.id));
+    expect(await pasadaBandeja(db)).toEqual({ enviadas: 1, fallidas: 0 });
+    expect(bandeja()).toMatchObject([{ tabla: "actividad", intentos: 0 }]);
+    expect(JSON.parse(bandeja()[0].fila).id).toBe("01JACTD320000000000000000C");
+    // Vuelve Ana: sube.
+    await entrarComo(ANA);
+    expect(await pasadaBandeja(db)).toEqual({ enviadas: 1, fallidas: 0 });
+    expect(bandeja()).toEqual([]);
   });
 });

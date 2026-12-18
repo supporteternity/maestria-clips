@@ -19,12 +19,13 @@ export const POST = conSesion("bruto.subir", async (req, ctx) => {
       mensaje_en: "The link is not valid: it must start with http:// or https:// and have the full address of the video.",
       campo: "url",
     });
-    // FR-046 (H18): como en la subida, «aceptar_grande: true» deja seguir con más de 5 GB; se apunta en el dominio del trabajo.
+    // FR-046 (H18): como en la subida, «aceptar_grande: true» deja seguir con más de 5 GB; se apunta en el dominio del trabajo
+    // y va al motor, que sin él corta la descarga en 5 GB (M5-2).
     const dominio: Record<string, string> = cuerpo.aceptar_grande === true ? { url, aceptar_grande: "si" } : { url };
     // FR-016: el guion del que sale, comprobado ya; se guarda al terminar la descarga.
     const guion_id = guionDelCuerpo(ctx.db, ctx.marca_id, cuerpo.guion_id);
     if (guion_id) dominio.guion_id = guion_id;
-    const t = colaDeLaApp(ctx.db).encolar({ marca_id: ctx.marca_id, persona_id: ctx.persona_id, tipo: "descargar", entrada: { entradas: {}, opciones: { url }, dominio } });
+    const t = colaDeLaApp(ctx.db).encolar({ marca_id: ctx.marca_id, persona_id: ctx.persona_id, tipo: "descargar", entrada: { entradas: {}, opciones: dominio.aceptar_grande ? { url, aceptar_grande: true } : { url }, dominio } });
     return ok({ trabajo_id: t.id }, 202);
   }
   const r = await subirBrutos(ctx.db, ctx, cuerpo);

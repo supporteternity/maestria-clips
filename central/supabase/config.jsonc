@@ -463,9 +463,11 @@
     // The Deno major version to use.
     "deno_version": 2,
 
-    // "secrets": {
-    //   "secret_key": "env(SECRET_VALUE)"
-    // },
+    // S2-8: `invitar` pone en el enlace del email la URL del proyecto (nunca la que manda quien invita). En local,
+    // SUPABASE_URL es la dirección interna de Docker; esta es la que ve la app. Solo local (en la nube no hace falta).
+    "secrets": {
+      "MCLIPS_URL_PUBLICA": "http://127.0.0.1:54321"
+    },
   },
 
   // Edge Functions. `mcp` entra con su clave `mc_live_…` (la comprueba usar_clave_mcp), no con un JWT de Supabase: sin

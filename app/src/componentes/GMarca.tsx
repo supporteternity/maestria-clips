@@ -6,6 +6,7 @@ import { LogoMaestria, LogoPropio } from "./Cabecera";
 import { useEffect, useRef, useState } from "react";
 import type { Marca } from "@/contratos/tipos";
 import { llamar } from "@/lib/llamar";
+import { traducirError, type ErrorApi } from "@/lib/errores-ui";
 import {
   ACEPTA_ARCHIVO_MARCA,
   CAMPOS_TEXTO_MARCA,
@@ -259,7 +260,7 @@ export function FilaLogo({ ruta, ocupado, alQuitar }: { ruta: string | null; ocu
 
 /** Logo de la marca (regla 23, FR-006): subir PNG/JPEG/WebP (≤ 2 MB), verlo y «Volver al de Maestria». */
 function Logo() {
-  const { t } = useIdioma();
+  const { t, idioma } = useIdioma();
   const marca = useCarga<Marca>("/api/marca");
   const [ruta, setRuta] = useState<string | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
@@ -287,7 +288,7 @@ function Logo() {
     setOcupado("subir");
     const form = new FormData();
     form.set("archivo", archivo);
-    let r: { error?: { codigo: string; mensaje: string }; datos?: Marca };
+    let r: { error?: ErrorApi; datos?: Marca };
     try {
       const res = await fetch("/api/marca/logo", { method: "POST", body: form, credentials: "same-origin", cache: "no-store" });
       const json = await res.json().catch(() => null);
@@ -296,7 +297,8 @@ function Logo() {
       r = { error: { codigo: "error_red", mensaje: "" } };
     }
     setOcupado(null);
-    if (r.error || !r.datos) return setFallo(r.error?.codigo === "error_red" || !r.error ? t("app.error_red") : r.error.mensaje);
+    // U6-5: en el idioma de la interfaz (mensaje_en o el texto del código), como GMusicaMarca.
+    if (r.error || !r.datos) return setFallo(r.error?.codigo === "error_red" || !r.error ? t("app.error_red") : traducirError(r.error, idioma).mensaje);
     setArchivo(null);
     if (entrada.current) entrada.current.value = "";
     cambiado(r.datos, t("g.mar_logo_subido"));

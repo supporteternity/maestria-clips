@@ -5,6 +5,6 @@ import { listarUbicaciones, crearUbicacion } from "@/lib/ubicaciones";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export const GET = conSesion("ubicacion.listar", async (_req, ctx) => ok({ ubicaciones: listarUbicaciones(ctx.db) }));
+export const GET = conSesion("ubicacion.listar", async (_req, ctx) => ok({ ubicaciones: listarUbicaciones(ctx.db, ctx.marca_id) }));
 
 export const POST = conSesion("ubicacion.crear", async (req, ctx) => ok({ ubicacion: crearUbicacion(ctx.db, { marca_id: ctx.marca_id, persona_id: ctx.persona_id }, await leerJson(req)) }, 201));

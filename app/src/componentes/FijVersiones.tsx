@@ -4,7 +4,10 @@ import { Send } from "lucide-react";
 import type { ClaveTexto } from "@/i18n/textos";
 import type { FijadoPublico } from "@/app/api/fijados/fijados";
 
-const CHIP: Record<FijadoPublico["estado"], string> = { generado: "chip gris", publicada: "chip ok", fallida: "chip mal" };
+const CHIP: Record<FijadoPublico["estado"], string> = { generado: "chip gris", en_zernio: "chip morado", dudoso: "chip aviso", publicada: "chip ok", fallida: "chip mal" };
+
+/** P4-3: lo que «Publicar» envía. Lo publicado y lo que ya está en Zernio no se reenvía; lo dudoso se comprueba antes. */
+export const porEnviar = (f: Pick<FijadoPublico, "estado">) => f.estado === "generado" || f.estado === "fallida" || f.estado === "dudoso";
 
 export function FijVersiones({
   fijados,
@@ -25,7 +28,7 @@ export function FijVersiones({
   aviso: "fijar_a_mano" | null;
   t: (k: ClaveTexto, v?: Record<string, string | number>) => string;
 }) {
-  const pendientes = fijados.filter((f) => f.estado !== "publicada").length;
+  const pendientes = fijados.filter(porEnviar).length;
   return (
     <div className="tarjeta vidrio">
       <h2 className="text-base font-semibold">{t("v2.f8.versiones")}</h2>
@@ -41,6 +44,7 @@ export function FijVersiones({
               <span className={CHIP[f.estado]} title={f.error ?? undefined} style={{ alignSelf: "flex-start" }}>
                 {t(`v2.f8.estado.${f.estado}` as ClaveTexto)}
               </span>
+              {(f.estado === "en_zernio" || f.estado === "dudoso") && <span className="sub text-xs">{t(`v2.f8.ayuda.${f.estado}` as ClaveTexto)}</span>}
             </li>
           ))}
         </ul>

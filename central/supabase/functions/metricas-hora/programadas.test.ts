@@ -23,6 +23,8 @@ const pub = (id: string, post: string, publicada_en = '2026-12-10T09:00:00Z'): P
   zernio_post_id: post,
   publicada_en,
   red: 'instagram',
+  zernio_cuenta_id: 'zc-mateo',
+  creado_en: '2026-12-10T08:00:00Z',
 });
 
 function centralDoble(vivas: PublicacionViva[], vencidas: PublicacionViva[]) {
@@ -51,7 +53,7 @@ function centralDoble(vivas: PublicacionViva[], vencidas: PublicacionViva[]) {
 }
 
 /** Zernio: analíticas de los posts dados (vistas null = sin dato) y el estado de cada post por GET /v1/posts/:id. */
-function zernio(analiticas: { id: string; vistas: number | null }[], estados: Record<string, { status: string; publishedAt?: string }>) {
+function zernio(analiticas: { id: string; vistas: number | null }[], estados: Record<string, { status: string; publishedAt?: string; accountId?: string }>) {
   const llamadas: string[] = [];
   const f = (async (entrada: string | URL | Request) => {
     const url = new URL(String(entrada));
@@ -60,7 +62,7 @@ function zernio(analiticas: { id: string; vistas: number | null }[], estados: Re
     if (m) {
       const e = estados[decodeURIComponent(m[1])];
       if (!e) return Response.json({ error: 'Not found' }, { status: 404 });
-      return Response.json({ post: { _id: m[1], status: e.status, publishedAt: e.publishedAt, platforms: [{ platform: 'instagram', status: e.status, publishedAt: e.publishedAt }] } });
+      return Response.json({ post: { _id: m[1], status: e.status, publishedAt: e.publishedAt, platforms: [{ platform: 'instagram', accountId: e.accountId ?? 'zc-mateo', status: e.status, publishedAt: e.publishedAt }] } });
     }
     const base = analiticasGrabadas.cuerpo.posts[0];
     return Response.json({
@@ -104,20 +106,23 @@ Deno.test('por PostgREST: pide las pendientes con hora pasada y marca publicada 
     const url = new URL(String(entrada));
     pedidas.push({ metodo: init?.method ?? 'GET', url, cuerpo: init?.body ? JSON.parse(String(init.body)) : null });
     if ((init?.method ?? 'GET') === 'GET') {
-      return Response.json([{ id: 'PUB-P', cliente_id: 'C', persona_id: 'P', zernio_post_id: 'z-p', publicada_en: '2026-12-16T09:30:00Z', cuenta_social: { red: 'tiktok' } }]);
+      return Response.json([{ id: 'PUB-P', cliente_id: 'C', persona_id: 'P', zernio_post_id: 'z-p', publicada_en: '2026-12-16T09:30:00Z', creado_en: '2026-12-16T09:00:00Z', cuenta_social: { red: 'tiktok', zernio_cuenta_id: 'zc' } }]);
     }
     return new Response(null, { status: 204 });
   }) as typeof fetch;
   const c = centralPorRest({ url: 'http://central.prueba', clave: 's', fetch: f });
-  const v = await c.programadasVencidas!('2026-12-16T10:00:00.000Z');
-  igual(v, [{ id: 'PUB-P', cliente_id: 'C', persona_id: 'P', zernio_post_id: 'z-p', publicada_en: '2026-12-16T09:30:00Z', red: 'tiktok' }]);
+  const v = await c.programadasVencidas!('2026-12-16T10:00:00.000Z', '2026-09-17T10:00:00.000Z');
+  igual(v, [{ id: 'PUB-P', cliente_id: 'C', persona_id: 'P', zernio_post_id: 'z-p', publicada_en: '2026-12-16T09:30:00Z', creado_en: '2026-12-16T09:00:00Z', red: 'tiktok', zernio_cuenta_id: 'zc' }]);
   const q = pedidas[0].url.searchParams;
-  igual([pedidas[0].url.pathname, q.get('estado'), q.get('zernio_post_id'), q.get('eliminado_en'), q.get('publicada_en')], [
+  igual([pedidas[0].url.pathname, q.get('estado'), q.get('zernio_post_id'), q.get('eliminado_en'), q.get('and'), q.get('order'), q.get('limit'), q.get('offset')], [
     '/rest/v1/publicacion',
     'eq.pendiente',
     'not.is.null',
     'is.null',
-    'lte.2026-12-16T10:00:00.000Z',
+    '(publicada_en.gte.2026-09-17T10:00:00.000Z,publicada_en.lte.2026-12-16T10:00:00.000Z)',
+    'id.asc',
+    '1000',
+    '0',
   ]);
   await c.marcarPublicada!('PUB-P', '2026-12-16T09:30:04.000Z');
   const p = pedidas[1];
@@ -140,7 +145,7 @@ Deno.test('con MCLIPS_SIMULAR=1 una programada vencida sale publicada sin ir a Z
     if (url.pathname === '/rest/v1/publicacion' && metodo === 'GET') {
       const pendientes = url.searchParams.get('estado') === 'eq.pendiente';
       return Response.json([
-        { id: pendientes ? 'PUB-P' : 'PUB-V', cliente_id: 'C', persona_id: 'P', zernio_post_id: POST, publicada_en: '2026-12-10T00:00:00Z', cuenta_social: { red: 'instagram' } },
+        { id: pendientes ? 'PUB-P' : 'PUB-V', cliente_id: 'C', persona_id: 'P', zernio_post_id: POST, publicada_en: '2026-12-10T00:00:00Z', creado_en: '2026-12-09T00:00:00Z', cuenta_social: { red: 'instagram', zernio_cuenta_id: 'zc' } },
       ]);
     }
     if (url.pathname === '/rest/v1/publicacion' && metodo === 'PATCH') {
@@ -156,4 +161,61 @@ Deno.test('con MCLIPS_SIMULAR=1 una programada vencida sale publicada sin ir a Z
   igual(r.status, 200);
   igual(parches, ['eq.PUB-P']);
   igual((await r.json()).leidas, 2);
+});
+
+Deno.test('S2-2: una programada que Zernio publicó en OTRA cuenta no se marca ni se lee, y queda anotado', async () => {
+  const d = centralDoble([], [pub('PUB-P', 'z-p', '2026-12-16T09:30:00Z')]);
+  const z = zernio([{ id: 'z-p', vistas: 900000 }], { 'z-p': { status: 'published', publishedAt: '2026-12-16T09:30:04Z', accountId: 'zc-personal' } });
+  const r = await leerMetricasHora({ central: d.central, fetch: z.f, ahora: AHORA });
+  igual(d.marcadas, []);
+  igual(d.metricas, []);
+  igual(r.errores.map((e) => e.codigo), ['post_no_verificado']);
+});
+
+Deno.test('S2-2: sin zernio_cuenta_id en la cuenta no se puede comprobar: no se marca', async () => {
+  const d = centralDoble([], [{ ...pub('PUB-P', 'z-p', '2026-12-16T09:30:00Z'), zernio_cuenta_id: null }]);
+  const z = zernio([{ id: 'z-p', vistas: 9 }], { 'z-p': { status: 'published', publishedAt: '2026-12-16T09:30:04Z' } });
+  await leerMetricasHora({ central: d.central, fetch: z.f, ahora: AHORA });
+  igual(d.marcadas, []);
+});
+
+Deno.test('S2-2: un post publicado mucho antes de crear la fila (un viral viejo) no se marca', async () => {
+  const d = centralDoble([], [{ ...pub('PUB-P', 'z-p', '2026-12-16T09:30:00Z'), creado_en: '2026-12-16T09:00:00Z' }]);
+  const z = zernio([{ id: 'z-p', vistas: 900000 }], { 'z-p': { status: 'published', publishedAt: '2026-06-01T10:00:00Z' } });
+  const r = await leerMetricasHora({ central: d.central, fetch: z.f, ahora: AHORA });
+  igual(d.marcadas, []);
+  igual(r.errores.map((e) => e.codigo), ['post_no_verificado']);
+});
+
+Deno.test('S2-3: por PostgREST las publicadas se piden por páginas hasta vaciar, desde la fecha dada', async () => {
+  const pedidas: URL[] = [];
+  const f = (async (entrada: string | URL | Request) => {
+    const url = new URL(String(entrada));
+    pedidas.push(url);
+    const offset = Number(url.searchParams.get('offset'));
+    const n = offset === 0 ? 1000 : 3;
+    return Response.json(Array.from({ length: n }, (_, i) => ({ id: `P${offset + i}`, cliente_id: 'C', persona_id: 'P', zernio_post_id: `z${offset + i}`, publicada_en: '2026-12-10T00:00:00Z', creado_en: '2026-12-10T00:00:00Z', cuenta_social: { red: 'instagram', zernio_cuenta_id: 'zc' } })));
+  }) as typeof fetch;
+  const v = await centralPorRest({ url: 'http://central.prueba', clave: 's', fetch: f }).publicacionesVivas('2026-09-17T10:00:00.000Z');
+  igual(v.length, 1003);
+  igual(pedidas.map((u) => [u.searchParams.get('offset'), u.searchParams.get('publicada_en'), u.searchParams.get('order')]), [
+    ['0', 'gte.2026-09-17T10:00:00.000Z', 'id.asc'],
+    ['1000', 'gte.2026-09-17T10:00:00.000Z', 'id.asc'],
+  ]);
+});
+
+Deno.test('S2-3: lee lo de los últimos 90 días o desde el día 1 del mes anterior (lo que sea antes)', async () => {
+  const pedidas: (string | undefined)[] = [];
+  const central: Central = { ...centralDoble([], []).central, publicacionesVivas: async (desde) => (pedidas.push(desde), []), programadasVencidas: async (_h, desde) => (pedidas.push(desde), []) };
+  await leerMetricasHora({ central, fetch: (() => { throw new Error('no'); }) as unknown as typeof fetch, ahora: AHORA });
+  igual(pedidas, ['2026-09-17T10:00:00.000Z', '2026-09-17T10:00:00.000Z']);
+});
+
+Deno.test('S2-3: si las analíticas llegan al tope de páginas, se guarda lo leído y se anota tope_paginas', async () => {
+  const d = centralDoble([pub('PUB-V', 'z-v')], []);
+  const base = analiticasGrabadas.cuerpo.posts[0];
+  const f = (async () => Response.json({ posts: [{ ...base, _id: 'z-v', latePostId: null }], pagination: { pages: 99 } })) as typeof fetch;
+  const r = await leerMetricasHora({ central: d.central, fetch: f, ahora: AHORA });
+  igual(d.metricas.map((m) => m.publicacion_id), ['PUB-V']);
+  igual(r.errores.map((e) => e.codigo), ['tope_paginas']);
 });

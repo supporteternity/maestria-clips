@@ -58,6 +58,17 @@ const NOMBRE_SUBCARPETA = /^[a-z0-9_]+$/;
 
 const hijosVivos = new Set<number>();
 let enganchado = false;
+/** M5-3: cómo parar el motor en curso de cada trabajo (lo usa POST /api/trabajos/:id/cancelar).
+ *  shortcut: uno por trabajo (el último lanzado); si un trabajo lanzara dos motores a la vez, un Set por trabajo. */
+const paradas = new Map<string, () => void>();
+
+/** Para el motor que esté corriendo para ese trabajo; false si no hay ninguno. El trabajo falla con «cancelado». */
+export function cancelarMotor(trabajo_id: string): boolean {
+  const parar = paradas.get(trabajo_id);
+  if (!parar) return false;
+  parar();
+  return true;
+}
 
 /** Cómo se lanza un motor (F10): el Python del sistema y, salvo en Windows (sin grupos de procesos), en su propio grupo. */
 export function lanzamientoMotor(o: OpcionesPlataforma = {}): { programa: string; detached: boolean } {
@@ -151,13 +162,22 @@ export async function ejecutarMotor(p: PedidoMotor): Promise<ResultadoMotor> {
   }
   const limite = p.tiempoMaximoMs ?? (Number(process.env.MCLIPS_MOTOR_TIMEOUT_MS) || 2 * 60 * 60_000);
   let seColgo = false;
-  const reloj = setTimeout(() => {
-    seColgo = true;
+  let cancelado = false;
+  const parar = () => {
     if (hijo.pid) {
       matarGrupo(hijo.pid, "SIGTERM");
       setTimeout(() => hijo.pid && matarGrupo(hijo.pid, "SIGKILL"), 3000).unref();
     }
+  };
+  const reloj = setTimeout(() => {
+    seColgo = true;
+    parar();
   }, limite);
+  const cancelar = () => {
+    cancelado = true;
+    parar();
+  };
+  paradas.set(p.trabajo_id, cancelar);
   let cola = "";
   hijo.stderr.on("data", (d: Buffer) => {
     cola = (cola + d.toString("utf8")).slice(-2000);
@@ -181,8 +201,10 @@ export async function ejecutarMotor(p: PedidoMotor): Promise<ResultadoMotor> {
     hijo.once("close", (c) => resolver(c));
   }).finally(() => {
     clearTimeout(reloj);
+    if (paradas.get(p.trabajo_id) === cancelar) paradas.delete(p.trabajo_id);
     if (hijo.pid) hijosVivos.delete(hijo.pid);
   });
+  if (cancelado) throw new ErrorMotorApp("cancelado", "Cancelaste el trabajo.", "cancelado por la persona");
   if (seColgo) {
     throw new ErrorMotorApp("motor_colgado", "El motor tardó demasiado y se ha cancelado. Prueba con un vídeo más corto o vuelve a intentarlo.", `más de ${Math.round(limite / 1000)} s`);
   }
@@ -192,6 +214,8 @@ export async function ejecutarMotor(p: PedidoMotor): Promise<ResultadoMotor> {
   try {
     resultado = JSON.parse(fs.readFileSync(rutaResultado, "utf8"));
   } catch {
+    // M5-5 (regla 38): con el disco lleno el motor ni siquiera puede escribir resultado.json.
+    if (/No space left on device|ENOSPC/.test(cola)) throw new ErrorMotorApp("sin_espacio", "No queda espacio en el disco: libera espacio o limpia lo publicado en Sistema.", cola.trim());
     throw new ErrorMotorApp("cierre_inesperado", "El motor se cerró sin dar resultado. Vuelve a intentarlo; si se repite, mira Logs → Errores.", `código de salida ${codigoSalida}: ${cola.trim()}`);
   }
   if (resultado.estado !== "ok") {

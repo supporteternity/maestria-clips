@@ -21,6 +21,13 @@ import * as brutosEnlace from "@/app/api/central/brutos-enlace/route";
 import * as brutos from "@/app/api/brutos/route";
 import * as clientesRuta from "@/app/api/central/clientes/route";
 
+/** D3-3 (central 20261224000300): tomar_encargos da uno cada vez; atiende pasada tras pasada hasta vaciar. */
+async function atenderTodos(db: Database.Database, token: string): Promise<number> {
+  let total = 0;
+  for (let n = await atenderEncargos(db, token); n > 0; n = await atenderEncargos(db, token)) total += n;
+  return total;
+}
+
 const URL_CENTRAL = process.env.MCLIPS_CENTRAL_URL;
 const ANON = process.env.MCLIPS_CENTRAL_ANON;
 const CARPETA_CENTRAL = path.resolve(__dirname, "../../../central");
@@ -127,7 +134,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("Revisión y brutos compartidos contra el
     expect(creados).toHaveLength(5);
     expect(creados!.every((e) => e.ejecuta === MATEO.id && e.tipo === "publicar")).toBe(true);
     const token = (await tokenCentralDe(mateo.tokenLocal))!;
-    expect(await atenderEncargos(db, token)).toBe(5);
+    expect(await atenderTodos(db, token)).toBe(5);
     const { data } = await sb.from("encargo").select("estado, resultado, datos").eq("datos->>envio_id", id);
     // B3: el central los escalona (el 1.º ya, cada siguiente 30–45 min después del anterior) y la regla FR-031 mira la
     // hora de publicación: los 5 se publican, el 1.º ya y los demás programados en Zernio. Ninguno fallido.

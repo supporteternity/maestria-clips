@@ -91,19 +91,22 @@ describe('2 · publicacion: columnas protegidas', () => {
     expect((await lucia.from('publicacion').upsert(fila, { onConflict: 'id' })).error).toBeNull();
     creados.push({ tabla: 'publicacion', id });
     expect((await lucia.from('publicacion').upsert(fila, { onConflict: 'id' })).error).toBeNull();
-    // Cambiar tipo, publicada_en o un estado cualquiera: no.
+    // S2-2 (20261224000100): de un clipper queda pendiente hasta que metricas-hora la confirma en Zernio (servicio).
+    expect((await clienteServicio().from('publicacion').update({ estado: 'publicada' }).eq('id', id)).error).toBeNull();
+    // Cambiar tipo o cuenta: no. Otra hora u otro estado: se queda como estaba. Un estado inventado: no.
     expect((await lucia.from('publicacion').upsert({ ...fila, tipo: 'trial' }, { onConflict: 'id' })).error).not.toBeNull();
-    expect((await lucia.from('publicacion').upsert({ ...fila, publicada_en: hace(500) }, { onConflict: 'id' })).error).not.toBeNull();
-    expect((await lucia.from('publicacion').upsert({ ...fila, estado: 'fallida' }, { onConflict: 'id' })).error).not.toBeNull();
+    expect((await lucia.from('publicacion').upsert({ ...fila, publicada_en: hace(500) }, { onConflict: 'id' })).error).toBeNull();
+    expect((await lucia.from('publicacion').upsert({ ...fila, estado: 'fallida' }, { onConflict: 'id' })).error).toBeNull();
     expect((await lucia.from('publicacion').upsert({ ...fila, estado: 'x' }, { onConflict: 'id' })).error).not.toBeNull();
     expect((await lucia.from('publicacion').update({ cuenta_social_id: CUENTA_OFICIAL }).eq('id', id)).error).not.toBeNull();
-    const { data } = await clienteServicio().from('publicacion').select('tipo, estado, cuenta_social_id').eq('id', id).single();
-    expect(data).toEqual({ tipo: 'feed', estado: 'publicada', cuenta_social_id: CUENTA_LUCIA });
-    // Borrarla (borrado suave, como la app) sí.
-    expect((await lucia.from('publicacion').upsert({ ...fila, eliminado_en: iso(ahora) }, { onConflict: 'id' })).error).toBeNull();
+    const { data } = await clienteServicio().from('publicacion').select('tipo, estado, cuenta_social_id, publicada_en').eq('id', id).single();
+    expect(data).toMatchObject({ tipo: 'feed', estado: 'publicada', cuenta_social_id: CUENTA_LUCIA });
+    expect(Date.parse(data!.publicada_en)).toBe(Date.parse(fila.publicada_en));
+    // S2-1: borrarla ya publicada, no (era la puerta para volver a insertar el mismo post y cobrarlo otra vez).
+    expect((await lucia.from('publicacion').upsert({ ...fila, eliminado_en: iso(ahora) }, { onConflict: 'id' })).error?.code).toBe('42501');
   });
 
-  it('una pendiente pasa a publicada con su hora real (lo que hace la app al saberlo de Zernio)', async () => {
+  it('una pendiente recibe su hora real y su post (lo que hace la app al saberlo de Zernio; publicada la pone metricas-hora)', async () => {
     const lucia = await entrarComo('lucia@prueba.local');
     const id = nuevoId('01JPUBT6P');
     const fila = { ...pub(ID.lucia, CUENTA_LUCIA, 'trial'), id, estado: 'pendiente', publicada_en: null };

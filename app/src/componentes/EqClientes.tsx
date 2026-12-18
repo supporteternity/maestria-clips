@@ -204,13 +204,22 @@ export function activoDelSelector(rol: Rol | null, ruta: string | null, busqueda
 export function SelectorCliente({ rol }: { rol: Rol | null }) {
   const ruta = usePathname();
   const [datos, setDatos] = useState<{ clientes: ClienteMio[]; activo: string | null } | null>(null);
+  // U6-3: si la lectura falla se dice, con Reintentar (antes el selector desaparecía sin más).
+  const [fallo, setFallo] = useState<Fallo | null>(null);
+  const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
     let vivo = true;
-    void llamar<{ clientes: ClienteMio[]; activo: string | null }>("/api/central/clientes").then((r) => vivo && !r.error && setDatos(r.datos));
+    setFallo(null);
+    void llamar<{ clientes: ClienteMio[]; activo: string | null }>("/api/central/clientes").then((r) => {
+      if (!vivo) return;
+      if (r.error) setFallo(r.estado === 401 ? "sin_sesion" : "red");
+      else setDatos(r.datos);
+    });
     return () => {
       vivo = false;
     };
-  }, [rol]);
+  }, [rol, vuelta]);
+  if (fallo) return <AvisoFallo tipo={fallo} reintentar={() => setVuelta((n) => n + 1)} />;
   if (!datos) return null;
   // Fase 9: en Inicio con «Todos los clientes», el selector lo dice (solo se pinta en el navegador, tras leer los datos).
   return (

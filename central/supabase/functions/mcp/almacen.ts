@@ -2,6 +2,7 @@
 // La clave de servicio salta la RLS: el alcance de cada lectura lo pone nucleo.ts con el rol de la persona de la clave.
 import type { Actividad, Almacen, ClaveUsada, Cuenta, EncargoHecho, EncargoNuevo, EncargoVisto, FilaMetrica, FilaPublicacion } from "./nucleo.ts";
 
+const POR_PAGINA = 1000;
 const SELECT_ENCARGO = "id,cliente_id,pedido_por,ejecuta,tipo,estado,datos,resultado,creado_en,actualizado_en";
 
 export interface OpcionesRest {
@@ -33,9 +34,15 @@ export function almacenRest(o: OpcionesRest): Almacen {
     membresias: (persona) => leer("membresia", { persona_id: `eq.${persona}`, select: "cliente_id,rol,en_prueba" }),
     clientes: () => leer("cliente", { select: "id,nombre", order: "nombre" }),
     // Hallazgo 12c: la misma función que la pantalla de Métricas (kpis y metricas_por la usan): lo ganado en [desde, hasta).
+    // T8-4: PostgREST corta en 1000 filas también en las RPC: por páginas, en orden fijo, hasta vaciar.
     async metricas(cliente, desde, hasta) {
-      const filas = await pedir<FilaMetrica[]>("rpc/ganado_en", {}, { method: "POST", body: JSON.stringify({ cliente, desde, hasta }) });
-      return (filas ?? []).map((f) => ({
+      const filas: FilaMetrica[] = [];
+      for (let offset = 0; ; offset += POR_PAGINA) {
+        const pagina = await pedir<FilaMetrica[]>("rpc/ganado_en", { order: "publicacion_id", limit: String(POR_PAGINA), offset: String(offset) }, { method: "POST", body: JSON.stringify({ cliente, desde, hasta }) });
+        filas.push(...(pagina ?? []));
+        if ((pagina ?? []).length < POR_PAGINA) break;
+      }
+      return filas.map((f) => ({
         publicacion_id: f.publicacion_id,
         tipo: f.tipo,
         persona_id: f.persona_id,

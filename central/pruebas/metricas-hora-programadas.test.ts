@@ -47,6 +47,7 @@ afterAll(async () => {
   const s = clienteServicio();
   await s.from('metrica').delete().in('publicacion_id', MIAS);
   await s.from('publicacion').delete().in('id', MIAS);
+  await s.from('cuenta_social').update({ zernio_cuenta_id: null }).eq('id', OFICIAL);
 });
 
 describe('lo programado en el central (T4)', () => {
@@ -64,19 +65,21 @@ describe('lo programado en el central (T4)', () => {
   });
 
   it('la lectura horaria marca publicada una programada vencida que Zernio da por publicada y guarda su métrica', async () => {
+    // S2-2: solo se da por publicada si Zernio la tiene en la cuenta de la fila.
+    expect((await clienteServicio().from('cuenta_social').update({ zernio_cuenta_id: 'zc-oficial-t4' }).eq('id', OFICIAL)).error).toBeNull();
     await subirComoApp({ id: VENCIDA, estado: 'pendiente', publicada_en: enMin(-10), zernio_post_id: 'z-t4-venc' });
     const { url, servicio } = claves();
     const rest = centralPorRest({ url, clave: servicio, fetch });
     // Solo las de esta prueba: el resto de la semilla no se toca.
     const central: Central = {
       ...rest,
-      publicacionesVivas: async () => (await rest.publicacionesVivas()).filter((p) => MIAS.includes(p.id)),
-      programadasVencidas: async (h) => (await rest.programadasVencidas!(h)).filter((p) => MIAS.includes(p.id)),
+      publicacionesVivas: async (d) => (await rest.publicacionesVivas(d)).filter((p) => MIAS.includes(p.id)),
+      programadasVencidas: async (h, d) => (await rest.programadasVencidas!(h, d)).filter((p) => MIAS.includes(p.id)),
     };
     const cuando = enMin(-9);
     const zernio = (async (entrada: string | URL | Request) => {
       const u = new URL(String(entrada));
-      if (u.pathname === '/api/v1/posts/z-t4-venc') return Response.json({ post: { _id: 'z-t4-venc', status: 'published', publishedAt: cuando } });
+      if (u.pathname === '/api/v1/posts/z-t4-venc') return Response.json({ post: { _id: 'z-t4-venc', status: 'published', publishedAt: cuando, platforms: [{ platform: 'instagram', accountId: 'zc-oficial-t4', publishedAt: cuando }] } });
       const base = analiticasGrabadas.cuerpo.posts[0];
       return Response.json({ posts: [{ ...base, _id: 'z-t4-venc', latePostId: null, analytics: { ...base.analytics, views: 77 } }], pagination: { pages: 1 } });
     }) as typeof fetch;

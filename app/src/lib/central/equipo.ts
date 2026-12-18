@@ -221,6 +221,24 @@ async function vistasDelMes(token: string, cliente: string, ahora: Date): Promis
   return Number(fila.vistas ?? 0) || 0;
 }
 
+/**
+ * T8-4: las vistas del mes de todos los clientes con una sola consulta (metricas_por por cliente, central
+ * 20261222000100). Si el central no la tiene o falla, la vía de antes: kpis cliente a cliente.
+ */
+async function vistasDelMesDeTodos(token: string, ids: string[], ahora: Date): Promise<number[]> {
+  const desde = new Date(ahora.getFullYear(), ahora.getMonth(), 1).toISOString();
+  try {
+    const r = await crearClienteCentral(token).rpc("metricas_por", { cliente: null as unknown as string, desde, hasta: ahora.toISOString(), por: "cliente" });
+    if (!r.error && Array.isArray(r.data)) {
+      const por = new Map((r.data as { clave: string; vistas: unknown }[]).map((f) => [f.clave, Number(f.vistas ?? 0) || 0]));
+      return ids.map((id) => por.get(id) ?? 0);
+    }
+  } catch {
+    /* sin red o sin la función: la vía de antes */
+  }
+  return Promise.all(ids.map((id) => vistasDelMes(token, id, ahora)));
+}
+
 /** Tarjetas de la pantalla Clientes: nombre, directores, nº de cuentas y de clippers y vistas del mes (lo que la RLS deja ver). */
 export async function resumenClientes(token: string, ahora: Date = new Date()): Promise<ResumenCliente[]> {
   const clientes = await misClientes(token);
@@ -229,7 +247,7 @@ export async function resumenClientes(token: string, ahora: Date = new Date()): 
   const c = crearClienteCentral(token);
   const equipo = await listarEquipo(token, null);
   const cuentas = (comprobar(await c.from("cuenta_social").select("id, cliente_id").in("cliente_id", ids).is("eliminado_en", null)) ?? []) as { cliente_id: string }[];
-  const vistas = await Promise.all(ids.map((id) => vistasDelMes(token, id, ahora)));
+  const vistas = await vistasDelMesDeTodos(token, ids, ahora);
   return clientes.map((cl, i) => ({
     id: cl.id,
     nombre: cl.nombre,

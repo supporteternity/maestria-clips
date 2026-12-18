@@ -5,7 +5,8 @@ import type Database from "better-sqlite3";
 import { ErrorApiLocal } from "../api";
 import { ahoraIso } from "../fechas";
 import { registrarActividad, registrarError } from "../registro";
-import { prepararPublicacion, exigirSeguidoresTrial, avisosLimites, publicar, exigirPublicarEncargo } from "../publicaciones";
+import { prepararPublicacion, exigirSeguidoresTrial, avisosLimites, publicar, exigirPublicarEncargo, publicacionesDelEquipo, huellasParecidas, type PublicacionDeCuenta } from "../publicaciones";
+import { esArchivoDeDrive } from "../drive";
 import { leerBruto, leerClip, listarBrutos, listarClips, rutaEnDatos, relativaADatos, urlHttpValida, esCarpetaDeDrive, type ClipPublico } from "../brutos";
 import { colaDeLaApp } from "../trabajos";
 import { ejecutarMotor } from "../motores";
@@ -28,20 +29,37 @@ const MARGEN_REPROGRAMAR = 2 * MIN;
 const MINUTOS_ENTRE_SUBIDAS = 30;
 
 /**
- * Primera hora libre de la cuenta a partir de ahora + 2 min (redondeada al minuto): si choca (< 30 min) con una subida
- * publicada o pendiente de este equipo, esa subida + 31–45 min al azar, hasta que no choque. Las mismas subidas que mira
- * la regla de 30 minutos (publicada_en o, si no, creado_en).
+ * Las subidas de la cuenta que mira la regla de 30 minutos: las de este equipo publicadas o pendientes (publicada_en o,
+ * si no, creado_en), los fijados enviados (P4-3) y las que el central sabe de otros equipos (`externas`, las mismas que
+ * usa comprobarReglas).
  */
-export function horaLibreParaEncargo(db: Database.Database, cuentaId: string, ahora: Date = new Date(), azar: () => number = Math.random): Date {
-  const momentos = (
-    db
-      .prepare("SELECT COALESCE(publicada_en, creado_en) AS cuando FROM publicacion WHERE cuenta_social_id = ? AND estado IN ('pendiente','publicada') AND eliminado_en IS NULL")
-      .all(cuentaId) as { cuando: string }[]
-  )
-    .map((f) => Date.parse(f.cuando))
-    .filter(Number.isFinite);
+function subidasDeCuenta(db: Database.Database, cuentaId: string, externas: PublicacionDeCuenta[]): number[] {
+  const locales = db
+    .prepare(
+      `SELECT COALESCE(publicada_en, creado_en) AS cuando FROM publicacion WHERE cuenta_social_id = ? AND estado IN ('pendiente','publicada') AND eliminado_en IS NULL
+       UNION ALL
+       SELECT COALESCE(publicada_en, actualizado_en) FROM fijado WHERE cuenta_social_id = ? AND estado IN ('en_zernio','dudoso','publicada') AND eliminado_en IS NULL`,
+    )
+    .all(cuentaId, cuentaId) as { cuando: string }[];
+  return [...locales.map((f) => f.cuando), ...externas.map((e) => e.publicada_en)].map((c) => Date.parse(c)).filter(Number.isFinite);
+}
+
+const chocaCon = (momentos: number[], t: number) => momentos.some((m) => Math.abs(t - m) < MINUTOS_ENTRE_SUBIDAS * MIN);
+
+/**
+ * Primera hora libre de la cuenta a partir de max(desde, ahora + 2 min) (redondeada al minuto): si choca (< 30 min) con
+ * una subida (subidasDeCuenta), esa subida + 31–45 min al azar, hasta que no choque.
+ */
+export function horaLibreParaEncargo(
+  db: Database.Database,
+  cuentaId: string,
+  ahora: Date = new Date(),
+  azar: () => number = Math.random,
+  opciones: { desde?: Date; externas?: PublicacionDeCuenta[] } = {},
+): Date {
+  const momentos = subidasDeCuenta(db, cuentaId, opciones.externas ?? []);
   const alMinuto = (t: number) => Math.ceil(t / MIN) * MIN;
-  let t = alMinuto(ahora.getTime() + MARGEN_REPROGRAMAR);
+  let t = alMinuto(Math.max(ahora.getTime() + MARGEN_REPROGRAMAR, opciones.desde?.getTime() ?? 0));
   for (let i = 0; i <= momentos.length; i++) {
     const choca = momentos.filter((m) => Math.abs(t - m) < MINUTOS_ENTRE_SUBIDAS * MIN);
     if (!choca.length) break;
@@ -50,8 +68,14 @@ export function horaLibreParaEncargo(db: Database.Database, cuentaId: string, ah
   return new Date(t);
 }
 
+/** Cuándo subir algo ahora a la cuenta (P4-3, fijados): null = ya (no choca con nada); si no, la primera hora libre. */
+export function horaParaSubir(db: Database.Database, cuentaId: string, externas: PublicacionDeCuenta[], ahora: Date = new Date()): Date | null {
+  if (!chocaCon(subidasDeCuenta(db, cuentaId, externas), ahora.getTime())) return null;
+  return horaLibreParaEncargo(db, cuentaId, ahora, Math.random, { externas });
+}
+
 /** Publicar: las mismas dos fases que la app (vista previa y confirmar), con las reglas FR-031 en las dos. */
-async function publicarEncargo(db: Database.Database, e: EncargoCentral): Promise<Resultado> {
+async function publicarEncargo(db: Database.Database, e: EncargoCentral, token: string): Promise<Resultado> {
   const d = e.datos ?? {};
   // R5 (T6): el admin de clippers y el usuario nunca publican; se para antes de llegar a Zernio.
   exigirPublicarEncargo(db, e.ejecuta, e.cliente_id);
@@ -62,30 +86,39 @@ async function publicarEncargo(db: Database.Database, e: EncargoCentral): Promis
     // 3.2: cuenta compartida de otro clipper; la versión está en su equipo y llega por el enlace de Drive del envío.
     const enlace = urlHttpValida(d.enlace_drive);
     if (!version_id || !enlace) return fallido("Esta versión no está en este equipo.", "version_no_esta");
-    const r = await traerVersionDeDrive(db, e, version_id, enlace);
+    const r = await traerVersionDeDrive(db, e, version_id, enlace, token);
     if (!("traida" in r)) return r;
     traida = r.traida;
   }
-  // «Aprobar y publicar» escalona las horas; si la app estaba cerrada y la hora ya pasó (o falta menos de 1 min), se
+  // «Aprobar y publicar» escalona las horas; si la app estaba cerrada y la hora ya pasó (o falta menos de 1 min), o si la
+  // hora (pedida o «ya») choca con la regla de 30 min (P4-1, también con lo de otros equipos en el central), se
   // reprograma a la primera hora libre de la cuenta en vez de fallar. Una fecha mal escrita falla como siempre.
   let programada_para = d.programada_para;
-  let reprogramada: { antes: string; despues: string } | null = null;
+  let reprogramada: { antes: string | null; despues: string } | null = null;
+  const sinHora = programada_para === undefined || programada_para === null || programada_para === "";
   const pedida = typeof programada_para === "string" ? Date.parse(programada_para) : NaN;
-  if (Number.isFinite(pedida) && pedida <= Date.now() + MIN && typeof d.cuenta_social_id === "string") {
-    const despues = horaLibreParaEncargo(db, d.cuenta_social_id).toISOString();
-    reprogramada = { antes: programada_para as string, despues };
-    programada_para = despues;
+  let externas: PublicacionDeCuenta[] = [];
+  if (typeof d.cuenta_social_id === "string" && (sinHora || Number.isFinite(pedida))) {
+    externas = (await publicacionesDelEquipo(db, d.cuenta_social_id)).externas;
+    const ahora = Date.now();
+    const pasada = !sinHora && pedida <= ahora + MIN;
+    const t = sinHora ? ahora : pedida;
+    if (pasada || chocaCon(subidasDeCuenta(db, d.cuenta_social_id, externas), t)) {
+      const despues = horaLibreParaEncargo(db, d.cuenta_social_id, new Date(ahora), Math.random, { desde: new Date(pasada ? ahora : t), externas }).toISOString();
+      reprogramada = { antes: sinHora ? null : (programada_para as string), despues };
+      programada_para = despues;
+    }
   }
   // El texto: `texto` (app: aprobar_envio y revisión) o `descripcion` (MCP remoto y CLI); null en los dos = el de la versión.
   // El tipo del central es trial o feed (aprobar_envio y MCP); en la app, el feed es «normal».
   const tipo = d.tipo === "feed" ? "normal" : d.tipo;
   const pedido = { version_id, cuenta_social_id: d.cuenta_social_id, tipo, texto: d.texto ?? d.descripcion ?? d.texto, programada_para };
   // Paso 1 (vista previa): reglas, archivo, clave, y los 200 seguidores de un Trial Reel.
-  const previa = prepararPublicacion(db, e.cliente_id, pedido);
+  const previa = prepararPublicacion(db, e.cliente_id, pedido, new Date(), { externas });
   await exigirSeguidoresTrial(db, e.cliente_id, previa);
   await avisosLimites(previa);
   // Paso 2 (confirmar): se vuelve a preparar, como POST /api/publicaciones, y se publica.
-  const preparada = prepararPublicacion(db, e.cliente_id, previa.pedido as unknown as Record<string, unknown>);
+  const preparada = prepararPublicacion(db, e.cliente_id, previa.pedido as unknown as Record<string, unknown>, new Date(), { externas });
   const hecha = await publicar(db, { marca_id: e.cliente_id, persona_id: e.ejecuta }, preparada);
   const resultado: Record<string, unknown> = { publicacion_id: hecha.id, estado: hecha.estado, zernio_post_id: hecha.zernio_post_id, url: hecha.url, avisos: hecha.avisos };
   if (reprogramada) resultado.reprogramada = reprogramada;
@@ -99,10 +132,16 @@ async function publicarEncargo(db: Database.Database, e: EncargoCentral): Promis
  * POST /api/brutos { url }); después `limpiar` (fuera metadatos) y, si se puede, `huella` (regla de vídeo repetido).
  * Clip = el bruto entero; versión de quien ejecuta, formato base, limpia. Devuelve `traida` (va al resultado) o un fallo.
  */
-async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, version_id: string, enlace: string): Promise<{ traida: Record<string, unknown> } | Resultado> {
+async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, version_id: string, enlace: string, token: string): Promise<{ traida: Record<string, unknown> } | Resultado> {
   if (esCarpetaDeDrive(enlace)) {
     return fallido("El enlace de Drive de este envío es una carpeta: hace falta el enlace del archivo de esta versión (Compartir → Copiar enlace del vídeo).", "drive_carpeta");
   }
+  // S1-1: por aquí solo un archivo de Drive (nunca yt-dlp, otra web ni la red local de este equipo).
+  if (!esArchivoDeDrive(enlace)) {
+    return fallido("El enlace de esta versión no es de un archivo de Google Drive: con una cuenta compartida solo se baja de ahí (Compartir → Copiar enlace del vídeo).", "drive_no_archivo");
+  }
+  const esperada = await huellaAprobada(e, version_id, token);
+  if ("estado" in esperada) return esperada;
   // Un id que ya existe en la base (borrado o de otra marca) no se reutiliza.
   if (db.prepare("SELECT 1 FROM version WHERE id = ?").get(version_id)) return fallido("Esta versión no está en este equipo.", "version_no_esta");
   const otra = db
@@ -135,6 +174,10 @@ async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, ver
   } catch {
     // Sin huella (p. ej. un vídeo de menos de 8 s): la regla de los 4 días sigue mirando el id de la versión.
   }
+  // S1-1: lo bajado tiene que ser lo que se aprobó (si el envío trae su huella): si no, otro vídeo distinto.
+  if (esperada.huella && !huellasParecidas(esperada.huella, huella)) {
+    return fallido("El vídeo del enlace de Drive no es el que se aprobó (su huella no coincide): puede que lo hayan cambiado. Pide que lo envíen otra vez a revisión.", "huella_distinta");
+  }
   const ahora = ahoraIso();
   const clip_id = nuevoId();
   db.transaction(() => {
@@ -146,6 +189,25 @@ async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, ver
     ).run(version_id, e.cliente_id, e.ejecuta, clip_id, huella, relativaADatos(ruta), ahora, ahora);
   })();
   return { traida: { bruto_id, url: enlace } };
+}
+
+/**
+ * S1-1: la huella (dHash) de la versión aprobada: `datos.huella_dhash` del encargo o, si no, `huellas_version` del envío
+ * en el central. Sin huella (envío viejo o central sin la columna: 42703/PGRST204) → null: solo vale la restricción de Drive.
+ */
+async function huellaAprobada(e: EncargoCentral, version_id: string, token: string): Promise<{ huella: string | null } | Resultado> {
+  const d = e.datos ?? {};
+  if (typeof d.huella_dhash === "string" && d.huella_dhash) return { huella: d.huella_dhash };
+  if (typeof d.envio_id !== "string" || !d.envio_id) return { huella: null };
+  try {
+    const r = await crearClienteCentral(token).from("envio_revision").select("huellas_version").eq("id", d.envio_id).maybeSingle();
+    if (r.error && (r.error.code === "42703" || r.error.code === "PGRST204")) return { huella: null };
+    if (r.error) throw new Error(r.error.message);
+    const h = (r.data as { huellas_version?: Record<string, unknown> | null } | null)?.huellas_version?.[version_id];
+    return { huella: typeof h === "string" && h ? h : null };
+  } catch (err) {
+    return fallido(`No pude leer del servidor central la huella de la versión aprobada (${(err as Error)?.message || String(err)}). Se reintenta cuando lo vuelvas a pedir.`, "sin_conexion");
+  }
 }
 
 function esperarTrabajo(cola: Cola, db: Database.Database, id: string): Promise<{ estado: string; resultado: Record<string, unknown> | null }> {
@@ -267,9 +329,9 @@ async function crearVersionesEncargo(db: Database.Database, e: EncargoCentral): 
   return { estado: "hecho", resultado };
 }
 
-async function ejecutar(db: Database.Database, e: EncargoCentral): Promise<Resultado> {
+async function ejecutar(db: Database.Database, e: EncargoCentral, token: string): Promise<Resultado> {
   try {
-    if (e.tipo === "publicar") return await publicarEncargo(db, e);
+    if (e.tipo === "publicar") return await publicarEncargo(db, e, token);
     if (e.tipo === "crear_versiones") return await crearVersionesEncargo(db, e);
     return fallido(`Esta app no sabe hacer encargos de tipo «${String(e.tipo)}».`, "tipo_desconocido");
   } catch (err) {
@@ -351,8 +413,11 @@ export async function atenderEncargos(db: Database.Database, token: string): Pro
     } catch {
       return 0; // sin red: se vuelve a mirar en la siguiente pasada
     }
+    // P4-1: por hora pedida, los que no tienen hora primero (sort es estable: a igual hora, el orden del central).
+    const horaDe = (e: EncargoCentral) => (typeof e.datos?.programada_para === "string" ? Date.parse(e.datos.programada_para) || 0 : Number.MIN_SAFE_INTEGER);
+    encargos.sort((a, b) => horaDe(a) - horaDe(b));
     for (const e of encargos) {
-      const r = await ejecutar(db, e);
+      const r = await ejecutar(db, e, token);
       const local = db.prepare("SELECT 1 FROM marca WHERE id = ?").get(e.cliente_id) ? e.cliente_id : null;
       if (local) {
         registrarActividad(db, {

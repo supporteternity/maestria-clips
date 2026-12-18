@@ -11,6 +11,7 @@ import type { CuentaFicha, FilaClipper, ResumenClippers } from "@/app/api/centra
 import { aCobrar, dinero } from "./ClipLista";
 import { Esqueleto } from "./Logs";
 import { useIdioma } from "./Idioma";
+import { useVentanaModal } from "./useVentanaModal";
 
 const RED: Record<CuentaFicha["red"], [string, string]> = { instagram: ["ig", "IG"], tiktok: ["tt", "TT"], youtube: ["yt", "YT"], facebook: ["fb", "FB"] };
 
@@ -75,6 +76,7 @@ export function ClipFichaCuerpo({
 
 export function ClipFicha({ clipper, datos, alCerrar }: { clipper: FilaClipper; datos: ResumenClippers; alCerrar: () => void }) {
   const { t } = useIdioma();
+  const modal = useVentanaModal<HTMLDivElement>(alCerrar);
   const cerrarRef = useRef<HTMLButtonElement>(null);
   const [cuentas, setCuentas] = useState<CuentaFicha[] | null>(null);
   const [error, setError] = useState<ErrorApi | null>(null);
@@ -95,7 +97,7 @@ export function ClipFicha({ clipper, datos, alCerrar }: { clipper: FilaClipper; 
   // En un portal: el vidrio (backdrop-filter) de la tarjeta encerraría la capa «fixed» dentro de ella.
   return createPortal(
     <div className="capa" onClick={(e) => e.target === e.currentTarget && alCerrar()}>
-      <div className="ventana" role="dialog" aria-modal="true" aria-labelledby="clip-ficha-titulo" onKeyDown={(e) => e.key === "Escape" && alCerrar()}>
+      <div ref={modal} className="ventana" role="dialog" aria-modal="true" aria-labelledby="clip-ficha-titulo">
         <h2 id="clip-ficha-titulo">
           <Scissors aria-hidden="true" />
           {clipper.nombre}

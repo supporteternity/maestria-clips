@@ -200,11 +200,11 @@ describe("modo central: rol en las rutas que crean o cambian contenido", () => {
     await esperar403(llamadasEstilos(conCookie(cookie)));
   });
 
-  it("la clave de CLI de un usuario tampoco: vale el rol guardado de su persona en el cliente", async () => {
+  it("la clave de CLI de un usuario tampoco: en modo central las claves mclips_ no valen (S1-3, 401)", async () => {
     await entrarComo(ANA); // deja en este equipo la sesión de ANA con su rol (usuario) en Hugo
     const { clave } = crearClaveCli(db, { persona_id: ANA.id, marca_id: ID_HUGO }, "cli de ana");
     for (const [nombre, llamar] of [...llamadasEditar(conClave(clave)), ...llamadasEstilos(conClave(clave))]) {
-      expect((await llamar()).status, nombre).toBe(403);
+      expect((await llamar()).status, nombre).toBe(401);
     }
     expect(db.prepare("SELECT COUNT(*) AS n FROM trabajo").get()).toEqual({ n: 0 });
   });

@@ -75,7 +75,7 @@ export function guardarMarca(db: Database.Database, id: string, cambios: Record<
       valores.push(null);
     } else if (campo === "ubicacion_defecto_id") {
       if (valor !== null) {
-        if (typeof valor !== "string" || !db.prepare("SELECT 1 FROM ubicacion WHERE id = ? AND eliminado_en IS NULL").get(valor)) {
+        if (typeof valor !== "string" || !db.prepare("SELECT 1 FROM ubicacion WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(valor, id)) {
           invalido("Esa ubicación no existe.", "That location does not exist.", campo);
         }
       }

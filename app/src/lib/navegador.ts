@@ -1,6 +1,8 @@
 // FR-043 (regla 46): navegador sin ventana para capturar las páginas oficiales y leer su texto. Sin dependencias:
 // Google Chrome si está instalado y, si no, el Chromium (chrome-headless-shell) que ya descarga HyperFrames para los reels.
+import dns from "node:dns";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { ejecutorReal, type Ejecutor } from "@/integraciones/comun/ejecutor";
@@ -77,7 +79,7 @@ export function buscarNavegador(o: OpcionesBuscar = {}): string | null {
 /**
  * Seguridad A8 (SSRF local): una página oficial tiene un dominio con punto. Nunca este equipo (localhost, *.localhost),
  * la red de casa (*.local, nombres sin punto como «router») ni una IP suelta: el analizador de URL ya convierte
- * 2130706433 o 0x7f000001 en 127.0.0.1 y las IPv6 llegan entre corchetes. Solo mira el nombre; no resuelve el DNS.
+ * 2130706433 o 0x7f000001 en 127.0.0.1 y las IPv6 llegan entre corchetes. Solo mira el nombre: el DNS lo mira hostPublico (S1-5).
  */
 function esDominioPublico(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/\.$/, "");
@@ -103,14 +105,63 @@ export function urlCapturable(valor: unknown): string | null {
   }
 }
 
+/** Las direcciones IP de un nombre (todas). */
+export type Resolver = (host: string) => Promise<string[]>;
+const resolverReal: Resolver = async (host) => (await dns.promises.lookup(host, { all: true, verbatim: true })).map((a) => a.address);
+
+/** S1-5: bucle, red local, link-local, CGNAT, sin especificar, multicast y reservadas; en IPv6, también las mapeadas. */
+const PRIVADAS = new net.BlockList();
+for (const [red, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4]] as const)
+  PRIVADAS.addSubnet(red, bits, "ipv4");
+for (const [red, bits] of [["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const) PRIVADAS.addSubnet(red, bits, "ipv6");
+
+/** true si la IP no es de internet (o no es una IP): no se captura. */
+export function ipPrivada(ip: string): boolean {
+  const tipo = net.isIP(ip);
+  if (!tipo) return true;
+  // Las IPv4 mapeadas (::ffff:…) no salen del DNS de una web pública. (La BlockList mira las IPv4 también como mapeadas.)
+  if (tipo === 6 && /^::ffff:/i.test(ip)) return true;
+  return PRIVADAS.check(ip, tipo === 4 ? "ipv4" : "ipv6");
+}
+
+/** S1-5: el nombre de la URL resuelve solo a IP públicas (todas). Si el DNS falla o no da ninguna, false. */
+export async function hostPublico(url: string, resolver: Resolver = resolverReal): Promise<boolean> {
+  try {
+    const ips = await resolver(new URL(url).hostname);
+    return ips.length > 0 && !ips.some(ipPrivada);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * S1-5: Chrome no resuelve localhost ni los literales de esos rangos, así que una redirección a ellos no carga.
+ * shortcut: una redirección a otro nombre que resuelva a una IP privada no se para (Chrome no filtra por rango tras
+ * resolver); si hiciera falta, un proxy local que compruebe cada conexión.
+ */
+const REGLAS_RESOLVER = [
+  "localhost", "*.localhost", "0.*", "10.*", "127.*", "169.254.*", "192.168.*",
+  ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*`),
+  ...Array.from({ length: 64 }, (_, i) => `100.${64 + i}.*`),
+  "::", "::1", "::ffff:*", "fc*", "fd*", "fe80:*",
+].map((h) => `MAP ${h} ~NOTFOUND`).join(", ");
+
 export interface OpcionesNavegador {
   navegador: string;
   ejecutor?: Ejecutor;
+  /** DNS (por defecto, el del sistema). */
+  resolver?: Resolver;
+}
+
+/** La URL limpia si se puede capturar: urlCapturable y, además, su nombre resuelve solo a IP públicas (S1-5). */
+async function urlSegura(url: string, o: OpcionesNavegador): Promise<string | null> {
+  const u = urlCapturable(url);
+  return u && (await hostPublico(u, o.resolver)) ? u : null;
 }
 
 /** Banderas comunes: sin ventana, perfil propio y de usar y tirar (no toca el Chrome de la persona). */
 function banderas(perfil: string): string[] {
-  return ["--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--mute-audio", `--user-data-dir=${perfil}`];
+  return ["--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--mute-audio", `--user-data-dir=${perfil}`, `--host-resolver-rules=${REGLAS_RESOLVER}`];
 }
 
 async function conPerfil<T>(fn: (perfil: string) => Promise<T>): Promise<T> {
@@ -124,7 +175,7 @@ async function conPerfil<T>(fn: (perfil: string) => Promise<T>): Promise<T> {
 
 /** Captura la página en un JPG de 1920×1080 (lo que espera la capa `window` de reelkit). true si quedó la imagen. */
 export async function capturarPagina(url: string, destino: string, o: OpcionesNavegador): Promise<boolean> {
-  const limpia = urlCapturable(url);
+  const limpia = await urlSegura(url, o);
   if (!limpia) return false;
   const ejecutor = o.ejecutor ?? ejecutorReal;
   fs.mkdirSync(path.dirname(destino), { recursive: true });
@@ -154,7 +205,7 @@ export function textoDeHtml(html: string): string {
 
 /** Texto de la página ya cargada (DOM tras ejecutar su JavaScript), recortado; null si no se pudo. */
 export async function textoDePagina(url: string, o: OpcionesNavegador): Promise<string | null> {
-  const limpia = urlCapturable(url);
+  const limpia = await urlSegura(url, o);
   if (!limpia) return null;
   const ejecutor = o.ejecutor ?? ejecutorReal;
   const r = await conPerfil((perfil) => ejecutor(o.navegador, [...banderas(perfil), "--virtual-time-budget=8000", "--dump-dom", limpia], { timeoutMs: TIEMPO_MAXIMO_MS, maxBuffer: 20 * 1024 * 1024 }));

@@ -19,18 +19,21 @@ const baseDeIdSimulado = (id: string) => (id.includes(SEPARADOR_ID_SIMULADO) ? i
  * que la función ha leído del central (`ids()`) y que es de un post de la grabada (_id o latePostId), una copia con sus
  * mismas cifras y su propio id. T4: GET /v1/posts/:id (una programada con la hora ya pasada) la da por publicada ahora.
  */
-function conZernioSimulado(f: typeof fetch, ids: () => Iterable<string>): typeof fetch {
+function conZernioSimulado(f: typeof fetch, ids: () => Map<string, string | null>): typeof fetch {
   return (async (entrada: string | URL | Request, init?: RequestInit) => {
     const url = new URL(entrada instanceof Request ? entrada.url : String(entrada));
     const post = /^\/api\/v1\/posts\/([^/]+)$/.exec(url.pathname);
     if (url.hostname === 'zernio.com' && post) {
-      return Response.json({ post: { _id: decodeURIComponent(post[1]), status: 'published', publishedAt: new Date().toISOString() } });
+      // S2-2: publicado en la cuenta de Zernio de su fila (la que la función ha leído del central).
+      const id = decodeURIComponent(post[1]);
+      const ahora = new Date().toISOString();
+      return Response.json({ post: { _id: id, status: 'published', publishedAt: ahora, platforms: [{ accountId: ids().get(id) ?? null, status: 'published', publishedAt: ahora }] } });
     }
     if (url.hostname === 'zernio.com') {
       const grabados = analiticasGrabadas.cuerpo.posts;
       const primera = (Number(url.searchParams.get('page')) || 1) === 1;
       const copias = primera
-        ? [...ids()].flatMap((id) => {
+        ? [...ids().keys()].flatMap((id) => {
           const base = baseDeIdSimulado(id);
           const p = base !== id && grabados.find((x) => x._id === base || x.latePostId === base);
           return p ? [{ ...p, _id: id, latePostId: null }] : [];
@@ -42,16 +45,16 @@ function conZernioSimulado(f: typeof fetch, ids: () => Iterable<string>): typeof
   }) as typeof fetch;
 }
 
-/** El central, anotando los ids de Zernio que lee (para que el Zernio simulado sepa a qué ids responder). */
-function anotandoIds(c: Central, ids: Set<string>): Central {
-  const anotar = <T extends { zernio_post_id: string }[]>(filas: T) => {
-    for (const p of filas) ids.add(p.zernio_post_id);
+/** El central, anotando los ids de Zernio que lee y su cuenta (para que el Zernio simulado sepa a qué ids responder). */
+function anotandoIds(c: Central, ids: Map<string, string | null>): Central {
+  const anotar = <T extends { zernio_post_id: string; zernio_cuenta_id?: string | null }[]>(filas: T) => {
+    for (const p of filas) ids.set(p.zernio_post_id, p.zernio_cuenta_id ?? null);
     return filas;
   };
   return {
     ...c,
-    publicacionesVivas: async () => anotar(await c.publicacionesVivas()),
-    ...(c.programadasVencidas ? { programadasVencidas: async (hasta: string) => anotar(await c.programadasVencidas!(hasta)) } : {}),
+    publicacionesVivas: async (desde?: string) => anotar(await c.publicacionesVivas(desde)),
+    ...(c.programadasVencidas ? { programadasVencidas: async (hasta: string, desde?: string) => anotar(await c.programadasVencidas!(hasta, desde)) } : {}),
   };
 }
 
@@ -65,7 +68,7 @@ export function crearManejador(o: { env: Entorno; fetch?: typeof fetch }): (req:
     if (!permitidas.includes(dada)) return Response.json({ error: 'Sin permiso' }, { status: 401 });
     const base = o.fetch ?? fetch;
     const simular = o.env.MCLIPS_SIMULAR === '1';
-    const ids = new Set<string>();
+    const ids = new Map<string, string | null>();
     const f = simular ? conZernioSimulado(base, () => ids) : base;
     const rest = centralPorRest({ url, clave: servicio, fetch: base });
     try {

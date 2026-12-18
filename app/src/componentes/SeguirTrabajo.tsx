@@ -124,11 +124,13 @@ export function SeguirTrabajo({ id, alTerminar }: { id: string; alTerminar?: (t:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, vuelta]);
 
-  return <SeguirTrabajoVista visto={visto} fallo={fallo} alReintentar={() => setVuelta((n) => n + 1)} />;
+  // M5-3: parar el motor en curso; el seguimiento ve el trabajo «fallido» con «cancelado» y lo dice como cualquier fallo.
+  const cancelar = () => void llamar(`/api/trabajos/${encodeURIComponent(id)}/cancelar`, { metodo: "POST" });
+  return <SeguirTrabajoVista visto={visto} fallo={fallo} alReintentar={() => setVuelta((n) => n + 1)} alCancelar={cancelar} />;
 }
 
 /** Lo que se pinta del seguimiento: el estado y la barra o, si la lectura falló, el aviso con «Reintentar». */
-export function SeguirTrabajoVista({ visto, fallo, alReintentar }: { visto: TrabajoVisto | null; fallo: string | null; alReintentar: () => void }) {
+export function SeguirTrabajoVista({ visto, fallo, alReintentar, alCancelar }: { visto: TrabajoVisto | null; fallo: string | null; alReintentar: () => void; alCancelar?: () => void }) {
   const { t, idioma } = useIdioma();
   if (fallo)
     return (
@@ -143,6 +145,9 @@ export function SeguirTrabajoVista({ visto, fallo, alReintentar }: { visto: Trab
     <p role="status" className="flex flex-wrap items-center gap-2">
       <span className={`chip ${estado === "hecho" ? "ok" : estado === "fallido" ? "mal" : "gris"}`}>{t(`trabajo.${estado}`)}</span>
       {vivo && <BarraProgreso progreso={visto?.progreso} paso={pasoEnIdioma(visto?.paso, idioma)} etiqueta={t("n5.progreso")} />}
+      {estado === "en_curso" && alCancelar && (
+        <button type="button" className="btn btn-borde" onClick={alCancelar}>{t("trabajo.cancelar")}</button>
+      )}
     </p>
   );
 }

@@ -15,6 +15,7 @@ import { Esqueleto } from "./Logs";
 import { BotonReintentar } from "./Conexion";
 import { OnboardingV2 } from "./OnboardingV2";
 import { useIdioma } from "./Idioma";
+import { useVentanaModal } from "./useVentanaModal";
 
 export const PESTANAS = ["resumen", "pasos", "mapa"] as const;
 export type PestanaLeccion = (typeof PESTANAS)[number];
@@ -249,6 +250,7 @@ function NuevaLeccion({ datos, leccion, alCerrar, alCrear }: { datos: DatosForma
   const [f, setF] = useState<FormLeccion>(leccion ? formDeLeccion(leccion) : FORM_VACIO);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<ErrorApi | null>(null);
+  const modal = useVentanaModal<HTMLFormElement>(alCerrar);
   const primero = useRef<HTMLInputElement>(null);
   useEffect(() => primero.current?.focus(), []);
   const campo = (k: keyof FormLeccion) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -269,7 +271,7 @@ function NuevaLeccion({ datos, leccion, alCerrar, alCrear }: { datos: DatosForma
 
   return createPortal(
     <div className="capa" onClick={(e) => e.target === e.currentTarget && alCerrar()}>
-      <form className="ventana" role="dialog" aria-modal="true" aria-labelledby="nueva-leccion-titulo" onSubmit={enviar} onKeyDown={(e) => e.key === "Escape" && alCerrar()}>
+      <form ref={modal} className="ventana" role="dialog" aria-modal="true" aria-labelledby="nueva-leccion-titulo" onSubmit={enviar}>
         <h2 id="nueva-leccion-titulo">
           <GraduationCap aria-hidden="true" />
           {t(leccion ? "v2.f9.editar_titulo" : "v2.f9.nueva")}

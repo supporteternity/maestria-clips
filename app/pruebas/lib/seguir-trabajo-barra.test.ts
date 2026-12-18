@@ -45,3 +45,18 @@ describe("Repaso 22 · un paso largo no ensancha la página a 375 px", () => {
     expect(h).toMatch(/role="progressbar"[^>]*class="[^"]*\bmin-w-16\b/);
   });
 });
+
+describe("M5-3 · cancelar el trabajo en curso", () => {
+  it("con alCancelar y en curso sale «Cancelar»; en cola o terminado, no", async () => {
+    const { SeguirTrabajoVista } = await import("@/componentes/SeguirTrabajo");
+    const { ProveedorIdioma } = await import("@/componentes/Idioma");
+    const vista = (estado: string, alCancelar?: () => void) =>
+      renderToStaticMarkup(
+        createElement(ProveedorIdioma, null, createElement(SeguirTrabajoVista, { visto: { id: "T", tipo: "reelkit", estado, progreso: 0.5, resultado: null } as never, fallo: null, alReintentar: () => undefined, alCancelar })),
+      );
+    expect(vista("en_curso", () => undefined)).toMatch(/>Cancelar</);
+    expect(vista("en_cola", () => undefined)).not.toMatch(/>Cancelar</);
+    expect(vista("hecho", () => undefined)).not.toMatch(/>Cancelar</);
+    expect(vista("en_curso")).not.toMatch(/>Cancelar</);
+  });
+});

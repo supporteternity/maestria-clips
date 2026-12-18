@@ -26,6 +26,8 @@ export interface OpcionesRequisitos {
   ejecutor?: Ejecutor;
   /** ¿Existe este archivo? (para el modelo de Whisper). */
   existe?: (ruta: string) => boolean;
+  /** Bytes de un archivo, o null si no se puede leer (para ver si el modelo de Whisper está entero). */
+  tamano?: (ruta: string) => number | null;
   entorno?: Record<string, string | undefined>;
   /** Versiones de HyperFrames que hay en la caché de npx (por defecto se leen sus package.json). */
   versionesHyperframes?: () => string[];
@@ -43,6 +45,8 @@ const ARREGLO_WINDOWS: Record<string, string> = {
   "yt-dlp": "En PowerShell: winget install yt-dlp.yt-dlp (o descarga yt-dlp.exe de https://github.com/yt-dlp/yt-dlp/releases y ponlo en el PATH)",
 };
 const MODELO_WHISPER = "ggml-small.bin";
+/** C7-2: lo que pesa ggml-small.bin entero (Hugging Face, x-linked-size; el mismo SHA-256 fija mac/instalar.sh). */
+const BYTES_MODELO_WHISPER = 487_601_967;
 /** La versión que lanzan los motores (motores/comun/titulo.py y el kit de reelkit), siempre sin red. */
 export const VERSION_HYPERFRAMES = "0.10.10";
 /** Los paquetes de Python que importan los motores (motores/requirements.txt). */
@@ -60,6 +64,14 @@ const existeArchivo = (ruta: string) => {
     return fs.statSync(ruta).isFile();
   } catch {
     return false;
+  }
+};
+
+const tamanoArchivo = (ruta: string) => {
+  try {
+    return fs.statSync(ruta).size;
+  } catch {
+    return null;
   }
 };
 
@@ -116,6 +128,7 @@ function versionesEnCacheNpx(entorno: Record<string, string | undefined>, plataf
 export async function comprobarRequisitos(o: OpcionesRequisitos = {}): Promise<Requisito[]> {
   const ejecutor = o.ejecutor ?? ejecutorInyectado ?? ejecutorReal;
   const existe = o.existe ?? existeArchivo;
+  const tamano = o.tamano ?? tamanoArchivo;
   const entorno = o.entorno ?? process.env;
   const correr = (programa: string, args: string[]) => ejecutor(programa, args, { timeoutMs: TIEMPO_MAXIMO_MS });
   const windows = esWindows(o.plataforma);
@@ -168,6 +181,9 @@ export async function comprobarRequisitos(o: OpcionesRequisitos = {}): Promise<R
     if (falla) return falla;
     const modelo = candidatosModelo(entorno).find((c) => existe(c));
     if (!modelo) return mal("whisper", `Falta el modelo de transcripción ${MODELO_WHISPER}.`, `The transcription model ${MODELO_WHISPER} is missing.`, `Ejecuta «${instalador}»: descarga el modelo en la carpeta de datos (modelos/).`);
+    // C7-2: una descarga cortada dejaba el modelo a medias y todas las transcripciones fallaban sin decir por qué.
+    const bytes = path.basename(modelo) === MODELO_WHISPER ? tamano(modelo) : null;
+    if (bytes !== null && bytes !== BYTES_MODELO_WHISPER) return mal("whisper", `El modelo de transcripción ${modelo} está incompleto (descarga cortada).`, `The transcription model ${modelo} is incomplete (interrupted download).`, `Ejecuta «${instalador}»: vuelve a descargar el modelo.`);
     return bien("whisper", `whisper-cli con el modelo ${modelo}`, `whisper-cli with the model ${modelo}`);
   }
 

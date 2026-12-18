@@ -185,6 +185,9 @@ export function BVersiones() {
   const faltaPalabra = exigePalabra && !palabra.trim();
 
   const [guardadas, setGuardadas] = useState<VersionLeida[]>([]);
+  // U6-3: si la lectura de las versiones guardadas falla se dice, con Reintentar (antes salía «sin versiones»).
+  const [falloGuardadas, setFalloGuardadas] = useState(false);
+  const [vueltaGuardadas, setVueltaGuardadas] = useState(0);
   const valido = validarTitulo(titulo);
   const clipExiste = !carga.cargando && !carga.fallo && carga.datos.some((c) => c.id === clipId);
   const indices = carga.cargando || carga.fallo ? new Map<string, number>() : indicesDeClips(carga.datos);
@@ -207,15 +210,18 @@ export function BVersiones() {
 
   // Versiones ya creadas del clip elegido (y se vuelven a leer al terminar un trabajo).
   useEffect(() => {
+    setFalloGuardadas(false);
     if (!clipExiste) return setGuardadas([]);
     let vivo = true;
     void llamar<{ versiones: VersionLeida[] }>(`/api/clips/${encodeURIComponent(clipId)}/versiones`).then((r) => {
-      if (vivo) setGuardadas(r.error ? [] : r.datos.versiones);
+      if (!vivo) return;
+      setFalloGuardadas(!!r.error);
+      setGuardadas(r.error ? [] : r.datos.versiones);
     });
     return () => {
       vivo = false;
     };
-  }, [clipExiste, clipId, fin]);
+  }, [clipExiste, clipId, fin, vueltaGuardadas]);
 
   // Historial de ediciones del clip (GET /api/clips/:id/ediciones). Sin esa ruta (404) no se enseña.
   const [historial, setHistorial] = useState<EdicionVista[] | null>(null);
@@ -587,6 +593,8 @@ export function BVersiones() {
 
             {versiones.length > 0 ? (
               <VVersiones clipId={clipId} versiones={versiones} etiquetaFormato={etiquetaFormato} />
+            ) : falloGuardadas ? (
+              <AvisoFallo tipo="red" reintentar={() => setVueltaGuardadas((n) => n + 1)} />
             ) : (
               !trabajo && (
                 <div className="vidrio tarjeta vacio flex flex-col items-center gap-2">

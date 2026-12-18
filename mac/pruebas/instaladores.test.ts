@@ -78,6 +78,22 @@ describe('mac/instalar.sh --simular', () => {
     expect(r.stdout).not.toContain('large-v3-turbo');
   });
 
+  it('C7-2: el modelo se baja a .descargando y solo se coloca entero y con su SHA-256', () => {
+    const r = correr(INSTALAR, ['--simular']);
+    const destino = path.join(raiz, 'datos', 'modelos', 'ggml-small.bin');
+    expect(r.stdout).toContain(`--remove-on-error -o ${destino}.descargando https://huggingface.co/`);
+    expect(r.stdout).toContain(`colocar_descarga ${destino} 1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b`);
+  });
+
+  it('C7-2: un ggml-small.bin a medias (descarga cortada de antes) no da «✓»: se vuelve a bajar', () => {
+    mkdirSync(path.join(raiz, 'datos', 'modelos'), { recursive: true });
+    writeFileSync(path.join(raiz, 'datos', 'modelos', 'ggml-small.bin'), 'a medias');
+    const r = correr(INSTALAR, ['--simular']);
+    expect(r.stdout).not.toContain('✓ modelo de Whisper ggml-small.bin');
+    expect(r.stdout).toContain('está incompleto');
+    expect(correr(INSTALAR, ['--comprobar']).stdout).toMatch(/✗ falta el modelo de Whisper/);
+  });
+
   it('si MCLIPS_WHISPER_MODELO ya apunta a un modelo que existe, no propone descargar otro', () => {
     const modelo = path.join(path.dirname(raiz), 'mi-modelo.bin');
     writeFileSync(modelo, 'x');
@@ -122,6 +138,13 @@ describe('mac/actualizar.sh --simular', () => {
   it('tras actualizar, recompilaría la app (si no, el lanzador serviría la versión vieja)', () => {
     const r = correr(ACTUALIZAR, ['--simular']);
     expect(r.stdout).toMatch(/haría en .*\/app: npx next build/);
+  });
+
+  it('C7-3: deja en la caché la versión fija de HyperFrames y su navegador, sin telemetría (los motores van sin red)', () => {
+    const r = correr(ACTUALIZAR, ['--simular']);
+    expect(r.stdout).toMatch(/haría: env HYPERFRAMES_NO_TELEMETRY=1 .*npx --yes hyperframes@0\.10\.10 --version/);
+    expect(r.stdout).toMatch(/haría: env HYPERFRAMES_NO_TELEMETRY=1 .*npx --yes hyperframes@0\.10\.10 browser ensure/);
+    expect(r.stdout.indexOf('hyperframes@0.10.10')).toBeLessThan(r.stdout.indexOf('npx next build'));
   });
 
   it('no baja cambios ni instala nada, y no toca datos/', () => {
@@ -352,7 +375,9 @@ describe('mac/instalar.sh · Python de los motores y YuNet', () => {
 
   it('descargaría YuNet a <datos>/modelos/ desde OpenCV Zoo, preguntando antes', () => {
     const r = correr(INSTALAR, ['--simular']);
-    expect(r.stdout).toContain(`-o ${path.join(raiz, 'datos', 'modelos', YUNET)} ${URL_YUNET}`);
+    expect(r.stdout).toContain(`-o ${path.join(raiz, 'datos', 'modelos', YUNET)}.descargando ${URL_YUNET}`);
+    // C7-2: solo pasa a su nombre si está entero y con su SHA-256 (el oid del puntero LFS de OpenCV Zoo)
+    expect(r.stdout).toContain(`colocar_descarga ${path.join(raiz, 'datos', 'modelos', YUNET)} 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`);
     expect(r.stdout).toMatch(/preguntaría: ¿instalo el detector de caras YuNet/);
   });
 
@@ -526,7 +551,8 @@ describe('mac/instalar.sh · Claude Code (N3)', () => {
     mkdirSync(path.join(home, '.cache', 'hyperframes', 'chrome'), { recursive: true });
     writeFileSync(path.join(home, '.cache', 'hyperframes', 'chrome', 'x'), 'x');
     mkdirSync(path.join(raiz, 'datos', 'modelos'), { recursive: true });
-    for (const m of ['ggml-small.bin', YUNET]) writeFileSync(path.join(raiz, 'datos', 'modelos', m), 'x');
+    // C7-2: un ggml-small.bin de 1 byte ya no cuenta (está a medias); otro modelo ggml-*.bin vale con que exista.
+    for (const m of ['ggml-base.bin', YUNET]) writeFileSync(path.join(raiz, 'datos', 'modelos', m), 'x');
     mkdirSync(path.join(raiz, '.venv', 'bin'), { recursive: true });
     writeFileSync(path.join(raiz, '.venv', 'bin', 'python3'), '#!/bin/sh\nexit 0\n');
     chmodSync(path.join(raiz, '.venv', 'bin', 'python3'), 0o755);
@@ -857,5 +883,13 @@ describe('mac/actualizar.sh · copia de la base (SC-009)', () => {
     expect(r.status).not.toBe(0);
     expect(r.stdout).toMatch(/No se pudo copiar la base/);
     expect(readFileSync(registro, 'utf8')).not.toMatch(/pull/);
+  });
+});
+
+describe('mac/blender-mcp.sh', () => {
+  it('C7-5: lanza blender-mcp con la versión fija (uvx sin versión dejaba a cada equipo con la del día)', () => {
+    const texto = readFileSync(path.join(MAC, 'blender-mcp.sh'), 'utf8');
+    expect(texto).toMatch(/^exec uvx blender-mcp==\d+\.\d+\.\d+$/m);
+    expect(texto).not.toMatch(/uvx blender-mcp\s*$/m);
   });
 });

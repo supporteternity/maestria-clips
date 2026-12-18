@@ -269,4 +269,19 @@ describe("POST /api/ganchos/etiquetar", () => {
     soltar();
     await colaDeLaApp(db).esperarVacia();
   });
+  it("D3-5: dos POST a la vez (CLI, MCP, dos pestañas) solo encolan un etiquetado; el otro, 409 ganchos_en_curso", async () => {
+    let soltar: () => void = () => {};
+    const espera = new Promise<void>((ok) => (soltar = ok));
+    const f = claudeFalso();
+    fijarEjecutorIA(async (p, args, o) => {
+      if (args[0] === "-p") await espera;
+      return f.ejecutor(p, args, o);
+    });
+    suyo("uno");
+    const estados = (await Promise.all([pedir(), pedir()])).map((r) => r.status).sort();
+    expect(estados).toEqual([202, 409]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM trabajo WHERE tipo = 'ganchos'").get()).toEqual({ n: 1 });
+    soltar();
+    await colaDeLaApp(db).esperarVacia();
+  });
 });

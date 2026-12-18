@@ -9,6 +9,7 @@ import { llamar } from "@/lib/llamar";
 import type { ErrorApi } from "@/lib/errores-ui";
 import { lineasGasto, mensajeErrorCarrusel } from "@/lib/carruseles-ui";
 import { useIdioma } from "./Idioma";
+import { enfocarAlMontar } from "./useVentanaModal";
 
 export interface PreviaCarrusel {
   que_pasara: string;
@@ -39,7 +40,7 @@ export function CajaGasto({
   const caduca = previa.caduca_en ? new Date(previa.caduca_en) : null;
   return (
     <div role="dialog" aria-label={t("car.previa_titulo")} className="aviso-caja info flex flex-col gap-2" data-car-previa>
-      <p className="flex min-w-0 items-center gap-2 font-semibold"><Sparkles className="i14 flex-none" aria-hidden="true" />{t("car.previa_titulo")}</p>
+      <p ref={enfocarAlMontar} tabIndex={-1} className="flex min-w-0 items-center gap-2 font-semibold outline-none"><Sparkles className="i14 flex-none" aria-hidden="true" />{t("car.previa_titulo")}</p>
       <p className="font-normal [overflow-wrap:anywhere]">{idioma === "en" && previa.que_pasara_en ? previa.que_pasara_en : previa.que_pasara}</p>
       {lineas.length === 0 ? (
         <p className="font-semibold">{t("car.gasto.nada")}</p>

@@ -12,7 +12,7 @@ import { leerBruto, leerClip, rutaEnDatos } from "./brutos";
 import { leerMarca } from "./marca";
 import { IDIOMA_EN_PROMPT, avisoIdioma, normalizarAI } from "./guiones";
 import { exigirClaude, pedirJsonAClaude, respuestaInvalida } from "./ia";
-import { buscarNavegador, capturarPagina, textoDePagina, urlCapturable } from "./navegador";
+import { buscarNavegador, capturarPagina, textoDePagina, urlCapturable, type Resolver } from "./navegador";
 import { ahoraIso } from "./fechas";
 import { simulandoPorEntorno } from "@/integraciones/comun/http";
 import { ejecutorReal, type Ejecutor } from "@/integraciones/comun/ejecutor";
@@ -43,10 +43,10 @@ export interface PaginasDelClip {
 }
 
 // ── Navegador inyectable (pruebas) ──
-let navegadorInyectado: { navegador: string | null; ejecutor?: Ejecutor } | null = null;
+let navegadorInyectado: { navegador: string | null; ejecutor?: Ejecutor; resolver?: Resolver } | null = null;
 
 /** Solo para pruebas: navegador y ejecutor de las capturas. `{ navegador: null }` = no hay navegador; `null` = el real. */
-export function fijarNavegadorPaginas(n: { navegador: string | null; ejecutor?: Ejecutor } | null): void {
+export function fijarNavegadorPaginas(n: { navegador: string | null; ejecutor?: Ejecutor; resolver?: Resolver } | null): void {
   navegadorInyectado = n;
 }
 
@@ -174,7 +174,7 @@ export async function buscarPaginas(
   fs.rmSync(carpeta, { recursive: true, force: true });
   fs.mkdirSync(carpeta, { recursive: true });
   const nav = navegador();
-  const opciones = { navegador: nav ?? "", ejecutor: navegadorInyectado?.ejecutor };
+  const opciones = { navegador: nav ?? "", ejecutor: navegadorInyectado?.ejecutor, resolver: navegadorInyectado?.resolver };
   const paginas: PaginaOficial[] = [];
   const textos = new Map<string, string>();
   for (const [i, m] of menciones.entries()) {

@@ -1,5 +1,5 @@
 // B7 (oleada 2): un clipper publica directo solo «tras el check» también por los caminos que no traen la sesión de la
-// persona: una clave de CLI en modo central (POST /api/publicaciones y su vista previa). En modo local, como la v1.
+// persona. Desde S1-3 (17-dic) una clave de CLI no entra en modo central (401); en modo local, como la v1.
 // Central de mentira (DobleCentral); Zernio simulado (MCLIPS_SIMULAR=1).
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -83,55 +83,19 @@ describe("clave de CLI en modo central", () => {
 
   const pedido = () => ({ version_id: crearVersion(db, datos, ids).version, cuenta_social_id: cuenta, tipo: "trial" });
 
-  it("la clave de un clipper en prueba no publica directo: 403 en_prueba en la vista previa y en el confirmar", async () => {
-    const { clave } = crearClaveCli(db, ids, "Claude de Mateo");
-    expect(await publicarConClave(clave, pedido())).toEqual({ previa: 403, codigo: "en_prueba" });
-    const c = await publicarRuta.POST(conClave("/api/publicaciones", clave, { confirmar: true, token_confirmacion: "conf_x" }));
-    expect(c.status).toBe(403);
-    expect((await c.json()).error.codigo).toBe("en_prueba");
-  });
-
-  it("con el check (en el central), la misma clave publica", async () => {
-    const { clave } = crearClaveCli(db, ids, "Claude de Mateo");
-    doble.tabla("membresia").get(`m-${MATEO.id}-${ID_HUGO}`)!.en_prueba = false;
-    expect(await publicarConClave(clave, pedido())).toEqual({ previa: 200, publicar: 201 });
-  });
-
-  it("con el central caído vale el en_prueba guardado en la sesión de esa persona", async () => {
-    const { clave } = crearClaveCli(db, ids, "Claude de Mateo");
-    doble.caido = true;
-    db.prepare("UPDATE sesion_central SET en_prueba = 1 WHERE persona_id = ?").run(MATEO.id);
-    expect(await publicarConClave(clave, pedido())).toEqual({ previa: 403, codigo: "en_prueba" });
-    db.prepare("UPDATE sesion_central SET en_prueba = 0 WHERE persona_id = ?").run(MATEO.id);
-    expect((await publicarConClave(clave, pedido())).previa).toBe(200);
-  });
-
-  it("con el central caído y nada guardado: 503 (no publica a ciegas)", async () => {
-    const { clave } = crearClaveCli(db, ids, "Claude de Mateo");
-    doble.caido = true;
-    db.prepare("UPDATE sesion_central SET en_prueba = NULL WHERE persona_id = ?").run(MATEO.id);
-    expect(await publicarConClave(clave, pedido())).toEqual({ previa: 503, codigo: "sin_conexion" });
-  });
-
-  it("la sesión más reciente es de otra persona: no se usa su token; vale lo guardado de la persona de la clave", async () => {
-    const { clave } = crearClaveCli(db, ids, "Claude de Mateo");
-    doble.tabla("membresia").get(`m-${MATEO.id}-${ID_HUGO}`)!.en_prueba = false; // el central ya le dio el check…
-    await entrarComo(ANA); // …pero la última sesión es de ANA, y lo guardado de MATEO dice «en prueba»
-    db.prepare("UPDATE sesion_central SET en_prueba = 1, actualizado_en = '2026-01-01T00:00:00.000Z' WHERE persona_id = ?").run(MATEO.id);
-    expect(await publicarConClave(clave, pedido())).toEqual({ previa: 403, codigo: "en_prueba" });
-  });
-
-  it("la clave de una persona sin rol conocido en ese cliente (sin sesión aquí): 403 sin_permiso", async () => {
-    const ahora = new Date().toISOString();
-    db.prepare("INSERT INTO persona (id, email, hash_contrasena, hash_recuperacion, creado_en, actualizado_en) VALUES ('persona-sin-sesion', 'x@ejemplo.com', 'central', 'central', ?, ?)").run(ahora, ahora);
-    const { clave } = crearClaveCli(db, { marca_id: ID_HUGO, persona_id: "persona-sin-sesion" }, "Clave huérfana");
-    expect(await publicarConClave(clave, pedido())).toEqual({ previa: 403, codigo: "sin_permiso" });
-  });
-
-  it("la clave de un director publica aunque su membresía diga en_prueba", async () => {
+  // S1-3 (auditoría 17-dic): en modo central la app no crea, lista ni anula claves mclips_; las que quedan son de la v1 y
+  // nadie podría anularlas. Ya no valen: ni la de un clipper en prueba, ni la de un director, ni con el central caído.
+  it("ninguna clave mclips_ publica en modo central: 401 clave_invalida en la vista previa y en el confirmar", async () => {
     await entrarComo(ANA);
-    const { clave } = crearClaveCli(db, { marca_id: ID_HUGO, persona_id: ANA.id }, "Claude de Ana");
-    expect(await publicarConClave(clave, pedido())).toEqual({ previa: 200, publicar: 201 });
+    for (const persona_id of [MATEO.id, ANA.id]) {
+      const { clave } = crearClaveCli(db, { marca_id: ID_HUGO, persona_id }, "Claude");
+      expect(await publicarConClave(clave, pedido())).toEqual({ previa: 401, codigo: "clave_invalida" });
+      const c = await publicarRuta.POST(conClave("/api/publicaciones", clave, { confirmar: true, token_confirmacion: "conf_x" }));
+      expect(c.status).toBe(401);
+    }
+    doble.caido = true;
+    const { clave } = crearClaveCli(db, ids, "Claude de Mateo");
+    expect(await publicarConClave(clave, pedido())).toEqual({ previa: 401, codigo: "clave_invalida" });
   });
 });
 

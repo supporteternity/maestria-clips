@@ -2,6 +2,7 @@
 // Pantalla Métricas (zona C): lecturas por publicación, «Leer ahora» y aviso claro cuando aún no hay datos.
 // Lo que Zernio no entrega llega como null y se muestra «no disponible» (nunca como 0).
 // Ganadores (FR-032) y «pegando» (FR-030) salen de GET /api/ganadores; marcar a mano es POST /api/ganadores { publicacion_id }.
+// «Tus ganchos» (decisión 3.6) sale de GET /api/ganchos/aprenden (TarjetaTusGanchos, el mismo bloque que Ajustes).
 import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { llamar } from "@/lib/llamar";
@@ -16,6 +17,7 @@ import { GraficosMas } from "./CGraficosMas";
 import { diaLocal, fechasDe, type FechasPublicacion } from "@/lib/crecimiento";
 import { agruparLecturas, trozo, PASO_HISTORIAL, TOPE_PUBLICACIONES, type GrupoLecturas } from "@/lib/metricas-tabla";
 import { useIdioma } from "./Idioma";
+import { TarjetaTusGanchos } from "./TusGanchos";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 
 interface Metrica { id: string; publicacion_id: string; leida_en: string; vistas: number | null; likes: number | null; comentarios: number | null; compartidos: number | null; guardados: number | null; retencion: number | null }
@@ -483,6 +485,9 @@ export function CMetricas() {
           )}
         </div>
       </div>
+
+      {/* Decisión 3.6 (diseño 2026-12-16-ganchos-que-aprenden §6): «Tus ganchos», el mismo bloque que Ajustes. Solo lee. */}
+      <TarjetaTusGanchos />
 
       {!pubs.carga.cargando && pubs.carga.datos && <PublicadasVista pubs={pubs.carga.datos.publicaciones} nombre={nombrePub} />}
 

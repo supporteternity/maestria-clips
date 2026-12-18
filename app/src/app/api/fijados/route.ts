@@ -1,7 +1,7 @@
 // GET /api/fijados (lista de la marca) y POST /api/fijados multipart { frases, canal?, archivo | bruto_id + segundo }:
 // genera una imagen estilo YouTube por frase con el motor fijado_youtube (F8, V2-FR-063).
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
-import { generarFijados, listarFijados, MAXIMO_FRAME_BYTES } from "./fijados";
+import { actualizarFijadosEnZernio, generarFijados, listarFijados, MAXIMO_FRAME_BYTES } from "./fijados";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,7 +9,11 @@ export const dynamic = "force-dynamic";
 /** Margen para las cabeceras del formulario y las 100 frases sobre el tope de la foto. */
 const MARGEN_FORMULARIO = 1024 * 1024;
 
-export const GET = conSesion("fijado.ver", async (_req, ctx) => ok({ fijados: listarFijados(ctx.db, ctx.marca_id) }));
+// P4-3: antes de listar, los que están en Zernio sin salir se miran allí (solo GET).
+export const GET = conSesion("fijado.ver", async (_req, ctx) => {
+  await actualizarFijadosEnZernio(ctx.db, ctx.marca_id, ctx.persona_id);
+  return ok({ fijados: listarFijados(ctx.db, ctx.marca_id) });
+});
 
 export const POST = conSesion("fijado.generar", async (req, ctx) => {
   const largo = Number(req.headers.get("content-length"));

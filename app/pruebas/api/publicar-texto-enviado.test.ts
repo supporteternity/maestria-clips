@@ -98,3 +98,40 @@ describe("publicacion.texto: el texto enviado de verdad", () => {
     expect(r).toMatchObject({ id, zernio_post_id: "PNUEVO" });
   });
 });
+
+// P4-2 (auditoría 17-dic): el reintento de una dudosa programada respeta su hora.
+describe("reintento de una dudosa programada (P4-2)", () => {
+  const manana = () => new Date(Date.now() + 24 * 3600_000).toISOString();
+  const programado = (id: string, texto: string) => ({ ...post(id, texto), status: "scheduled", platforms: [{ platform: "instagram", accountId: ZC, status: "pending" }] });
+
+  async function dudosaProgramada(hora: string): Promise<string> {
+    const p = prepararPublicacion(db, ids.marca_id, { version_id: version, cuenta_social_id: cuenta, tipo: "trial", texto: "Texto propio", programada_para: hora });
+    await publicar(db, ids, p, { fetch: zernio([], { status: 500, cuerpo: {} }).fetch, simular: false }).catch(() => null);
+    return (db.prepare("SELECT id FROM publicacion WHERE estado = 'pendiente' AND zernio_post_id IS NULL").get() as { id: string }).id;
+  }
+
+  it("la vista previa del reintento (solo reintentar_id) conserva la hora programada", async () => {
+    const hora = manana();
+    const id = await dudosaProgramada(hora);
+    expect(prepararPublicacion(db, ids.marca_id, { reintentar_id: id }).pedido.programada_para).toBe(hora);
+  });
+
+  it("si el post hallado está programado en Zernio, queda pendiente con su hora (no «publicada ahora»)", async () => {
+    const hora = manana();
+    const id = await dudosaProgramada(hora);
+    const f = zernio([programado("PPROG", "Texto propio")], { status: 201, cuerpo: {} });
+    const r = await publicar(db, ids, prepararPublicacion(db, ids.marca_id, { reintentar_id: id }), { fetch: f.fetch, simular: false });
+    expect(r).toMatchObject({ id, estado: "pendiente", zernio_post_id: "PPROG", publicada_en: hora });
+    expect(db.prepare("SELECT estado, publicada_en FROM publicacion WHERE id = ?").get(id)).toEqual({ estado: "pendiente", publicada_en: hora });
+    expect(f.llamadas.some((l) => l.metodo === "POST" && l.url.pathname.endsWith("/v1/posts"))).toBe(false);
+  });
+
+  it("si no se halla, se reenvía programada para su hora (scheduledFor), no ya", async () => {
+    const hora = manana();
+    const id = await dudosaProgramada(hora);
+    const f = zernio([], { status: 201, cuerpo: { post: { _id: "PN", status: "scheduled", platforms: [{ platform: "instagram", status: "pending" }] } } });
+    await publicar(db, ids, prepararPublicacion(db, ids.marca_id, { reintentar_id: id }), { fetch: f.fetch, simular: false });
+    const envio = f.llamadas.find((l) => l.metodo === "POST" && l.url.pathname.endsWith("/v1/posts"));
+    expect((envio?.cuerpo as { scheduledFor?: string }).scheduledFor).toBe(hora);
+  });
+});

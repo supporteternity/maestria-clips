@@ -1,4 +1,4 @@
-// F6 · `mclips login --clave mc_live_… --central <url>` y las acciones contra el MCP remoto del central (V2-FR-053).
+// F6 · `MCLIPS_CLAVE=mc_live_… mclips login --central <url>` (--clave sigue valiendo, con aviso; C7-4) y las acciones contra el MCP remoto del central (V2-FR-053).
 // Con un fetch falso. Sin login guardado, mclips sigue hablando con la app local (v1) igual que antes.
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -81,6 +81,14 @@ describe('mclips login --clave', () => {
     const r = await correr(['login', '--central', CENTRAL], () => resultado('', { clientes: [] }), { MCLIPS_CLAVE: CLAVE });
     expect(r.codigo).toBe(0);
     expect(JSON.parse(readFileSync(archivo(), 'utf8')).clave).toBe(CLAVE);
+    expect(r.errores).not.toContain('obsoleto');
+  });
+
+  it('C7-4: con --clave entra igual, pero avisa por stderr de que queda en el historial (sin repetir la clave)', async () => {
+    const r = await correr(['login', '--clave', CLAVE, '--central', CENTRAL], () => resultado('', { clientes: [] }));
+    expect(r.codigo).toBe(0);
+    expect(r.errores).toContain('--clave está obsoleto: la clave queda en el historial. Usa la variable MCLIPS_CLAVE.');
+    expect(r.errores).not.toContain(CLAVE);
   });
 });
 

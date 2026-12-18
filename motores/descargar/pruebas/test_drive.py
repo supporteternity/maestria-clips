@@ -45,6 +45,13 @@ def drive_local(clip_sintetico):
                 base = f"http://127.0.0.1:{self.server.server_address[1]}"
                 html = (GRABADO / "drive_aviso_virus.html").read_text(encoding="utf-8")
                 return self.responder(200, "text/html; charset=utf-8", html.replace("{base}", base).replace("{id}", ident).encode())
+            if ident == "SINLARGO":  # sin Content-Length: el tope se mira por lo ya leído
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(video)
+                return
             self.responder(200, "video/mp4", video, {"Content-Disposition": 'attachment; filename="bruto.mp4"'})
 
         def responder(self, codigo, tipo, cuerpo, extra=None):
@@ -110,6 +117,27 @@ def test_un_archivo_grande_pasa_el_aviso_de_virus(crear_trabajo, tmp_path, drive
     _, proc, res, _ = lanzar(crear_trabajo, tmp_path, "https://drive.google.com/file/d/GRANDE/view", base)
     assert proc.returncode == 0, (proc.stderr, res)
     assert len(pedidas) == 2 and "uuid=" in pedidas[1]
+
+
+@pytest.mark.parametrize("ident", ["PUBLICO", "SINLARGO"])
+def test_mas_del_tope_da_archivo_grande_sin_dejar_nada(crear_trabajo, tmp_path, drive_local, ident):
+    """M5-2: el tope de 5 GB se mira antes de llenar el disco (Content-Length o lo ya leído), no después."""
+    base, _ = drive_local
+    entrada, proc, res, _ = lanzar(crear_trabajo, tmp_path, f"https://drive.google.com/file/d/{ident}/view", base,
+                                   {"MCLIPS_PRUEBA_TOPE_BYTES": "1000"})
+    assert proc.returncode == 1 and res["error"]["codigo"] == "archivo_grande", res
+    assert "GB" in res["error"]["mensaje"]
+    assert not list((entrada.parent / "salida").glob("video.*"))
+
+
+def test_aceptar_grande_quita_el_tope(crear_trabajo, tmp_path, drive_local):
+    hace_falta("ffprobe")
+    base, _ = drive_local
+    entorno = yt_dlp_falso(tmp_path, escribir=b"x")
+    entrada = crear_trabajo("descargar", {}, {"url": "https://drive.google.com/file/d/SINLARGO/view", "aceptar_grande": True})
+    proc, res = ejecutar_motor("descargar", entrada, {"PATH": entorno["PATH"], "MCLIPS_DRIVE_BASE": base,
+                                                     "MCLIPS_PRUEBA_TOPE_BYTES": "1000"})
+    assert proc.returncode == 0, (proc.stderr, res)
 
 
 @pytest.mark.parametrize("ident", ["PRIVADO", "NOEXISTE"])

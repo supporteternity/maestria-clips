@@ -29,6 +29,15 @@ export const POST = conSesion<{ id: string }>("clip.versiones", async (req, ctx,
   const video = rutaEnDatos(clip.ruta);
   if (!video) throw new ErrorApiLocal("archivo_falta", "No encuentro el vídeo de este clip.");
   const opciones = opcionesDeVersiones(ctx.db, ctx.marca_id, clip, tituloTexto ?? null);
+  // D3-5 (M11 del 13-dic): una tanda por clip. Sin await entre esta comprobación y encolar.
+  const enCurso = ctx.db
+    .prepare("SELECT 1 FROM trabajo WHERE estado IN ('en_cola','en_curso') AND eliminado_en IS NULL AND marca_id = ? AND tipo = 'versiones' AND json_extract(entrada_json, '$.dominio.clip_id') = ? LIMIT 1")
+    .get(ctx.marca_id, clip.id);
+  if (enCurso) {
+    throw new ErrorApiLocal("versiones_en_curso", "Ya se están creando las versiones de este clip. Espera a que termine.", 409, {
+      mensaje_en: "The versions of this clip are already being created. Wait for it to finish.",
+    });
+  }
   const t = colaDeLaApp(ctx.db).encolar({
     marca_id: ctx.marca_id,
     persona_id: ctx.persona_id,

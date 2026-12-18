@@ -61,8 +61,8 @@ Todos los `error.codigo` que puede escribir un motor en `resultado.json`. «comu
 | `entrada_falta` | comun | Falta un archivo de `entradas` o no existe | Mensaje; sin Reintentar |
 | `fallo_interno` | comun | Excepción no prevista dentro del motor (el detalle lleva la traza) | Mensaje; sin Reintentar (se relanza la acción; si se repite, Logs) |
 | `sin_espacio` | comun | Disco lleno (ENOSPC) al escribir o en la salida de un programa (regla 38) | Mensaje; sin Reintentar |
-| `cierre_inesperado` | comun | Lo escribe `lanzar()`: el motor murió sin dejar un `resultado.json` válido | Mensaje; sin Reintentar |
-| `tiempo_agotado` | comun | Lo escribe `lanzar()`: el motor superó su límite de tiempo y se detuvo | Mensaje; sin Reintentar |
+| `cierre_inesperado` | comun | Lo escribe `lanzar()` (solo pruebas): el motor murió sin dejar un `resultado.json` válido. La app da el mismo código por su cuenta (tabla de abajo) | Mensaje; sin Reintentar |
+| `tiempo_agotado` | comun | Lo escribe `lanzar()`, que **solo usan las pruebas**: el motor superó su límite. En la app el mismo caso es `motor_colgado` (tabla de abajo) | Mensaje; sin Reintentar |
 | `falta_programa` | comun | ffmpeg, ffprobe, exiftool, whisper-cli o yt-dlp no están en el PATH | Mensaje (instalador); sin Reintentar |
 | `video_ilegible` | comun, descargar, fijado_youtube, limpiar, recortar, reelkit, transcribir, versiones | ffprobe/ffmpeg no lee el vídeo o un fotograma; archivo dañado, truncado o que no es vídeo; lo descargado no es un vídeo | Mensaje; sin Reintentar |
 | `sin_imagen` | comun | El archivo no tiene pista de vídeo (solo sonido) | Mensaje; sin Reintentar |
@@ -121,6 +121,7 @@ Todos los `error.codigo` que puede escribir un motor en `resultado.json`. «comu
 | `sin_frame` | fijado_youtube | Ni `entradas.frame` (foto) ni `entradas.video` (v2, F8) | Mensaje; sin Reintentar |
 | `frame_ilegible` | fijado_youtube | ffmpeg no lee la foto del frame (v2, F8) | Mensaje; sin Reintentar |
 | `segundo_fuera` | fijado_youtube | `opciones.segundo` está en o más allá del final de la imagen del vídeo (v2, F8) | Mensaje con lo que dura; sin Reintentar |
+| `archivo_grande` | descargar | Sin `opciones.aceptar_grande`, el vídeo pasa de 5 GB: yt-dlp lleva `--max-filesize` y Drive se corta por `Content-Length` o por lo ya leído (M5-2, 17-dic). Mismo código que la subida (FR-046) | La pantalla pide confirmar el tamaño y reenvía con `aceptar_grande`; sin Reintentar |
 | `drive_no_publico` | descargar | El enlace de Google Drive no es público: Drive responde 403/404, devuelve una página (inicia sesión) o repite el aviso de virus (v2) | Mensaje con cómo compartirlo («Cualquier persona con el enlace»); sin Reintentar |
 | `tramos_invalidos` | versiones | `opciones.tramos` no son de 3 a 8 tramos `[inicio, fin]` seguidos desde el segundo 0, de al menos 0,5 s y dentro del clip (v2) | Mensaje; sin Reintentar |
 | `ganchos_invalidos` | versiones | `opciones.ganchos` no son 5 textos distintos de 1 a 120 caracteres (v2; con `gancho_aspecto` «classic», de 1 a 44 en 2 líneas de 22) | Mensaje; sin Reintentar |
@@ -138,6 +139,22 @@ Todos los `error.codigo` que puede escribir un motor en `resultado.json`. «comu
 - Opcional: el logo de Mi marca (PNG, JPEG o WebP). La app lo lee de `marca.logo_ruta` al encolar cada render de una edición (no lo guarda en el estilo ni en la edición: un logo nuevo entra en el siguiente render). Sin logo propio no va.
 - Con él, el motor lo copia a `proyecto/assets/brand/logo.<ext>` y el `spec.json` del proyecto lleva `brand.logo` con esa ruta; el kit lo pone en el cierre (`#cta-logo`, encima de la caja o del texto). Con otra extensión, aviso y sin logo.
 - Sin él, el motor quita `brand.logo` del spec (nunca se usa una ruta que venga en el spec); el kit solo acepta `assets/brand/logo.(png|jpg|jpeg|webp)`.
+
+## Códigos que pone la app, no el motor (`app/src/lib/motores.ts`, `trabajos.ts`)
+
+El servidor no usa `lanzar()` (es solo para las pruebas de `motores/comun`): lanza el motor con `ejecutarMotor()` y, cuando
+el motor no llega a escribir su `resultado.json`, el trabajo falla con uno de estos (M5-6, 17-dic):
+
+| Código | Cuándo |
+|---|---|
+| `motor_colgado` | El motor pasó su tiempo máximo (por tipo desde el 17-dic: reelkit y versiones 45 min, recortar 30, descargar 60, huella 10, limpiar 5, transcribir 2 h; `MCLIPS_MOTOR_TIMEOUT_MS` manda sobre todos) y se mató su grupo de procesos |
+| `cancelado` | La persona pulsó «Cancelar» (`POST /api/trabajos/:id/cancelar`) y se mató el motor en curso |
+| `sin_espacio` | El motor murió sin `resultado.json` y su stderr dice «No space left on device» o ENOSPC (regla 38) |
+| `cierre_inesperado` | El motor murió sin `resultado.json` por otro motivo |
+| `python_falta` | No se encuentra Python para lanzar el motor |
+| `motor_no_arranca` | Python está pero el proceso no arranca |
+| `motor_desconocido`, `entrada_invalida`, `entrada_falta` | Antes de lanzar: el motor no existe, un nombre de entrada o subcarpeta no vale, o falta un archivo |
+| `resultado_invalido` | El `resultado.json` es correcto para el motor pero no trae lo que la app necesita (un archivo fuera de la carpeta, sin vídeo…) |
 
 ## Motores previstos
 

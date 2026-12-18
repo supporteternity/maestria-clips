@@ -274,13 +274,15 @@ describe("Encargos escalonados de «Aprobar y publicar» (B3): las reglas miran 
     expect(estados.map((e) => e.estado)).toEqual(["publicada", "pendiente", "pendiente", "pendiente", "pendiente"]);
   });
 
-  it("uno programado a menos de 30 min de otro programado sigue parado (regla_30_minutos)", async () => {
+  // P4-1 (auditoría 17-dic): ya no se para; se reprograma a 31–45 min del otro (la regla se cumple igual).
+  it("uno programado a menos de 30 min de otro programado se reprograma a ≥ 31 min de él (P4-1)", async () => {
     const a = encargo(dentro(60));
     const b = encargo(dentro(80));
     expect(await atenderEncargos(db, token)).toBe(2);
     expect(doble.tabla("encargo").get(a)!.estado).toBe("hecho");
-    const parado = doble.tabla("encargo").get(b)!;
-    expect(parado.estado).toBe("fallido");
-    expect((parado.resultado as { codigo: string }).codigo).toBe("regla_30_minutos");
+    const movido = doble.tabla("encargo").get(b)!;
+    expect(movido.estado, JSON.stringify(movido.resultado)).toBe("hecho");
+    const r = movido.resultado as { reprogramada: { antes: string; despues: string } };
+    expect(Date.parse(r.reprogramada.despues) - Date.parse(dentro(60))).toBeGreaterThanOrEqual(30 * 60_000);
   });
 });

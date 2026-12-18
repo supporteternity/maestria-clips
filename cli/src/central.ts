@@ -1,4 +1,4 @@
-// mclips contra el central (v2, V2-FR-053): `mclips login --clave mc_live_… --central <url>` guarda el login en
+// mclips contra el central (v2, V2-FR-053): `MCLIPS_CLAVE=mc_live_… mclips login --central <url>` guarda el login en
 // <MCLIPS_CONFIG_DIR o ~/.mclips>/central.json (permisos 600) y, mientras exista, los comandos van a la herramienta
 // del MCP remoto (/functions/v1/mcp) con X-Mclips-Quien: claude_cli. `mclips logout` lo borra y mclips vuelve a la app
 // local de este equipo (v1), que sigue igual.
@@ -104,12 +104,16 @@ async function llamarHerramienta(login: LoginCentral, nombre: string, args: Reco
   return { texto, datos: cuerpo.result?.structuredContent ?? null };
 }
 
-/** `mclips login [--clave mc_live_…] --central <url>` (la clave también vale en MCLIPS_CLAVE). */
+/** `MCLIPS_CLAVE=mc_live_… mclips login --central <url>` (--clave mc_live_… sigue valiendo, con aviso; C7-4). */
 export async function login(argv: string[], e: EntornoCentral): Promise<number> {
   let clave = e.env.MCLIPS_CLAVE?.trim();
   let central = e.env.MCLIPS_CENTRAL?.trim();
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--clave') clave = argv[++i]?.trim();
+    if (argv[i] === '--clave') {
+      clave = argv[++i]?.trim();
+      // C7-4: como en el resto de mclips (cli.ts), --clave se acepta con aviso: queda en el historial y en `ps`.
+      e.error('--clave está obsoleto: la clave queda en el historial. Usa la variable MCLIPS_CLAVE.\n');
+    }
     else if (argv[i] === '--central') central = argv[++i]?.trim();
     else {
       e.error(`Opción desconocida para «mclips login»: ${argv[i].startsWith('mc_live_') ? '***' : argv[i]}\n`);

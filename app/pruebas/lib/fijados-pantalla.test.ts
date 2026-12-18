@@ -15,7 +15,7 @@ vi.mock("@/componentes/Idioma", async (original) => {
 
 import { FijBloc, lineasDelBloc, problemaDelBloc, MAX_FRASES } from "@/componentes/FijBloc";
 import { FijPantalla } from "@/componentes/FijPantalla";
-import { FijVersiones } from "@/componentes/FijVersiones";
+import { FijVersiones, porEnviar } from "@/componentes/FijVersiones";
 import PaginaFijados from "@/app/fijados/page";
 
 const es = (k: ClaveTexto, v?: Record<string, string | number>) => traducir("es", k, v);
@@ -88,6 +88,19 @@ describe("versiones", () => {
     expect(html).toContain(esc(es("v2.f8.estado.fallida")));
     expect(html).toContain("@hugo_ig");
     expect(html).toContain(esc(es("v2.f8.publicar")));
+  });
+
+  // P4-3 / U6-1 (auditoría 17-dic): estado propio para lo que está en Zernio y lo dudoso; solo se reenvía lo que toca.
+  it("«En Zernio» y «Sin confirmar» tienen su chip y su ayuda; lo que está en Zernio no cuenta para «Publicar»", () => {
+    const html = pintar(createElement(FijVersiones, { ...base, fijados: [fijado(1, { estado: "en_zernio", zernio_post_id: "zp" }), fijado(2, { estado: "dudoso" })] }));
+    expect(html).toContain(esc(es("v2.f8.estado.en_zernio")));
+    expect(html).toContain(esc(es("v2.f8.estado.dudoso")));
+    expect(html).toContain(esc(es("v2.f8.ayuda.en_zernio")));
+    expect(porEnviar({ estado: "en_zernio" })).toBe(false);
+    expect(porEnviar({ estado: "publicada" })).toBe(false);
+    for (const e of ["generado", "fallida", "dudoso"] as const) expect(porEnviar({ estado: e }), e).toBe(true);
+    const soloEnZernio = pintar(createElement(FijVersiones, { ...base, fijados: [fijado(1, { estado: "en_zernio", zernio_post_id: "zp" })] }));
+    expect(soloEnZernio).toContain(esc(es("v2.f8.nada_que_publicar")));
   });
 
   it("tras publicar enseña cómo fijarlo a mano", () => {

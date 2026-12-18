@@ -177,6 +177,17 @@ for dir in app cli; do
   fi
 done
 
+# 3a. HyperFrames de la versión nueva y su navegador (C7-3). Los motores lo lanzan SIN red (regla 2): si sube la versión
+#     y no se deja en la caché de npx ahora, que hay red, los títulos fallan. La versión se lee del instalar.sh ya
+#     actualizado. Si no se puede (sin internet), se avisa y la actualización sigue.
+HF_NUEVA="$(sed -n 's/^HYPERFRAMES_VERSION="\([^"]*\)".*/\1/p' "${0:A:h}/instalar.sh" | head -n 1)"
+if [ -n "$HF_NUEVA" ]; then
+  echo "  · HyperFrames $HF_NUEVA y su navegador"
+  { hacer env HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 HYPERFRAMES_NO_UPDATE_CHECK=1 npx --yes hyperframes@$HF_NUEVA --version &&
+    hacer env HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 HYPERFRAMES_NO_UPDATE_CHECK=1 npx --yes hyperframes@$HF_NUEVA browser ensure; } ||
+    echo "    ! no se pudo dejar HyperFrames $HF_NUEVA preparado (¿hay internet?): los títulos pueden fallar hasta que ejecutes mac/instalar.sh"
+fi
+
 # 3b. Paquetes de Python de los motores (en .venv/, el entorno que crea mac/instalar.sh)
 #     OJO: pip NO vuelve atrás. Si la compilación de abajo falla y se vuelve a la versión de antes, .venv/ se queda con los
 #     paquetes nuevos (pip no deja copia). Los requisitos de los motores cambian poco y admiten versiones mayores; si un

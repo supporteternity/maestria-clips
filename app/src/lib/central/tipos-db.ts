@@ -190,6 +190,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"encargo_usado": {
+                  Row: {
+                    "encargo_id": string,"publicacion_id": string,"usado_en": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "encargo_id": string,"publicacion_id": string,"usado_en"?: string
+                  }
+                  Update: {
+                    "encargo_id"?: string,"publicacion_id"?: string,"usado_en"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "encargo_usado_encargo_id_fkey"
+      columns: ["encargo_id"]
+isOneToOne: true
+      referencedRelation: "encargo"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"enlace_acceso": {
                   Row: {
                     "cliente_id": string,"codigo": string,"creado_en": string,"creado_por": string | null,"eliminado_en": string | null
@@ -218,14 +238,14 @@ isOneToOne: false
                   ]
                 },"envio_revision": {
                   Row: {
-                    "cliente_id": string,"clipper_id": string,"comentario": string | null,"creado_en": string,"cuenta_social_id": string,"eliminado_en": string | null,"enlace_drive": string,"enlaces_version": NonNullable<Json>,"estado": string,"id": string,"revisado_en": string | null,"revisado_por": string | null,"tipo": string,"version_ids": (string)[]
+                    "cliente_id": string,"clipper_id": string,"comentario": string | null,"creado_en": string,"cuenta_social_id": string,"eliminado_en": string | null,"enlace_drive": string,"enlaces_version": NonNullable<Json>,"estado": string,"huellas_version": NonNullable<Json>,"id": string,"revisado_en": string | null,"revisado_por": string | null,"tipo": string,"version_ids": (string)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "cliente_id": string,"clipper_id": string,"comentario"?: string | null,"creado_en"?: string,"cuenta_social_id": string,"eliminado_en"?: string | null,"enlace_drive": string,"enlaces_version"?: NonNullable<Json>,"estado"?: string,"id"?: string,"revisado_en"?: string | null,"revisado_por"?: string | null,"tipo"?: string,"version_ids": (string)[]
+                    "cliente_id": string,"clipper_id": string,"comentario"?: string | null,"creado_en"?: string,"cuenta_social_id": string,"eliminado_en"?: string | null,"enlace_drive": string,"enlaces_version"?: NonNullable<Json>,"estado"?: string,"huellas_version"?: NonNullable<Json>,"id"?: string,"revisado_en"?: string | null,"revisado_por"?: string | null,"tipo"?: string,"version_ids": (string)[]
                   }
                   Update: {
-                    "cliente_id"?: string,"clipper_id"?: string,"comentario"?: string | null,"creado_en"?: string,"cuenta_social_id"?: string,"eliminado_en"?: string | null,"enlace_drive"?: string,"enlaces_version"?: NonNullable<Json>,"estado"?: string,"id"?: string,"revisado_en"?: string | null,"revisado_por"?: string | null,"tipo"?: string,"version_ids"?: (string)[]
+                    "cliente_id"?: string,"clipper_id"?: string,"comentario"?: string | null,"creado_en"?: string,"cuenta_social_id"?: string,"eliminado_en"?: string | null,"enlace_drive"?: string,"enlaces_version"?: NonNullable<Json>,"estado"?: string,"huellas_version"?: NonNullable<Json>,"id"?: string,"revisado_en"?: string | null,"revisado_por"?: string | null,"tipo"?: string,"version_ids"?: (string)[]
                   }
                   Relationships: [
                     {
@@ -646,7 +666,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "aprobar_envio":
+            "anular_invitacion":
+{ Args: { "solicitud": string }; Returns: undefined
+                           },
+"aprobar_envio":
 { Args: { "envio": string }; Returns: {
               "actualizado_en": string,
 "cliente_id": string,
@@ -699,6 +722,9 @@ isOneToOne: false
 "dar_membresia":
 { Args: { "cliente": string,"persona": string,"responsable": string,"rol": string }; Returns: undefined
                            },
+"email_confirmado":
+{ Args: { "persona": string }; Returns: boolean
+                           },
 "en_prueba_en":
 { Args: { "cliente": string }; Returns: boolean
                            },
@@ -719,6 +745,7 @@ isOneToOne: false
 "enlace_drive": string,
 "enlaces_version": NonNullable<Json>,
 "estado": string,
+"huellas_version": NonNullable<Json>,
 "id": string,
 "revisado_en": string | null,
 "revisado_por": string | null,
@@ -756,6 +783,9 @@ isOneToOne: false
 "ganchos_medidos":
 { Args: { "ahora"?: string,"cliente": string }; Returns: Json
                            },
+"gastar_encargo_publicar":
+{ Args: { "cliente": string,"cuenta": string,"pub": string,"tipo": string,"version": string }; Returns: undefined
+                           },
 "gestiona_algun_cliente":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -764,6 +794,9 @@ isOneToOne: false
                            },
 "guardar_clave_zernio":
 { Args: { "clave": string }; Returns: undefined
+                           },
+"huellas_version_validas":
+{ Args: { "huellas": Json,"versiones": (string)[] }; Returns: boolean
                            },
 "invitar":
 { Args: { "cliente": string,"email": string,"rol": string }; Returns: undefined
@@ -784,6 +817,9 @@ isOneToOne: false
                            },
 "marcar_pagado":
 { Args: { "pago": string }; Returns: undefined
+                           },
+"membresias_invitadas":
+{ Args: { "email": string,"persona": string }; Returns: undefined
                            },
 "metas_hoy":
 { Args: { "persona": string,"zona"?: string }; Returns: {
@@ -821,7 +857,7 @@ isOneToOne: false
             }[]
                            },
 "publicar_aprobado":
-{ Args: { "cliente": string,"cuenta": string,"tipo": string,"version": string }; Returns: boolean
+{ Args: { "cliente": string,"cuenta": string,"pub": string,"tipo": string,"version": string }; Returns: boolean
                            },
 "puede_dar_rol":
 { Args: { "cliente": string,"rol": string }; Returns: boolean

@@ -6,7 +6,11 @@ import { aplicarMigraciones } from "./migraciones";
 import { recuperarTrasCierre } from "./cola";
 import { carpetaDatosPorDefecto } from "@/integraciones/comun/plataforma";
 
-let actual: Database.Database | null = null;
+// D3-1: instrumentation.ts se empaqueta aparte de las rutas y carga su propia copia de este módulo. La base vive en
+// globalThis (como el lector horario) para que haya una sola por proceso y recuperarTrasCierre corra una sola vez.
+const CLAVE_BASE = Symbol.for("mclips.base");
+type GlobalBase = typeof globalThis & { [CLAVE_BASE]?: Database.Database | null };
+const g = globalThis as GlobalBase;
 
 /**
  * Carpeta de datos de la persona. Nunca se sube a git. MCLIPS_DATOS permite moverla a otro disco (FR-039). Sin ella:
@@ -49,18 +53,19 @@ export function abrirBase(ruta: string): Database.Database {
 
 /** Devuelve la base de la app. La primera vez la crea, aplica migraciones, cierra los trabajos que quedaron a medias y arranca los que quedaron en cola. */
 export function obtenerBase(): Database.Database {
-  if (actual) return actual;
+  const ya = g[CLAVE_BASE];
+  if (ya) return ya;
   const carpeta = carpetaDatos();
   fs.mkdirSync(carpeta, { recursive: true });
   const db = abrirBase(path.join(carpeta, "maestria.db"));
   aplicarMigraciones(db, carpetaMigraciones());
   recuperarTrasCierre(db);
-  actual = db;
+  g[CLAVE_BASE] = db;
   // FR-041 (H4): lo que quedó «en_cola» al cerrar arranca ya, sin esperar a que se encole otro trabajo.
   // Import dinámico: lib/trabajos.ts importa (por los motores) este archivo.
   void import("./trabajos")
     .then(({ colaDeLaApp }) => {
-      if (actual === db) colaDeLaApp(db).despachar();
+      if (g[CLAVE_BASE] === db) colaDeLaApp(db).despachar();
     })
     .catch((e) => console.error("No pude arrancar la cola al abrir:", e));
   return db;
@@ -68,5 +73,5 @@ export function obtenerBase(): Database.Database {
 
 /** Solo para pruebas: sustituye la base de la app. */
 export function fijarBase(db: Database.Database | null): void {
-  actual = db;
+  g[CLAVE_BASE] = db;
 }

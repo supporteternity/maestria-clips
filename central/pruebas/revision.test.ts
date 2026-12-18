@@ -28,6 +28,17 @@ afterAll(async () => {
   await sb.from('membresia').update({ en_prueba: true }).eq('persona_id', ID.mateo).eq('cliente_id', HUGO);
 });
 
+/** D3-3 (20261224000300): tomar_encargos da uno cada vez; toma hasta vaciar. */
+async function tomarTodos(sb: Awaited<ReturnType<typeof entrarComo>>): Promise<{ datos: { envio_id: string } }[]> {
+  const todos: { datos: { envio_id: string } }[] = [];
+  for (;;) {
+    const { data, error } = await sb.rpc('tomar_encargos');
+    if (error) throw new Error(error.message);
+    if (!(data as unknown[]).length) return todos;
+    todos.push(...(data as { datos: { envio_id: string } }[]));
+  }
+}
+
 /** mateo (clipper en prueba de Hugo) envía 5 versiones con su enlace de Drive. */
 async function enviarDeMateo(): Promise<string> {
   const mateo = await entrarComo('mateo@prueba.local');
@@ -117,8 +128,7 @@ describe('aprobar_envio', () => {
     const mateo = await entrarComo('mateo@prueba.local');
     const { data } = await mateo.from('envio_revision').select('estado').eq('id', id).single();
     expect(data!.estado).toBe('aprobado');
-    const tomados = await mateo.rpc('tomar_encargos');
-    expect((tomados.data as { datos: { envio_id: string } }[]).filter((e) => e.datos.envio_id === id)).toHaveLength(5);
+    expect((await tomarTodos(mateo)).filter((e) => e.datos.envio_id === id)).toHaveLength(5);
   });
 
   /** La publicación de la semilla en la cuenta de mateo (publicada_en = la hora del db reset), movida a `min` minutos. */
@@ -202,8 +212,7 @@ describe('aprobar_envio', () => {
       }
       expect(encargos.map((e) => e.datos.version_id)).toEqual(VERSIONES.slice(0, 2));
       // Lucía los toma en su app; mateo no.
-      const tomadosLucia = await (await entrarComo('lucia@prueba.local')).rpc('tomar_encargos');
-      expect((tomadosLucia.data as { datos: { envio_id: string } }[]).filter((e) => e.datos.envio_id === env.data!.id)).toHaveLength(2);
+      expect((await tomarTodos(await entrarComo('lucia@prueba.local'))).filter((e) => e.datos.envio_id === env.data!.id)).toHaveLength(2);
     } finally {
       await sb.from('encargo').delete().eq('datos->>cuenta_social_id', cuenta);
       await sb.from('envio_revision').delete().eq('cuenta_social_id', cuenta);
@@ -250,7 +259,7 @@ describe('aprobar_envio', () => {
     const mateo = await entrarComo('mateo@prueba.local');
     const env = await mateo
       .from('envio_revision')
-      .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: CUENTA_MATEO, version_ids: VERSIONES.slice(0, 1), enlace_drive: DRIVE, enlaces_version: { [VERSIONES[0]]: 'https://drive.google.com/file/d/x/view' } })
+      .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: CUENTA_MATEO, version_ids: VERSIONES.slice(0, 1), enlace_drive: DRIVE, enlaces_version: { [VERSIONES[0]]: 'https://drive.google.com/file/d/x1/view' } })
       .select('id')
       .single();
     expect(env.error).toBeNull();

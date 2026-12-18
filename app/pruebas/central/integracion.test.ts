@@ -21,6 +21,13 @@ import * as previa from "@/app/api/publicaciones/vista-previa/route";
 import * as publicarRuta from "@/app/api/publicaciones/route";
 import * as migrarRuta from "@/app/api/central/migrar/route";
 
+/** D3-3 (central 20261224000300): tomar_encargos da uno cada vez; atiende pasada tras pasada hasta vaciar. */
+async function atenderTodos(db: Database.Database, token: string): Promise<number> {
+  let total = 0;
+  for (let n = await atenderEncargos(db, token); n > 0; n = await atenderEncargos(db, token)) total += n;
+  return total;
+}
+
 const URL_CENTRAL = process.env.MCLIPS_CENTRAL_URL;
 const ANON = process.env.MCLIPS_CENTRAL_ANON;
 const CARPETA_CENTRAL = path.resolve(__dirname, "../../../central");
@@ -151,7 +158,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("central local (B7)", () => {
       expect(pendientes).toEqual([]);
       expect(v.fallidas).toBe(0);
       const { data } = await (await como(MATEO.email)).from("publicacion").select("id, cliente_id, persona_id, version_id, tipo, estado, zernio_post_id").eq("id", pubId);
-      expect(data).toEqual([{ id: pubId, cliente_id: HUGO, persona_id: MATEO.id, version_id: version, tipo: "trial", estado: "publicada", zernio_post_id: pub.zernio_post_id }]);
+      expect(data).toEqual([{ id: pubId, cliente_id: HUGO, persona_id: MATEO.id, version_id: version, tipo: "trial", estado: "pendiente", zernio_post_id: pub.zernio_post_id }]); // S2-2: «publicada» la pone metricas-hora al verla en Zernio
       const ev = await sb.from("evento_clip").select("tipo").eq("id", pubId);
       expect(ev.data).toEqual([{ tipo: "subido" }]);
     });
@@ -228,7 +235,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("central local (B7)", () => {
     it("el de mateo los toma: el válido queda hecho y el otro fallido con su motivo", async () => {
       const { tokenLocal } = await entrarComo(MATEO);
       const token = (await tokenCentralDe(tokenLocal))!;
-      expect(await atenderEncargos(db, token)).toBe(2);
+      expect(await atenderTodos(db, token)).toBe(2);
       const { data } = await (await como("navarro@prueba.local")).from("encargo").select("id, estado, resultado").in("id", [valido, ajeno]);
       const de = (id: string) => data!.find((e) => e.id === id)!;
       expect(de(valido).estado, JSON.stringify(de(valido).resultado)).toBe("hecho");

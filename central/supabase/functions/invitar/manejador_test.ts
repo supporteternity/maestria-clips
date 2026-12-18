@@ -39,8 +39,8 @@ function mundo(o: { puede?: boolean; invite?: { status: number; cuerpo: unknown 
   return { f, vistas };
 }
 
-const env = (extra: Record<string, string> = {}) => ({ SUPABASE_URL: CENTRAL, SUPABASE_SERVICE_ROLE_KEY: SERVICIO, SUPABASE_ANON_KEY: ANON, ...extra });
-const cuerpo = (extra: Record<string, unknown> = {}) => ({ email: ' Nuevo@Prueba.local ', cliente: 'C-HUGO', rol: 'clipper', app: APP, servidor: PUBLICO, ...extra });
+const env = (extra: Record<string, string> = {}) => ({ SUPABASE_URL: CENTRAL, SUPABASE_SERVICE_ROLE_KEY: SERVICIO, SUPABASE_ANON_KEY: ANON, MCLIPS_URL_PUBLICA: PUBLICO, ...extra });
+const cuerpo = (extra: Record<string, unknown> = {}) => ({ email: ' Nuevo@Prueba.local ', cliente: 'C-HUGO', rol: 'clipper', app: APP, ...extra });
 const pedir = (c: unknown, cab: Record<string, string> = { Authorization: `Bearer ${JWT}` }) =>
   new Request('http://f/invitar', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: ANON, ...cab }, body: JSON.stringify(c) });
 
@@ -63,8 +63,8 @@ Deno.test('solo POST', async () => {
   igual(r.status, 405);
 });
 
-Deno.test('datos malos: 400 sin llamar al central (email, rol superadmin, app o servidor que no son http)', async () => {
-  for (const malo of [{ email: 'no-es-email' }, { rol: 'superadmin' }, { rol: 'jefe' }, { cliente: '' }, { app: 'javascript:alert(1)' }, { servidor: 'ftp://x' }]) {
+Deno.test('datos malos: 400 sin llamar al central (email, rol superadmin o app que no es http)', async () => {
+  for (const malo of [{ email: 'no-es-email' }, { rol: 'superadmin' }, { rol: 'jefe' }, { cliente: '' }, { app: 'javascript:alert(1)' }]) {
     const m = mundo();
     const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo(malo)));
     igual([JSON.stringify(malo), r.status], [JSON.stringify(malo), 400]);
@@ -144,10 +144,19 @@ Deno.test('Auth con su límite de emails: 429 limite; otro fallo: 502', async ()
   igual(r2.status, 502);
 });
 
-Deno.test('sin servidor en el cuerpo usa SUPABASE_URL (en el proyecto real, la URL pública)', async () => {
+Deno.test('S2-8: el servidor del cuerpo no cuenta; sin MCLIPS_URL_PUBLICA, SUPABASE_URL (en el proyecto real, la pública)', async () => {
   const m = mundo();
-  const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo({ servidor: undefined })));
+  const { MCLIPS_URL_PUBLICA: _, ...sinPublica } = env();
+  const r = await crearManejador({ env: sinPublica, fetch: m.f })(pedir(cuerpo({ servidor: 'https://central-del-atacante.es' })));
   igual(r.status, 200);
   const enlace = new URL(new URL(m.vistas[1].url).searchParams.get('redirect_to')!);
   igual(leerCodigoUnirme(enlace.searchParams.get('unirme')!)?.url, CENTRAL);
+});
+
+Deno.test('S2-8: un servidor ajeno en el cuerpo no entra en el enlace del email', async () => {
+  const m = mundo();
+  const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo({ servidor: 'https://central-del-atacante.es' })));
+  igual(r.status, 200);
+  const enlace = new URL(new URL(m.vistas[1].url).searchParams.get('redirect_to')!);
+  igual(leerCodigoUnirme(enlace.searchParams.get('unirme')!)?.url, PUBLICO);
 });

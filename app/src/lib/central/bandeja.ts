@@ -136,9 +136,11 @@ let cadena: Promise<unknown> = Promise.resolve();
 /**
  * Envía lo que haya en la bandeja (en orden de llegada, así el cliente va antes que sus cuentas y estas antes que sus
  * publicaciones). Cada fila: upsert por id; si sale bien se borra; si no, intentos + 1 y el error. Una pasada a la vez.
+ * D3-2: una fila con persona_id sube con el token de ESA persona (`tokens`, o `token` si es suyo); si esa persona no tiene
+ * sesión, la fila ni se lee: espera sin gastar intentos. Las filas sin persona, con `token`.
  */
-export function vaciarBandeja(db: Database.Database, token: string): Promise<{ enviadas: number; fallidas: number }> {
-  const p = cadena.then(() => vaciar(db, token));
+export function vaciarBandeja(db: Database.Database, token: string, tokens: Map<string, string> = new Map()): Promise<{ enviadas: number; fallidas: number }> {
+  const p = cadena.then(() => vaciar(db, token, tokens));
   cadena = p.catch(() => {});
   return p;
 }
@@ -148,6 +150,16 @@ interface FilaBandeja {
   tabla: string;
   fila: string;
   intentos: number;
+}
+
+/** El token de la persona de la fila (persona_id), si tiene sesión. */
+function tokenDeLaFila(f: FilaBandeja, deQuien: Map<string, string>): string | undefined {
+  try {
+    const persona = (JSON.parse(f.fila) as { persona_id?: unknown }).persona_id;
+    return typeof persona === "string" ? deQuien.get(persona) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** `sub` del JWT del central, sin comprobar la firma (solo para saber a quién anotar el error). */
@@ -188,13 +200,31 @@ function anotarRechazo(db: Database.Database, token: string, f: FilaBandeja, cod
   registrarError(db, { marca_id, persona_id, sitio: SITIO_BANDEJA, texto, codigo });
 }
 
-async function vaciar(db: Database.Database, token: string): Promise<{ enviadas: number; fallidas: number }> {
-  const filas = db.prepare("SELECT id, tabla, fila, intentos FROM bandeja_central ORDER BY id LIMIT ?").all(POR_PASADA) as FilaBandeja[];
+async function vaciar(db: Database.Database, token: string, tokens: Map<string, string>): Promise<{ enviadas: number; fallidas: number }> {
+  const yo = subDe(token);
+  const deQuien = new Map(tokens);
+  if (yo && !deQuien.has(yo)) deQuien.set(yo, token);
+  // Sin saber de quién es el token (no es un JWT), todo con él, como antes.
+  const filas = (
+    yo
+      ? db
+          .prepare(
+            `SELECT id, tabla, fila, intentos FROM bandeja_central
+              WHERE json_valid(fila) = 0 OR json_type(fila, '$.persona_id') IS NOT 'text'
+                 OR json_extract(fila, '$.persona_id') IN (SELECT value FROM json_each(?))
+              ORDER BY id LIMIT ?`,
+          )
+          .all(JSON.stringify([...deQuien.keys()]), POR_PASADA)
+      : db.prepare("SELECT id, tabla, fila, intentos FROM bandeja_central ORDER BY id LIMIT ?").all(POR_PASADA)
+  ) as FilaBandeja[];
   if (!filas.length) return { enviadas: 0, fallidas: 0 };
-  const central = crearClienteCentral(token);
+  const clientes = new Map<string, ReturnType<typeof crearClienteCentral>>();
   let enviadas = 0;
   let fallidas = 0;
   for (const f of filas) {
+    const t = tokenDeLaFila(f, deQuien) ?? token;
+    if (!clientes.has(t)) clientes.set(t, crearClienteCentral(t));
+    const central = clientes.get(t)!;
     let error: string | null = null;
     // Código de Postgres (o de PostgREST) cuando el central RECHAZA la fila; vacío si es la red la que falla.
     let codigo = "";
@@ -217,7 +247,7 @@ async function vaciar(db: Database.Database, token: string): Promise<{ enviadas:
     // F1c: un fallo de red nunca la saca (espera a que vuelva la red); un rechazo, al décimo intento va a Errores.
     if (codigo && intentos >= MAX_INTENTOS_BANDEJA) {
       db.prepare("DELETE FROM bandeja_central WHERE id = ?").run(f.id);
-      anotarRechazo(db, token, f, codigo, error);
+      anotarRechazo(db, t, f, codigo, error);
       continue;
     }
     db.prepare("UPDATE bandeja_central SET intentos = ?, ultimo_error = ?, actualizado_en = ? WHERE id = ?").run(intentos, error.slice(0, 500), ahoraIso(), f.id);

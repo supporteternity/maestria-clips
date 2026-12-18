@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { ejecutarMotor, ErrorMotorApp } from "@/lib/motores";
+import { cancelarMotor, ejecutarMotor, ErrorMotorApp } from "@/lib/motores";
 import { nuevoId } from "@/lib/ulid";
 
 let carpeta: string;
@@ -109,4 +109,38 @@ it("C4 carruseles: un error del motor trae también sus `datos` (estado_carrusel
   } finally {
     delete process.env.MCLIPS_RAIZ;
   }
+});
+
+/** Un motor de mentira en una raíz falsa: `codigo` es el ejecutar.py. */
+async function conMotorFalso<T>(codigo: string, fn: () => Promise<T>): Promise<T> {
+  const falso = fs.mkdtempSync(path.join(os.tmpdir(), "mclips-raiz-"));
+  fs.mkdirSync(path.join(falso, "motores", "huella"), { recursive: true });
+  fs.writeFileSync(path.join(falso, "motores", "huella", "ejecutar.py"), codigo);
+  process.env.MCLIPS_RAIZ = falso;
+  try {
+    return await fn();
+  } finally {
+    delete process.env.MCLIPS_RAIZ;
+  }
+}
+
+it("M5-5: un motor que muere con el disco lleno (sin resultado.json) da sin_espacio, no cierre inesperado", async () => {
+  const e = await conMotorFalso("import sys\nsys.stderr.write('OSError: [Errno 28] No space left on device')\nsys.exit(1)\n", () =>
+    ejecutarMotor({ motor: "huella", ...base(), entradas: {} }).catch((x) => x),
+  );
+  expect(e).toBeInstanceOf(ErrorMotorApp);
+  expect(e.codigo).toBe("sin_espacio");
+  expect(e.message).toMatch(/espacio/);
+});
+
+it("M5-3: cancelarMotor para el motor de ese trabajo y el trabajo falla con «cancelado»", async () => {
+  const ids = base();
+  const e = await conMotorFalso("import time\ntime.sleep(60)\n", async () => {
+    const corriendo = ejecutarMotor({ motor: "huella", ...ids, entradas: {} }).catch((x) => x);
+    for (let i = 0; i < 50 && !cancelarMotor(ids.trabajo_id); i++) await new Promise((r) => setTimeout(r, 50));
+    return corriendo;
+  });
+  expect(e).toBeInstanceOf(ErrorMotorApp);
+  expect(e.codigo).toBe("cancelado");
+  expect(cancelarMotor(ids.trabajo_id)).toBe(false); // ya no hay nada que parar
 });

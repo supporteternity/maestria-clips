@@ -120,6 +120,15 @@ describe("regla 35 · comprobarRequisitos", () => {
     expect(r.como_arreglar).toContain("Instalar Maestria Clips.command");
   });
 
+  it("C7-2: un ggml-small.bin a medias (descarga cortada) no vale: lo dice y remite al instalador", async () => {
+    const corto = await comprobarRequisitos({ ...opciones(ejecutor()), tamano: () => 120 * 1024 ** 2 });
+    expect(de(corto, "whisper").ok).toBe(false);
+    expect(de(corto, "whisper").detalle).toMatch(/incompleto/);
+    expect(de(corto, "whisper").detalle_en).toMatch(/incomplete/);
+    const entero = await comprobarRequisitos({ ...opciones(ejecutor()), tamano: () => 487_601_967 });
+    expect(de(entero, "whisper").ok).toBe(true);
+  });
+
   it("FR-043: sin Chrome ni el Chromium de HyperFrames → navegador no ok, en inglés también, con cómo arreglarlo", async () => {
     const lista = await comprobarRequisitos(opciones(ejecutor(), { existe: (r) => r === MODELO }));
     const r = de(lista, "navegador");

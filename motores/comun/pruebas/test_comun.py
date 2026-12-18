@@ -248,6 +248,20 @@ def test_lanzar_corta_un_motor_colgado(tmp_path):
     jsonschema.validate(res, esquema("resultado.schema.json"))
 
 
+def test_lanzar_no_se_bloquea_con_mucho_stderr(tmp_path):
+    """M5-6: stderr se leía tras wait(); con más de lo que cabe en la tubería (64 KB) el motor se quedaba parado
+    escribiendo y lanzar() lo daba por colgado."""
+    entrada = _entrada(tmp_path / "trabajo")
+    script = _script(tmp_path, """
+        import sys
+        sys.stderr.write("x" * 300_000)
+        sys.exit(3)
+    """)
+    codigo, res = motor.lanzar(script, entrada, limite_s=10)
+    assert res["error"]["codigo"] == "cierre_inesperado", res["error"]
+    assert codigo == 3
+
+
 def test_duracion_de_la_imagen_mismo_criterio_en_todos_los_motores():
     """P3-2: la de la pista de vídeo, pero nunca más que la del archivo (min); sin la de la pista, la del archivo."""
     assert motor.duracion_de_la_imagen(12.5, 7.0) == 7.0      # audio más largo que la imagen: la imagen

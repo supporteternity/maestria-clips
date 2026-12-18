@@ -361,6 +361,34 @@ const AVISO_BRUTOS = "Los vídeos brutos y sus clips están en el equipo de cada
 
 const VISTA_PREVIA = "Repite la llamada con confirmar: true para hacerlo.";
 
+/**
+ * Ganchos que aprenden (diseño 2026-12-16 §4 y §10): el interruptor (marca.ganchos_ia) y el tope (claude_tope_dia) son
+ * de la app local, así que el central no sabe si el encargo gastará Claude: la vista previa de crear_versiones dice las dos
+ * cosas. 1 llamada por clip (el motor hace las 5 versiones a la vez, aunque «cuantas» sea menos) y 1 reintento si la
+ * respuesta no vale (ganchos-aprenden.ts, INTENTOS = 2). Con estilo, la edición (reelkit) pide además a Claude los
+ * gráficos y el B-roll si el estilo los trae (graficos.ts y broll.ts: 1 llamada y 1 reintento cada uno), con o sin ganchos.
+ */
+const LLAMADAS_GANCHOS = {
+  encendidos: 1,
+  apagados: 0,
+  como_mucho: 2,
+  depende_de: "«Ganchos que aprenden» en la app que hace el encargo",
+  tope: "cuentan en el tope diario de Claude de esa app; al llegar al tope o si Claude falla, usa plantillas",
+};
+
+const LLAMADAS_EDICION = {
+  graficos_como_mucho: 2,
+  broll_como_mucho: 2,
+  depende_de: "que el estilo traiga gráficos o B-roll; no depende de «Ganchos que aprenden»",
+};
+
+const AVISO_GANCHOS =
+  "Para los ganchos: si en tu app están encendidos «Ganchos que aprenden», gasta 1 llamada a tu Claude por clip (2 si la primera " +
+  "respuesta no vale), que cuenta en su tope diario; al llegar al tope o si Claude falla, usa plantillas; si están apagados, 0.";
+
+const AVISO_EDICION =
+  "La edición con el estilo usa además tu Claude si el estilo trae gráficos (hasta 2 llamadas) o B-roll (hasta 2), aunque los ganchos estén apagados.";
+
 async function ejecutar(ctx: Contexto, nombre: string, a: Json): Promise<Resultado> {
   if (nombre === "clientes") {
     const lista = await clientesVisibles(ctx);
@@ -516,7 +544,9 @@ async function ejecutar(ctx: Contexto, nombre: string, a: Json): Promise<Resulta
         ? `Editar el clip «${datos.bruto}» con el estilo «${datos.estilo}» (como «Editar con un estilo» en la app${datos.palabra ? `, palabra del cierre «${datos.palabra}»` : ""}) y crear del clip editado ${quedan}, en ${c.nombre}. ` +
           "Lo hará tu app cuando esté abierta; si ese estilo no está validado en tu app, el encargo falla y lo dice. El resultado, con la herramienta encargo."
         : `Crear del clip «${datos.bruto}» ${quedan}, sin editar con estilo, en ${c.nombre}. Lo hará tu app cuando esté abierta. El resultado, con la herramienta encargo.`;
-      return await confirmarOEnseñar(ctx, a, encargo, que);
+      const aviso = datos.estilo ? `${AVISO_GANCHOS} ${AVISO_EDICION}` : AVISO_GANCHOS;
+      const llamadas = datos.estilo ? { ganchos: LLAMADAS_GANCHOS, edicion_con_estilo: LLAMADAS_EDICION } : { ganchos: LLAMADAS_GANCHOS };
+      return await confirmarOEnseñar(ctx, a, encargo, `${que} ${aviso}`, { llamadas_claude: llamadas });
     }
     case "publicar": {
       const cuenta = await ctx.almacen.cuenta(texto(a, "cuenta")!);
@@ -537,10 +567,10 @@ async function ejecutar(ctx: Contexto, nombre: string, a: Json): Promise<Resulta
   throw new ErrorHerramienta("desconocida", `No conozco la herramienta ${nombre}.`);
 }
 
-async function confirmarOEnseñar(ctx: Contexto, a: Json, encargo: EncargoNuevo, que: string): Promise<Resultado> {
+async function confirmarOEnseñar(ctx: Contexto, a: Json, encargo: EncargoNuevo, que: string, extra: Json = {}): Promise<Resultado> {
   if (a.confirmar !== true) {
     return {
-      datos: { vista_previa: true, que_pasara: que, encargo: { tipo: encargo.tipo, ejecuta: encargo.ejecuta, datos: encargo.datos }, confirmar: VISTA_PREVIA },
+      datos: { vista_previa: true, que_pasara: que, ...extra, encargo: { tipo: encargo.tipo, ejecuta: encargo.ejecuta, datos: encargo.datos }, confirmar: VISTA_PREVIA },
       texto: `VISTA PREVIA (no se ha hecho nada todavía)\n${que}\n${VISTA_PREVIA}`,
       resultado: "vista_previa",
     };

@@ -1,6 +1,6 @@
 // POST /api/publicaciones: paso 2 de 2. Solo con confirmar:true y el token de la vista previa; publica exactamente lo previsualizado.
 import { ok, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
-import { listarPublicaciones } from "@/lib/publicaciones";
+import { listarPublicaciones, LIMITE_PUBLICACIONES, LIMITE_PUBLICACIONES_MAX } from "@/lib/publicaciones";
 import { consumirToken } from "@/lib/confirmacion";
 import { prepararPublicacion, publicar, comprobarPublicarDirecto, type PedidoPublicar } from "@/lib/publicaciones";
 import { tokenDe } from "@/lib/sesion";
@@ -27,4 +27,14 @@ export const POST = conSesion("publicacion.publicar", async (req, ctx) => {
   return ok({ publicacion, avisos, avisos_en }, 201);
 });
 
-export const GET = conSesion("publicacion.listar", async (_req, ctx) => ok({ publicaciones: listarPublicaciones(ctx.db, ctx.marca_id) }));
+// T8-5: ?limite= (1–1000, por defecto 500) y ?antes=<id> para seguir; `siguiente` es el cursor de la página siguiente o null.
+export const GET = conSesion("publicacion.listar", async (req, ctx) => {
+  const q = new URL(req.url).searchParams;
+  const texto = q.get("limite");
+  const limite = texto === null ? LIMITE_PUBLICACIONES : Number(texto);
+  if (!Number.isInteger(limite) || limite < 1 || limite > LIMITE_PUBLICACIONES_MAX) {
+    throw new ErrorApiLocal("datos_invalidos", `El límite va de 1 a ${LIMITE_PUBLICACIONES_MAX}.`, 400, { mensaje_en: `The limit goes from 1 to ${LIMITE_PUBLICACIONES_MAX}.`, campo: "limite" });
+  }
+  const publicaciones = listarPublicaciones(ctx.db, ctx.marca_id, { limite, antes: q.get("antes") ?? undefined });
+  return ok({ publicaciones, siguiente: publicaciones.length === limite ? publicaciones[publicaciones.length - 1].id : null });
+});

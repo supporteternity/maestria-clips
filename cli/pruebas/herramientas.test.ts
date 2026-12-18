@@ -278,6 +278,12 @@ describe('Seguridad de la conexión con la API local', () => {
     await expect(ejecutarHerramienta('crear_versiones', { clip_id: 'C1', titulo: 5 }, a)).rejects.toThrow(/titulo/i);
   });
 
+  it('crear_versiones: su descripción dice lo que gasta de Claude con «Ganchos que aprenden» (ganchos 3.6)', () => {
+    const d = HERRAMIENTAS.find((h) => h.nombre === 'crear_versiones')!.descripcion;
+    expect(d).toMatch(/«Ganchos que aprenden» encendidos?, gasta 1 llamada a Claude por clip \(2 si la primera respuesta no vale\)/);
+    expect(d).toMatch(/apagados?, 0/);
+  });
+
   it('los identificadores van codificados en la ruta (no se puede saltar a otra ruta)', async () => {
     const { api: a, llamadas } = api();
     await ejecutarHerramienta('crear_versiones', { clip_id: '../conexiones/zernio' }, a);

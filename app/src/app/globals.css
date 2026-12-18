@@ -36,6 +36,8 @@ background-attachment: fixed; min-height: 100dvh;
 background: radial-gradient(800px 640px at 10% 0%, rgb(43 89 209 / .35), transparent 62%), radial-gradient(760px 600px at 100% 15%, rgb(30 60 160 / .35), transparent 62%), var(--fondo);
 background-attachment: fixed;
 }
+/* U6-6: con inglés guardado, la página no se ve hasta que ya está en inglés (SCRIPT_IDIOMA en lib/idioma-head.ts). */
+html[data-idioma-pendiente] body { visibility: hidden; }
 button:not(:disabled) { cursor: pointer; }
 input, select, textarea {
 font: inherit; color: var(--texto); background: var(--solido); border: 1px solid var(--borde-fuerte);

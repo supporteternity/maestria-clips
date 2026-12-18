@@ -16,8 +16,9 @@ export interface Ubicacion {
 
 const COLUMNAS = "id, ciudad, estado, pais, codigo, latitud, longitud";
 
-export function listarUbicaciones(db: Database.Database): Ubicacion[] {
-  return db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE eliminado_en IS NULL ORDER BY creado_en, id`).all() as Ubicacion[];
+/** S1-4: solo las del cliente (marca): con varios clientes en el mismo equipo, uno no ve ni usa las de otro. */
+export function listarUbicaciones(db: Database.Database, marca_id: string): Ubicacion[] {
+  return db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE marca_id = ? AND eliminado_en IS NULL ORDER BY creado_en, id`).all(marca_id) as Ubicacion[];
 }
 
 function textoValido(v: unknown, max: number, obligatorio: boolean): string | null | undefined {
@@ -51,8 +52,12 @@ export function crearUbicacion(db: Database.Database, ids: { marca_id: string; p
   return db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE id = ?`).get(id) as Ubicacion;
 }
 
-export function existeUbicacion(db: Database.Database, id: unknown): id is string {
-  return typeof id === "string" && !!db.prepare("SELECT 1 FROM ubicacion WHERE id = ? AND eliminado_en IS NULL").get(id);
+/** ¿Existe y es de ese cliente? Sin `marca_id`, de cualquiera: solo para la ubicación global del superadmin (pagos.ts). */
+export function existeUbicacion(db: Database.Database, id: unknown, marca_id?: string): id is string {
+  if (typeof id !== "string") return false;
+  return marca_id === undefined
+    ? !!db.prepare("SELECT 1 FROM ubicacion WHERE id = ? AND eliminado_en IS NULL").get(id)
+    : !!db.prepare("SELECT 1 FROM ubicacion WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(id, marca_id);
 }
 
 /** La ubicación que se escribe al publicar en una cuenta: la suya o, si no tiene, la de la marca. */
@@ -65,5 +70,5 @@ export function ubicacionParaCuenta(db: Database.Database, marca_id: string, cue
     )
     .get(cuenta_id, marca_id) as { id: string | null } | undefined;
   if (!fila?.id) return null;
-  return (db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE id = ? AND eliminado_en IS NULL`).get(fila.id) as Ubicacion | undefined) ?? null;
+  return (db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL`).get(fila.id, marca_id) as Ubicacion | undefined) ?? null;
 }

@@ -429,7 +429,8 @@ export const HERRAMIENTAS: Herramienta[] = [
     uso: 'mclips versiones <clip> [--titulo "…"]',
     descripcion:
       'Crea las 5 versiones de un clip (con título dibujado en las cuatro que lo llevan, si se da `titulo`: 1 a 120 caracteres). ' +
-      'Devuelve el trabajo para seguir su progreso.',
+      'Devuelve el trabajo para seguir su progreso. Con «Ganchos que aprenden» encendido, gasta 1 llamada a Claude por clip (2 si la primera respuesta no vale) ' +
+      '(cuenta en el tope diario); apagado, 0.',
     confirmacion: 'no',
     esquema: esquema({ clip_id: s('Id del clip.'), titulo: s('Título para las versiones (opcional, 1 a 120 caracteres).') }, ['clip_id']),
     cli: { posicionales: ['clip_id'], opciones: { '--titulo': 'titulo' } },

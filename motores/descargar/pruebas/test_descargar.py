@@ -131,6 +131,29 @@ def test_sin_conexion_a_internet_lo_dice_en_vez_de_culpar_al_enlace(crear_trabaj
     assert stderr[:40] in res["error"]["detalle"]
 
 
+def test_pide_a_yt_dlp_el_tope_de_5_gb_salvo_si_se_acepto_lo_grande(crear_trabajo, clip_sintetico, tmp_path):
+    """M5-2: yt-dlp corta antes de llenar el disco; con aceptar_grande (FR-046) no hay tope."""
+    hace_falta("ffmpeg", "ffprobe")
+    entorno = yt_dlp_falso(tmp_path, copiar=clip_sintetico)
+    lanzar(crear_trabajo, tmp_path, "https://ejemplo.com/v", entorno)
+    args = json.loads(Path(entorno["_ANOTADO"]).read_text())
+    assert args[args.index("--max-filesize") + 1] == str(5 * 1024 ** 3)
+    entrada = crear_trabajo("descargar", {}, {"url": "https://ejemplo.com/v", "aceptar_grande": True})
+    ejecutar_motor("descargar", entrada, {"PATH": entorno["PATH"]})
+    assert "--max-filesize" not in json.loads(Path(entorno["_ANOTADO"]).read_text())
+
+
+def test_si_yt_dlp_aborta_por_el_tope_da_archivo_grande(crear_trabajo, tmp_path):
+    entorno = yt_dlp_falso(tmp_path, codigo=0, stderr="")
+    # yt-dlp sale con 0 y sin archivo cuando el vídeo pasa del tope: solo lo dice en la salida.
+    script = Path(entorno["PATH"].split(":")[0]) / "yt-dlp"
+    script.write_text(script.read_text().replace("plantilla = ", "print('[download] File is larger than max-filesize "
+                                                  "(6442450944 bytes > 5368709120 bytes). Aborting.'); sys.exit(0)\nplantilla = "))
+    _, proc, res = lanzar(crear_trabajo, tmp_path, "https://ejemplo.com/enorme", entorno)
+    assert proc.returncode == 1 and res["error"]["codigo"] == "archivo_grande", res
+    assert "6,0 GB" in res["error"]["mensaje"]
+
+
 def test_si_lo_descargado_no_es_un_video_da_error(crear_trabajo, tmp_path):
     hace_falta("ffprobe")
     entorno = yt_dlp_falso(tmp_path, escribir=b"<html>inicia sesion</html>")

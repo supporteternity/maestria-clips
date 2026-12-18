@@ -44,6 +44,8 @@ export class DobleCentral {
   private contador = 0;
   /** Hace que el siguiente upsert a esta tabla falle con este error (una vez). */
   fallarUpsert = new Map<string, string>();
+  /** Como la RLS del central: una fila con persona_id de otra persona que la del token se rechaza (42501). */
+  rlsPersona = false;
 
   tabla(nombre: string): Map<string, Fila> {
     let t = this.tablas.get(nombre);
@@ -119,7 +121,7 @@ export class DobleCentral {
         },
       },
     };
-    const from = (nombre: string) => new Consulta(doble, nombre);
+    const from = (nombre: string) => new Consulta(doble, nombre, uid);
     const rpc = async (nombre: string) => {
       doble.llamadas.rpc += 1;
       if (doble.caido) return { data: null, error: ERROR_RED };
@@ -157,6 +159,7 @@ class Consulta implements PromiseLike<{ data: unknown; error: unknown }> {
   constructor(
     private doble: DobleCentral,
     private nombre: string,
+    private uid: string | null = null,
   ) {}
 
   select(): this {
@@ -217,6 +220,9 @@ class Consulta implements PromiseLike<{ data: unknown; error: unknown }> {
         return { data: null, error: { message: forzado, code: "23503" } };
       }
       const filas = Array.isArray(this.valores) ? this.valores : [this.valores!];
+      if (d.rlsPersona && filas.some((f) => typeof f.persona_id === "string" && f.persona_id !== this.uid)) {
+        return { data: null, error: { message: "new row violates row-level security policy", code: "42501" } };
+      }
       for (const f of filas) {
         if (this.op === "insert" && t.has(f.id as string)) return { data: null, error: { message: "duplicate key", code: "23505" } };
         // ignoreDuplicates (ON CONFLICT DO NOTHING): si ya está, se deja como estaba.

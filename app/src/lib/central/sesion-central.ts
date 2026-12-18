@@ -383,6 +383,21 @@ export async function tokenCentralDeAlguna(db: Database.Database): Promise<{ tok
   return token ? { token, persona_id: f.persona_id } : null;
 }
 
+/**
+ * D3-2 · Para la bandeja: el token de cada persona con sesión central abierta en este equipo (la más reciente que se
+ * pueda usar). Las filas de una persona suben con SU token (la RLS exige persona_id = auth.uid()).
+ */
+export async function tokensCentralPorPersona(db: Database.Database): Promise<Map<string, string>> {
+  const filas = db.prepare("SELECT * FROM sesion_central WHERE access_cifrado <> '' ORDER BY actualizado_en DESC").all() as FilaSesion[];
+  const tokens = new Map<string, string>();
+  for (const f of filas) {
+    if (tokens.has(f.persona_id)) continue;
+    const token = await tokenDeFila(db, f);
+    if (token) tokens.set(f.persona_id, token);
+  }
+  return tokens;
+}
+
 async function tokenDeFila(db: Database.Database, f: FilaSesion): Promise<string | null> {
   if (!f.access_cifrado) return null; // sesión abierta sin red: no tiene tokens del central
   if (Date.parse(f.caduca_en) - Date.now() > MARGEN_REFRESCO_MS) return descifrar(f.access_cifrado, claveMaestra());

@@ -7,7 +7,7 @@ import { Film, ImageIcon, Sparkles } from "lucide-react";
 import { Pantalla } from "./Pantalla";
 import { useIdioma } from "./Idioma";
 import { FijBloc, lineasDelBloc, problemaDelBloc } from "./FijBloc";
-import { FijVersiones } from "./FijVersiones";
+import { FijVersiones, porEnviar } from "./FijVersiones";
 import { llamar } from "@/lib/llamar";
 import { idiomaGuardado, traducirError } from "@/lib/errores-ui";
 import type { FijadoPublico } from "@/app/api/fijados/fijados";
@@ -112,7 +112,7 @@ export function FijPantalla() {
     setConfirmando(false);
     setFallo(null);
     setHecho(null);
-    const ids = tanda.filter((f) => f.estado !== "publicada").map((f) => f.id);
+    const ids = tanda.filter(porEnviar).map((f) => f.id);
     if (!ids.length) return;
     setOcupado("publicar");
     const r = await llamar<{ fijados: FijadoPublico[] }>("/api/fijados/publicar", { metodo: "POST", cuerpo: { ids, cuenta_social_id: cuenta, confirmar: true } });
@@ -121,12 +121,12 @@ export function FijPantalla() {
     const porId = new Map(r.datos.fijados.map((f) => [f.id, f]));
     setTanda((actual) => actual.map((f) => porId.get(f.id) ?? f));
     if (r.datos.fijados.some((f) => f.estado === "publicada")) setAviso("fijar_a_mano");
-    const malos = r.datos.fijados.filter((f) => f.estado === "fallida");
+    const malos = r.datos.fijados.filter((f) => f.estado === "fallida" || f.estado === "dudoso");
     if (malos.length) setFallo(malos.map((f) => `${f.n}. ${f.error ?? ""}`).join(" · "));
   }
 
   const usuario = cuentas.find((c) => c.id === cuenta)?.usuario ?? "";
-  const porPublicar = tanda.filter((f) => f.estado !== "publicada").length;
+  const porPublicar = tanda.filter(porEnviar).length;
 
   return (
     <Pantalla titulo="v2.nav.fijados">

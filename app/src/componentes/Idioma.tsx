@@ -2,6 +2,7 @@
 // Idioma de la interfaz (es/en). Se recuerda en este navegador.
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { traducir, type ClaveTexto, type IdiomaInterfaz } from "@/i18n/textos";
+import { ATRIBUTO_IDIOMA_PENDIENTE } from "@/lib/idioma-head";
 
 const CLAVE = "mclips_idioma";
 
@@ -23,6 +24,14 @@ export function ProveedorIdioma({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = idioma;
+    // U6-6: SCRIPT_IDIOMA tapa la página con inglés guardado; se destapa cuando ya se pinta en ese idioma, no antes.
+    let guardado: string | null = null;
+    try {
+      guardado = localStorage.getItem(CLAVE);
+    } catch {
+      // sin almacenamiento: nada que esperar
+    }
+    if (guardado !== "en" || idioma === "en") document.documentElement.removeAttribute(ATRIBUTO_IDIOMA_PENDIENTE);
   }, [idioma]);
 
   const cambiar = useCallback((i: IdiomaInterfaz) => {

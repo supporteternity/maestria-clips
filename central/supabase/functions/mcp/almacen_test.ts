@@ -37,6 +37,17 @@ Deno.test("metricas (hallazgo 12c): llama a rpc/ganado_en con cliente, desde y h
   assertEquals(filas, [{ publicacion_id: "P1", tipo: "trial", persona_id: "m", cuenta_social_id: "c", publicada_en: "2026-12-15T00:00:00Z", vistas: 50, likes: 2, comentarios: 1, compartidos: 0 }]);
 });
 
+Deno.test("metricas (T8-4): ganado_en por páginas de 1000 (orden por publicacion_id) hasta vaciar: sin corte en 1000", async () => {
+  const fila = (i: number) => ({ publicacion_id: `P${i}`, persona_id: "m", cuenta_social_id: "c", tipo: "feed", publicada_en: null, vistas: 1, likes: 0, comentarios: 0, compartidos: 0 });
+  const { f, pedidas } = fetchFalso([Array.from({ length: 1000 }, (_, i) => fila(i)), [fila(1000), fila(1001)]]);
+  const filas = await almacenRest({ url: "http://kong:8000", servicio: "S", fetch: f }).metricas("HUGO", "2026-12-08T00:00:00.000Z", "2026-12-15T00:00:00.000Z");
+  assertEquals(filas.length, 1002);
+  assertEquals(pedidas.map((p) => [p.url.searchParams.get("order"), p.url.searchParams.get("limit"), p.url.searchParams.get("offset")]), [
+    ["publicacion_id", "1000", "0"],
+    ["publicacion_id", "1000", "1000"],
+  ]);
+});
+
 Deno.test("clippers (hallazgo 11): sin email; con responsable, solo los de ese admin de clippers", async () => {
   const { f, pedidas } = fetchFalso([[{ persona_id: "m", en_prueba: true, persona: { nombre: "Mateo" } }], []]);
   const a = almacenRest({ url: "http://kong:8000", servicio: "S", fetch: f });

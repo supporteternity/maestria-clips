@@ -11,6 +11,7 @@ import { cuerpoAjustesGlobales, validarAjustesGlobales, type AjustesGlobales as 
 import { textoUbicacion } from "@/lib/cuentas-ui";
 import type { ClaveTexto } from "@/i18n/textos";
 import { useIdioma } from "./Idioma";
+import { AvisoFallo } from "./Estados";
 
 const ET = "text-[12px] font-semibold text-[var(--texto-2)]";
 
@@ -128,8 +129,12 @@ export function AjustesGlobales() {
   const { t } = useIdioma();
   const [datos, setDatos] = useState<{ ajustes: AjustesLeidos; puede_editar: boolean } | null>(null);
   const [ubicaciones, setUbicaciones] = useState<UbicacionGlobal[]>([]);
+  // U6-3: con sesión central y rol que puede, un fallo al leer se dice con Reintentar (antes la sección no salía).
+  const [fallo, setFallo] = useState(false);
+  const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
     let vivo = true;
+    setFallo(false);
     void (async () => {
       const s = await llamar<{ modo?: string; rol?: string | null }>("/api/sesion");
       if (!vivo || s.error || s.datos.modo !== "central" || !puede(ROLES.includes(s.datos.rol as Rol) ? (s.datos.rol as Rol) : null, "ajustes_globales")) return;
@@ -140,11 +145,13 @@ export function AjustesGlobales() {
       if (!vivo) return;
       if (!u.error) setUbicaciones(u.datos.ubicaciones);
       if (!r.error) setDatos(r.datos);
+      else setFallo(true);
     })();
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [vuelta]);
+  if (fallo) return <AvisoFallo tipo="red" reintentar={() => setVuelta((n) => n + 1)} />;
   if (!datos) return null;
   return (
     <AjustesGlobalesVista

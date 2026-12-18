@@ -47,8 +47,9 @@ const BASE = {
   por_origen: [] as unknown[],
 };
 
-function servidor(datos: typeof BASE) {
+function servidor(inicial: typeof BASE) {
   const puts: unknown[] = [];
+  let datos = inicial; // tras un PUT, el GET devuelve lo guardado (como la app)
   vi.stubGlobal(
     "fetch",
     vi.fn(async (entrada: RequestInfo | URL, init?: RequestInit) => {
@@ -57,6 +58,7 @@ function servidor(datos: typeof BASE) {
       if (url === "/api/marca" && init?.method === "PUT") {
         const c = JSON.parse(String(init.body));
         puts.push(c);
+        datos = { ...datos, ...c };
         return json({ id: "M", nombre: "Maestria", ...c });
       }
       return json({ error: { codigo: "no_encontrado", mensaje: url } }, 404);
@@ -80,11 +82,14 @@ describe("Ajustes · Ganchos que aprenden", () => {
   it("sin medidos: lo dice, enseña las llamadas de hoy y guarda los tres ajustes", async () => {
     const puts = servidor(BASE);
     await pintar();
-    expect(caja.textContent).toContain(t("v2.gan.sin_medidos", { minimo: 5 }));
+    // Apagado: sin «Claude escribirá…» (Claude no escribe). U6-4: el bloque dice lo guardado, no lo marcado sin guardar.
+    expect(caja.textContent).toContain(t("v2.gan.sin_medidos_apagado"));
+    expect(caja.textContent).not.toContain(t("v2.gan.sin_medidos", { minimo: 5 }));
     expect(caja.textContent).toContain(t("v2.gan.hoy", { usadas: 3, tope: 20 }));
     const interruptor = caja.querySelector("#gan-activar") as HTMLInputElement;
     expect(interruptor.checked).toBe(false);
     await act(async () => interruptor.click());
+    expect(caja.textContent).not.toContain(t("v2.gan.sin_medidos", { minimo: 5 }));
     const tope = caja.querySelector("#gan-tope") as HTMLInputElement;
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -101,6 +106,10 @@ describe("Ajustes · Ganchos que aprenden", () => {
     await esperar(() => puts.length === 1, "el PUT");
     expect(puts[0]).toEqual({ ganchos_ia: true, claude_tope_dia: 7, gancho_aspecto: "classic" });
     await esperar(() => caja.textContent?.includes(t("g.aju_guardado")), "el guardado");
+    // U6-4: tras guardar se vuelve a leer: el tope nuevo en «Hoy» y el bloque ya encendido.
+    await esperar(() => caja.textContent?.includes(t("v2.gan.hoy", { usadas: 3, tope: 7 })), "el tope nuevo");
+    expect(caja.textContent).toContain(t("v2.gan.sin_medidos", { minimo: 5 }));
+    expect(caja.textContent).toContain(t("g.aju_guardado"));
   });
 
   it("un tope que no vale no se envía", async () => {
@@ -128,7 +137,7 @@ describe("Ajustes · Ganchos que aprenden", () => {
       por_origen: [{ origen: "ia", medidos: 4, media_vistas_24h: 900 }],
     });
     await pintar();
-    expect(caja.textContent).toContain(t("v2.gan.medidos", { n: 12 }));
+    expect(caja.textContent).toContain(t("v2.gan.medidos", { n: 12, mejores: 1, peores: 1 }));
     expect(caja.textContent).toContain("El que más");
     expect(caja.textContent).toContain("El que menos");
     expect(caja.textContent).toContain(t("v2.gan.origen_ia"));
@@ -169,5 +178,14 @@ describe("Versiones · aviso de Ganchos que aprenden debajo de «Crear las 5 ver
     caja.remove();
     await pintarAviso({ ...BASE, ganchos_ia: true, quedan_hoy: 0 });
     expect(caja.textContent).toBe(t("v2.gan.aviso_tope"));
+  });
+
+  it("U6-4: con 5 medidos dice «los 5 mejores» (no «6 mejores y 4 peores»)", async () => {
+    const cinco = [1, 2, 3, 4, 5].map((n) => ({ gancho: `G${n}`, vistas_24h: n * 100, tipo: null }));
+    servidor({ ...BASE, ganchos_ia: true, medidos: 5, mejores: cinco, peores: [] });
+    await pintar();
+    expect(caja.textContent).toContain(t("v2.gan.medidos_sin_peores", { n: 5, mejores: 5 }));
+    expect(caja.textContent).toContain("Claude aprende de los 5 mejores.");
+    expect(caja.textContent).not.toMatch(/6 mejores|4 peores/);
   });
 });

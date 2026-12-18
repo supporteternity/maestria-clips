@@ -8,6 +8,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type Database from "better-sqlite3";
 import { fijarBase } from "@/lib/base";
 import { baseDePrueba } from "../ayuda";
+import { atenderEncargos } from "@/lib/central/encargos";
 
 export const URL_CENTRAL = process.env.MCLIPS_CENTRAL_URL;
 export const ANON = process.env.MCLIPS_CENTRAL_ANON;
@@ -101,4 +102,20 @@ export async function enlaceDelBuzon(email: string, antes: { ID: string }[] = []
     await new Promise((ok) => setTimeout(ok, 200));
   }
   throw new Error(`No llegó el email a ${email}`);
+}
+
+/**
+ * S2-2 (central 20261224000100): lo que sube un clipper como «publicada» queda «pendiente» hasta que metricas-hora lo ve en
+ * Zernio en su cuenta. Las historias lo hacen a mano con el servicio (lo mismo que marcarPublicada).
+ */
+export async function confirmarEnZernio(ids: string[]): Promise<void> {
+  const { error } = await servicio().from("publicacion").update({ estado: "publicada" }).in("id", ids).eq("estado", "pendiente").not("zernio_post_id", "is", null);
+  if (error) throw new Error(error.message);
+}
+
+/** D3-3 (central 20261224000300): tomar_encargos da uno cada vez; atiende pasada tras pasada hasta vaciar. */
+export async function atenderTodos(db: Database.Database, token: string): Promise<number> {
+  let total = 0;
+  for (let n = await atenderEncargos(db, token); n > 0; n = await atenderEncargos(db, token)) total += n;
+  return total;
 }

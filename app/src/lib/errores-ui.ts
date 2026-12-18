@@ -31,6 +31,8 @@ const CLAVES: Record<string, ClaveTexto> = {
   archivo_falta: "err6.archivo_falta",
   archivo_grande: "err6.archivo_grande",
   sin_espacio: "err6.sin_espacio",
+  cancelado: "err6.cancelado",
+  no_en_curso: "err6.no_en_curso",
   // Entrar (POST /api/sesion) y recuperar el acceso (POST /api/sesion/recuperar) comparten el código «credenciales».
   credenciales: "err6.credenciales",
   sin_sesion: "err6.sin_sesion",

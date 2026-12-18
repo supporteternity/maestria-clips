@@ -17,6 +17,7 @@ import pytest
 from conftest import MOTORES, ejecutar_motor, esquema, hace_falta
 
 AQUI = Path(__file__).resolve().parent
+CONSERVAR = {"MCLIPS_REELKIT_CONSERVAR": "1"}  # estas pruebas miran los intermedios de proyecto/
 
 KIT_FALSO = r'''
 import json, os, shutil, subprocess, sys
@@ -69,7 +70,7 @@ def test_reelkit_con_su_entrada_de_ejemplo(crear_trabajo, archivos, kit):
     ejemplo = json.loads((AQUI / "entrada.json").read_text(encoding="utf-8"))
     esperado = json.loads((AQUI / "resultado.esperado.json").read_text(encoding="utf-8"))
     entrada = crear_trabajo("reelkit", archivos, ejemplo["opciones"])
-    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit)})
+    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit), **CONSERVAR})
     assert proc.returncode == 0, (proc.stderr, res)
     jsonschema.validate(res, esquema("resultado.schema.json"))
     assert [a["ruta"] for a in res["archivos"]] == [a["ruta"] for a in esperado["archivos"]]
@@ -83,6 +84,18 @@ def test_reelkit_con_su_entrada_de_ejemplo(crear_trabajo, archivos, kit):
         jsonschema.validate(json.loads(linea), esquema("evento.schema.json"))
 
 
+def test_reelkit_borra_los_intermedios_y_deja_los_tres_json(crear_trabajo, archivos, kit):
+    """M5-1: el reel no queda dos veces y talk_tight.mp4, capturas, B-roll, 3D y música se borran tras la calidad.
+    La app solo lee spec.json, segments.json y transcript.json de proyecto/ (cambiar-edicion.ts, versiones-opciones.ts)."""
+    hace_falta("ffmpeg")
+    entrada = crear_trabajo("reelkit", archivos)
+    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit)})
+    assert res["estado"] == "ok", (proc.stderr, res)
+    salida = entrada.parent / "salida"
+    assert (salida / "reel.mp4").is_file()
+    assert sorted(p.name for p in (salida / "proyecto").iterdir()) == ["segments.json", "spec.json", "transcript.json"]
+
+
 def test_reelkit_convierte_las_capturas_a_jpg(crear_trabajo, archivos, kit, tmp_path):
     """La capa `window` del kit lee siempre assets/shots/<nombre>.jpg: una captura PNG, WebP o .jpeg llega como JPG de
     verdad (con su tamaño), y no queda la de la otra extensión."""
@@ -94,7 +107,7 @@ def test_reelkit_convierte_las_capturas_a_jpg(crear_trabajo, archivos, kit, tmp_
         Image.new("RGBA" if ext != "jpeg" else "RGB", (320, 180), (200, 30, 30, 255) if ext != "jpeg" else (200, 30, 30)).save(ruta)
         entradas[f"captura_{nombre}"] = ruta
     entrada = crear_trabajo("reelkit", entradas)
-    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit)})
+    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit), **CONSERVAR})
     assert proc.returncode == 0, (proc.stderr, res)
     shots = entrada.parent / "salida" / "proyecto" / "assets" / "shots"
     for nombre in ("web", "logo", "foto"):

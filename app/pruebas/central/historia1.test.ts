@@ -301,7 +301,8 @@ sys.exit(motor.ejecutar("transcribir", trabajo))
     const { data } = await sb.from("publicacion").select("id, cliente_id, cuenta_social_id, persona_id, tipo, estado, zernio_post_id").in("id", publicadas.map((p) => p.id));
     expect(data).toHaveLength(5);
     for (const p of publicadas) {
-      expect(data!.find((x) => x.id === p.id)).toMatchObject({ cliente_id: HUGO, cuenta_social_id: p.cuenta, persona_id: MATEO.id, tipo: "trial", estado: "publicada" });
+      // S2-2 (central 20261224000100): de un clipper llega «pendiente»; la 7 (metricas-hora) la da por publicada en Zernio.
+      expect(data!.find((x) => x.id === p.id)).toMatchObject({ cliente_id: HUGO, cuenta_social_id: p.cuenta, persona_id: MATEO.id, tipo: "trial", estado: "pendiente" });
     }
     expect(data!.every((x) => !!x.zernio_post_id)).toBe(true);
     expect(new Set(publicadas.map((p) => p.cuenta))).toEqual(new Set([CUENTA_MATEO, cuentaDos]));
@@ -338,6 +339,8 @@ sys.exit(motor.ejecutar("transcribir", trabajo))
     expect(cuerpo.errores.filter((e) => e.persona_id === MATEO.id)).toEqual([]);
     const { data } = await sb.from("metrica").select("publicacion_id, leida_en, vistas, likes, comentarios, compartidos").in("publicacion_id", publicadas.map((p) => p.id));
     expect(data).toHaveLength(5);
+    const { data: estados } = await sb.from("publicacion").select("estado").in("id", publicadas.map((p) => p.id));
+    expect(estados!.map((x) => x.estado)).toEqual(Array(5).fill("publicada"));
     for (const m of data!) {
       expect(m).toMatchObject(METRICAS_ZERNIO);
       expect(Date.parse(m.leida_en as string)).toBeGreaterThanOrEqual(Date.parse(inicioLectura));

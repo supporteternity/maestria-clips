@@ -2,7 +2,7 @@
 // encargos de la persona cada 30 s (B5) y bajar las cuentas del cliente activo cada 5 min (F3a). En modo local no hacen nada. Nunca lanzan: un fallo se reintenta en la siguiente.
 import type Database from "better-sqlite3";
 import { hayCentral } from "./config";
-import { tokenCentralDeAlguna } from "./sesion-central";
+import { tokenCentralDeAlguna, tokensCentralPorPersona } from "./sesion-central";
 import { vaciarBandeja } from "./bandeja";
 import { atenderEncargos } from "./encargos";
 import { pasadaCuentas } from "./cuentas-central";
@@ -13,12 +13,12 @@ export const CADA_BANDEJA_MS = 60_000;
 export const CADA_ENCARGOS_MS = 30_000;
 export const CADA_CUENTAS_MS = 5 * 60_000;
 
-/** Una pasada de la bandeja con el token de la sesión abierta; null si no toca (modo local o sin sesión). */
+/** Una pasada de la bandeja con el token de cada persona con sesión (D3-2); null si no toca (modo local o sin sesión). */
 export async function pasadaBandeja(db: Database.Database): Promise<{ enviadas: number; fallidas: number } | null> {
   if (!hayCentral()) return null;
   const sesion = await tokenCentralDeAlguna(db);
   if (!sesion) return null;
-  return vaciarBandeja(db, sesion.token);
+  return vaciarBandeja(db, sesion.token, await tokensCentralPorPersona(db));
 }
 
 /** Una pasada de encargos con la sesión abierta (solo los de su persona); null si no toca. */

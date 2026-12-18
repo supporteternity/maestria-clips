@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { Tags } from "lucide-react";
 import { useIdioma } from "./Idioma";
+import { enfocarAlMontar } from "./useVentanaModal";
 import { useCarga } from "./useCarga";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 import { llamar } from "@/lib/llamar";
@@ -69,7 +70,7 @@ export function GanchosVista({ datos, confirmando, enviando, alPedir, alConfirma
 
       {confirmando && !trabajo && (
         <div role="dialog" aria-label={t("gch.etiquetar")} className="aviso-caja info flex flex-col gap-2">
-          <p className="font-normal">{t("gch.confirmar_texto", { n: llamadas })}</p>
+          <p ref={enfocarAlMontar} tabIndex={-1} className="font-normal outline-none">{t("gch.confirmar_texto", { n: llamadas })}</p>
           {pendientes > datos.tope && <p className="font-normal">{t("gch.tope", { total: pendientes, n: llamadas })}</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-primario" disabled={enviando} onClick={alConfirmar}>

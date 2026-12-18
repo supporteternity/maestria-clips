@@ -125,6 +125,15 @@ function contextoDe(req: Request): { ctx: Contexto } | { respuesta: Response } {
   const autorizacion = req.headers.get("authorization");
   if (autorizacion) {
     const m = /^Bearer\s+(\S+)$/i.exec(autorizacion.trim());
+    // S1-3: en modo central la app no crea, lista ni anula claves mclips_ (las del MCP son mc_live_ del central): las que
+    // queden son de la v1 y nadie podría anularlas. No valen.
+    if (hayCentral()) {
+      return {
+        respuesta: fallo("clave_invalida", "Esta app está conectada al servidor central: las claves mclips_ de este equipo ya no valen. Usa una clave mc_live_ (mclips login --clave mc_live_… --central <url>).", 401, {}, {
+          mensaje_en: "This app is connected to the central server: this computer's mclips_ keys no longer work. Use an mc_live_ key (mclips login --clave mc_live_… --central <url>).",
+        }),
+      };
+    }
     const clave = m ? usarClaveCli(db, m[1]) : null;
     if (!clave) return { respuesta: fallo("clave_invalida", "La clave de mclips no es válida o está anulada. Crea otra en la app.", 401) };
     const quien = (req.headers.get("x-mclips-quien") ?? "").trim() as Quien;

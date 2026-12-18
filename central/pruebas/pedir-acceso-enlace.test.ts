@@ -2,8 +2,8 @@
 // - Nadie pide acceso a ciegas: la solicitud solo entra con el código de un enlace que comparte quien gestiona el
 //   cliente (admin, director, admin de clippers o superadmin), y se guarda con ESE cliente.
 // - estado_pedir_acceso(email, codigo) le dice a la app qué hacer antes de crear la cuenta en Auth:
-//   invitacion_pendiente (ya tiene la invitación por email sin abrir: que abra el enlace), con_enlace, invitado
-//   (invitación guardada sin cuenta de Auth: al registrarse entra) o sin_enlace.
+//   invitacion_pendiente (ya tiene la invitación por email sin abrir: que abra el enlace), con_enlace o sin_enlace.
+//   S2-4 (20261224000200): ya no dice «invitado» (era un oráculo para anon de qué emails tienen invitación).
 // - aprobar_solicitud no cambia el cliente de una solicitud que ya lo trae.
 // Migración: 20261219000100_pedir_acceso_con_enlace.sql.
 import { afterAll, describe, expect, it } from 'vitest';
@@ -79,10 +79,10 @@ describe('pedir_acceso con el código del enlace', () => {
 });
 
 describe('estado_pedir_acceso con invitaciones', () => {
-  it('invitación guardada sin cuenta de Auth: invitado', async () => {
+  it('invitación guardada sin cuenta de Auth: sin código, sin_enlace (como cualquier email: no hay oráculo)', async () => {
     const email = correo('guardada');
     await (await entrarComo('navarro@prueba.local')).rpc('invitar', { email, cliente: HUGO, rol: 'clipper' });
-    expect((await clienteAnonimo().rpc('estado_pedir_acceso', { email, codigo: null })).data).toBe('invitado');
+    expect((await clienteAnonimo().rpc('estado_pedir_acceso', { email, codigo: null })).data).toBe('sin_enlace');
   });
 
   it('invitación por email sin abrir (cuenta de Auth sin contraseña): invitacion_pendiente; tras poner contraseña, ya no', async () => {

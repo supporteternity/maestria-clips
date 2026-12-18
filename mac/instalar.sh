@@ -34,10 +34,15 @@ if [ -z "${MCLIPS_DATOS:-}" ] && [ -s "$RAIZ/.mclips-datos" ]; then DATOS="$(hea
 # Modelo de Whisper: «small» por defecto (P8, decisión del dueño, 2026-12-09). Se puede cambiar con MCLIPS_MODELO_WHISPER.
 MODELO="${MCLIPS_MODELO_WHISPER:-ggml-small.bin}"
 URL_MODELO="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$MODELO"
+# C7-2: SHA-256 y bytes del modelo por defecto (x-linked-etag y x-linked-size de Hugging Face); con otro modelo no se fija.
+SHA_SMALL="1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
+BYTES_SMALL=487601967
+if [ "$MODELO" = ggml-small.bin ]; then SHA_MODELO="$SHA_SMALL"; else SHA_MODELO=""; fi
 NODE_MINIMO="22.18"   # mclips corre .ts directamente: Node 22.18 o más
 # Detector de caras de motores/recortar (el nombre está en motores/recortar/reencuadre.py; ~230 KB, licencia MIT).
 YUNET="face_detection_yunet_2023mar.onnx"
 URL_YUNET="https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/$YUNET"
+SHA_YUNET="8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"  # oid del puntero LFS de OpenCV Zoo
 VENV="$RAIZ/.venv"
 PY_VENV="$VENV/bin/python3"
 REQUISITOS="$RAIZ/motores/requirements.txt"
@@ -59,12 +64,17 @@ hay_hyperframes() {
 hay_chromium() {
   [ -d "$CACHE_HYPERFRAMES/chrome" ] && [ -n "$(ls -A "$CACHE_HYPERFRAMES/chrome" 2>/dev/null)" ]
 }
+# ¿Está entero el modelo de Whisper? (el de por defecto, con los bytes que tiene; otro, con que exista)
+modelo_entero() {
+  [ -f "$1" ] || return 1
+  [ "$(basename "$1")" != ggml-small.bin ] || [ "$(stat -f%z "$1" 2>/dev/null || wc -c < "$1")" -eq "$BYTES_SMALL" ]
+}
 # ¿Hay algún modelo de Whisper? El indicado por MCLIPS_WHISPER_MODELO, o cualquier ggml-*.bin en <datos>/modelos/.
 hay_modelo_whisper() {
   [ -n "${MCLIPS_WHISPER_MODELO:-}" ] && [ -f "$MCLIPS_WHISPER_MODELO" ] && return 0
-  [ -f "$DATOS/modelos/$MODELO" ] && return 0
-  local modelos=("$DATOS"/modelos/ggml-*.bin(N))
-  (( ${#modelos[@]} > 0 ))
+  local m
+  for m in "$DATOS"/modelos/ggml-*.bin(N); do modelo_entero "$m" && return 0; done
+  return 1
 }
 
 # Python con el que la app lanzará los motores, en el mismo orden que mac/lanzar.sh: MCLIPS_PYTHON, .venv/ o python3.
@@ -174,6 +184,15 @@ if (( COMPROBAR )); then
 fi
 
 # hacer: ejecuta, o en simulación solo enseña el comando
+# C7-2: los modelos se bajan a «<destino>.descargando» y solo pasan a su nombre si están enteros (y con su SHA-256):
+# una descarga cortada ya no se da por buena. Lo que no coincide se queda en .descargando (la siguiente lo sobrescribe).
+colocar_descarga() {
+  local destino="$1" sha="${2:-}" temporal="$1.descargando"
+  if [ -n "$sha" ] && [ "$(shasum -a 256 "$temporal" | cut -d' ' -f1)" != "$sha" ]; then
+    echo "    ! la descarga de $(basename "$destino") no coincide con su SHA-256: no se usa"; return 1
+  fi
+  mv "$temporal" "$destino"
+}
 hacer() {
   if (( SIMULAR )); then echo "    [simulación] haría: $*"; else "$@"; fi
 }
@@ -349,11 +368,12 @@ if [ -d "$DATOS" ]; then echo "  ✓ $DATOS (se conserva tal cual)"; else echo "
 #    modelo que existe (ruta completa, la que usa el motor), no se descarga otro.
 if [ -n "${MCLIPS_WHISPER_MODELO:-}" ] && [ -f "$MCLIPS_WHISPER_MODELO" ]; then
   echo "  ✓ modelo de Whisper en MCLIPS_WHISPER_MODELO"
-elif [ -f "$DATOS/modelos/$MODELO" ]; then
+elif modelo_entero "$DATOS/modelos/$MODELO"; then
   echo "  ✓ modelo de Whisper $MODELO"
 else
-  echo "  · falta el modelo de Whisper $MODELO (se descarga de Hugging Face)"
-  preguntar "el modelo $MODELO" && hacer curl -L --fail --create-dirs -o "$DATOS/modelos/$MODELO" "$URL_MODELO" || { echo "    (no descargado)"; FALTAN=1; }
+  if [ -f "$DATOS/modelos/$MODELO" ]; then echo "  · el modelo de Whisper $MODELO está incompleto (descarga cortada): se vuelve a bajar"
+  else echo "  · falta el modelo de Whisper $MODELO (se descarga de Hugging Face)"; fi
+  preguntar "el modelo $MODELO" && hacer curl -L --fail --create-dirs --remove-on-error -o "$DATOS/modelos/$MODELO.descargando" "$URL_MODELO" && hacer colocar_descarga "$DATOS/modelos/$MODELO" "$SHA_MODELO" || { echo "    (no descargado)"; FALTAN=1; }
 fi
 
 # 4a. Detector de caras YuNet (motores/recortar). Sin él, el recorte vertical solo centra el plano.
@@ -363,7 +383,7 @@ elif [ -n "${MCLIPS_YUNET_MODELO:-}" ]; then
   echo "  ! MCLIPS_YUNET_MODELO apunta a un archivo que no existe: $MCLIPS_YUNET_MODELO (quita la variable o corrige la ruta)"; FALTAN=1
 else
   echo "  · falta el detector de caras YuNet (se descarga de OpenCV Zoo, ~230 KB)"
-  preguntar "el detector de caras YuNet" && hacer curl -L --fail --create-dirs -o "$DATOS/modelos/$YUNET" "$URL_YUNET" || { echo "    (no descargado)"; FALTAN=1; }
+  preguntar "el detector de caras YuNet" && hacer curl -L --fail --create-dirs --remove-on-error -o "$DATOS/modelos/$YUNET.descargando" "$URL_YUNET" && hacer colocar_descarga "$DATOS/modelos/$YUNET" "$SHA_YUNET" || { echo "    (no descargado)"; FALTAN=1; }
 fi
 
 # 4b. HyperFrames y su Chromium. Los motores lanzan HyperFrames SIN red (npm_config_offline, regla 2 de motores.md):

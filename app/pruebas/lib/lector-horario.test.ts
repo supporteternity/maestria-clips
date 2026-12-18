@@ -126,4 +126,25 @@ describe("lector horario de métricas (con la app abierta)", () => {
     await vi.advanceTimersByTimeAsync(HORA);
     expect(leer).toHaveBeenCalledTimes(2);
   });
+  it("D3-4: lee todas las marcas, cada una con su persona (en central, la de la sesión con ese cliente activo); si una falla, sigue con la otra", async () => {
+    const c = conCuenta();
+    const T = "2026-12-17T00:00:00.000Z";
+    db.prepare("INSERT INTO persona (id, email, hash_contrasena, hash_recuperacion, creado_en, actualizado_en) VALUES ('PB', 'b@ejemplo.com', 'x', 'x', ?, ?)").run(T, T);
+    db.prepare("INSERT INTO marca (id, nombre, creado_en, actualizado_en) VALUES ('ZZMARCA2', 'Cliente B', ?, ?)").run(T, T);
+    db.prepare(
+      "INSERT INTO sesion_central (token_local_hash, persona_id, email, access_cifrado, refresh_cifrado, caduca_en, creado_en, actualizado_en, cliente_activo) VALUES ('h', 'PB', 'b@ejemplo.com', 'x', 'x', ?, ?, ?, 'ZZMARCA2')",
+    ).run(T, T, T);
+    const leer = vi.fn(async (_db: Database.Database, ids: { marca_id: string }) => {
+      if (ids.marca_id === c.marca.id) throw new Error("Zernio no responde");
+      return resultado;
+    });
+    const resolver = vi.fn(async () => ({ halladas: [], fallidas: [] }));
+    lector = iniciarLectorHorario({ db: () => db, leer, resolver });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(leer).toHaveBeenCalledWith(db, { marca_id: c.marca.id, persona_id: c.persona.id });
+    expect(leer).toHaveBeenCalledWith(db, { marca_id: "ZZMARCA2", persona_id: "PB" });
+    expect(resolver).toHaveBeenCalledWith(db, { marca_id: "ZZMARCA2", persona_id: "PB" });
+    expect(db.prepare("SELECT marca_id FROM actividad WHERE tipo = 'metricas.leer_horaria'").all()).toEqual([{ marca_id: "ZZMARCA2" }]);
+    expect(db.prepare("SELECT marca_id FROM error_app WHERE sitio = 'metricas.lector_horario'").all()).toEqual([{ marca_id: c.marca.id }]);
+  });
 });

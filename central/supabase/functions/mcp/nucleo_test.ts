@@ -511,6 +511,44 @@ Deno.test("hallazgo 12a · crear_versiones: la vista previa dice exactamente lo 
   assertEquals(f.encargos.length, 0);
 });
 
+// Ganchos que aprenden (diseño 2026-12-16 §4 y §10): el central no sabe si la app que hace el encargo tiene encendido
+// «Ganchos que aprenden» (marca.ganchos_ia es local), así que la vista previa dice las dos cosas.
+Deno.test("ganchos 3.6 · crear_versiones: la vista previa dice las llamadas a Claude de los ganchos (1 por clip si en la app están encendidos, 0 si no) y, con estilo, las de la edición", async () => {
+  const f = almacenFalso();
+  const h = crearManejador({ almacen: f.almacen });
+  const k = f.clave(P.lucia, ["crear_versiones"]);
+  const ganchos = {
+    encendidos: 1,
+    apagados: 0,
+    como_mucho: 2,
+    depende_de: "«Ganchos que aprenden» en la app que hace el encargo",
+    tope: "cuentan en el tope diario de Claude de esa app; al llegar al tope o si Claude falla, usa plantillas",
+  };
+  // Sin estilo: solo los ganchos.
+  const sin = await herramienta(h, k, "crear_versiones", { cliente: "hugo", bruto: "charla.mp4" });
+  assertEquals(sin.structuredContent.llamadas_claude, { ganchos });
+  const queSin = sin.structuredContent.que_pasara as string;
+  assert(queSin.includes("Para los ganchos: si en tu app están encendidos «Ganchos que aprenden», gasta 1 llamada a tu Claude por clip"), queSin);
+  assert(queSin.includes("si están apagados, 0."), queSin);
+  assert(!queSin.includes("gráficos"), queSin);
+  assert(sin.content[0].text.includes("1 llamada a tu Claude"), sin.content[0].text);
+  // Con estilo: la edición puede usar Claude aunque los ganchos estén apagados.
+  const con = await herramienta(h, k, "crear_versiones", { cliente: "hugo", bruto: "charla.mp4", estilo: "viral2", cuantas: 2 });
+  assertEquals(con.structuredContent.llamadas_claude, {
+    ganchos,
+    edicion_con_estilo: { graficos_como_mucho: 2, broll_como_mucho: 2, depende_de: "que el estilo traiga gráficos o B-roll; no depende de «Ganchos que aprenden»" },
+  });
+  const queCon = con.structuredContent.que_pasara as string;
+  assert(queCon.includes("Para los ganchos: si en tu app están encendidos"), queCon);
+  assert(queCon.includes("La edición con el estilo usa además tu Claude si el estilo trae gráficos (hasta 2 llamadas) o B-roll (hasta 2), aunque los ganchos estén apagados."), queCon);
+  // Solo crear_versiones: publicar no llama a Claude.
+  const p = await herramienta(h, f.clave(P.navarro, ["publicar"]), "publicar", { cliente: "hugo", cuenta: "CUENTA-MATEO", version: "V1" });
+  assertEquals(p.structuredContent.vista_previa, true);
+  assertEquals(p.structuredContent.llamadas_claude, undefined);
+  assert(!(p.structuredContent.que_pasara as string).includes("Claude"));
+  assertEquals(f.encargos.length, 0);
+});
+
 // ---------- Hallazgo 12b: encargo y brutos ----------
 
 Deno.test("hallazgo 12b · encargo: estado y resultado (ids de versiones) de uno propio; el de otro no existe para ti; sin id, la lista", async () => {

@@ -7,7 +7,10 @@ import { Send, X } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import type { CuentaVista, EstadoRevision } from "@/lib/central/revision";
 import { tramo, type BrutoGaleria } from "@/lib/galeria-vista";
+import { esArchivoDeDrive } from "@/lib/drive";
 import { useIdioma } from "./Idioma";
+import { useVentanaModal } from "./useVentanaModal";
+import { AvisoFallo } from "./Estados";
 
 export interface ClipEnvio {
   id: string;
@@ -22,7 +25,7 @@ export function clipsConVersiones(galeria: BrutoGaleria[]): ClipEnvio[] {
 /**
  * Cuerpo de POST /api/central/revision; null si falta la cuenta o alguna versión. El enlace solo si se escribió.
  * Con una cuenta compartida de otro clipper (`porVersion`), también el enlace del archivo de cada versión marcada
- * (`enlaces_version`); si falta alguno, null.
+ * (`enlaces_version`); si falta alguno o no es de un archivo de Drive (S1-1), null.
  */
 export function cuerpoEnvio(f: { cuenta: string; versiones: string[]; tipo: "trial" | "feed"; enlace: string; porVersion?: boolean; enlaces?: Record<string, string> }): Record<string, unknown> | null {
   if (!f.cuenta || !f.versiones.length) return null;
@@ -32,7 +35,7 @@ export function cuerpoEnvio(f: { cuenta: string; versiones: string[]; tipo: "tri
     enlaces_version = {};
     for (const v of f.versiones) {
       const url = (f.enlaces?.[v] ?? "").trim();
-      if (!url) return null;
+      if (!url || !esArchivoDeDrive(url)) return null;
       enlaces_version[v] = url;
     }
   }
@@ -58,7 +61,11 @@ export function FormEnvio({
   alEnviado: () => void;
 }) {
   const { t } = useIdioma();
+  const modal = useVentanaModal<HTMLFormElement>(alCerrar);
   const [clip, setClip] = useState(clips[0]?.id ?? "");
+  // U6-3: si la lectura de las versiones falla se dice, con Reintentar (antes salía como «sin versiones»).
+  const [falloVersiones, setFalloVersiones] = useState(false);
+  const [vuelta, setVuelta] = useState(0);
   const [versiones, setVersiones] = useState<VersionVista[] | null>(null);
   const [marcadas, setMarcadas] = useState<string[]>([]);
   const [cuenta, setCuenta] = useState(cuentas[0]?.id ?? "");
@@ -71,8 +78,10 @@ export function FormEnvio({
   useEffect(() => {
     if (!clip) return;
     let vivo = true;
+    setFalloVersiones(false);
     void llamar<{ versiones: VersionVista[] }>(`/api/clips/${encodeURIComponent(clip)}/versiones`).then((r) => {
       if (!vivo) return;
+      setFalloVersiones(!!r.error);
       const lista = r.error ? [] : r.datos.versiones;
       setVersiones(lista);
       setMarcadas(lista.map((v) => v.id));
@@ -80,11 +89,12 @@ export function FormEnvio({
     return () => {
       vivo = false;
     };
-  }, [clip]);
+  }, [clip, vuelta]);
 
   // Cuenta compartida de otro clipper: su app baja cada versión de su enlace de archivo (una carpeta no le sirve).
   const porVersion = cuentas.find((c) => c.id === cuenta)?.compartida_de_otro === true;
   const cuerpo = cuerpoEnvio({ cuenta, versiones: marcadas, tipo, enlace, porVersion, enlaces });
+  const malEnlace = (v: string) => !!enlaces[v]?.trim() && !esArchivoDeDrive(enlaces[v]);
 
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
@@ -99,7 +109,7 @@ export function FormEnvio({
 
   return (
     <div className="capa" onClick={(e) => e.target === e.currentTarget && alCerrar()}>
-      <form role="dialog" aria-modal="true" aria-labelledby="rev-envio-titulo" className="ventana" onSubmit={enviar} onKeyDown={(e) => e.key === "Escape" && alCerrar()}>
+      <form ref={modal} role="dialog" aria-modal="true" aria-labelledby="rev-envio-titulo" className="ventana" onSubmit={enviar}>
         <div className="fila">
           <h2 id="rev-envio-titulo"><Send aria-hidden="true" />{t("v2.f4a.enviar_titulo")}</h2>
           <span className="sp" />
@@ -116,7 +126,9 @@ export function FormEnvio({
             </select>
             <fieldset className="mt-3">
               <legend className="et !mt-0">{t("v2.f4a.versiones")}</legend>
-              {versiones === null ? (
+              {falloVersiones ? (
+                <AvisoFallo tipo="red" reintentar={() => setVuelta((n) => n + 1)} />
+              ) : versiones === null ? (
                 <p className="sub" role="status">{t("v2.f4a.cargando_versiones")}</p>
               ) : (
                 <div className="fila">
@@ -158,7 +170,8 @@ export function FormEnvio({
               marcadas.includes(v.id) ? (
                 <div key={v.id}>
                   <label className="et" htmlFor={`rev-enlace-${v.id}`}>{t("v2.f4a.enlace_version", { n: i + 1 })}</label>
-                  <input id={`rev-enlace-${v.id}`} type="url" required value={enlaces[v.id] ?? ""} onChange={(e) => setEnlaces((m) => ({ ...m, [v.id]: e.target.value }))} placeholder="https://drive.google.com/file/d/…" autoComplete="off" />
+                  <input id={`rev-enlace-${v.id}`} type="url" required value={enlaces[v.id] ?? ""} onChange={(e) => setEnlaces((m) => ({ ...m, [v.id]: e.target.value }))} placeholder="https://drive.google.com/file/d/…" autoComplete="off" aria-invalid={malEnlace(v.id) || undefined} aria-describedby={malEnlace(v.id) ? `rev-enlace-${v.id}-mal` : undefined} />
+                  {malEnlace(v.id) && <p id={`rev-enlace-${v.id}-mal`} className="sub mt-1" role="alert">{t("v2.f4a.enlace_no_archivo")}</p>}
                 </div>
               ) : null,
             )}

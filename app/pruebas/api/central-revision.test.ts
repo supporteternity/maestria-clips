@@ -196,12 +196,56 @@ describe("POST /api/central/revision · un enlace de archivo por versión (cuent
     expect(doble.filas("envio_revision")).toEqual([]);
   });
 
+  // S1-1 (auditoría 17-dic): solo enlaces de archivo de Drive y la huella de cada versión para que la app del dueño compare.
+  it("un enlace por versión que no es de un archivo de Drive (YouTube, otra web): 400", async () => {
+    const cookie = await entrar(MATEO);
+    const [v1, v2] = cincoVersiones();
+    for (const malo of ["https://www.youtube.com/watch?v=abc", "https://ejemplo.com/video.mp4", "http://drive.google.com/file/d/abc/view"]) {
+      const r = await enviar(cookie, { cuenta_social_id: COMPARTIDA, version_ids: [v1, v2], enlaces_version: { [v1]: malo, [v2]: archivo(2) } });
+      expect(r.status, malo).toBe(400);
+      expect((await r.json()).error).toMatchObject({ codigo: "drive_no_archivo", campo: "enlaces_version" });
+    }
+    expect(doble.filas("envio_revision")).toEqual([]);
+  });
+
+  it("con la cuenta compartida guarda huellas_version con la huella de cada versión", async () => {
+    const cookie = await entrar(MATEO);
+    const [v1, v2] = cincoVersiones();
+    const huella = (v: string) => (db.prepare("SELECT huella_dhash FROM version WHERE id = ?").get(v) as { huella_dhash: string }).huella_dhash;
+    expect((await enviar(cookie, { cuenta_social_id: COMPARTIDA, version_ids: [v1, v2], enlaces_version: { [v1]: archivo(1), [v2]: archivo(2) } })).status).toBe(201);
+    expect(doble.filas("envio_revision")[0].huellas_version).toEqual({ [v1]: huella(v1), [v2]: huella(v2) });
+  });
+
+  it("si el central aún no tiene la columna huellas_version (PGRST204), envía sin ella", async () => {
+    const cookie = await entrar(MATEO);
+    const [v1] = cincoVersiones();
+    const original = doble.clienteCon.bind(doble);
+    doble.clienteCon = (t) => {
+      const c = original(t) as unknown as { from: (n: string) => { insert: (f: Record<string, unknown>) => unknown } };
+      const from = c.from;
+      c.from = (n: string) => {
+        const q = from(n);
+        if (n !== "envio_revision") return q;
+        const insert = q.insert.bind(q);
+        q.insert = (f) => ("huellas_version" in f ? Promise.resolve({ data: null, error: { code: "PGRST204", message: "Could not find the 'huellas_version' column" } }) : insert(f));
+        return q;
+      };
+      return c as unknown as ReturnType<typeof original>;
+    };
+    const r = await enviar(cookie, { cuenta_social_id: COMPARTIDA, version_ids: [v1], enlaces_version: { [v1]: archivo(1) } });
+    expect(r.status, await r.clone().text()).toBe(201);
+    expect(doble.filas("envio_revision")[0]).not.toHaveProperty("huellas_version");
+  });
+
   it("con su cuenta propia no se piden ni se guardan enlaces por versión (como hoy)", async () => {
     const cookie = await entrar(MATEO);
     const [v1] = cincoVersiones();
     expect((await enviar(cookie, { cuenta_social_id: CUENTA, version_ids: [v1] })).status).toBe(201);
     expect((await enviar(cookie, { cuenta_social_id: CUENTA, version_ids: [v1], enlaces_version: { [v1]: archivo(1) } })).status).toBe(201);
-    for (const f of doble.filas("envio_revision")) expect(f.enlaces_version ?? {}).toEqual({});
+    for (const f of doble.filas("envio_revision")) {
+      expect(f.enlaces_version ?? {}).toEqual({});
+      expect(f.huellas_version ?? {}).toEqual({});
+    }
   });
 });
 

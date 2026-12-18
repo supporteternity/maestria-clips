@@ -37,8 +37,15 @@ function aTrabajo(f: Record<string, unknown>): Trabajo {
   };
 }
 
+// D3-1: instrumentation.ts carga su propia copia de este módulo. La cola única y los pasos viven en globalThis para que
+// las dos copias compartan un solo ejecutor de pesadas (FR-041) y vean los mismos pasos.
+const CLAVE_COLA = Symbol.for("mclips.cola");
+const CLAVE_PASOS = Symbol.for("mclips.pasosVivos");
+type GlobalCola = typeof globalThis & { [CLAVE_COLA]?: Cola | null; [CLAVE_PASOS]?: Map<string, string> };
+const g = globalThis as GlobalCola;
+
 /** Último paso avisado de cada trabajo en marcha (informe 17, punto 4). Solo en memoria: no pide migración. */
-const pasosVivos = new Map<string, string>();
+const pasosVivos = (g[CLAVE_PASOS] ??= new Map<string, string>());
 
 /** El paso en el que va un trabajo en curso, o null si no ha avisado ninguno (o ya terminó). */
 export function pasoDe(trabajo_id: string): string | null {
@@ -222,14 +229,12 @@ export function recuperarTrasCierre(db: Database.Database): number {
   return filas.length;
 }
 
-let colaApp: Cola | null = null;
 /** Solo para pruebas: olvida la cola para que la siguiente use la base nueva. */
 export function reiniciarCola(): void {
-  colaApp = null;
+  g[CLAVE_COLA] = null;
 }
 
-/** Cola única de la app (un solo ejecutor de tareas pesadas por proceso). */
+/** Cola única de la app (un solo ejecutor de tareas pesadas por proceso, aunque este módulo se cargue dos veces). */
 export function obtenerCola(db: Database.Database): Cola {
-  if (!colaApp) colaApp = new Cola(db);
-  return colaApp;
+  return (g[CLAVE_COLA] ??= new Cola(db));
 }

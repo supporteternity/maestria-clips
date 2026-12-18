@@ -55,7 +55,7 @@ def archivos(tmp_path, clip, spec: dict, musica=None):
 
 def correr(crear_trabajo, a, kit, opciones=None):
     entrada = crear_trabajo("reelkit", a, {"velocidad": 1.0, **(opciones or {})})
-    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit)})
+    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit), "MCLIPS_REELKIT_CONSERVAR": "1"})
     return entrada.parent / "salida" / "proyecto", proc, res
 
 

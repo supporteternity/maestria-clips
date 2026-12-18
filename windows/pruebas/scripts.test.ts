@@ -137,7 +137,7 @@ describe('windows/*.ps1: forma', () => {
     for (const f of SCRIPTS) for (const m of leer(f).matchAll(/^\s*function ([\w-]+)/gm)) propias.add(m[1]);
     const dePowerShell = new Set(['Get-Command', 'Get-Content', 'Get-ChildItem', 'Get-Item', 'Get-Date', 'Test-Path', 'Start-Transcript',
       'Stop-Transcript', 'Start-Process', 'Start-Sleep', 'Start-Job', 'Invoke-WebRequest', 'Invoke-RestMethod', 'Invoke-Expression',
-      'Remove-Item', 'New-Item', 'Move-Item', 'Write-Host', 'Split-Path', 'Join-Path', 'Out-Host', 'Out-Null', 'Select-Object',
+      'Remove-Item', 'New-Item', 'Move-Item', 'Write-Host', 'Split-Path', 'Join-Path', 'Out-Host', 'Out-Null', 'Select-Object', 'Select-String',
       'Where-Object', 'ForEach-Object', 'Sort-Object', 'New-Object', 'Push-Location', 'Pop-Location', 'Set-StrictMode', 'Read-Host']);
     for (const f of SCRIPTS) {
       for (const m of soloCodigo(leer(f)).matchAll(/\b([A-Z][a-z]+-[A-Z]\w+)\b/g)) {
@@ -190,6 +190,13 @@ describe('actualizar.ps1', () => {
     for (const despues of ["'pull'", "'npm.cmd'", "@('next', 'build')"]) expect(texto.indexOf(despues), despues).toBeGreaterThan(copiaInstalado);
     // Si la copia falla, se para.
     expect(texto).toMatch(/No se pudo copiar la base\. No actualizo para no arriesgar tus datos\.'; exit 1/);
+  });
+  it('C7-3: precalienta la versión de HyperFrames del comun.ps1 nuevo y su navegador, y sin red solo avisa', () => {
+    expect(texto).toContain("Join-Path $PSScriptRoot 'comun.ps1') -Pattern \"VersionHyperframes = '([^']+)'\"");
+    expect(texto).toContain(`@('--yes', "hyperframes@$hfNueva", '--version')`);
+    expect(texto).toContain(`@('--yes', "hyperframes@$hfNueva", 'browser', 'ensure')`);
+    expect(texto.indexOf('hyperframes@$hfNueva')).toBeLessThan(texto.indexOf("@('next', 'build')"));
+    expect(texto).toMatch(/no se pudo dejar HyperFrames \$hfNueva preparado/);
   });
   it('no actualiza con la app encendida ni con cambios locales; solo avance rápido; vuelve atrás con reset --keep', () => {
     expect(texto).toContain('Test-PuertoOcupado $Puerto');

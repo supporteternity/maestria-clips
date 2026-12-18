@@ -111,11 +111,13 @@ describe("enviar a revisión", () => {
   });
 
   it("cuerpoEnvio: con la cuenta compartida de otro manda enlaces_version de las versiones marcadas (recortados); si falta uno, null", () => {
-    const enlaces = { a: " https://drive.google.com/file/d/a/view ", b: "https://drive.google.com/file/d/b/view", c: "https://drive.google.com/file/d/c/view" };
+    const enlaces = { a: " https://drive.google.com/file/d/aa/view ", b: "https://drive.google.com/file/d/bb/view", c: "https://drive.google.com/file/d/cc/view" };
     expect(cuerpoEnvio({ cuenta: "K2", versiones: ["a", "b"], tipo: "trial", enlace: "", porVersion: true, enlaces })).toEqual({
-      cuenta_social_id: "K2", version_ids: ["a", "b"], tipo: "trial", enlaces_version: { a: "https://drive.google.com/file/d/a/view", b: "https://drive.google.com/file/d/b/view" },
+      cuenta_social_id: "K2", version_ids: ["a", "b"], tipo: "trial", enlaces_version: { a: "https://drive.google.com/file/d/aa/view", b: "https://drive.google.com/file/d/bb/view" },
     });
-    expect(cuerpoEnvio({ cuenta: "K2", versiones: ["a", "b"], tipo: "trial", enlace: "", porVersion: true, enlaces: { a: "https://drive.google.com/file/d/a/view", b: " " } })).toBeNull();
+    expect(cuerpoEnvio({ cuenta: "K2", versiones: ["a", "b"], tipo: "trial", enlace: "", porVersion: true, enlaces: { a: "https://drive.google.com/file/d/aa/view", b: " " } })).toBeNull();
+    // S1-1: solo enlaces de archivo de Drive.
+    expect(cuerpoEnvio({ cuenta: "K2", versiones: ["a", "b"], tipo: "trial", enlace: "", porVersion: true, enlaces: { a: "https://drive.google.com/file/d/aa/view", b: "https://www.youtube.com/watch?v=b" } })).toBeNull();
     // Con otra cuenta no se mandan aunque estén escritos.
     expect(cuerpoEnvio({ cuenta: "K1", versiones: ["a"], tipo: "trial", enlace: "", porVersion: false, enlaces })).toEqual({ cuenta_social_id: "K1", version_ids: ["a"], tipo: "trial" });
   });

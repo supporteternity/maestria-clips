@@ -122,11 +122,16 @@ export function leerGanchos(db: Database.Database, marca_id: string, ahora = new
 export interface EntradaGanchos { ellos: string[]; tuyos: string[] }
 
 /** POST: 409 si Claude no está, si no hay nada pendiente o si ya hay un etiquetado en marcha. Devuelve qué etiquetar (con tope). */
-export async function prepararEtiquetado(db: Database.Database, marca_id: string, ahora = new Date()): Promise<{ entrada: EntradaGanchos; videos: number; llamadas: number }> {
+/** 409 ganchos_en_curso si ya hay un etiquetado en cola o en curso. D3-5: llamarla también justo antes de encolar, sin await en medio. */
+export function exigirSinEtiquetado(db: Database.Database, marca_id: string): void {
   const enMarcha = db.prepare("SELECT 1 FROM trabajo WHERE estado IN ('en_cola','en_curso') AND eliminado_en IS NULL AND marca_id = ? AND tipo = 'ganchos' LIMIT 1").get(marca_id);
   if (enMarcha) {
     throw new ErrorApiLocal("ganchos_en_curso", "Ya se están etiquetando los ganchos. Espera a que termine.", 409, { mensaje_en: "Hooks are already being labelled. Wait for it to finish." });
   }
+}
+
+export async function prepararEtiquetado(db: Database.Database, marca_id: string, ahora = new Date()): Promise<{ entrada: EntradaGanchos; videos: number; llamadas: number }> {
+  exigirSinEtiquetado(db, marca_id);
   const p = pendientes(db, marca_id, ahora);
   const videos = p.ellos.length + p.tuyos.length;
   if (videos === 0) {

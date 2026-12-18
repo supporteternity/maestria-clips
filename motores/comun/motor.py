@@ -12,8 +12,8 @@ Cada motor hace:
     if __name__ == "__main__":
         sys.exit(motor.ejecutar("nombre", trabajo))
 
-`lanzar()` es lo que hace el servidor: arranca el motor, lee el progreso y, si el motor
-muere sin dejar un resultado.json válido, escribe uno de «cierre inesperado».
+`lanzar()` es solo para las pruebas (la app lanza los motores con ejecutarMotor() de app/src/lib/motores.ts): arranca
+el motor, lee el progreso y, si el motor muere sin dejar un resultado.json válido, escribe uno de «cierre inesperado».
 """
 from __future__ import annotations
 
@@ -376,8 +376,16 @@ def lanzar(script: Path | str, entrada: Path | str, al_progreso: Callable[[dict]
             if ev is not None and al_progreso is not None:
                 al_progreso(ev)
 
+    errores: list[str] = []
+
+    def _leer_stderr() -> None:  # M5-6: en su hilo; leerlo tras wait() bloqueaba al motor con más de 64 KB
+        assert proc.stderr is not None
+        errores.append(proc.stderr.read())
+
     lector = threading.Thread(target=_leer_stdout, daemon=True)
     lector.start()
+    lector_err = threading.Thread(target=_leer_stderr, daemon=True)
+    lector_err.start()
     try:
         proc.wait(timeout=(vencimiento - time.monotonic()) if vencimiento else None)
     except subprocess.TimeoutExpired:
@@ -385,7 +393,8 @@ def lanzar(script: Path | str, entrada: Path | str, al_progreso: Callable[[dict]
         proc.kill()
         proc.wait()
     lector.join(timeout=5)
-    stderr = (proc.stderr.read() if proc.stderr else "")[-2000:]
+    lector_err.join(timeout=5)
+    stderr = "".join(errores)[-2000:]
 
     if agotado:
         resultado = construir_resultado("error", error={

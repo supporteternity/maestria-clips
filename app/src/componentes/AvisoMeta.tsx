@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Clapperboard, Target, X } from "lucide-react";
 import { useIdioma } from "./Idioma";
+import { useVentanaModal } from "./useVentanaModal";
 
 export interface MetasAviso {
   mostrar: true;
@@ -69,17 +70,18 @@ function Tarjeta({ titulo, hecho, meta, faltan, pct }: { titulo: string; hecho: 
 
 export function AvisoMetaVista({ metas, alCerrar }: { metas: MetasAviso; alCerrar: () => void }) {
   const { t } = useIdioma();
+  const modal = useVentanaModal<HTMLDivElement>(alCerrar);
   const editar = useRef<HTMLAnchorElement>(null);
   useEffect(() => editar.current?.focus(), []);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && alCerrar()}>
       <div
+        ref={modal}
         role="dialog"
         aria-modal="true"
         aria-labelledby="aviso-meta-titulo"
         aria-describedby="aviso-meta-sub"
         className="vidrio tarjeta w-full max-w-[520px]"
-        onKeyDown={(e) => e.key === "Escape" && alCerrar()}
       >
         <h2 id="aviso-meta-titulo" className="flex items-center gap-2 text-lg font-bold">
           <Target aria-hidden="true" />

@@ -84,8 +84,13 @@ def trabajo(ctx: motor.Contexto) -> None:
     cuadros.mkdir(parents=True, exist_ok=True)
     inicio = time.monotonic()
     ctx.progreso(0.1, "modelando en Blender")
-    proc = subprocess.run([blender, "-b", "--factory-startup", "--python", str(SCRIPT), "--", str(cuadros), objeto, acento,
-                           bueno, malo, str(fotogramas)], capture_output=True, text=True, timeout=900)
+    limite = int(os.environ.get("MCLIPS_BLENDER_TIMEOUT_S") or 900)
+    try:
+        proc = subprocess.run([blender, "-b", "--factory-startup", "--python", str(SCRIPT), "--", str(cuadros), objeto,
+                               acento, bueno, malo, str(fotogramas)], capture_output=True, text=True, timeout=limite)
+    except subprocess.TimeoutExpired as e:  # M5-4: salía como error interno
+        raise motor.fallo_externo("blender_fallido", "Blender no pudo hacer el objeto 3D.",
+                                  f"Blender tardó más de {limite} s y se paró", e)
     hechos = sorted(cuadros.glob("f_*.png"))
     if proc.returncode != 0 or len(hechos) < fotogramas:
         raise motor.fallo_externo("blender_fallido", "Blender no pudo hacer el objeto 3D.",

@@ -132,10 +132,13 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F2 contra el central local (agente 61)",
       expect(despues.status).toBe(200);
     });
 
-    it("quien ya estaba invitado entra al momento, sin solicitud", async () => {
+    it("quien ya estaba invitado entra al momento con el enlace, sin solicitud; sin enlace, no (S2-4: sin oráculo)", async () => {
       const email = correo("invitado");
       await (await como(NAVARRO.email)).rpc("invitar", { email, cliente: HUGO, rol: "clipper" });
-      const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Invitado", email, contrasena: CONTRASENA } }));
+      const sin = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Invitado", email, contrasena: CONTRASENA } }));
+      expect(((await sin.json()) as { error: { codigo: string } }).error.codigo).toBe("sin_enlace");
+      const codigo = (await (await como(NAVARRO.email)).rpc("enlace_pedir_acceso", { cliente: HUGO })).data as string;
+      const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Invitado", email, contrasena: CONTRASENA, codigo } }));
       expect(await r.json()).toEqual({ estado: "activa" });
       expect((await sesion.POST(peticion("POST", "/api/sesion", { cuerpo: { email, contrasena: CONTRASENA } }))).status).toBe(200);
     });

@@ -35,7 +35,7 @@ describe("Repaso 22 · tablas con texto solo para lectores de pantalla dentro de
 describe("Repaso 22 · Competencia: el título del diálogo de búsqueda parte un usuario largo", () => {
   it("el <p> del título «Confirmar la búsqueda de @usuario» lleva overflow-wrap:anywhere y min-w-0", () => {
     const codigo = readFileSync(join(DIR, "BCompetencia.tsx"), "utf8");
-    const m = codigo.match(/<p className="([^"]*)">[^\n]*t\("b\.comp\.confirmar_titulo"/);
+    const m = codigo.match(/<p [^>\n]*className="([^"]*)"[^>\n]*>[^\n]*t\("b\.comp\.confirmar_titulo"/); // U6-2: lleva también ref y tabIndex
     expect(m, "no se encontró el título del diálogo").not.toBeNull();
     expect(m![1]).toMatch(/\[overflow-wrap:anywhere\]/);
     expect(m![1]).toMatch(/\bmin-w-0\b/);

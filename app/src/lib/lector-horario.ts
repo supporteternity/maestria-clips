@@ -34,16 +34,25 @@ export function iniciarLectorHorario(opciones: Opciones): LectorHorario {
   const resolver = opciones.resolver ?? ((db: Database.Database, ids: { marca_id: string; persona_id: string }) => resolverDudosas(db, ids));
   let leyendo = false;
 
-  async function leerUnaVez(): Promise<void> {
-    if (leyendo) return;
-    leyendo = true;
-    let ids: { marca_id: string; persona_id: string } | null = null;
+  // D3-4: todas las marcas (en central, una por cliente), cada una con una persona suya: la de una sesión del central con
+  // ese cliente activo, si no la de su última publicación y, si no, la primera (v1: una marca y una persona).
+  const marcasConPersona = (db: Database.Database) =>
+    db
+      .prepare(
+        `SELECT m.id AS marca_id, COALESCE(
+            (SELECT s.persona_id FROM sesion_central s JOIN persona p ON p.id = s.persona_id AND p.eliminado_en IS NULL
+              WHERE s.cliente_activo = m.id ORDER BY s.persona_id LIMIT 1),
+            (SELECT pu.persona_id FROM publicacion pu JOIN persona p ON p.id = pu.persona_id AND p.eliminado_en IS NULL
+              WHERE pu.marca_id = m.id ORDER BY pu.id DESC LIMIT 1),
+            (SELECT id FROM persona WHERE eliminado_en IS NULL ORDER BY id LIMIT 1)) AS persona_id
+           FROM marca m WHERE m.eliminado_en IS NULL ORDER BY m.id`,
+      )
+      .all()
+      .filter((f): f is { marca_id: string; persona_id: string } => !!(f as { persona_id: string | null }).persona_id);
+
+  async function leerMarca(ids: { marca_id: string; persona_id: string }): Promise<void> {
     try {
       const db = opciones.db();
-      const marca = db.prepare("SELECT id FROM marca WHERE eliminado_en IS NULL ORDER BY id LIMIT 1").get() as { id: string } | undefined;
-      const persona = db.prepare("SELECT id FROM persona WHERE eliminado_en IS NULL ORDER BY id LIMIT 1").get() as { id: string } | undefined;
-      if (!marca || !persona) return; // aún no hay cuenta
-      ids = { marca_id: marca.id, persona_id: persona.id };
       // Q2-2: primero las dudosas (si aparece su id, la lectura de abajo ya la marca publicada). Si falla, se lee igual.
       let dudosas = { halladas: [] as string[], fallidas: [] as string[] };
       try {
@@ -62,10 +71,21 @@ export function iniciarLectorHorario(opciones: Opciones): LectorHorario {
       });
     } catch (e) {
       try {
-        if (ids) registrarError(opciones.db(), { ...ids, sitio: "metricas.lector_horario", texto: `No se pudieron leer las métricas: ${(e as Error).message}` });
+        registrarError(opciones.db(), { ...ids, sitio: "metricas.lector_horario", texto: `No se pudieron leer las métricas: ${(e as Error).message}` });
       } catch {
         /* sin base no hay dónde anotarlo; se vuelve a intentar a la hora siguiente */
       }
+    }
+  }
+
+  async function leerUnaVez(): Promise<void> {
+    if (leyendo) return;
+    leyendo = true;
+    try {
+      // Sin cuenta no hay marcas ni personas: no se lee nada. Una marca que falla no corta las demás.
+      for (const ids of marcasConPersona(opciones.db())) await leerMarca(ids);
+    } catch {
+      /* sin base: se vuelve a intentar a la hora siguiente */
     } finally {
       leyendo = false;
     }

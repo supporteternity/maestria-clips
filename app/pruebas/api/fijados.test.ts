@@ -7,7 +7,11 @@ import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
 import { prepararApp, peticion, cookieDe, params } from "../ayuda";
-import { crearCuenta } from "../central-fixtura";
+import { crearCuenta, crearVersion } from "../central-fixtura";
+import { guardarClave } from "@/lib/conexiones";
+import { prepararPublicacion } from "@/lib/publicaciones";
+import { fetchFalso } from "@/integraciones/comun/fetch-falso";
+import type { Grabada } from "@/integraciones/comun/http";
 import { DobleCentral, MATEO, ANA, ID_HUGO, activarModoCentral, desactivarModoCentral } from "../doble-central";
 import * as sesion from "@/app/api/sesion/route";
 import * as fijados from "@/app/api/fijados/route";
@@ -164,7 +168,8 @@ describe("modo local", () => {
     const r = await publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids, cuenta_social_id: cuenta, confirmar: true } }));
     expect(r.status).toBe(200);
     const cuerpo = await r.json();
-    expect(cuerpo.fijados.map((f: { estado: string }) => f.estado)).toEqual(["publicada", "publicada"]);
+    // Regla 30–45 min (P4-3): el primero sale ya; el segundo queda programado en Zernio (31–45 min después).
+    expect(cuerpo.fijados.map((f: { estado: string }) => f.estado)).toEqual(["publicada", "en_zernio"]);
     expect(cuerpo.fijados.every((f: { zernio_post_id: string | null }) => !!f.zernio_post_id)).toBe(true);
     expect(cuerpo.aviso_fijar).toMatch(/a mano/);
     expect(cuerpo.aviso_fijar_en).toMatch(/by hand/);
@@ -279,7 +284,7 @@ describe("modo central (doble del central)", () => {
     expect((await pedir()).status).toBe(200);
   });
 
-  it("la clave de CLI de un clipper en prueba tampoco publica fijados: 403 en_prueba", async () => {
+  it("la clave de CLI de un clipper en prueba tampoco publica fijados: en modo central las claves mclips_ no valen (S1-3, 401)", async () => {
     const { cuenta, id } = await tandaDeLucia();
     const { clave } = crearClaveCli(db, { marca_id: ID_HUGO, persona_id: LUCIA.id }, "Claude de Lucía");
     const r = await publicar.POST(
@@ -289,8 +294,128 @@ describe("modo central (doble del central)", () => {
         body: JSON.stringify({ ids: [id], cuenta_social_id: cuenta, confirmar: true }),
       }),
     );
-    expect(r.status).toBe(403);
-    expect((await r.json()).error.codigo).toBe("en_prueba");
+    expect(r.status).toBe(401);
+    expect((await r.json()).error.codigo).toBe("clave_invalida");
     expect(estados()).toEqual(["generado"]);
+  });
+});
+
+// P4-3 / U6-1 (auditoría 17-dic): estados propios en Zernio, sin reenviar lo que ya está, 409 = hecho y regla de 30–45 min.
+// Zernio falso (MCLIPS_SIMULAR=0 y fetch de mentira): nunca sale a internet.
+describe("fijados en Zernio (P4-3)", () => {
+  const ZC = "66b2e19d8c3f5a7e9d0b1c2d";
+  const g = (status: number, cuerpo: unknown) => ({ _origen: "prueba", status, cuerpo }) as Grabada;
+  let cuenta: string;
+  let posts: Record<string, unknown>[];
+  let crear: () => Grabada;
+  let lista: () => Grabada;
+  let porId: Record<string, unknown>;
+  let f: ReturnType<typeof fetchFalso>;
+  const envios = () => f.llamadas.filter((l) => l.metodo === "POST" && l.url.pathname.endsWith("/v1/posts"));
+
+  beforeEach(async () => {
+    cookie = cookieDe(await sesion.POST(peticion("POST", "/api/sesion", { cuerpo: { email: "ana@ejemplo.com", contrasena: "contrasena-larga" } })));
+    marca_id = (db.prepare("SELECT id FROM marca LIMIT 1").get() as { id: string }).id;
+    persona_id = (db.prepare("SELECT id FROM persona LIMIT 1").get() as { id: string }).id;
+    cuenta = crearCuenta(db, { marca_id, persona_id }, "hugo_ig");
+    guardarClave(db, { marca_id, persona_id }, "zernio", "zk_clave_de_prueba_fijados");
+    posts = [];
+    porId = {};
+    crear = () => g(201, { post: { _id: `P${envios().length}`, status: "published", platforms: [{ platform: "instagram", status: "published" }] } });
+    lista = () => g(200, { posts, pagination: { page: 1, pages: 1 } });
+    f = fetchFalso((metodo, url) => {
+      if (url.pathname.endsWith("/media/presign")) return g(200, { uploadUrl: "https://almacen.invalid/s", publicUrl: "https://media.zernio.com/i.jpg", expiresIn: 3600 });
+      if (metodo === "PUT") return g(200, null);
+      if (url.pathname.endsWith("/v1/posts") && metodo === "GET") return lista();
+      if (url.pathname.endsWith("/v1/posts") && metodo === "POST") return crear();
+      const id = /\/v1\/posts\/([^/]+)$/.exec(url.pathname)?.[1];
+      if (id && metodo === "GET") return porId[id] ? g(200, { post: porId[id] }) : g(404, {});
+      return g(404, {});
+    });
+    vi.stubEnv("MCLIPS_SIMULAR", "0");
+    vi.stubGlobal("fetch", f.fetch);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  async function unFijado(frase = "Uno"): Promise<string> {
+    const { tanda } = await (await generar(frase)).json();
+    return tanda.fijados[0].id;
+  }
+  const publicarIds = async (ids: string[]) => (await publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids, cuenta_social_id: cuenta, confirmar: true } }))).json();
+  const fila = (id: string) => db.prepare("SELECT estado, zernio_post_id, publicada_en, error FROM fijado WHERE id = ?").get(id) as { estado: string; zernio_post_id: string | null; publicada_en: string | null; error: string | null };
+  const enZernio = (id: string, texto: string, status = "published") => ({ _id: id, content: texto, status, createdAt: new Date().toISOString(), platforms: [{ platform: "instagram", accountId: ZC, status: status === "published" ? "published" : "pending" }] });
+
+  it("Zernio lo acepta pero aún no ha salido: «en_zernio» con su id, y publicar otra vez no lo reenvía", async () => {
+    crear = () => g(201, { post: { _id: "PEND", status: "pending", platforms: [{ platform: "instagram", status: "pending" }] } });
+    const id = await unFijado();
+    const r = await publicarIds([id]);
+    expect(r.fijados[0]).toMatchObject({ estado: "en_zernio", zernio_post_id: "PEND" });
+    await publicarIds([id]);
+    expect(envios()).toHaveLength(1);
+  });
+
+  it("sin respuesta (5xx) tras enviar: «dudoso»; al volver a publicar lo busca antes y, si está, no lo reenvía", async () => {
+    crear = () => g(500, {});
+    const id = await unFijado("Frase dudosa");
+    expect((await publicarIds([id])).fijados[0].estado).toBe("dudoso");
+    posts = [enZernio("PHALLADO", "Frase dudosa")];
+    const r = await publicarIds([id]);
+    expect(r.fijados[0]).toMatchObject({ estado: "publicada", zernio_post_id: "PHALLADO" });
+    expect(envios()).toHaveLength(1);
+  });
+
+  it("dudoso y Zernio no deja comprobarlo: sigue dudoso y no se reenvía", async () => {
+    crear = () => g(500, {});
+    const id = await unFijado();
+    await publicarIds([id]);
+    lista = () => g(500, {});
+    expect((await publicarIds([id])).fijados[0].estado).toBe("dudoso");
+    expect(envios()).toHaveLength(1);
+  });
+
+  it("un 409 (ya estaba) cuenta como hecho: busca su post y queda publicado, no «Falló»", async () => {
+    crear = () => g(409, { error: "duplicate" });
+    const id = await unFijado("Ya estaba");
+    posts = [enZernio("P409", "Ya estaba")];
+    const r = await publicarIds([id]);
+    expect(r.fijados[0]).toMatchObject({ estado: "publicada", zernio_post_id: "P409" });
+  });
+
+  it("regla 30–45 min: con una subida a la cuenta hace 10 min, el fijado se programa 31–45 min después de ella", async () => {
+    const hace10 = new Date(Date.now() - 10 * 60_000).toISOString();
+    const { version } = crearVersion(db, datos, { marca_id, persona_id });
+    db.prepare("INSERT INTO publicacion (id, marca_id, persona_id, version_id, cuenta_social_id, tipo, estado, publicada_en, creado_en, actualizado_en) VALUES ('PUB1', ?, ?, ?, ?, 'trial', 'publicada', ?, ?, ?)").run(
+      marca_id, persona_id, version, cuenta, hace10, hace10, hace10,
+    );
+    crear = () => g(201, { post: { _id: "PPROG", status: "scheduled", platforms: [{ platform: "instagram", status: "pending" }] } });
+    const id = await unFijado();
+    const r = await publicarIds([id]);
+    expect(r.fijados[0].estado).toBe("en_zernio");
+    const hora = (envios()[0].cuerpo as { scheduledFor?: string }).scheduledFor!;
+    expect(Date.parse(hora) - Date.parse(hace10)).toBeGreaterThanOrEqual(31 * 60_000);
+    expect(Date.parse(hora) - Date.parse(hace10)).toBeLessThanOrEqual(46 * 60_000);
+    expect(fila(id).publicada_en).toBe(hora);
+  });
+
+  it("un fijado recién publicado cuenta para la regla de 30 min de las demás publicaciones", async () => {
+    const id = await unFijado();
+    await publicarIds([id]);
+    expect(fila(id).estado).toBe("publicada");
+    const { version } = crearVersion(db, datos, { marca_id, persona_id });
+    expect(() => prepararPublicacion(db, marca_id, { version_id: version, cuenta_social_id: cuenta, tipo: "trial" })).toThrow(/menos de 30 minutos/);
+  });
+
+  it("al abrir Fijados se mira en Zernio (solo GET) cada «en_zernio»: si ya salió, queda publicado", async () => {
+    crear = () => g(201, { post: { _id: "PEND2", status: "pending", platforms: [{ platform: "instagram", status: "pending" }] } });
+    const id = await unFijado();
+    await publicarIds([id]);
+    porId.PEND2 = { _id: "PEND2", status: "published", publishedAt: "2026-12-17T10:00:00.000Z", platforms: [{ platform: "instagram", status: "published" }] };
+    const lista = await (await fijados.GET(peticion("GET", "/api/fijados", { cookie }))).json();
+    expect(lista.fijados.find((x: { id: string }) => x.id === id)).toMatchObject({ estado: "publicada", zernio_post_id: "PEND2" });
+    expect(envios()).toHaveLength(1);
   });
 });

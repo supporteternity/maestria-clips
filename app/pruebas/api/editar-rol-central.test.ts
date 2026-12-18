@@ -94,7 +94,7 @@ describe("modo central: rol en las rutas de edición", () => {
     }
   });
 
-  it("la clave de CLI de un usuario tampoco edita: vale el rol guardado de su persona en el cliente", async () => {
+  it("la clave de CLI de un usuario tampoco edita: en modo central las claves mclips_ no valen (S1-3, 401)", async () => {
     await entrarComo(ANA); // deja en este equipo la sesión de ANA con su rol (usuario) en Hugo
     const clip = clipDe(ANA.id);
     const { clave } = crearClaveCli(db, { persona_id: ANA.id, marca_id: ID_HUGO }, "cli de ana");
@@ -104,6 +104,6 @@ describe("modo central: rol en las rutas de edición", () => {
         headers: { authorization: `Bearer ${clave}`, "x-mclips-quien": "claude_cli", "content-type": "application/json" },
         body: JSON.stringify(cuerpo),
       });
-    for (const [nombre, llamar] of llamadas(clip, conClave)) expect((await llamar()).status, nombre).toBe(403);
+    for (const [nombre, llamar] of llamadas(clip, conClave)) expect((await llamar()).status, nombre).toBe(401);
   });
 });

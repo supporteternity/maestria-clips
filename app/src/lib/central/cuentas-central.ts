@@ -264,13 +264,13 @@ export async function cambiarCuentaCentral(
       });
     }
     const u = datos.ubicacion_id;
-    if (u !== null && !existeUbicacion(db, u)) {
+    if (u !== null && !existeUbicacion(db, u, cliente)) {
       throw new ErrorApiLocal("datos_invalidos", "Elige una ubicación que exista, o null para usar la de la marca.", 400, {
         mensaje_en: "Choose a location that exists, or null to use the brand's one.",
         campo: "ubicacion_id",
       });
     }
-    cambios.ubicacion = u === null ? null : db.prepare("SELECT id, ciudad, estado, pais, codigo, latitud, longitud FROM ubicacion WHERE id = ?").get(u);
+    cambios.ubicacion = u === null ? null : db.prepare("SELECT id, ciudad, estado, pais, codigo, latitud, longitud FROM ubicacion WHERE id = ? AND marca_id = ?").get(u, cliente);
   }
   if (!Object.keys(cambios).length) throw new ErrorApiLocal("datos_invalidos", "No hay nada que cambiar.", 400, { mensaje_en: "There is nothing to change." });
   const filas = await consulta<unknown>(crearClienteCentral(token).from("cuenta_social").update(cambios).eq("id", id).eq("cliente_id", cliente).select("id"));

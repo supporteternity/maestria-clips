@@ -81,9 +81,12 @@ export function crearManejador(o: { env: Entorno; fetch?: typeof fetch }): (req:
     const cliente = typeof d.cliente === 'string' ? d.cliente.trim() : '';
     const rol = typeof d.rol === 'string' ? d.rol : '';
     const app = urlHttp(d.app);
-    const servidor = d.servidor === undefined || d.servidor === null ? urlHttp(base) : urlHttp(d.servidor);
-    if (!EMAIL.test(email) || !cliente || !ROLES.includes(rol) || !app || !servidor) {
-      return fallo('datos_invalidos', 'Faltan el email, el cliente, el rol, la app o el servidor, o no son válidos.', 400);
+    // S2-8: el servidor del enlace nunca sale del cuerpo (un admin podría mandar un email oficial hacia su propio
+    // Supabase). MCLIPS_URL_PUBLICA solo para el local, donde SUPABASE_URL es la dirección interna de Docker.
+    const servidor = urlHttp(o.env.MCLIPS_URL_PUBLICA || base);
+    if (!servidor) return fallo('config', 'La URL del servidor no es válida.', 500);
+    if (!EMAIL.test(email) || !cliente || !ROLES.includes(rol) || !app) {
+      return fallo('datos_invalidos', 'Faltan el email, el cliente, el rol o la app, o no son válidos.', 400);
     }
 
     // La clave pública que lleva el enlace: la anon del proyecto o, si no está, la apikey de quien llama. Nunca la de servicio.

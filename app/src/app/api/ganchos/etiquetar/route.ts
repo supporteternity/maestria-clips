@@ -4,7 +4,7 @@
 import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, conSesion } from "@/lib/api";
 import { colaDeLaApp } from "@/lib/trabajos";
-import { prepararEtiquetado } from "@/lib/ganchos";
+import { exigirSinEtiquetado, prepararEtiquetado } from "@/lib/ganchos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 export const POST = conSesion("gancho.etiquetar", async (_req, ctx) => {
   exigirEditar(ctx);
   const { entrada, videos, llamadas } = await prepararEtiquetado(ctx.db, ctx.marca_id);
+  exigirSinEtiquetado(ctx.db, ctx.marca_id); // D3-5: otro POST pudo encolar durante el await de arriba
   const t = colaDeLaApp(ctx.db).encolar({ marca_id: ctx.marca_id, persona_id: ctx.persona_id, tipo: "ganchos", entrada });
   return ok({ trabajo_id: t.id, videos, llamadas }, 202);
 });

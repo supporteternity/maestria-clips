@@ -16,7 +16,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vites
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { prepararApp, peticion, params } from "../ayuda";
 import { crearVersion, entrarComo } from "../central-fixtura";
-import { correosPara, enlaceDelBuzon, URL_CENTRAL, ANON, HUGO, CRIS, CUENTA_MATEO, CUENTA_LUCIA, CUENTA_OFICIAL, PUB_MATEO, PUB_LUCIA, PUB_ANA, CONTRASENA, SEMILLA, servicio, como, nuevoEquipo, en, type Equipo, type Persona } from "./ayuda-central";
+import { correosPara, enlaceDelBuzon, URL_CENTRAL, ANON, HUGO, CRIS, CUENTA_MATEO, CUENTA_LUCIA, CUENTA_OFICIAL, PUB_MATEO, PUB_LUCIA, PUB_ANA, CONTRASENA, SEMILLA, servicio, como, nuevoEquipo, en, type Equipo, type Persona, atenderTodos, confirmarEnZernio } from "./ayuda-central";
 import { vaciarBandeja } from "@/lib/central/bandeja";
 import { atenderEncargos } from "@/lib/central/encargos";
 import { tokenCentralDe } from "@/lib/central/sesion-central";
@@ -322,10 +322,11 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       expect((await (await como(LUIS.email)).rpc("invitar", { email: correo("admin"), cliente: HUGO, rol: "admin" })).error?.code).toBe("42501");
       expect((await (await como(COORD.email)).rpc("invitar", { email: correo("dir3"), cliente: HUGO, rol: "director" })).error?.code).toBe("42501");
       if (!emailEnviado) {
-        // Sin la función `invitar` servida no sale el email: la invitación queda guardada y «Pide acceso» con ese email
-        // entra al momento (sin código: no es a ciegas, ya está invitado).
+        // Sin la función `invitar` servida no sale el email: la invitación queda guardada y «Pide acceso» con ese email y el
+        // enlace del cliente entra al momento (S2-4: sin código, «sin_enlace», como cualquier email).
+        const codigo = (await (await como(COORD.email)).rpc("enlace_pedir_acceso", { cliente: HUGO })).data as string;
         await en(eqNuevo, async () => {
-          const r = await solicitudesRuta.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Clipper B9", email: nuevoClipper.email, contrasena: CONTRASENA } }));
+          const r = await solicitudesRuta.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Clipper B9", email: nuevoClipper.email, contrasena: CONTRASENA, codigo } }));
           expect(await json(r)).toEqual({ estado: "activa" });
         });
       } else {
@@ -446,7 +447,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       expect(a.status).toBe(200);
       expect((await json(a)).encargos).toBe(5);
       const token = await tokenDe(eqMateo, mateo);
-      expect(await en(eqMateo, () => atenderEncargos(eqMateo.db, token))).toBe(5);
+      expect(await en(eqMateo, () => atenderTodos(eqMateo.db, token))).toBe(5);
       await en(eqMateo, () => vaciarBandeja(eqMateo.db, token));
       expect(fallidas(eqMateo)).toEqual([]);
       const { data } = await sb.from("encargo").select("estado, resultado").eq("datos->>envio_id", envioAprobado);
@@ -458,6 +459,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       const yaPublicados = hechos.filter((x) => (x.resultado as { estado: string }).estado === "publicada");
       expect(yaPublicados, JSON.stringify(data)).toHaveLength(1);
       pubEncargo = (yaPublicados[0].resultado as { publicacion_id: string }).publicacion_id;
+      await confirmarEnZernio([pubEncargo]);
       const { data: pub } = await (await como(NAVARRO.email)).from("publicacion").select("persona_id, cliente_id, cuenta_social_id, tipo, estado").eq("id", pubEncargo).single();
       expect(pub).toEqual({ persona_id: MATEO.id, cliente_id: HUGO, cuenta_social_id: CUENTA_MATEO, tipo: "trial", estado: "publicada" });
     });
@@ -484,7 +486,8 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       await en(eqMateo, async () => vaciarBandeja(eqMateo.db, await tokenDe(eqMateo, mateo)));
       expect(fallidas(eqMateo)).toEqual([]);
       const { data } = await sb.from("publicacion").select("persona_id, cuenta_social_id, estado").eq("id", publicada!.id as string).single();
-      expect(data).toEqual({ persona_id: MATEO.id, cuenta_social_id: tiktok, estado: "publicada" });
+      expect(data).toEqual({ persona_id: MATEO.id, cuenta_social_id: tiktok, estado: "pendiente" });
+      await confirmarEnZernio([publicada!.id as string]);
     });
 
     it("3.4 · el mismo vídeo en una cuenta compartida antes de 4 días se impide, aunque lo subiera otro equipo", async () => {
@@ -497,6 +500,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       limpiar.publicaciones.push(deLucia.publicada!.id as string);
       await en(eqLucia, async () => vaciarBandeja(eqLucia.db, await tokenDe(eqLucia, lucia)));
       expect(fallidas(eqLucia)).toEqual([]);
+      await confirmarEnZernio([deLucia.publicada!.id as string]);
       // En el Mac de mateo no hay nada de lucía: solo el central sabe que ese vídeo ya está en la cuenta.
       expect(eqMateo.db.prepare("SELECT COUNT(*) AS n FROM publicacion WHERE cuenta_social_id = ?").get(CUENTA_OFICIAL)).toEqual({ n: 0 });
       await sincronizarCuentas(eqMateo.db, await tokenDe(eqMateo, mateo), HUGO);
@@ -537,6 +541,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       limpiar.publicaciones.push(publicada!.id as string);
       await en(eqMateo, async () => vaciarBandeja(eqMateo.db, await tokenDe(eqMateo, mateo)));
       expect(fallidas(eqMateo)).toEqual([]);
+      await confirmarEnZernio([publicada!.id as string]);
     });
   });
 

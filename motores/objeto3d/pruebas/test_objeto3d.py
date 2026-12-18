@@ -42,6 +42,18 @@ def test_sin_blender_da_un_error_claro(tmp_path):
     assert r["error"]["codigo"] == "falta_blender" and "Blender" in r["error"]["mensaje"]
 
 
+def test_un_blender_que_tarda_demasiado_da_blender_fallido(tmp_path):
+    """M5-4: el TimeoutExpired de Blender salía como error interno."""
+    hace_falta("ffmpeg")
+    lento = tmp_path / "blender-lento"
+    lento.write_text("#!/bin/sh\nexec sleep 30\n", encoding="utf-8")
+    lento.chmod(0o755)
+    r = correr(tmp_path, {"objeto": "trofeo", "acento": "#1F7AF5"},
+               {"MCLIPS_BLENDER": str(lento), "MCLIPS_BLENDER_TIMEOUT_S": "1"})
+    assert r["error"]["codigo"] == "blender_fallido", r["error"]
+    assert "tardó" in r["error"]["detalle"]
+
+
 @pytest.mark.skipif(not Path(BLENDER).exists(), reason="sin Blender en este equipo")
 def test_hace_un_webm_con_alfa(tmp_path):
     hace_falta("ffmpeg", "ffprobe")

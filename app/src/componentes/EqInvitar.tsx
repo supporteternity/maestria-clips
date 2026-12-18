@@ -10,6 +10,7 @@ import { quienPuedeInvitar } from "@/lib/permisos";
 import type { Rol } from "@/lib/central/tipos";
 import type { ClienteMio } from "@/lib/central/clientes";
 import { useIdioma } from "./Idioma";
+import { useVentanaModal } from "./useVentanaModal";
 
 /** Nombre del rol en el idioma de la interfaz. */
 export function claveRol(rol: Rol): ClaveTexto {
@@ -19,12 +20,13 @@ export function claveRol(rol: Rol): ClaveTexto {
 /** Ventana de F2 (clases .capa y .ventana de la app): se cierra con Escape, ✕ o el fondo; el foco va a ✕ al abrir. */
 export function VentanaF2({ titulo, icono: Icono, alCerrar, children }: { titulo: string; icono: LucideIcon; alCerrar: () => void; children: React.ReactNode }) {
   const { t } = useIdioma();
+  const modal = useVentanaModal<HTMLDivElement>(alCerrar);
   const cerrar = useRef<HTMLButtonElement>(null);
   useEffect(() => cerrar.current?.focus(), []);
   // En un portal: el vidrio (backdrop-filter) de una tarjeta encerraría la capa «fixed» dentro de ella.
   return createPortal(
     <div className="capa" onClick={(e) => e.target === e.currentTarget && alCerrar()}>
-      <div className="ventana" role="dialog" aria-modal="true" aria-labelledby="f2-ventana-titulo" onKeyDown={(e) => e.key === "Escape" && alCerrar()}>
+      <div ref={modal} className="ventana" role="dialog" aria-modal="true" aria-labelledby="f2-ventana-titulo">
         <h2 id="f2-ventana-titulo">
           <Icono aria-hidden="true" />
           {titulo}

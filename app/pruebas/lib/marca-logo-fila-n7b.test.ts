@@ -31,3 +31,15 @@ describe("FilaLogo", () => {
     expect(html).not.toContain("<button");
   });
 });
+
+describe("U6-5 · el fallo al subir el logo sale en el idioma de la interfaz", () => {
+  it("pasa por traducirError (como GMusicaMarca), no enseña el mensaje en español tal cual", async () => {
+    const fs = await import("node:fs");
+    const ruta = await import("node:path");
+    const s = fs.readFileSync(ruta.resolve(__dirname, "../../src/componentes/GMarca.tsx"), "utf8");
+    const logo = s.slice(s.indexOf("function Logo()"), s.indexOf("function Logo()") + 2500);
+    expect(logo).toContain("traducirError(r.error, idioma).mensaje");
+    // (quitar va por llamar(), que ya traduce; la subida usa fetch con FormData y no pasaba por ahí)
+    expect(logo).not.toMatch(/!r\.error \? t\("app\.error_red"\) : r\.error\.mensaje\)/);
+  });
+});

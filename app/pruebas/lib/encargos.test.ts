@@ -154,6 +154,49 @@ describe("atenderEncargos · publicar", () => {
     expect(p.publicada_en).toBe(dentro.toISOString());
   });
 
+  // P4-1 (auditoría 17-dic): una hora futura (o «ya») que choca con la regla de 30 min se reprograma en vez de fallar.
+  it("la mezcla E1 sin hora, E2 futura que choca y E3 lejos: el lote va por hora y E2 se reprograma (P4-1)", async () => {
+    const vs = [crearVersion(db, datos, ids).version, crearVersion(db, datos, ids).version, crearVersion(db, datos, ids).version];
+    const dentro = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+    const antes2 = dentro(15);
+    const hora3 = dentro(180);
+    // Llegan desordenados: el lote se ordena por programada_para (sin hora, primero).
+    const e3 = encargo("publicar", { version_id: vs[2], cuenta_social_id: cuenta, tipo: "trial", programada_para: hora3 });
+    const e2 = encargo("publicar", { version_id: vs[1], cuenta_social_id: cuenta, tipo: "trial", programada_para: antes2 });
+    const e1 = encargo("publicar", { version_id: vs[0], cuenta_social_id: cuenta, tipo: "trial" });
+    expect(await atenderEncargos(db, token)).toBe(3);
+    for (const id of [e1, e2, e3]) expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("hecho");
+    const r = (id: string) => enCentral(id).resultado as { publicacion_id: string; reprogramada?: { antes: string | null; despues: string } };
+    expect(r(e1).reprogramada).toBeUndefined();
+    expect(r(e3).reprogramada).toBeUndefined();
+    expect(r(e2).reprogramada?.antes).toBe(antes2);
+    const hora = (id: string) => {
+      const f = db.prepare("SELECT COALESCE(publicada_en, creado_en) AS t FROM publicacion WHERE id = ?").get(r(id).publicacion_id) as { t: string };
+      return Date.parse(f.t);
+    };
+    expect(hora(e2) - hora(e1)).toBeGreaterThanOrEqual(31 * 60_000);
+    expect(hora(e3)).toBe(Date.parse(hora3));
+  });
+
+  it("una subida de otro equipo en el central (externa) hace reprogramar un encargo sin hora (P4-1)", async () => {
+    const { version } = crearVersion(db, datos, ids);
+    const hace5 = new Date(Date.now() - 5 * 60_000).toISOString();
+    const original = doble.clienteCon.bind(doble);
+    doble.clienteCon = (t) => {
+      const c = original(t) as unknown as { rpc: (n: string, ...r: unknown[]) => Promise<unknown> };
+      const rpc = c.rpc;
+      c.rpc = (n, ...r) =>
+        n === "publicaciones_de_cuenta_con_feed" ? Promise.resolve({ data: [{ id: "EXTERNA", huella_dhash: null, tipo: "trial", publicada_en: hace5, al_feed_en: null }], error: null }) : rpc(n, ...r);
+      return c as unknown as ReturnType<typeof original>;
+    };
+    const id = encargo("publicar", { version_id: version, cuenta_social_id: cuenta, tipo: "trial" });
+    await atenderEncargos(db, token);
+    expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("hecho");
+    const rp = (enCentral(id).resultado as { reprogramada?: { antes: string | null; despues: string } }).reprogramada;
+    expect(rp?.antes).toBeNull();
+    expect(Date.parse(rp!.despues) - Date.parse(hace5)).toBeGreaterThanOrEqual(31 * 60_000);
+  });
+
   it("un token de otra persona no sirve para los de esta (el central decide por el JWT)", async () => {
     encargo("publicar", { version_id: "x", cuenta_social_id: cuenta });
     expect(await atenderEncargos(db, jwtDePrueba("otra", Math.floor(Date.now() / 1000) + 3600))).toBe(0);
@@ -226,6 +269,55 @@ describe("atenderEncargos · publicar una versión de otro equipo por Drive (3.2
   }, 60_000);
 });
 
+// S1-1 (auditoría 17-dic): por este camino solo enlaces de archivo de Drive (nunca yt-dlp ni la red local) y, si el envío
+// trae la huella de la versión, lo bajado tiene que parecerse (si no, otra persona podría cambiar el vídeo tras aprobarlo).
+describe("atenderEncargos · cuenta compartida: solo Drive y la huella aprobada (S1-1)", () => {
+  const ARCHIVO = "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view?usp=sharing";
+  const OTRO = "https://drive.google.com/file/d/2ZyXwVuTsRqPoNmLkJiHgFe/view?usp=sharing";
+  const VERSION = "01JVERSIONDEOTROCLIPPER000";
+  const descargas = () => (db.prepare("SELECT COUNT(*) AS n FROM trabajo WHERE tipo = 'descargar'").get() as { n: number }).n;
+
+  it("un enlace que no es de un archivo de Drive (YouTube, una web, la red local) falla con drive_no_archivo sin descargar", async () => {
+    for (const enlace of ["https://www.youtube.com/watch?v=abc", "http://192.168.1.1/video.mp4", "https://drive.google.com.evil.com/file/d/abc/view"]) {
+      const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: enlace });
+      await atenderEncargos(db, token);
+      expect(enCentral(id).estado, enlace).toBe("fallido");
+      expect((enCentral(id).resultado as { codigo: string }).codigo, enlace).toBe("drive_no_archivo");
+    }
+    expect(descargas()).toBe(0);
+  });
+
+  it("con la huella del envío (huellas_version) que no coincide con lo bajado: huella_distinta y no crea la versión", async () => {
+    doble.poner("envio_revision", { id: "ENVIO1", cliente_id: ID_HUGO, huellas_version: { [VERSION]: JSON.stringify(Array(16).fill("0")) } });
+    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, envio_id: "ENVIO1" });
+    await atenderEncargos(db, token);
+    expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("fallido");
+    expect((enCentral(id).resultado as { codigo: string }).codigo).toBe("huella_distinta");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM version WHERE id = ?").get(VERSION)).toEqual({ n: 0 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM publicacion").get()).toEqual({ n: 0 });
+  }, 60_000);
+
+  it("la huella también puede venir en el encargo (datos.huella_dhash); si no se pudo calcular la de lo bajado, tampoco pasa", async () => {
+    // En simulación el vídeo bajado no da huella: con una huella esperada, eso basta para no publicarlo.
+    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, huella_dhash: JSON.stringify(Array(16).fill("f")) });
+    await atenderEncargos(db, token);
+    expect((enCentral(id).resultado as { codigo: string }).codigo).toBe("huella_distinta");
+  }, 60_000);
+
+  it("si el central aún no tiene huellas_version (42703), sigue solo con la restricción de Drive", async () => {
+    const original = doble.clienteCon.bind(doble);
+    doble.clienteCon = (t) => {
+      const c = original(t) as unknown as { from: (n: string) => unknown };
+      const from = c.from;
+      c.from = (n: string) => (n === "envio_revision" ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: "42703", message: "column envio_revision.huellas_version does not exist" } }) }) }) } : from(n));
+      return c as unknown as ReturnType<typeof original>;
+    };
+    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, envio_id: "ENVIO3" });
+    await atenderEncargos(db, token);
+    expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("hecho");
+  }, 60_000);
+});
+
 describe("horaLibreParaEncargo", () => {
   const ahora = new Date("2026-12-15T12:00:20.000Z");
   const subida = (iso: string, estado = "publicada") =>
@@ -241,6 +333,13 @@ describe("horaLibreParaEncargo", () => {
     subida("2026-12-15T11:50:00.000Z");
     expect(horaLibreParaEncargo(db, cuenta, ahora, () => 0).toISOString()).toBe("2026-12-15T12:21:00.000Z");
     expect(horaLibreParaEncargo(db, cuenta, ahora, () => 1).toISOString()).toBe("2026-12-15T12:35:00.000Z");
+  });
+
+  it("con `desde` en el futuro empieza ahí, y salta también las externas del central", () => {
+    const desde = new Date("2026-12-15T13:00:00.000Z");
+    expect(horaLibreParaEncargo(db, cuenta, ahora, () => 0, { desde }).toISOString()).toBe("2026-12-15T13:00:00.000Z");
+    const externas = [{ id: "EXT", huella_dhash: null, tipo: "trial", publicada_en: "2026-12-15T12:50:00.000Z" }];
+    expect(horaLibreParaEncargo(db, cuenta, ahora, () => 0, { desde, externas }).toISOString()).toBe("2026-12-15T13:21:00.000Z");
   });
 
   it("salta también las pendientes programadas detrás; las fallidas no cuentan", () => {

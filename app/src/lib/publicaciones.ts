@@ -12,7 +12,7 @@ import { leerSecreto, simulando } from "./conexiones";
 import { registrarError } from "./registro";
 import { nuevoId } from "./ulid";
 import { ahoraIso, fechaHoraLocal } from "./fechas";
-import { crearClienteZernio, horaPublicacion, type ResultadoPublicacion } from "@/integraciones/zernio/cliente";
+import { crearClienteZernio, horaPublicacion, type PostZernio, type ResultadoPublicacion } from "@/integraciones/zernio/cliente";
 import { seguirPublicacion } from "./estado-publicacion";
 import { traducirErrorZernio } from "./errores-zernio";
 import { ErrorIntegracion, type Fetch } from "@/integraciones/comun/http";
@@ -293,10 +293,11 @@ export function exigirClaveZernio(db: Database.Database, marca_id: string, simul
  */
 export async function publicarImagenSuelta(
   zernio: ReturnType<typeof crearClienteZernio>,
-  p: { cuentaId: string; texto: string; nombre: string; datos: Buffer; claveIdempotencia: string },
+  p: { cuentaId: string; texto: string; nombre: string; datos: Buffer; claveIdempotencia: string; programadaPara?: string; alSubir?: () => void },
 ): Promise<ResultadoPublicacion> {
   const url = await zernio.subirImagen({ nombre: p.nombre, tipo: "image/jpeg", datos: p.datos });
-  return zernio.crearPublicacion({ cuentaId: p.cuentaId, texto: p.texto, imagenes: [url], trial: null, claveIdempotencia: p.claveIdempotencia });
+  p.alSubir?.(); // P4-3: desde aquí, un fallo sin respuesta deja el envío en duda (no se sabe si llegó)
+  return zernio.crearPublicacion({ cuentaId: p.cuentaId, texto: p.texto, imagenes: [url], trial: null, claveIdempotencia: p.claveIdempotencia, programadaPara: p.programadaPara });
 }
 
 /** Valida el pedido, las reglas, el archivo y que esté la clave de Zernio. No escribe nada. */
@@ -312,8 +313,8 @@ export function prepararPublicacion(
   const reintentar_id = texto(cuerpo.reintentar_id) ?? null;
   if (reintentar_id) {
     const previa = db
-      .prepare("SELECT version_id, carrusel_id, cuenta_social_id, tipo, estado, zernio_post_id, error_id FROM publicacion WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL")
-      .get(reintentar_id, marca_id) as { version_id: string | null; carrusel_id: string | null; cuenta_social_id: string; tipo: string; estado: string; zernio_post_id: string | null; error_id: string | null } | undefined;
+      .prepare("SELECT version_id, carrusel_id, cuenta_social_id, tipo, estado, zernio_post_id, error_id, publicada_en FROM publicacion WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL")
+      .get(reintentar_id, marca_id) as { version_id: string | null; carrusel_id: string | null; cuenta_social_id: string; tipo: string; estado: string; zernio_post_id: string | null; error_id: string | null; publicada_en: string | null } | undefined;
     if (!previa) throw new ErrorApiLocal("no_encontrado", "No existe esa publicación.", 404, { mensaje_en: "That post does not exist." });
     if (!reintentable(previa)) {
       throw new ErrorApiLocal("no_reintentable", "Solo se pueden reintentar las publicaciones fallidas o las que quedaron dudosas.", 409, {
@@ -323,6 +324,9 @@ export function prepararPublicacion(
     if (enVuelo.has(reintentar_id)) throw new ErrorApiLocal("en_envio", "Esa publicación se está enviando ahora mismo. Espera a que termine.", 409, { mensaje_en: EN_ENVIO_EN });
     // Un reintento repite exactamente lo que se intentó.
     cuerpo = { ...cuerpo, version_id: previa.version_id, carrusel_id: previa.carrusel_id, cuenta_social_id: previa.cuenta_social_id, tipo: previa.tipo };
+    // P4-2: una dudosa programada (pendiente con su hora, aún por llegar) se reintenta para esa hora, no para ya.
+    const hora = previa.estado === "pendiente" && previa.publicada_en ? Date.parse(previa.publicada_en) : NaN;
+    if (cuerpo.programada_para === undefined && hora > ahora.getTime()) cuerpo.programada_para = previa.publicada_en;
   }
   const version_id = texto(cuerpo.version_id);
   const carrusel_id = texto(cuerpo.carrusel_id);
@@ -492,9 +496,8 @@ function bitsDistintos(a: bigint, b: bigint): number {
   return n;
 }
 
-/** ¿Son el mismo vídeo? Media de bits distintos de la huella ≤ 8. Las huellas ilegibles o de fotogramas lisos no sirven para decidir. */
-export function huellasParecidas(a: string | null, b: string | null): boolean {
-  if (!a || !b) return false;
+/** La comparación de siempre, con BigInt: solo para huellas que no son una lista de hashes hexadecimales de hasta 64 bits. */
+function huellasParecidasLenta(a: string, b: string): boolean {
   try {
     const x = (JSON.parse(a) as string[]).map((h) => BigInt("0x" + h));
     const y = (JSON.parse(b) as string[]).map((h) => BigInt("0x" + h));
@@ -505,6 +508,56 @@ export function huellasParecidas(a: string | null, b: string | null): boolean {
   } catch {
     return a === b; // no es una huella legible: solo vale si es exactamente la misma cadena
   }
+}
+
+const popcount32 = (v: number) => {
+  v -= (v >>> 1) & 0x55555555;
+  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+  return (((v + (v >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+};
+
+// T8-2: cada huella se lee una sola vez (pares de 32 bits); agruparGanadores la compara con cientos de publicaciones.
+// shortcut: la caché se vacía entera al pasar de 10 000 huellas; basta para una pasada de ganadores.
+const huellasLeidas = new Map<string, Uint32Array | null>();
+function leerHuella(h: string): Uint32Array | null {
+  const ya = huellasLeidas.get(h);
+  if (ya !== undefined) return ya;
+  let leida: Uint32Array | null = null; // null: no es una lista de hashes de hasta 16 cifras → camino lento
+  try {
+    const lista = JSON.parse(h) as unknown;
+    if (Array.isArray(lista) && lista.every((x) => typeof x === "string" && /^[0-9a-fA-F]{1,16}$/.test(x))) {
+      leida = new Uint32Array(lista.length * 2);
+      (lista as string[]).forEach((x, i) => {
+        const p = x.padStart(16, "0");
+        leida![2 * i] = parseInt(p.slice(0, 8), 16);
+        leida![2 * i + 1] = parseInt(p.slice(8), 16);
+      });
+    }
+  } catch {
+    leida = null;
+  }
+  if (huellasLeidas.size >= 10_000) huellasLeidas.clear();
+  huellasLeidas.set(h, leida);
+  return leida;
+}
+
+/** ¿Son el mismo vídeo? Media de bits distintos de la huella ≤ 8. Las huellas ilegibles o de fotogramas lisos no sirven para decidir. */
+export function huellasParecidas(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  const x = leerHuella(a);
+  const y = leerHuella(b);
+  if (!x || !y) return huellasParecidasLenta(a, b);
+  if (!x.length || x.length !== y.length) return false;
+  const lisa = (h: Uint32Array) => {
+    for (let i = 0; i < h.length; i += 2) {
+      if ((h[i] === 0 && h[i + 1] === 0) || (h[i] === 0xffffffff && h[i + 1] === 0xffffffff)) return true;
+    }
+    return false;
+  };
+  if (lisa(x) || lisa(y)) return false;
+  let distintos = 0;
+  for (let i = 0; i < x.length; i++) distintos += popcount32((x[i] ^ y[i]) >>> 0);
+  return distintos / (x.length / 2) <= UMBRAL_DHASH;
 }
 
 /** Regla 41: `en_envio` en inglés (vista previa y confirmar dicen lo mismo). */
@@ -542,9 +595,13 @@ function comprobarReglas(
     .prepare(
       `SELECT p.id, p.version_id, CASE WHEN p.carrusel_id IS NOT NULL THEN 'carrusel' ELSE p.tipo END AS tipo, COALESCE(p.publicada_en, p.creado_en) AS cuando, v.huella_dhash AS huella, p.al_feed_en AS al_feed
          FROM publicacion p LEFT JOIN version v ON v.id = p.version_id
-        WHERE p.cuenta_social_id = ? AND p.estado IN ('pendiente','publicada') AND p.eliminado_en IS NULL`,
+        WHERE p.cuenta_social_id = ? AND p.estado IN ('pendiente','publicada') AND p.eliminado_en IS NULL
+       UNION ALL
+       -- P4-3: los fijados enviados también son subidas a la cuenta (no tienen fila en publicacion).
+       SELECT f.id, NULL, 'fijado', COALESCE(f.publicada_en, f.actualizado_en), NULL, NULL
+         FROM fijado f WHERE f.cuenta_social_id = ? AND f.estado IN ('en_zernio','dudoso','publicada') AND f.eliminado_en IS NULL`,
     )
-    .all(a.cuenta.id) as { id: string; version_id: string | null; tipo: string; cuando: string; huella: string | null; al_feed?: string | null }[];
+    .all(a.cuenta.id, a.cuenta.id) as { id: string; version_id: string | null; tipo: string; cuando: string; huella: string | null; al_feed?: string | null }[];
   // V2-FR-026: más lo que el central sabe de esa cuenta (otros clippers y equipos), sin contar dos veces lo que ya está aquí.
   const locales = new Set(todas.map((p) => p.id));
   for (const e of a.externas ?? []) {
@@ -760,6 +817,15 @@ async function publicarEnZernio(
     if (p.ubicacion) archivo = await copiaConUbicacion(db, ids, id, p);
     const zernio = crearClienteZernio({ clave: () => leerSecreto(db, ids.marca_id, "zernio"), simular, fetch: opciones.fetch });
 
+    /** El post ya estaba en Zernio (reintento o 409): programado y aún sin salir → pendiente con su hora e id; si no, publicada. */
+    const guardarHallada = (hallada: PostZernio): PublicacionHecha => {
+      const programada = !!p.pedido.programada_para && hallada.status !== "published";
+      const estado = programada ? "pendiente" : "publicada";
+      const cuando = programada ? p.pedido.programada_para : (horaPublicacion(hallada) ?? ahoraIso());
+      db.prepare("UPDATE publicacion SET estado = ?, zernio_post_id = ?, publicada_en = ?, error_id = NULL, actualizado_en = ? WHERE id = ?").run(estado, hallada._id, cuando, ahoraIso(), id);
+      return { id, estado, tipo: p.pedido.tipo, version_id: p.pedido.version_id, carrusel_id: p.pedido.carrusel_id, cuenta_social_id: p.pedido.cuenta_social_id, zernio_post_id: hallada._id, url: hallada.platforms?.find((x) => x.platformPostUrl)?.platformPostUrl ?? null, publicada_en: cuando, avisos: [], avisos_en: [] };
+    };
+
     if (reintento) {
       // FR-028b: antes de volver a enviar, comprobar que Zernio no la tiene ya. Si no se puede comprobar, NO se reenvía.
       let hallada;
@@ -777,11 +843,7 @@ async function publicarEnZernio(
           mensaje_en: "I could not check in Zernio whether it was already published. I won't resend it so it is not duplicated: try again in a few minutes.",
         });
       }
-      if (hallada) {
-        const cuando = horaPublicacion(hallada) ?? ahoraIso();
-        db.prepare("UPDATE publicacion SET estado = 'publicada', zernio_post_id = ?, publicada_en = ?, error_id = NULL, actualizado_en = ? WHERE id = ?").run(hallada._id, cuando, ahoraIso(), id);
-        return { id, estado: "publicada", tipo: p.pedido.tipo, version_id: p.pedido.version_id, carrusel_id: p.pedido.carrusel_id, cuenta_social_id: p.pedido.cuenta_social_id, zernio_post_id: hallada._id, url: hallada.platforms?.find((x) => x.platformPostUrl)?.platformPostUrl ?? null, publicada_en: cuando, avisos: [], avisos_en: [] };
-      }
+      if (hallada) return guardarHallada(hallada);
       volverAComprobarReglas(db, p, opciones.externas);
       // actualizado_en = el último envío: desde ahí cuentan los plazos de resolverDudosas.
       db.prepare("UPDATE publicacion SET estado = 'pendiente', error_id = NULL, publicada_en = ?, texto = ?, actualizado_en = ? WHERE id = ?").run(p.pedido.programada_para, p.pedido.texto, ahoraIso(), id);
@@ -821,15 +883,8 @@ async function publicarEnZernio(
       } catch (e) {
         fallo = e instanceof Error ? e.message : String(e);
       }
+      if (hallada) return guardarHallada(hallada);
       const base = { id, tipo: p.pedido.tipo, version_id: p.pedido.version_id, carrusel_id: p.pedido.carrusel_id, cuenta_social_id: p.pedido.cuenta_social_id };
-      if (hallada) {
-        // Programada y aún sin salir: pendiente con su id; si no, publicada.
-        const programada = !!p.pedido.programada_para && hallada.status !== "published";
-        const estado = programada ? "pendiente" : "publicada";
-        const cuando = programada ? p.pedido.programada_para : (horaPublicacion(hallada) ?? ahoraIso());
-        db.prepare("UPDATE publicacion SET estado = ?, zernio_post_id = ?, publicada_en = ?, error_id = NULL, actualizado_en = ? WHERE id = ?").run(estado, hallada._id, cuando, ahoraIso(), id);
-        return { ...base, estado, zernio_post_id: hallada._id, url: hallada.platforms?.find((x) => x.platformPostUrl)?.platformPostUrl ?? null, publicada_en: cuando, avisos: [], avisos_en: [] };
-      }
       anotarError(`duplicado (409): Zernio dice que ya tenía este contenido en @${p.usuario}, pero no encontré su publicación${fallo ? ` (${fallo})` : ""}.`);
       db.prepare("UPDATE publicacion SET estado = 'pendiente', zernio_post_id = NULL, actualizado_en = ? WHERE id = ?").run(ahoraIso(), id);
       return {
@@ -1049,14 +1104,20 @@ export interface PublicacionLista {
   reintentable: boolean;
 }
 
-export function listarPublicaciones(db: Database.Database, marca_id: string): PublicacionLista[] {
+/** T8-5: tope por defecto de la lista (las pantallas enseñan lo reciente) y máximo que se puede pedir. */
+export const LIMITE_PUBLICACIONES = 500;
+export const LIMITE_PUBLICACIONES_MAX = 1000;
+
+function filasPublicacion(db: Database.Database, marca_id: string, o: { limite: number; antes?: string; id?: string }): PublicacionLista[] {
+  const filtros = [o.antes !== undefined ? "AND p.id < ?" : "", o.id !== undefined ? "AND p.id = ?" : ""].join(" ");
+  const valores = [marca_id, ...(o.antes !== undefined ? [o.antes] : []), ...(o.id !== undefined ? [o.id] : []), o.limite];
   const filas = db
     .prepare(
       `SELECT p.id, p.estado, p.tipo, p.version_id, p.carrusel_id, p.cuenta_social_id, p.zernio_post_id, p.publicada_en, p.retirada_en, p.creado_en, p.error_id, e.texto AS error
          FROM publicacion p LEFT JOIN error_app e ON e.id = p.error_id
-        WHERE p.marca_id = ? AND p.eliminado_en IS NULL ORDER BY p.id DESC`,
+        WHERE p.marca_id = ? AND p.eliminado_en IS NULL ${filtros} ORDER BY p.id DESC LIMIT ?`,
     )
-    .all(marca_id) as (Omit<PublicacionLista, "reintentable" | "error_en"> & { error_id: string | null })[];
+    .all(...valores) as (Omit<PublicacionLista, "reintentable" | "error_en"> & { error_id: string | null })[];
   return filas.map(({ error_id, ...f }) => {
     const zernio = traducirErrorZernio(f.error); // R3-11: el motivo de Zernio, traducido si lo conocemos
     return {
@@ -1066,6 +1127,11 @@ export function listarPublicaciones(db: Database.Database, marca_id: string): Pu
     reintentable: reintentable({ ...f, error_id }) && !enVuelo.has(f.id) && !zernio?.definitivo,
     };
   });
+}
+
+/** Las publicaciones de la marca, la más reciente primero: como mucho `limite` (500) y, con `antes`, las anteriores a ese id. */
+export function listarPublicaciones(db: Database.Database, marca_id: string, o: { limite?: number; antes?: string } = {}): PublicacionLista[] {
+  return filasPublicacion(db, marca_id, { limite: o.limite ?? LIMITE_PUBLICACIONES, antes: o.antes });
 }
 
 /**
@@ -1097,5 +1163,5 @@ export function marcarBorrada(db: Database.Database, marca_id: string, id: strin
   }
   const t = ahoraIso();
   db.prepare("UPDATE publicacion SET retirada_en = ?, actualizado_en = ? WHERE id = ? AND retirada_en IS NULL").run(t, t, id);
-  return listarPublicaciones(db, marca_id).find((f) => f.id === id) ?? null;
+  return filasPublicacion(db, marca_id, { limite: 1, id })[0] ?? null;
 }

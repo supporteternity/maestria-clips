@@ -9,6 +9,7 @@ import { errorDeResultado } from "@/lib/pantallas-b";
 import { contradicciones, estadoPagina, urlCaptura, claveAvisoContradiccion, type EleccionHuecos, type PaginaVista } from "@/lib/paginas-ui";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 import { useIdioma } from "./Idioma";
+import { AvisoFallo } from "./Estados";
 import { ExternalLink, Globe, Maximize2, Minimize2, X, ZoomIn } from "lucide-react";
 
 interface PropsLista {
@@ -193,21 +194,27 @@ export function PPaginas({ clipId, huecos, eleccion, alElegir, alCambiarPaginas,
   const avisar = useRef(alCambiarPaginas);
   avisar.current = alCambiarPaginas;
 
+  // U6-3: si la lectura falla se dice, con Reintentar; antes salía «Buscar páginas oficiales» e invitaba a repetir una
+  // búsqueda con Claude ya hecha.
+  const [falloLectura, setFalloLectura] = useState(false);
+  const [vuelta, setVuelta] = useState(0);
   // Otro clip (o una búsqueda terminada): se leen sus páginas guardadas.
   useEffect(() => {
     setDatos(null);
+    setFalloLectura(false);
     avisar.current([]);
     if (!clipId) return;
     let vivo = true;
     void llamar<{ paginas: PaginaVista[]; buscado_en: string | null }>(`/api/clips/${encodeURIComponent(clipId)}/paginas`).then((r) => {
-      if (!vivo || r.error) return;
+      if (!vivo) return;
+      if (r.error) return setFalloLectura(true);
       setDatos(r.datos);
       avisar.current(r.datos.paginas);
     });
     return () => {
       vivo = false;
     };
-  }, [clipId, fin]);
+  }, [clipId, fin, vuelta]);
 
   // Otro clip: la búsqueda en curso o terminada era del anterior.
   useEffect(() => {
@@ -237,6 +244,8 @@ export function PPaginas({ clipId, huecos, eleccion, alElegir, alCambiarPaginas,
       <p className="sub mt-2">{t("pag.sub")}</p>
       {!clipId ? (
         <p className="sub mt-3">{t("pag.elige_clip")}</p>
+      ) : falloLectura ? (
+        <div className="mt-3"><AvisoFallo tipo="red" reintentar={() => setVuelta((n) => n + 1)} /></div>
       ) : (
         <>
           <button type="button" className="btn btn-borde mt-3 w-full" onClick={() => void buscar()} disabled={ocupado || desactivado}>

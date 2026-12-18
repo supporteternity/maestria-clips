@@ -34,6 +34,17 @@ const MOTORES: { tipo: string; pesado: boolean }[] = [
   { tipo: "huella", pesado: false },
 ];
 
+/** M5-3: tiempo máximo de cada motor en minutos (antes 2 h todos: un render colgado bloqueaba la cola pesada 2 h).
+ *  transcribir no tiene: Whisper tarda según lo que dure el bruto y se queda con las 2 h de ejecutarMotor. */
+const MINUTOS_MAXIMOS: Record<string, number> = { reelkit: 45, versiones: 45, recortar: 30, descargar: 60, huella: 10, limpiar: 5 };
+
+/** El tiempo máximo del motor de ese tipo; MCLIPS_MOTOR_TIMEOUT_MS, si está, manda sobre todos. */
+export function tiempoMaximoDe(tipo: string): number | undefined {
+  const variable = Number(process.env.MCLIPS_MOTOR_TIMEOUT_MS);
+  if (variable) return variable;
+  return MINUTOS_MAXIMOS[tipo] ? MINUTOS_MAXIMOS[tipo] * 60_000 : undefined;
+}
+
 export interface EntradaMotor {
   entradas: Record<string, string>;
   opciones?: Record<string, unknown>;
@@ -125,6 +136,7 @@ export function colaDeLaApp(db: Database.Database): Cola {
             marca_id: ctx.marca_id,
             entradas,
             opciones,
+            tiempoMaximoMs: tiempoMaximoDe(tipo),
             alProgreso: (ev) => ctx.avisar(previo ? PARTE_RECORTAR + ev.progreso * (1 - PARTE_RECORTAR) : ev.progreso, ev.paso),
           });
         })().catch((err) => {

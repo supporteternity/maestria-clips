@@ -198,7 +198,7 @@ def archivos(tmp_path, clip_bajo):
 def correr(crear_trabajo, archivos, kit, tmp_path, opciones):
     entrada = crear_trabajo("reelkit", archivos, opciones)
     ruido = tmp_path / "ruido.json"
-    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit), "MCLIPS_PRUEBA_RUIDO": str(ruido)})
+    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit), "MCLIPS_PRUEBA_RUIDO": str(ruido), "MCLIPS_REELKIT_CONSERVAR": "1"})
     assert res["estado"] == "ok", (proc.stderr, res)
     proyecto = entrada.parent / "salida" / "proyecto"
     leer = lambda n: json.loads((proyecto / n).read_text(encoding="utf-8"))  # noqa: E731

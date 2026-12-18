@@ -72,6 +72,8 @@ describe('zernio_post_id único entre las publicaciones vivas', () => {
   });
 
   it('la lectura horaria guarda una sola métrica para ese post', async () => {
+    // De un clipper sube pendiente (20261224000100): la da por publicada el servicio (aquí, a mano).
+    expect((await clienteServicio().from('publicacion').update({ estado: 'publicada' }).eq('id', PRIMERA)).error).toBeNull();
     const { url, servicio } = claves();
     const rest = centralPorRest({ url, clave: servicio, fetch });
     const central: Central = {

@@ -3,6 +3,8 @@
 import type { Central, PublicacionViva } from './leer.ts';
 import { nuevoUlid } from './ulid.ts';
 
+const POR_PAGINA_CENTRAL = 1000;
+
 export function centralPorRest(o: { url: string; clave: string; fetch: typeof fetch }): Central {
   const base = o.url.replace(/\/+$/, '');
   const cabeceras = { apikey: o.clave, Authorization: `Bearer ${o.clave}`, 'Content-Type': 'application/json' };
@@ -17,29 +19,34 @@ export function centralPorRest(o: { url: string; clave: string; fetch: typeof fe
     await pedir(tabla, { method: 'POST', body: JSON.stringify(filas), headers: { Prefer: 'return=minimal' } });
   }
 
+  // S2-3: PostgREST corta en 1000 filas (max_rows): se pide página a página, por id, hasta vaciar.
+  async function todas(filtros: Record<string, string>): Promise<PublicacionViva[]> {
+    type Fila = Omit<PublicacionViva, 'red' | 'zernio_cuenta_id'> & { cuenta_social: { red: string; zernio_cuenta_id: string | null } | null };
+    const salida: PublicacionViva[] = [];
+    for (let offset = 0; ; offset += POR_PAGINA_CENTRAL) {
+      const q = new URLSearchParams({
+        select: 'id,cliente_id,persona_id,zernio_post_id,publicada_en,creado_en,cuenta_social(red,zernio_cuenta_id)',
+        ...filtros,
+        zernio_post_id: 'not.is.null',
+        eliminado_en: 'is.null',
+        order: 'id.asc',
+        limit: String(POR_PAGINA_CENTRAL),
+        offset: String(offset),
+      });
+      const filas = (await (await pedir(`publicacion?${q}`)).json()) as Fila[];
+      for (const { cuenta_social, ...p } of filas) {
+        salida.push({ ...p, red: cuenta_social?.red ?? 'instagram', zernio_cuenta_id: cuenta_social?.zernio_cuenta_id ?? null });
+      }
+      if (filas.length < POR_PAGINA_CENTRAL) return salida;
+    }
+  }
+
   return {
-    async publicacionesVivas() {
-      const q = new URLSearchParams({
-        select: 'id,cliente_id,persona_id,zernio_post_id,publicada_en,cuenta_social(red)',
-        estado: 'eq.publicada',
-        zernio_post_id: 'not.is.null',
-        eliminado_en: 'is.null',
-        order: 'publicada_en.asc,id.asc',
-      });
-      const filas = (await (await pedir(`publicacion?${q}`)).json()) as (Omit<PublicacionViva, 'red'> & { cuenta_social: { red: string } | null })[];
-      return filas.map(({ cuenta_social, ...p }) => ({ ...p, red: cuenta_social?.red ?? 'instagram' }));
+    async publicacionesVivas(desde) {
+      return await todas({ estado: 'eq.publicada', ...(desde ? { publicada_en: `gte.${desde}` } : {}) });
     },
-    async programadasVencidas(hasta) {
-      const q = new URLSearchParams({
-        select: 'id,cliente_id,persona_id,zernio_post_id,publicada_en,cuenta_social(red)',
-        estado: 'eq.pendiente',
-        zernio_post_id: 'not.is.null',
-        eliminado_en: 'is.null',
-        publicada_en: `lte.${hasta}`,
-        order: 'publicada_en.asc,id.asc',
-      });
-      const filas = (await (await pedir(`publicacion?${q}`)).json()) as (Omit<PublicacionViva, 'red'> & { cuenta_social: { red: string } | null })[];
-      return filas.map(({ cuenta_social, ...p }) => ({ ...p, red: cuenta_social?.red ?? 'instagram' }));
+    async programadasVencidas(hasta, desde) {
+      return await todas({ estado: 'eq.pendiente', ...(desde ? { and: `(publicada_en.gte.${desde},publicada_en.lte.${hasta})` } : { publicada_en: `lte.${hasta}` }) });
     },
     async marcarPublicada(id, publicada_en) {
       const q = new URLSearchParams({ id: `eq.${id}`, estado: 'eq.pendiente' });

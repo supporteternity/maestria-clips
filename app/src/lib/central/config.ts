@@ -119,9 +119,11 @@ export function validarServidorUnirme(url: unknown, anon: unknown): ServidorUnir
   } catch {
     protocolo = "";
   }
-  if (protocolo !== "http:" && protocolo !== "https:") {
-    throw new ErrorApiLocal("datos_invalidos", "La dirección del servidor debe empezar por http:// o https://.", 400, {
-      mensaje_en: "The server address must start with http:// or https://.",
+  // S1-7: la contraseña y los tokens viajan por aquí: solo https, salvo un servidor de este mismo equipo (como cli/src/central.ts).
+  const local = ["127.0.0.1", "localhost", "[::1]"].includes(host);
+  if (protocolo !== "https:" && !(protocolo === "http:" && local)) {
+    throw new ErrorApiLocal("datos_invalidos", "La dirección del servidor debe empezar por https:// (http:// solo para un servidor de este equipo).", 400, {
+      mensaje_en: "The server address must start with https:// (http:// only for a server on this computer).",
       campo: "url",
     });
   }

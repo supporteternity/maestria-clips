@@ -14,6 +14,7 @@ import { carpetaElegida, CARPETA_POR_DEFECTO } from "@/lib/estilos-carpetas";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 import { ElegirCarpeta, useCarpetasDeEstilos, type EleccionCarpeta } from "./EEstilosCarpetas";
 import { useIdioma } from "./Idioma";
+import { enfocarAlMontar } from "./useVentanaModal";
 
 interface Previa {
   que_pasara: string;
@@ -123,7 +124,7 @@ export function EEstiloEnlace({ alCambiar }: { alCambiar: () => void }) {
 
       {previa && (
         <div role="dialog" aria-label={t("enl.confirmar_titulo")} className="aviso-caja info mt-4 flex flex-col gap-2">
-          <p className="flex min-w-0 items-center gap-2 font-semibold [overflow-wrap:anywhere]"><Link2 className="i14 flex-none" aria-hidden="true" />{t("enl.confirmar_titulo")}</p>
+          <p ref={enfocarAlMontar} tabIndex={-1} className="flex min-w-0 items-center gap-2 font-semibold [overflow-wrap:anywhere] outline-none"><Link2 className="i14 flex-none" aria-hidden="true" />{t("enl.confirmar_titulo")}</p>
           <p className="font-normal [overflow-wrap:anywhere]">{idioma === "en" && previa.que_pasara_en ? previa.que_pasara_en : previa.que_pasara}</p>
           <p className="font-semibold">{t("enl.coste", { n: previa.coste_creditos })}</p>
           {avisosIdioma(previa.avisos, previa.avisos_en, idioma).map((a) => (

@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ArrowLeft, Palette, Send, ShieldCheck, Sparkles, Text, X } from "lucide-react";
 import { useIdioma } from "./Idioma";
+import { useVentanaModal } from "./useVentanaModal";
 import type { ClaveTexto } from "@/i18n/textos";
 import { VMarco } from "./VTarjetaVideo";
 import { ChipEstado } from "./VGaleria";
@@ -248,13 +249,14 @@ export function VVersiones({ clipId, versiones, etiquetaFormato }: { clipId: str
 
 function VentanaDescripcion({ version, formato, alCerrar }: { version: VersionV2; formato: string; alCerrar: () => void }) {
   const { t } = useIdioma();
+  const modal = useVentanaModal<HTMLDivElement>(alCerrar);
   const cerrarRef = useRef<HTMLButtonElement>(null);
   useEffect(() => cerrarRef.current?.focus(), []);
   const d = version.descripcion ? partirDescripcion(version.descripcion) : null;
   // En un portal: el vidrio (backdrop-filter) de la tarjeta encerraba la capa «fixed» dentro de ella.
   return createPortal(
     <div className="capa" onClick={(e) => e.target === e.currentTarget && alCerrar()}>
-      <div className="ventana" role="dialog" aria-modal="true" aria-labelledby="v2-desc-titulo" onKeyDown={(e) => e.key === "Escape" && alCerrar()}>
+      <div ref={modal} className="ventana" role="dialog" aria-modal="true" aria-labelledby="v2-desc-titulo">
         <h2 id="v2-desc-titulo">
           <Text aria-hidden="true" />
           {t("v2.desc_titulo", { n: version.numero, formato })}

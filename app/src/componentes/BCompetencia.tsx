@@ -12,6 +12,7 @@ import { AvisoFallo } from "./Estados";
 import { EsqueletoFilas } from "./PBiblioteca";
 import { useCarga } from "./useCarga";
 import { useIdioma } from "./Idioma";
+import { enfocarAlMontar } from "./useVentanaModal";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 import { TuVsEllos } from "./BTuVsEllos";
 import { Ganchos } from "./BGanchos";
@@ -157,7 +158,7 @@ export function BCompetencia() {
 
         {busqueda && (
           <div role="dialog" aria-label={t("b.comp.confirmar_titulo", { usuario: busqueda.cuenta.usuario })} className="aviso-caja info mt-4 flex flex-col gap-2">
-            <p className="flex min-w-0 items-center gap-2 font-semibold [overflow-wrap:anywhere]"><Radar className="i14 flex-none" />{t("b.comp.confirmar_titulo", { usuario: busqueda.cuenta.usuario })}</p>
+            <p ref={enfocarAlMontar} tabIndex={-1} className="flex min-w-0 items-center gap-2 font-semibold [overflow-wrap:anywhere] outline-none"><Radar className="i14 flex-none" />{t("b.comp.confirmar_titulo", { usuario: busqueda.cuenta.usuario })}</p>
             <p className="font-normal">{idioma === "en" && busqueda.previa.que_pasara_en ? busqueda.previa.que_pasara_en : busqueda.previa.que_pasara}</p>
             <p className="font-semibold">{t("b.comp.coste", { n: numero(busqueda.previa.coste_creditos) })}</p>
             {avisosIdioma(busqueda.previa.avisos, busqueda.previa.avisos_en, idioma).map((a) => (

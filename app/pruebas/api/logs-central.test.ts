@@ -85,11 +85,11 @@ describe("GET /api/actividad en modo central", () => {
     expect(doble.filas("error_app").find((e) => e.id === "01E1")!.arreglado_en).toBeNull();
   });
 
-  it("la clave de CLI de un usuario tampoco lee los logs (vale el rol guardado de su persona)", async () => {
+  it("la clave de CLI de un usuario tampoco lee los logs: en modo central las claves mclips_ no valen (S1-3, 401)", async () => {
     await entrarComo(ANA);
     const { clave } = crearClaveCli(db, { persona_id: ANA.id, marca_id: ID_HUGO }, "cli de ana");
     const r = await actividad.GET(new Request("http://127.0.0.1:4317/api/actividad", { headers: { authorization: `Bearer ${clave}`, "x-mclips-quien": "claude_cli" } }));
-    expect(r.status).toBe(403);
+    expect(r.status).toBe(401);
   });
 
   it("sin conexión con el central: 503 sin_conexion", async () => {

@@ -126,7 +126,7 @@ describe("P19 · FR-045: sin conexión en la competencia y en las páginas ofici
       return { codigo: 1, salida: "API Error: Connection error.", stdout: "", stderr: "API Error: Connection error. (getaddrinfo ENOTFOUND api.anthropic.com)" };
     };
     fijarEjecutorIA(ejecutor);
-    fijarNavegadorPaginas({ navegador: "/nav", ejecutor: async () => ({ codigo: 1, salida: "net::ERR_INTERNET_DISCONNECTED" }) });
+    fijarNavegadorPaginas({ navegador: "/nav", ejecutor: async () => ({ codigo: 1, salida: "net::ERR_INTERNET_DISCONNECTED" }), resolver: async () => ["93.184.216.34"] });
     const r = await paginas.POST(peticion("POST", `/api/clips/${clip}/paginas`, { cookie }), params({ id: clip }));
     expect(r.status, await r.clone().text()).toBe(202);
     const { trabajo_id } = await r.json();

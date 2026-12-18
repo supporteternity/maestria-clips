@@ -4,6 +4,7 @@
 import type Database from "better-sqlite3";
 import { ErrorApiLocal } from "../api";
 import { esCarpetaDeDrive, urlHttpValida } from "../brutos";
+import { esArchivoDeDrive } from "../drive";
 import { nuevoId } from "../ulid";
 import { puede } from "../permisos";
 import { crearClienteCentral } from "./cliente";
@@ -176,6 +177,10 @@ function enlacesPorVersion(valor: unknown, ids: string[]): Record<string, string
     const url = urlHttpValida(bruto);
     if (!url) throw invalido(campo, "Algún enlace de versión no es válido: tiene que empezar por https://.", "A version link isn't valid: it must start with https://.");
     if (esCarpetaDeDrive(url)) throw invalido(campo, "Ese enlace es de una carpeta de Drive: hace falta el enlace del archivo de cada versión.", "That's a Drive folder link: each version needs its own file link.");
+    // S1-1: la app del dueño de la cuenta solo baja de un archivo de Drive (nunca otra web ni yt-dlp).
+    if (!esArchivoDeDrive(url)) {
+      throw invalido(campo, "Cada enlace tiene que ser el de un archivo de Google Drive (https://drive.google.com/file/d/…): Compartir → Copiar enlace del vídeo.", "Each link must be a Google Drive file link (https://drive.google.com/file/d/…): Share → Copy link of the video.", "drive_no_archivo");
+    }
     enlaces[id] = url;
   }
   if (new Set(Object.values(enlaces)).size !== ids.length) {
@@ -222,8 +227,21 @@ export async function enviarARevision(
       throw invalido("enlace_drive", "Pon el enlace de tu carpeta de Drive (en Ajustes → Mi perfil o en este envío) para que el director vea los vídeos.", "Add your Drive folder link (Settings → My profile, or in this submission) so the director can watch the videos.", "falta_drive");
     }
   }
+  // S1-1: con cuenta compartida, la huella de cada versión: la app del dueño compara con ella lo que baja de Drive.
+  let huellas_version: Record<string, string> | null = null;
+  if (enlaces_version) {
+    const h = db.prepare("SELECT huella_dhash FROM version WHERE id = ? AND marca_id = ?");
+    huellas_version = {};
+    for (const v of ids) {
+      const huella = (h.get(v, ctx.cliente_id) as { huella_dhash: string | null } | undefined)?.huella_dhash;
+      if (huella) huellas_version[v] = huella;
+    }
+  }
   const id = nuevoId();
-  const r = await c.from("envio_revision").insert({ id, cliente_id: ctx.cliente_id, clipper_id: ctx.persona_id, cuenta_social_id: cuenta, version_ids: ids, enlace_drive: enlace, ...(enlaces_version ? { enlaces_version } : {}), tipo, estado: "pendiente", creado_en: new Date().toISOString() });
+  const envio = { id, cliente_id: ctx.cliente_id, clipper_id: ctx.persona_id, cuenta_social_id: cuenta, version_ids: ids, enlace_drive: enlace, ...(enlaces_version ? { enlaces_version } : {}), tipo, estado: "pendiente", creado_en: new Date().toISOString() };
+  let r = await c.from("envio_revision").insert((huellas_version ? { ...envio, huellas_version } : envio) as typeof envio); // huellas_version: columna nueva del central (carril A), aún fuera de tipos-db
+  // Central sin la columna todavía (migración sin aplicar): se envía sin huellas, como antes.
+  if (huellas_version && (r.error?.code === "PGRST204" || r.error?.code === "42703")) r = await c.from("envio_revision").insert(envio);
   if (r.error) throw errorDeCentral(r.error);
   return { id };
 }

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { llamar } from "@/lib/llamar";
 import { claveErrorClaude, partirDescripcion } from "@/lib/contenido-ui";
 import { useIdioma } from "./Idioma";
+import { AvisoFallo } from "./Estados";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 import { MessageSquareText } from "lucide-react";
 
@@ -39,14 +40,19 @@ export function PDescripciones({ clipId, recarga = 0 }: { clipId: string; recarg
   const [fallo, setFallo] = useState<{ texto: string; claude: boolean; sinRed: boolean } | null>(null);
   const [hechas, setHechas] = useState<{ lista: VersionNumerada[]; origen: "nuevas" | "guardadas" } | null>(null);
 
+  // U6-3: si la lectura de las guardadas falla se dice, con Reintentar (antes parecía que no había ninguna).
+  const [falloLectura, setFalloLectura] = useState(false);
+  const [vuelta, setVuelta] = useState(0);
   // Otro clip (o versiones nuevas, M7): lo escrito para las anteriores deja de valer; se leen las que ya tiene guardadas.
   useEffect(() => {
     setHechas(null);
     setFallo(null);
+    setFalloLectura(false);
     if (!clipId) return;
     let vivo = true;
     void llamar<{ versiones: VersionLeida[] }>(`/api/clips/${encodeURIComponent(clipId)}/versiones`).then((r) => {
-      if (!vivo || r.error) return;
+      if (!vivo) return;
+      if (r.error) return setFalloLectura(true);
       const guardadas = descripcionesGuardadas(r.datos.versiones);
       // Si mientras tanto se han escrito otras, mandan las nuevas.
       if (guardadas) setHechas((h) => h ?? { lista: guardadas, origen: "guardadas" });
@@ -54,7 +60,7 @@ export function PDescripciones({ clipId, recarga = 0 }: { clipId: string; recarg
     return () => {
       vivo = false;
     };
-  }, [clipId, recarga]);
+  }, [clipId, recarga, vuelta]);
 
   async function escribir(ev?: React.FormEvent) {
     ev?.preventDefault();
@@ -93,6 +99,7 @@ export function PDescripciones({ clipId, recarga = 0 }: { clipId: string; recarg
         </button>
       </form>
       {!clipId && <p className="sub mt-2">{t("p.desc_elige_clip")}</p>}
+      {falloLectura && <div className="mt-3"><AvisoFallo tipo="red" reintentar={() => setVuelta((n) => n + 1)} /></div>}
 
       {fallo && (
         <div role="alert" className="aviso-caja mt-3 flex flex-wrap items-center gap-3">

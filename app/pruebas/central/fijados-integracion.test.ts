@@ -92,12 +92,14 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F8 · fijado publicado llega al central 
     const p = await publicarRuta.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids: [id], cuenta_social_id: CUENTA_MATEO, confirmar: true } }));
     expect(p.status, await p.clone().text()).toBe(200);
     const pub = (await p.json()).fijados[0];
-    expect(pub.estado).toBe("publicada");
+    // P4-3: la semilla tiene una publicación de esta cuenta con hora now(); por la regla de 30 min el fijado sale programado.
+    expect(pub.estado).toBe("en_zernio");
+    expect(Date.parse(pub.publicada_en) - Date.now()).toBeGreaterThan(30 * 60_000);
     publicadas.push(id);
     const v = await vaciarBandeja(db, (await tokenCentralDe(tokenLocal))!);
     expect(db.prepare("SELECT tabla, ultimo_error FROM bandeja_central").all()).toEqual([]);
     expect(v.fallidas).toBe(0);
     const { data } = await sb.from("publicacion").select("id, cliente_id, persona_id, cuenta_social_id, version_id, tipo, estado, zernio_post_id").eq("id", id);
-    expect(data).toEqual([{ id, cliente_id: HUGO, persona_id: MATEO.id, cuenta_social_id: CUENTA_MATEO, version_id: id, tipo: "fijado", estado: "publicada", zernio_post_id: pub.zernio_post_id }]);
+    expect(data).toEqual([{ id, cliente_id: HUGO, persona_id: MATEO.id, cuenta_social_id: CUENTA_MATEO, version_id: id, tipo: "fijado", estado: "pendiente", zernio_post_id: pub.zernio_post_id }]); // S2-2: «publicada» la pone metricas-hora al verla en Zernio
   });
 });

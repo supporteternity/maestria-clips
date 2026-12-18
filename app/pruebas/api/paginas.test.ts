@@ -95,7 +95,7 @@ function navegadorFalso(o: { sinCaptura?: string[]; sinTexto?: string[] } = {}) 
     const dom = url.includes("notion") ? "<html><body><h1>Plus: 10 € al mes</h1></body></html>" : "<html><body><p>Ejemplo es gratis para siempre.</p></body></html>";
     return { codigo: 0, salida: dom, stdout: dom };
   };
-  fijarNavegadorPaginas({ navegador: "/nav", ejecutor });
+  fijarNavegadorPaginas({ navegador: "/nav", ejecutor, resolver: async () => ["93.184.216.34"] }); // S1-5: DNS de mentira, IP pública
   return { abiertas };
 }
 
@@ -227,6 +227,21 @@ describe("POST y GET /api/clips/:id/paginas", () => {
     await terminar(await pedir(c));
     expect((await leer(c)).paginas.map((p: { nombre: string }) => p.nombre)).toEqual(["Ejemplo"]);
     expect(fs.readdirSync(path.join(datos, "paginas", c)).sort()).toEqual(["p1.jpg", "paginas.json"]);
+  });
+
+  it("D3-5: con una búsqueda del mismo clip en cola o en curso, 409 paginas_en_curso (dos POST a la vez: uno solo encola)", async () => {
+    const c = clip();
+    fijarEjecutorIA(claudeFalso().ejecutor);
+    navegadorFalso();
+    const [a, b] = await Promise.all([pedir(c), pedir(c)]);
+    const [ok, no] = a.status === 202 ? [a, b] : [b, a];
+    expect([ok.status, no.status]).toEqual([202, 409]);
+    const cuerpo = await no.json();
+    expect(cuerpo.error.codigo).toBe("paginas_en_curso");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM trabajo WHERE tipo = 'paginas'").get()).toEqual({ n: 1 });
+    await terminar(ok);
+    // Terminada, se puede volver a buscar.
+    await terminar(await pedir(c));
   });
 
   it("errores antes de encolar: 404 clip, 409 sin_transcripcion, 409 sin_navegador y 409 claude_no_conectado", async () => {

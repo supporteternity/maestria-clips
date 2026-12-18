@@ -85,3 +85,18 @@ describe("título opcional en las versiones", () => {
     expect((await pedir("NOEXISTE", { titulo: "Hola" })).status).toBe(404);
   });
 });
+
+describe("D3-5: una tanda de versiones a la vez por clip", () => {
+  it("con otra tanda del mismo clip en cola o en curso, 409 versiones_en_curso (aunque el título cambie); otro clip sí entra", async () => {
+    const clip = unClip();
+    const primera = await pedir(clip, { titulo: "Uno" });
+    expect(primera.status).toBe(202);
+    const r = await pedir(clip, { titulo: "Otro" });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.codigo).toBe("versiones_en_curso");
+    expect((await pedir(unClip())).status).toBe(202);
+    await colaDeLaApp(db).esperarVacia();
+    expect((await pedir(clip, { titulo: "Ya terminó" })).status).toBe(202);
+    await colaDeLaApp(db).esperarVacia();
+  });
+});

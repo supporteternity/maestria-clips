@@ -146,6 +146,17 @@ describe("resumenClientes", () => {
     expect(kpis).toContainEqual({ cliente: ID_HUGO, desde: new Date(2026, 11, 1).toISOString(), hasta: ahora.toISOString() });
   });
 
+  it("T8-4: una sola metricas_por(null, …, 'cliente') para todos; un cliente sin fila, 0; sin kpis por cliente", async () => {
+    respuestas.metricas_por = () => ({ data: [{ clave: ID_HUGO, vistas: "98500" }], error: null });
+    const ahora = new Date(2026, 11, 15, 12, 0, 0);
+    const r = await resumenClientes(token(FERNANDO.id), ahora);
+    expect(r.map((x) => [x.nombre, x.vistas_mes])).toEqual([["Fernando Ortiz", 0], ["Hugo · Digital Guidance", 98500]]);
+    expect(rpcs.filter((x) => x.nombre === "metricas_por").map((x) => x.args)).toEqual([
+      { cliente: null, desde: new Date(2026, 11, 1).toISOString(), hasta: ahora.toISOString(), por: "cliente" },
+    ]);
+    expect(rpcs.filter((x) => x.nombre === "kpis")).toEqual([]);
+  });
+
   it("si kpis falla, el error del central sube (no se inventa un 0)", async () => {
     respuestas.kpis = () => ({ data: null, error: { code: "", message: "fetch failed" } });
     await expect(resumenClientes(token(FERNANDO.id))).rejects.toMatchObject({ codigo: "sin_conexion" });

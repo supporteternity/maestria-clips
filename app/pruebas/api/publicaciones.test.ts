@@ -670,7 +670,7 @@ describe("regla 32: que_pasara_en (vista previa de publicar en inglés)", () => 
   });
 
   it("programada y con la ubicación de la marca: la misma fecha, ciudad y país que en español", async () => {
-    db.prepare("INSERT INTO ubicacion (id, ciudad, pais, latitud, longitud, creado_en, actualizado_en) VALUES ('U1', 'Valencia', 'España', 39.47, -0.38, 'a', 'a')").run();
+    db.prepare("INSERT INTO ubicacion (id, marca_id, ciudad, pais, latitud, longitud, creado_en, actualizado_en) VALUES ('U1', (SELECT id FROM marca), 'Valencia', 'España', 39.47, -0.38, 'a', 'a')").run(); // S1-4: de esta marca
     db.prepare("UPDATE marca SET ubicacion_defecto_id = 'U1'").run();
     const futura = "2031-05-04T18:30:00.000Z";
     const v = await (await pedir(version, { programada_para: futura, tipo: "normal" })).json();

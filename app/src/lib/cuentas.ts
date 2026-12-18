@@ -74,7 +74,7 @@ export function cambiarUbicacionCuenta(db: Database.Database, marca_id: string, 
     throw new ErrorApiLocal("no_encontrado", "No existe esa cuenta.", 404);
   }
   const u = datos.ubicacion_id;
-  if (!("ubicacion_id" in datos) || (u !== null && !existeUbicacion(db, u))) {
+  if (!("ubicacion_id" in datos) || (u !== null && !existeUbicacion(db, u, marca_id))) {
     throw new ErrorApiLocal("datos_invalidos", "Elige una ubicación que exista, o null para usar la de la marca.", 400, {
       mensaje_en: "Choose a location that exists, or null to use the brand's one.",
       campo: "ubicacion_id",
