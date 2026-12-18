@@ -33,6 +33,8 @@ import * as carCerrar from "@/app/api/carruseles/[id]/cerrar/route";
 import * as carFichaIaPrevia from "@/app/api/carruseles/[id]/ficha-ia/vista-previa/route";
 import * as carFichaIa from "@/app/api/carruseles/[id]/ficha-ia/route";
 import * as ganchos from "@/app/api/ganchos/etiquetar/route";
+import * as jugo from "@/app/api/jugo/route";
+import * as jugoReintentar from "@/app/api/jugo/[id]/reintentar/route";
 import { colaDeLaApp } from "@/lib/trabajos";
 import { crearEdicion } from "@/lib/ediciones";
 import { fijarEjecutorIA } from "@/lib/ia";
@@ -180,6 +182,28 @@ const RUTAS: { ruta: string; tipo: string; pedir: () => Promise<Response> }[] = 
       return cambios.POST(peticion("POST", `/api/ediciones/${id}/cambios`, { cookie, cuerpo: { cambios: [{ op: "poner", clave: "cta.keyword", valor: "DOS" }] } }), params({ id }));
     },
   },
+  // «Sacar todo el jugo» (tanda 3 §16): vista previa del gasto, confirmar con su token → 202 con el trabajo «jugo».
+  {
+    ruta: "POST /api/jugo",
+    tipo: "jugo",
+    pedir: async () => {
+      const { clip } = brutoYClip();
+      const v = await (await jugo.POST(peticion("POST", "/api/jugo", { cookie, cuerpo: { clip_id: clip, partes: ["guiones"] } }))).json();
+      return jugo.POST(peticion("POST", "/api/jugo", { cookie, cuerpo: { clip_id: clip, partes: ["guiones"], confirmar: true, token_confirmacion: v.token_confirmacion } }));
+    },
+  },
+  {
+    ruta: "POST /api/jugo/:id/reintentar",
+    tipo: "jugo",
+    pedir: async () => {
+      const { bruto } = brutoYClip();
+      const id = nuevoId();
+      db.prepare("INSERT INTO jugo (id, marca_id, persona_id, bruto_id, partes_json, estado, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 'con_fallos', ?, ?)").run(
+        id, ids.marca_id, ids.persona_id, bruto, JSON.stringify({ textos: { estado: "no_pedida", motivo: null }, guiones: { estado: "fallida", motivo: "x" }, carrusel: { estado: "no_pedida", motivo: null } }), T, T,
+      );
+      return jugoReintentar.POST(peticion("POST", `/api/jugo/${id}/reintentar`, { cookie, cuerpo: { parte: "guiones" } }), params({ id }));
+    },
+  },
   // Carruseles (regla 56): las órdenes del motor `carrusel` que gastan o tardan responden 202 con su trabajo.
   {
     ruta: "POST /api/carruseles/:id/generar",
@@ -307,7 +331,7 @@ describe("regla 2: las rutas largas responden 202 con un trabajo_id que existe e
     // ediciones/[id]/chat responde 200 a propósito (diseño 2026-12-13 §9): espera a Claude y devuelve su respuesta; el render
     // que encola (trabajo_id) se sigue igual. Su 200 con trabajo_id se prueba en ediciones-chat.test.ts.
     const cubiertas = ["brutos", "transcripciones", "brutos/[id]/recortar", "clips/[id]/versiones", "clips/[id]/editar", "clips/[id]/paginas", "estilos", "estilos/[id]/transcribir", "estilos/[id]/validar", "estilos/enlace", "ediciones/[id]/cambios", "ediciones/[id]/chat",
-      "carruseles/[id]/generar", "carruseles/[id]/slides/[n]/corregir", "carruseles/[id]/elegir", "carruseles/[id]/descripcion", "carruseles/[id]/cerrar", "carruseles/[id]/ficha-ia", "ganchos/etiquetar"];
+      "carruseles/[id]/generar", "carruseles/[id]/slides/[n]/corregir", "carruseles/[id]/elegir", "carruseles/[id]/descripcion", "carruseles/[id]/cerrar", "carruseles/[id]/ficha-ia", "ganchos/etiquetar", "jugo"];
     expect(conTrabajo.sort()).toEqual(cubiertas.sort());
   });
 });

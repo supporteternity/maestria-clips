@@ -85,16 +85,22 @@ describe('estado_pedir_acceso con invitaciones', () => {
     expect((await clienteAnonimo().rpc('estado_pedir_acceso', { email, codigo: null })).data).toBe('sin_enlace');
   });
 
-  it('invitación por email sin abrir (cuenta de Auth sin contraseña): invitacion_pendiente; tras poner contraseña, ya no', async () => {
+  it('invitación por email sin abrir: la misma respuesta que un email sin invitación (sin oráculo, 20261225000400)', async () => {
     const email = correo('email');
     await (await entrarComo('navarro@prueba.local')).rpc('invitar', { email, cliente: HUGO, rol: 'clipper' });
     const inv = await clienteServicio().auth.admin.inviteUserByEmail(email);
     expect(inv.error).toBeNull();
     usuarios.push(inv.data.user!.id);
     const anon = clienteAnonimo();
-    expect((await anon.rpc('estado_pedir_acceso', { email, codigo: null })).data).toBe('invitacion_pendiente');
-    expect((await anon.rpc('estado_pedir_acceso', { email: email.toUpperCase(), codigo: 'x' })).data).toBe('invitacion_pendiente');
+    const codigo = (await (await entrarComo('navarro@prueba.local')).rpc('enlace_pedir_acceso', { cliente: HUGO })).data as string;
+    const cualquiera = correo('nadie');
+    for (const c of [null, 'x']) {
+      expect((await anon.rpc('estado_pedir_acceso', { email, codigo: c })).data).toBe((await anon.rpc('estado_pedir_acceso', { email: cualquiera, codigo: c })).data);
+    }
+    // Con el enlace del cliente: no se deja crear la cuenta en Auth (abriría sesión en la invitada) → sin_enlace.
+    expect((await anon.rpc('estado_pedir_acceso', { email: email.toUpperCase(), codigo })).data).toBe('sin_enlace');
     await clienteServicio().auth.admin.updateUserById(inv.data.user!.id, { password: CONTRASENA_PRUEBA });
-    expect((await anon.rpc('estado_pedir_acceso', { email, codigo: null })).data).not.toBe('invitacion_pendiente');
+    expect((await anon.rpc('estado_pedir_acceso', { email, codigo })).data).toBe('con_enlace');
   });
+
 });

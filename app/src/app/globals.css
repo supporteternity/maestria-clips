@@ -106,15 +106,19 @@ font-weight: 700;
 .logo-maestria { display: inline-grid; place-items: center; flex: none; border-radius: 12px; color: #fff;
 background: linear-gradient(135deg, #2b59d1, #0d1b46); box-shadow: 0 6px 16px -6px rgb(43 89 209 / .7); }
 .logo-maestria > img { width: 62%; height: auto; display: block; }
-/* Logo propio de la marca (docs/superpowers/specs/2026-12-14-logo-propio-placa-design.md): siempre sobre una placa, sin recolorearlo.
-   Clara en los dos temas (como la tarjeta blanca del cierre del reel); marina solo para logos claros (data-placa la pone LogoPropio). */
+/* Logo propio de la marca (docs/superpowers/specs/2026-12-18-logo-sin-placa-blanca-design.md): llena su recuadro como el de Maestria,
+   sin placa blanca y sin recolorearlo. data-tono y --logo-color los pone LogoPropio: «oscuro» = degradado de su color (22-38 %,
+   como el degradado del de Maestria; claro en ambos temas para que un logo oscuro se lea), «claro» = el marino de Maestria, «fondo» = el color de su propio fondo, sin costura. */
 .logo-propio { display: inline-grid; place-items: center; flex: none; overflow: hidden; border-radius: 12px;
-background: linear-gradient(180deg, #fff, #f1f4fa); border: 1px solid rgb(15 26 51 / .1); box-shadow: inset 0 1px 0 #fff, 0 6px 16px -8px rgb(15 26 51 / .35); }
+background: linear-gradient(135deg, color-mix(in srgb, var(--logo-color, var(--primario)) 22%, #fff), color-mix(in srgb, var(--logo-color, var(--primario)) 38%, #fff)); border: 1px solid color-mix(in srgb, var(--logo-color, var(--primario)) 24%, transparent);
+box-shadow: 0 6px 16px -8px rgb(15 26 51 / .35); }
 .dark .logo-propio { border-color: rgb(255 255 255 / .24); box-shadow: 0 6px 16px -6px rgb(0 0 0 / .6); }
-.logo-propio[data-placa="oscura"] { background: linear-gradient(135deg, #1c2e6a, var(--marino)); border-color: rgb(255 255 255 / .14);
+.logo-propio[data-tono="claro"], .dark .logo-propio[data-tono="claro"] { background: linear-gradient(135deg, #1c2e6a, var(--marino)); border-color: rgb(255 255 255 / .14);
 box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), 0 6px 16px -6px rgb(13 27 70 / .6); }
-/* El margen es el 12 % por lado (la imagen ocupa el 76 %); con padding en % saldría del ancho del padre, no de la placa. */
-.logo-propio > img { width: 76%; height: 76%; object-fit: contain; display: block; }
+.logo-propio[data-tono="fondo"], .dark .logo-propio[data-tono="fondo"] { background: var(--logo-color, transparent); }
+/* El margen lo da el tamaño de la imagen (un padding en % saldría del ancho del padre); con fondo propio, al 94 % (el color del fondo tapa la costura y el redondeo no corta el logo). */
+.logo-propio > img { width: 82%; height: 82%; object-fit: contain; display: block; }
+.logo-propio[data-tono="fondo"] > img { width: 94%; height: 94%; }
 
 /* estructura (F1): barra lateral de vidrio + cabecera azul marino; por debajo de 900 px la barra va en un cajón (☰). */
 .app { display: flex; gap: 16px; padding: 12px; min-height: 100dvh; }
@@ -407,3 +411,33 @@ background: radial-gradient(1100px 640px at 82% -10%, rgb(43 89 209 / .16), tran
 @keyframes brillo-esqueleto { to { transform: translateX(100%); } }
 @keyframes capa-fuera { to { opacity: 0; visibility: hidden; } }
 @keyframes capa-llena { 0% { transform: scaleX(0); } 100% { transform: scaleX(.9); } }
+
+/* Mi marca intuitiva (18-dic) */
+@layer components {
+/* Tonos de un toque: como .v2-sugerencias, con el estado elegido en el azul suave de la app. */
+.marca-ux-tonos { display: flex; gap: 8px; flex-wrap: wrap; }
+.marca-ux-tonos button { min-height: 36px; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--borde-fuerte); background: var(--solido); color: var(--texto-2); display: inline-flex; gap: 6px; align-items: center; transition: border-color .2s, color .2s, background-color .2s; }
+.marca-ux-tonos button:hover { border-color: var(--primario); color: var(--primario); }
+.marca-ux-tonos button[aria-pressed="true"] { background: var(--primario-suave); border-color: var(--primario); color: var(--primario); }
+.dark .marca-ux-tonos button:hover, .dark .marca-ux-tonos button[aria-pressed="true"] { color: #a9c1ff; }
+/* Zona del logo: el input invisible la cubre entera (tocar, teclado y soltar el archivo). */
+.marca-ux-zona { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 120px; padding: 18px; text-align: center; border: 1.5px dashed var(--borde-fuerte); border-radius: 16px; background: var(--panel-2); color: var(--texto); transition: border-color .2s, background-color .2s; }
+.marca-ux-zona > svg.lucide { width: 28px; height: 28px; color: var(--primario); margin-bottom: 4px; }
+.marca-ux-zona input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.marca-ux-zona input:disabled { cursor: progress; }
+.marca-ux-zona:hover, .marca-ux-zona:focus-within { border-color: var(--primario); background: var(--primario-suave); }
+.marca-ux-zona:focus-within { outline: 2px solid var(--primario); outline-offset: 2px; }
+.marca-ux-zona.ocupada { opacity: .7; }
+/* «Subir documento» es un <label> con el input escondido: el foco del teclado se ve en el botón. */
+.marca-ux-doc { cursor: pointer; }
+.marca-ux-doc:focus-within { outline: 2px solid var(--primario); outline-offset: 2px; }
+/* «¿Qué archivos sirven?»: la explicación larga, solo si se pide. */
+.marca-ux-ayuda { max-width: 100%; }
+.marca-ux-ayuda summary { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--texto-2); border-radius: 8px; list-style: none; }
+.marca-ux-ayuda summary::-webkit-details-marker { display: none; }
+.marca-ux-ayuda summary:hover, .marca-ux-ayuda[open] summary { color: var(--primario); }
+/* Barra de guardar, fija abajo mientras se edita el perfil. */
+.marca-ux-guardar { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 18px; color: var(--ok); }
+.marca-ux-guardar.sucio { color: var(--aviso); }
+.marca-ux-guardar .btn { color: #fff; }
+}

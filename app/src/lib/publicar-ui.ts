@@ -28,11 +28,12 @@ export function puedeConfirmar(vista: { caduca_en: string } | null, pedidoVista:
 }
 
 /** Lo que pide la pantalla Publicar. `carrusel_id` (C7): si lo hay, se publica ese carrusel y no la versión. */
-export interface PedidoPantalla { version_id: string; carrusel_id?: string; cuenta_social_id: string; tipo: string; texto: string; programada_para: string }
+export interface PedidoPantalla { version_id: string; carrusel_id?: string; cuenta_social_id: string; tipo: string; texto: string; programada_para: string; usar_jugo?: boolean }
 
 /** Clave estable del pedido: si cambia la cuenta, la versión (o el carrusel), el texto, el tipo o la fecha, la vista previa ya no vale. */
 export function clavePedido(p: PedidoPantalla): string {
-  const k = [p.version_id.trim(), p.cuenta_social_id, p.tipo, p.texto.trim(), p.programada_para];
+  const k: unknown[] = [p.version_id.trim(), p.cuenta_social_id, p.tipo, p.texto.trim(), p.programada_para];
+  if (p.usar_jugo) k.push("jugo");
   return JSON.stringify(p.carrusel_id?.trim() ? [...k, p.carrusel_id.trim()] : k);
 }
 
@@ -45,6 +46,8 @@ export function cuerpoVistaPrevia(p: PedidoPantalla): Record<string, string> {
     : { version_id: p.version_id.trim(), cuenta_social_id: p.cuenta_social_id, tipo: p.tipo };
   if (p.texto.trim()) cuerpo.texto = p.texto.trim();
   if (p.programada_para) cuerpo.programada_para = p.programada_para;
+  // Tanda 3 §16: el texto del jugo solo si no hay texto escrito (el escrito manda) y es un vídeo.
+  if (p.usar_jugo && !carrusel && !p.texto.trim()) cuerpo.usar_jugo = "1";
   return cuerpo;
 }
 
@@ -125,7 +128,7 @@ export function etiquetaVersionReserva(buscando: boolean, traducir: (clave: stri
 export interface DatosGanadores {
   /** `publicaciones` (regla 44, FR-032): todas las del mismo vídeo; puede faltar en datos viejos. */
   ganadores: { publicacion_id: string | null; huella_dhash: string; motivo: "p80" | "manual"; vistas: number | null; pegando: boolean; publicaciones?: string[] }[];
-  p80: number | null;
+  p80: Record<string, number>;
   aviso: string | null;
   /** Regla 32: el mismo aviso en inglés (null cuando aviso es null). */
   aviso_en?: string | null;

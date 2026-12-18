@@ -11,6 +11,7 @@ export interface EntornoCli {
   fetch?: Fetch;
   salida: (t: string) => void;
   error: (t: string) => void;
+  leerClave?: (pregunta: string) => Promise<string | null>;
 }
 
 /** Palabras de comando de un uso: «mclips errores arreglar <id> --por claude» → [errores, arreglar]. */
@@ -135,6 +136,8 @@ function comandoConfirmar(h: Herramienta, args: Record<string, string>, tokenCon
       return `mclips carrusel corregir ${args.carrusel_id} ${args.n} --confirmar ${tokenConf}`;
     case 'describir_carrusel':
       return `mclips carrusel descripcion ${args.carrusel_id} --confirmar ${tokenConf}`;
+    case 'sacar_jugo':
+      return `mclips jugo ${args.clip_id} --confirmar ${tokenConf}`;
     case 'rehacer_ficha_carrusel':
       return `mclips carrusel rehacer-ficha ${args.carrusel_id} --confirmar ${tokenConf}`;
     default:

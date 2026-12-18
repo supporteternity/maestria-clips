@@ -74,9 +74,8 @@ async function contarEnvios(access: string, cliente: string, estado: "pendiente"
   return ((await datos<unknown[] | null>(q.is("eliminado_en", null))) ?? []).length;
 }
 
-async function cuentasSinConectar(access: string, cliente: string, soloDe: string | null): Promise<number> {
-  let q = crearClienteCentral(access).from("cuenta_social").select("id, zernio_cuenta_id").eq("cliente_id", cliente);
-  if (soloDe) q = q.eq("clipper_id", soloDe);
+async function cuentasSinConectar(access: string, cliente: string): Promise<number> {
+  const q = crearClienteCentral(access).from("cuenta_social").select("id, zernio_cuenta_id").eq("cliente_id", cliente);
   const filas = (await datos<{ zernio_cuenta_id: string | null }[] | null>(q.is("eliminado_en", null))) ?? [];
   return filas.filter((f) => !f.zernio_cuenta_id).length;
 }
@@ -116,13 +115,14 @@ export async function leerAvisos(
       return n ? { tipo: "errores", n, href: "/logs?pestana=errores" } : null;
     });
   }
-  if (puede(rol, "conectar_cuentas_propias")) {
-    // Con «conectar_cuentas», todas las del cliente; el clipper, solo las suyas.
-    const soloDe = puede(rol, "conectar_cuentas") ? null : persona_id;
+  // Solo quien puede poner el id de Zernio (20261225000100): el clipper no puede arreglarlo, no se le avisa.
+  if (puede(rol, "conectar_cuentas")) {
     fuentes.push(async () => {
-      const n = await cuentasSinConectar(access, cliente_id, soloDe);
+      const n = await cuentasSinConectar(access, cliente_id);
       return n ? { tipo: "cuentas_sin_conectar", n, href: "/cuentas" } : null;
     });
+  }
+  if (puede(rol, "conectar_cuentas_propias")) {
     // La clave de Zernio de este equipo (Ajustes → Conexiones): sin ella no se publica ni se leen métricas desde aquí.
     fuentes.push(async () => (obtenerConexion(db, cliente_id, "zernio").configurada ? null : { tipo: "clave_zernio", n: 1, href: "/ajustes" }));
   }

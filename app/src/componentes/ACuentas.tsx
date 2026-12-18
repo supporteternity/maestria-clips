@@ -334,7 +334,7 @@ function CuentasCentral({
     setGuardando(true);
     alAvisar(null, null);
     const cuerpo: Record<string, unknown> = { red, usuario: usuario.trim() };
-    if (zernio.trim()) cuerpo.zernio_cuenta_id = zernio.trim();
+    if (gestiona && zernio.trim()) cuerpo.zernio_cuenta_id = zernio.trim();
     if (gestiona && clipper) cuerpo.clipper_id = clipper;
     const r = await llamar<{ cuenta: Cuenta }>("/api/cuentas", { metodo: "POST", cuerpo });
     setGuardando(false);
@@ -389,8 +389,9 @@ function CuentasCentral({
                         <b className="min-w-0 [overflow-wrap:break-word]">@<UsuarioPartible usuario={c.usuario} /></b>
                         {c.compartida && <span className="chip gris">{t("v2.f3a.compartida")}</span>}
                       </span>
+                      {/* S2-2: el id de Zernio lo pone quien conecta cuentas (el central no deja al clipper). */}
                       {!c.zernio_cuenta_id &&
-                        (editable(c) ? (
+                        (gestiona ? (
                           <form
                             className="mt-2 flex gap-2"
                             onSubmit={(e) => {
@@ -411,7 +412,7 @@ function CuentasCentral({
                             <button type="submit" className="btn btn-borde btn-peq" disabled={!(zernioDe[c.id] ?? "").trim()}>{t("v2.f3a.zernio_guardar")}</button>
                           </form>
                         ) : (
-                          <span className="mt-1 block"><span className="chip aviso !whitespace-normal">{t("a.cue_sin_zernio")}</span></span>
+                          <span className="mt-1 block"><span className="chip aviso !whitespace-normal">{t("v2.f3a.zernio_lo_pone")}</span></span>
                         ))}
                     </td>
                     <td data-cliente>{cliente || "—"}</td>
@@ -481,7 +482,7 @@ function CuentasCentral({
       {!soloLectura && (
         <div className="vidrio tarjeta">
           <h2 className="mb-1 flex items-center gap-2 text-base font-bold"><Plug />{t("v2.f3a.conectar")}</h2>
-          <p className="sub mb-3">{t("v2.f3a.conectar_sub")}</p>
+          <p className="sub mb-3">{t(gestiona ? "v2.f3a.conectar_sub" : "v2.f3a.conectar_sub_clipper")}</p>
           <form className="flex flex-col gap-3" onSubmit={(e) => void conectar(e)}>
             <div className="rejilla g2 !gap-3">
               <label className="flex flex-col gap-1.5">
@@ -495,10 +496,12 @@ function CuentasCentral({
                 <input value={usuario} onChange={(e) => setUsuario(e.target.value)} required maxLength={51} autoComplete="off" spellCheck={false} aria-describedby="ayuda-usuario-v2" />
                 <span id="ayuda-usuario-v2" className="sub">{t("v2.f3a.usuario_ayuda")}</span>
               </label>
-              <label className="flex flex-col gap-1.5">
-                <span className={ET}>{t("a.cue_zernio")}</span>
-                <input value={zernio} onChange={(e) => setZernio(e.target.value)} maxLength={100} autoComplete="off" spellCheck={false} />
-              </label>
+              {gestiona && (
+                <label className="flex flex-col gap-1.5">
+                  <span className={ET}>{t("a.cue_zernio")}</span>
+                  <input value={zernio} onChange={(e) => setZernio(e.target.value)} maxLength={100} autoComplete="off" spellCheck={false} />
+                </label>
+              )}
               {gestiona && (
                 <label className="flex flex-col gap-1.5">
                   <span className={ET}>{t("v2.f3a.asignar")}</span>

@@ -8,6 +8,7 @@ import {
   Film,
   FlaskConical,
   GalleryHorizontal,
+  Citrus,
   KeyRound,
   LayoutDashboard,
   Link2,
@@ -49,6 +50,8 @@ export const GRUPOS_NAVEGACION: { id: IdGrupoNav; clave: ClaveTexto; enlaces: En
       { href: "/estilos", clave: "f1.estilos", icono: Palette },
       // C5 (decisión del dueño del 14-dic): los carruseles vuelven a la v1; icono de la maqueta v2.
       { href: "/carruseles", clave: "nav.carruseles", icono: GalleryHorizontal },
+      // Tanda 3 §16: «Sacar todo el jugo», la lista de paquetes.
+      { href: "/jugo", clave: "nav.jugo", icono: Citrus },
     ],
   },
   {

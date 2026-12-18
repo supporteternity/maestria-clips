@@ -19,7 +19,7 @@ FUENTE = "FijadoInter"
 
 def html_tarjetas(frases: list[str], canal: str, meta_de: Callable[[int], str], gsap: str = "",
                   frame: str = "assets/frame.jpg") -> str:
-    """La página completa. `meta_de(i)` da la línea «<canal> · N visualizaciones · hace N días» de la frase i."""
+    """La página completa. `meta_de(i)` da la línea «<canal>[ · N visualizaciones][ · hace N días]» de la frase i."""
     del canal  # va dentro de meta_de; se recibe para dejar claro de quién es la tarjeta
     textos = "".join(
         f'<div id="c{i}" class="clip carta" data-start="{i}" data-duration="1" data-track-index="1">'

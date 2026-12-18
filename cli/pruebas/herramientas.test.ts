@@ -80,14 +80,16 @@ const EJEMPLO: Record<string, Record<string, unknown>> = {
   rehacer_ficha_carrusel: { carrusel_id: 'K1' },
   limpiar_restos: { token_confirmacion: 'tok-r' },
   muestra_estilo: { estilo_id: 'S1', clip_id: 'C1' },
+  sacar_jugo: { clip_id: 'C1' },
+  ver_jugo: { jugo_id: 'J1' },
 };
 const competencia = (l: { ruta: string }) => (l.ruta === '/api/competencia' ? { cuerpo: [{ id: 'CC1', usuario: 'rival' }] } : { cuerpo: { ok: true } });
 
 describe('Herramientas: exactamente las del contrato mcp-y-cli.md', () => {
-  it('el contrato trae 62 herramientas (17 de la v1, 17 añadidas el 2026-12-09, 2 de la noche, 2 de FR-043, 3 de H17, 1 de estilo desde enlace, 5 de Versiones v2, 10 de carruseles, 2 de H42, 1 de muestra y 2 de ganchos) y las filas que cambian', () => {
-    expect(filas).toHaveLength(62);
+  it('el contrato trae 64 herramientas (17 de la v1, 17 añadidas el 2026-12-09, 2 de la noche, 2 de FR-043, 3 de H17, 1 de estilo desde enlace, 5 de Versiones v2, 10 de carruseles, 2 de H42, 1 de muestra, 2 de ganchos y 2 del jugo) y las filas que cambian', () => {
+    expect(filas).toHaveLength(64);
     expect(filasQueCambian).toBe(12);
-    expect(filas.slice(-21).map((f) => f.nombre)).toEqual([
+    expect(filas.slice(-23).map((f) => f.nombre)).toEqual([
       'crear_estilo_desde_enlace',
       'ver_galeria',
       'listar_ediciones',
@@ -109,6 +111,8 @@ describe('Herramientas: exactamente las del contrato mcp-y-cli.md', () => {
       'muestra_estilo',
       'ver_ganchos',
       'etiquetar_ganchos',
+      'sacar_jugo',
+      'ver_jugo',
     ]);
     expect(filas.find((f) => f.nombre === 'recortar_largo')?.uso).toBe('mclips recortar <bruto> [--max-clips <n>]');
     expect(filas.find((f) => f.nombre === 'editar_clip')?.uso).toBe('mclips editar <clip> --estilo <id> [--spec <archivo.json>] [--paginas <hueco>=<pagina>,…] [--palabra "…"]');
@@ -857,5 +861,28 @@ describe('etiquetas de gancho (diseño 2026-12-14-etiquetas-gancho)', () => {
     const { api: a, llamadas } = api();
     await expect(ejecutarHerramienta('etiquetar_ganchos', { confirmar: 'quizá' }, a)).rejects.toMatchObject({ codigo: 'dato_malo' });
     expect(llamadas).toHaveLength(0);
+  });
+});
+
+describe('«Sacar todo el jugo» (tanda 3 §16)', () => {
+  const ruta = (l: { metodo: string; ruta: string }) => `${l.metodo} ${l.ruta}`;
+  const h = (n: string) => HERRAMIENTAS.find((x) => x.nombre === n)!;
+
+  it('sacar_jugo sin token pide la vista previa del gasto; con token confirma con el mismo clip', async () => {
+    expect(h('sacar_jugo').confirmacion).toBe('si_gasta');
+    const v = api();
+    await ejecutarHerramienta('sacar_jugo', { clip_id: 'C1' }, v.api);
+    expect(v.llamadas.map(ruta)).toEqual(['POST /api/jugo']);
+    expect(v.llamadas[0].cuerpo).toEqual({ clip_id: 'C1' });
+    const c = api();
+    await ejecutarHerramienta('sacar_jugo', { clip_id: 'C1', token_confirmacion: 'T' }, c.api);
+    expect(c.llamadas[0].cuerpo).toEqual({ clip_id: 'C1', confirmar: true, token_confirmacion: 'T' });
+  });
+
+  it('ver_jugo solo lee el paquete', async () => {
+    expect(h('ver_jugo').confirmacion).toBe('no');
+    const { api: a, llamadas } = api();
+    await ejecutarHerramienta('ver_jugo', { jugo_id: 'J1' }, a);
+    expect(llamadas.map(ruta)).toEqual(['GET /api/jugo/J1']);
   });
 });

@@ -67,12 +67,17 @@ echo "      Tests  3 passed | 1 skipped (4)"
     'historia1',
     `apuntar() { ${apuntar}; }\napuntar "historia1 DENTRO=\${MCLIPS_CANDADO_DENTRO:-}"\necho "      Tests  9 passed (9)"\n`,
   );
+  const o2 = escribir(
+    'oleada2',
+    `apuntar() { ${apuntar}; }\napuntar "oleada2 DENTRO=\${MCLIPS_CANDADO_DENTRO:-}"\necho "      Tests  7 passed (7)"\n`,
+  );
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`,
     MCLIPS_CANDADO: candado,
     MCLIPS_TODAS_DENO: deno,
     MCLIPS_TODAS_HISTORIA1: h1,
+    MCLIPS_TODAS_OLEADA2: o2,
     MCLIPS_TODAS_PAUSA: '0',
   };
   delete env.MCLIPS_CANDADO_DENTRO;
@@ -102,6 +107,8 @@ describe('todas.sh', () => {
       ...ARCHIVOS_APP.flatMap((f) => ['supabase db reset', `npx app vitest run pruebas/central/${f} URL=http://127.0.0.1:54321 ANON=anon-falsa`]),
       'deno-todas',
       'historia1 DENTRO=1',
+      // Auditoría 18-dic: la Historia 5 (MCP de punta a punta) con las funciones servidas.
+      'oleada2 DENTRO=1',
       'supabase db reset',
     ];
     expect(pasos).toEqual(esperado);
@@ -116,6 +123,7 @@ describe('todas.sh', () => {
     expect(r.stdout).toContain(`app/pruebas/central (${n} archivos, uno a uno): ${3 * n} pasan, 0 fallan, ${n} se omiten`);
     expect(r.stdout).toMatch(/deno \(funciones\): 9 pasan, 0 fallan, 1 se omiten/);
     expect(r.stdout).toMatch(/historia1: 9 pasan, 0 fallan, 0 se omiten/);
+    expect(r.stdout).toMatch(/oleada2 con funciones \(MCP\): 7 pasan, 0 fallan, 0 se omiten/);
     expect(r.stdout).toMatch(/Todo en verde/);
   });
 

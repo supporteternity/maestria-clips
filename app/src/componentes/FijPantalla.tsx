@@ -41,6 +41,8 @@ export function FijPantalla() {
   const [segundo, setSegundo] = useState("0");
   const [texto, setTexto] = useState("");
   const [canal, setCanal] = useState("");
+  const [vistas, setVistas] = useState("");
+  const [dias, setDias] = useState("");
   const [tanda, setTanda] = useState<FijadoPublico[]>([]);
   const [cuentas, setCuentas] = useState<CuentaLista[]>([]);
   const [cuenta, setCuenta] = useState("");
@@ -85,6 +87,8 @@ export function FijPantalla() {
     const form = new FormData();
     form.append("frases", frases.join("\n"));
     if (canal.trim()) form.append("canal", canal.trim());
+    if (vistas.trim()) form.append("visualizaciones", vistas.trim());
+    if (dias.trim()) form.append("dias", dias.trim());
     if (modo === "foto" && foto) form.append("archivo", foto);
     else {
       form.append("bruto_id", bruto);
@@ -206,6 +210,17 @@ export function FijPantalla() {
           <input id="fij-canal" value={canal} maxLength={60} onChange={(e) => setCanal(e.target.value)} aria-describedby="fij-canal-ayuda" />
           <p id="fij-canal-ayuda" className="sub" style={{ marginTop: 4 }}>
             {t("v2.f8.canal_ayuda")}
+          </p>
+          <label className="et" htmlFor="fij-visualizaciones">
+            {t("v2.f8.visualizaciones")}
+          </label>
+          <input id="fij-visualizaciones" value={vistas} maxLength={20} onChange={(e) => setVistas(e.target.value)} aria-describedby="fij-cifra-ayuda" />
+          <label className="et" htmlFor="fij-dias">
+            {t("v2.f8.dias")}
+          </label>
+          <input id="fij-dias" type="number" min={1} max={365} step={1} inputMode="numeric" value={dias} onChange={(e) => setDias(e.target.value)} aria-describedby="fij-cifra-ayuda" />
+          <p id="fij-cifra-ayuda" className="sub" style={{ marginTop: 4 }}>
+            {t("v2.f8.cifra_ayuda")}
           </p>
           <button
             type="button"

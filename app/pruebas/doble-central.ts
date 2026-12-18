@@ -177,6 +177,10 @@ class Consulta implements PromiseLike<{ data: unknown; error: unknown }> {
     this.filtros.push((f) => (f[col] ?? null) === v);
     return this;
   }
+  gt(col: string, v: string): this {
+    this.filtros.push((f) => typeof f[col] === "string" && (f[col] as string) > v);
+    return this;
+  }
   order(): this {
     return this;
   }

@@ -156,6 +156,12 @@ describe("Brutos del cliente", () => {
     expect(html).toContain('href="https://youtu.be/abc"');
   });
 
+  it("auditoría 18-dic: sin alDescargar (pantalla «Mis brutos» del usuario) no sale «Descargar»", () => {
+    const html = renderToStaticMarkup(createElement(ListaBrutosCliente, { brutos: [{ id: "B1", url: "https://youtu.be/abc", titulo: "Directo", de: "Hugo", creado_en: "x" }], bajando: {} }));
+    expect(html).toContain("Directo");
+    expect(html).not.toContain("Descargar");
+  });
+
   it("sin título enseña el enlace; sin «de» no pinta «de »", () => {
     const html = renderToStaticMarkup(createElement(ListaBrutosCliente, { brutos: [{ id: "B1", url: "https://youtu.be/abc", titulo: null, de: "", creado_en: "x" }], bajando: {}, alDescargar: nada }));
     expect(html).toContain("https://youtu.be/abc");

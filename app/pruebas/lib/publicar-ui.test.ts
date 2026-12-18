@@ -85,7 +85,7 @@ describe("ganadores y «pegando» en Métricas (A6)", () => {
       { publicacion_id: "P2", huella_dhash: "h2", motivo: "manual" as const, vistas: 300, pegando: false },
       { publicacion_id: null, huella_dhash: "h9", motivo: "manual" as const, vistas: null, pegando: false },
     ],
-    p80: 40_000,
+    p80: { instagram: 40_000 },
     aviso: null,
     pegando: ["P1", "P3"],
   };

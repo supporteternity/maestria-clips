@@ -131,6 +131,20 @@ def leer_opciones(opciones: dict) -> tuple[float, float, int | None]:
     return float(minimo), float(maximo), max_clips
 
 
+def leer_ganchos_medidos(opciones: dict) -> dict[str, float]:
+    """Tanda 3 §15: opciones.ganchos_medidos = {mejores: [texto…], peores: [texto…]} (hasta 10 cada una) -> notas por tipo."""
+    dados = opciones.get("ganchos_medidos")
+    if dados is None:
+        return {}
+    ok = isinstance(dados, dict) and all(
+        isinstance(dados.get(k, []), list) and len(dados.get(k, [])) <= 10 and all(isinstance(g, str) for g in dados.get(k, []))
+        for k in ("mejores", "peores"))
+    if not ok:
+        raise motor.ErrorMotor("opciones_invalidas", "«ganchos_medidos» debe ser {mejores: [textos], peores: [textos]}, "
+                               "hasta 10 cada una.", f"ganchos_medidos={dados!r}"[:300])
+    return p.notas_por_tipo(dados)
+
+
 def cortar(ctx: motor.Contexto, video: Path, ini: float, fin: float, destino: Path, detector, medidas, tramos,
            progreso: float, cual: str) -> str:
     """Corta [ini, fin] del vídeo en 9:16 (cara si hay detector; si no, o si falla, el centro). Devuelve el encuadre."""
@@ -191,6 +205,7 @@ def trabajo(ctx: motor.Contexto) -> None:
         trabajo_tramo(ctx, video, palabras)
         return
     minimo, maximo, max_clips = leer_opciones(ctx.opciones)
+    notas = leer_ganchos_medidos(ctx.opciones)
     # Los clips se cortan donde hay imagen: si el audio (y con él la transcripción) sigue después de que acabe la
     # pista de vídeo, esas palabras no sirven para un clip (saldría sin fotogramas).
     duracion = motor.duracion_imagen_s(video)
@@ -201,7 +216,7 @@ def trabajo(ctx: motor.Contexto) -> None:
         palabras = dentro
 
     ctx.progreso(0.05, "puntuando tramos")
-    candidatos = p.candidatos(palabras, minimo=minimo, maximo=maximo)
+    candidatos = p.candidatos(palabras, minimo=minimo, maximo=maximo, notas=notas)
     if not candidatos:
         raise motor.ErrorMotor("sin_candidatos", f"No hay ningún tramo de al menos {minimo:g} s hablando para hacer un clip. "
                                f"Sube un vídeo en el que hables {minimo:g} s o más.",
@@ -225,6 +240,8 @@ def trabajo(ctx: motor.Contexto) -> None:
                       "gancho": c["rasgos"]["gancho"], "tipo_gancho": c["rasgos"]["tipo_gancho"],
                       "partes": c["partes"], "archivo": ctx.archivos[-1]["ruta"], "encuadre": encuadre})
     ctx.datos.update({"duracion_s": duracion, "clips": clips})
+    if notas:
+        ctx.datos["ganchos_medidos"] = {"notas": notas}
 
 
 if __name__ == "__main__":

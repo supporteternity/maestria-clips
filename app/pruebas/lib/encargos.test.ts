@@ -2,6 +2,9 @@
 // Doble del central y Zernio simulado (MCLIPS_SIMULAR=1); el motor de versiones, sustituido por uno de mentira.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
+import os from "node:os";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import type Database from "better-sqlite3";
 import { prepararApp } from "../ayuda";
@@ -11,6 +14,7 @@ import { atenderEncargos, horaLibreParaEncargo } from "@/lib/central/encargos";
 import { tokenCentralDe } from "@/lib/central/sesion-central";
 import { colaDeLaApp } from "@/lib/trabajos";
 import { nuevoId } from "@/lib/ulid";
+import { ejecutarMotor } from "@/lib/motores";
 
 let db: Database.Database;
 let datos: string;
@@ -27,6 +31,26 @@ function encargo(tipo: "publicar" | "crear_versiones", d: Record<string, unknown
   return id;
 }
 const enCentral = (id: string) => doble.tabla("encargo").get(id)!;
+
+/**
+ * Pone en «Drive» (el vídeo que copia el motor `descargar` simulado: datos/simulacion/version-simulada.mp4) un vídeo de
+ * 9 s (con huella dHash, para la regla de los 4 días) y devuelve su huella y el SHA-256 de sus bytes, que es lo que fija
+ * quien aprueba (arreglos tanda 1, S1-1). Cada vídeo se hace una vez.
+ */
+const videosEnDrive = new Map<string, { ruta: string; huella: string; sha256: string }>();
+async function videoEnDrive(fuente: "testsrc2" | "smptehdbars" = "testsrc2"): Promise<{ huella: string; sha256: string }> {
+  let v = videosEnDrive.get(fuente);
+  if (!v) {
+    const ruta = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mclips-huella-")), "v.mp4");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `${fuente}=size=320x568:rate=15`, "-f", "lavfi", "-i", "sine=frequency=440", "-t", "9", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", ruta]);
+    const h = await ejecutarMotor({ motor: "huella", trabajo_id: nuevoId(), subcarpeta: "huella", marca_id: ID_HUGO, entradas: { video: ruta } });
+    v = { ruta, huella: JSON.stringify(h.datos.huella_dhash), sha256: createHash("sha256").update(fs.readFileSync(ruta)).digest("hex") };
+    videosEnDrive.set(fuente, v);
+  }
+  fs.mkdirSync(path.join(datos, "simulacion"), { recursive: true });
+  fs.copyFileSync(v.ruta, path.join(datos, "simulacion", "version-simulada.mp4"));
+  return { huella: v.huella, sha256: v.sha256 };
+}
 
 /** Anota el nombre de cada `rpc` al central (el doble solo lleva la cuenta total). */
 function contarRpcs(): string[] {
@@ -218,7 +242,8 @@ describe("atenderEncargos · publicar una versión de otro equipo por Drive (3.2
   });
 
   it("con enlace de archivo de Drive: baja el vídeo (simulado), crea la versión con su id y la publica", async () => {
-    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, enviado_por: "otro-clipper" });
+    const { sha256 } = await videoEnDrive();
+    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, enviado_por: "otro-clipper", sha256 });
     expect(await atenderEncargos(db, token)).toBe(1);
     const e = enCentral(id);
     expect(e.estado, JSON.stringify(e.resultado)).toBe("hecho");
@@ -241,10 +266,11 @@ describe("atenderEncargos · publicar una versión de otro equipo por Drive (3.2
   });
 
   it("si el mismo enlace ya trajo otra versión, la segunda falla con drive_mismo_enlace (no publica dos veces el mismo vídeo)", async () => {
-    const e1 = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO });
+    const { sha256 } = await videoEnDrive();
+    const e1 = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, sha256 });
     await atenderEncargos(db, token);
     expect(enCentral(e1).estado, JSON.stringify(enCentral(e1).resultado)).toBe("hecho");
-    const e2 = encargo("publicar", { version_id: "01JVERSIONDEOTROCLIPPER001", cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO });
+    const e2 = encargo("publicar", { version_id: "01JVERSIONDEOTROCLIPPER001", cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, sha256 });
     await atenderEncargos(db, token);
     expect(enCentral(e2).estado).toBe("fallido");
     expect((enCentral(e2).resultado as { codigo: string }).codigo).toBe("drive_mismo_enlace");
@@ -254,9 +280,10 @@ describe("atenderEncargos · publicar una versión de otro equipo por Drive (3.2
     const otro = "https://drive.google.com/file/d/2ZyXwVuTsRqPoNmLkJiHgFe/view?usp=sharing";
     const segunda = "01JVERSIONDEOTROCLIPPER002";
     const luego = new Date(Date.now() + 40 * 60_000).toISOString();
-    const e1 = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, enviado_por: "otro-clipper" });
-    const e2 = encargo("publicar", { version_id: segunda, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: otro, enviado_por: "otro-clipper", programada_para: luego });
+    // Dos vídeos distintos (si no, la regla de los 4 días para el segundo): Drive simulado da uno y luego el otro.
+    const e1 = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, enviado_por: "otro-clipper", sha256: (await videoEnDrive("smptehdbars")).sha256 });
     await atenderEncargos(db, token);
+    const e2 = encargo("publicar", { version_id: segunda, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: otro, enviado_por: "otro-clipper", programada_para: luego, sha256: (await videoEnDrive()).sha256 });
     await atenderEncargos(db, token);
     for (const [id, version, url] of [[e1, VERSION, ARCHIVO], [e2, segunda, otro]] as const) {
       const e = enCentral(id);
@@ -287,9 +314,32 @@ describe("atenderEncargos · cuenta compartida: solo Drive y la huella aprobada 
     expect(descargas()).toBe(0);
   });
 
-  it("con la huella del envío (huellas_version) que no coincide con lo bajado: huella_distinta y no crea la versión", async () => {
-    doble.poner("envio_revision", { id: "ENVIO1", cliente_id: ID_HUGO, huellas_version: { [VERSION]: JSON.stringify(Array(16).fill("0")) } });
-    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, envio_id: "ENVIO1" });
+  // Arreglos tanda 1 (S1-1): lo que vale es el SHA-256 que fijó quien aprueba (datos.sha256), comparado EXACTO con los
+  // bytes bajados; la huella dHash que declara el clipper (en el encargo o en envio_revision) ya no cuenta.
+  it("sin datos.sha256 falla con sin_huella y no baja nada, aunque haya huella dHash en el encargo o en el envío", async () => {
+    const { huella } = await videoEnDrive();
+    doble.poner("envio_revision", { id: "ENVIO3", cliente_id: ID_HUGO, huellas_version: { [VERSION]: huella } });
+    for (const d of [{ envio_id: "ENVIO3" }, { huella_dhash: huella }, {}]) {
+      const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, ...d });
+      await atenderEncargos(db, token);
+      expect(enCentral(id).estado, JSON.stringify(d)).toBe("fallido");
+      expect((enCentral(id).resultado as { codigo: string }).codigo, JSON.stringify(d)).toBe("sin_huella");
+    }
+    expect(descargas()).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM publicacion").get()).toEqual({ n: 0 });
+  });
+
+  it("con el SHA-256 aprobado y el mismo archivo en Drive, lo publica", async () => {
+    const { sha256 } = await videoEnDrive();
+    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, envio_id: "ENVIO4", sha256 });
+    await atenderEncargos(db, token);
+    expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("hecho");
+  }, 60_000);
+
+  it("el ataque: el archivo de Drive cambia después de aprobar → huella_distinta, no crea la versión ni publica", async () => {
+    const aprobado = (await videoEnDrive()).sha256; // lo que bajó y vio quien aprobó
+    await videoEnDrive("smptehdbars"); // el clipper cambia el archivo de Drive (mismo enlace)
+    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, enviado_por: "otro-clipper", sha256: aprobado });
     await atenderEncargos(db, token);
     expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("fallido");
     expect((enCentral(id).resultado as { codigo: string }).codigo).toBe("huella_distinta");
@@ -297,25 +347,15 @@ describe("atenderEncargos · cuenta compartida: solo Drive y la huella aprobada 
     expect(db.prepare("SELECT COUNT(*) AS n FROM publicacion").get()).toEqual({ n: 0 });
   }, 60_000);
 
-  it("la huella también puede venir en el encargo (datos.huella_dhash); si no se pudo calcular la de lo bajado, tampoco pasa", async () => {
-    // En simulación el vídeo bajado no da huella: con una huella esperada, eso basta para no publicarlo.
-    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, huella_dhash: JSON.stringify(Array(16).fill("f")) });
-    await atenderEncargos(db, token);
-    expect((enCentral(id).resultado as { codigo: string }).codigo).toBe("huella_distinta");
-  }, 60_000);
-
-  it("si el central aún no tiene huellas_version (42703), sigue solo con la restricción de Drive", async () => {
-    const original = doble.clienteCon.bind(doble);
-    doble.clienteCon = (t) => {
-      const c = original(t) as unknown as { from: (n: string) => unknown };
-      const from = c.from;
-      c.from = (n: string) => (n === "envio_revision" ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: "42703", message: "column envio_revision.huellas_version does not exist" } }) }) }) } : from(n));
-      return c as unknown as ReturnType<typeof original>;
-    };
-    const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, envio_id: "ENVIO3" });
-    await atenderEncargos(db, token);
-    expect(enCentral(id).estado, JSON.stringify(enCentral(id).resultado)).toBe("hecho");
-  }, 60_000);
+  it("un sha256 que no es de 64 hex en minúscula tampoco vale (sin_huella, sin bajar)", async () => {
+    const { sha256 } = await videoEnDrive();
+    for (const malo of [sha256.toUpperCase(), sha256.slice(1), 42]) {
+      const id = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, sha256: malo });
+      await atenderEncargos(db, token);
+      expect((enCentral(id).resultado as { codigo: string }).codigo, String(malo)).toBe("sin_huella");
+    }
+    expect(descargas()).toBe(0);
+  });
 });
 
 describe("horaLibreParaEncargo", () => {

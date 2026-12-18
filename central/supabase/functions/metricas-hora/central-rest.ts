@@ -60,6 +60,24 @@ export function centralPorRest(o: { url: string; clave: string; fetch: typeof fe
     async guardarMetricas(filas) {
       await insertar('metrica', filas);
     },
+    async avisosDesde(codigo, desde) {
+      const q = new URLSearchParams({ select: 'persona_id,creado_en', sitio: 'eq.metricas-hora', codigo: `eq.${codigo}`, creado_en: `gte.${desde}`, order: 'creado_en.desc' });
+      return (await (await pedir(`error_app?${q}`)).json()) as { persona_id: string | null; creado_en: string }[];
+    },
+    async ultimoTope(desde, hasta) {
+      // persona_id null: la política error_app_crear obliga persona_id = auth.uid(), así que solo service_role lo escribe.
+      const q = new URLSearchParams({
+        select: 'texto',
+        sitio: 'eq.metricas-hora',
+        codigo: 'eq.tope_tiempo',
+        persona_id: 'is.null',
+        and: `(creado_en.gte.${desde},creado_en.lte.${hasta})`,
+        order: 'creado_en.desc',
+        limit: '1',
+      });
+      const filas = (await (await pedir(`error_app?${q}`)).json()) as { texto: string }[];
+      return filas[0]?.texto ?? null;
+    },
     async anotarError(e) {
       await insertar('error_app', { id: nuevoUlid(), ...e });
     },

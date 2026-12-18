@@ -24,6 +24,14 @@ describe("C7 · Publicar un carrusel", () => {
     expect(cuerpoVistaPrevia({ version_id: "V", cuenta_social_id: "c1", tipo: "trial", texto: "", programada_para: "" })).toEqual({ version_id: "V", cuenta_social_id: "c1", tipo: "trial" });
   });
 
+  it("tanda 3 §16: usar_jugo va solo con versión y sin texto escrito, y cambia la clave", () => {
+    const v = { version_id: "V", cuenta_social_id: "c1", tipo: "normal", texto: "", programada_para: "" };
+    expect(cuerpoVistaPrevia({ ...v, usar_jugo: true })).toEqual({ version_id: "V", cuenta_social_id: "c1", tipo: "normal", usar_jugo: "1" });
+    expect(cuerpoVistaPrevia({ ...v, usar_jugo: true, texto: "mío" })).not.toHaveProperty("usar_jugo");
+    expect(cuerpoVistaPrevia({ ...base, usar_jugo: true })).not.toHaveProperty("usar_jugo");
+    expect(clavePedido({ ...v, usar_jugo: true })).not.toBe(clavePedido(v));
+  });
+
   it("cambiar de carrusel invalida la vista previa", () => {
     expect(clavePedido(base)).not.toBe(clavePedido({ ...base, carrusel_id: "K2" }));
     expect(clavePedido({ ...base, carrusel_id: "K1" })).toBe(clavePedido(base));

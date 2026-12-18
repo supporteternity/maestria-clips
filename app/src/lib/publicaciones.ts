@@ -27,6 +27,7 @@ import { tokenCentralDeAlguna } from "./central/sesion-central";
 import { puede } from "./permisos";
 import { huella as huellaSesion } from "./sesion";
 import { descripcionPorRed, type RedSocial } from "./descripciones";
+import { textoDelJugoParaVersion } from "./jugo";
 import type { Rol } from "./central/tipos";
 
 const MIN = 60_000;
@@ -252,6 +253,8 @@ export interface PedidoPublicar {
   programada_para: string | null;
   /** Si es un reintento manual: la publicación fallida o dudosa que se vuelve a enviar (FR-028b). */
   reintentar_id: string | null;
+  /** Tanda 3 §16: el texto (y en YouTube, el título) sale del jugo del clip. */
+  usar_jugo?: true;
 }
 
 export interface Preparada {
@@ -398,14 +401,20 @@ export function prepararPublicacion(
   exigirClaveZernio(db, marca_id, simulando());
   const { avisos, avisos_en } = comprobarReglas(db, { cuenta, version: v, tipo, momento: programada ?? ahora, excluir: reintentar_id, externas });
   // V2-FR-025: el texto de cada red (su límite de caracteres) y, en YouTube, el título (el gancho).
-  const { texto: textoFinal, titulo } = descripcionPorRed(cuenta.red, { gancho: v.gancho, descripcion: texto(cuerpo.texto) ?? v.descripcion ?? "" });
+  // Tanda 3 §16: «Usar los textos del jugo» (sin texto escrito a mano): el texto de esa red del paquete del clip, ya validado.
+  // Al confirmar, el pedido del token trae ese mismo texto y `usar_jugo`: sigue valiendo (y en YouTube, su título).
+  const jugo = cuerpo.usar_jugo === true || cuerpo.usar_jugo === "1" ? textoDelJugoParaVersion(db, marca_id, v.id, cuenta.red) : null;
+  const delJugo = jugo && (!texto(cuerpo.texto) || texto(cuerpo.texto) === jugo.texto.trim()) ? jugo : null;
+  const { texto: textoFinal, titulo } = delJugo
+    ? { texto: delJugo.texto, titulo: cuenta.red === "youtube" ? delJugo.titulo : null }
+    : descripcionPorRed(cuenta.red, { gancho: v.gancho, descripcion: texto(cuerpo.texto) ?? v.descripcion ?? "" });
   if (!textoFinal.trim()) {
     // Se deja publicar (decisión del dueño), pero que no pille por sorpresa.
     avisos.push("Esta versión no tiene descripción: se publicará sin texto. Escríbela en Versiones («Escribir descripciones») o pon un texto arriba.");
     avisos_en.push("This version has no description: it will be published without text. Write it in Versions (“Write descriptions”) or enter a text above.");
   }
   return {
-    pedido: { version_id: v.id, carrusel_id: null, cuenta_social_id: cuenta.id, tipo, texto: textoFinal, programada_para: programada ? programada.toISOString() : null, reintentar_id },
+    pedido: { version_id: v.id, carrusel_id: null, cuenta_social_id: cuenta.id, tipo, texto: textoFinal, programada_para: programada ? programada.toISOString() : null, reintentar_id, ...(delJugo ? { usar_jugo: true } : {}) },
     usuario: cuenta.usuario,
     zernio_cuenta_id: cuenta.zernio_cuenta_id,
     ruta_absoluta: absoluta,

@@ -18,6 +18,7 @@ import { ejecutarTrabajoCarrusel, type EntradaCarrusel } from "./carruseles";
 import { etiquetarGanchos, type EntradaGanchos } from "./ganchos";
 import { prepararGanchosDelTrabajo } from "./ganchos-del-trabajo";
 import { ajustesGanchos } from "./ganchos-aprenden";
+import { ejecutarJugo } from "./jugo";
 
 /** Regla 38: por debajo de esto libre en la carpeta de datos, no se encola un trabajo pesado. */
 export const MINIMO_LIBRE_PESADO_BYTES = 2 * 1024 ** 3;
@@ -172,6 +173,8 @@ export function colaDeLaApp(db: Database.Database): Cola {
       const persona = db.prepare("SELECT persona_id FROM trabajo WHERE id = ?").get(ctx.trabajo_id) as { persona_id: string };
       return etiquetarGanchos(db, { marca_id: ctx.marca_id, persona_id: persona.persona_id }, entrada as EntradaGanchos, ctx.avisar);
     });
+    // «Sacar todo el jugo» (tanda 3 §16): espera a Claude (y al motor de carruseles, orden guion); no es pesado.
+    cola.registrar("jugo", { pesado: false }, async (entrada, ctx) => ejecutarJugo(db, ctx, entrada as { jugo_id: string }));
   }
   return cola;
 }

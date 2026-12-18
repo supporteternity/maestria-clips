@@ -4,10 +4,11 @@
 
 Entradas (contrato común): `frame` (una foto) o `video` (y entonces `opciones.segundo`, el fotograma que se toma).
 Opciones: `frases` (de 1 a 100, cada una de hasta 150 caracteres), `canal` (texto de la línea de abajo) y, si se
-quiere, `visualizaciones` (texto, por defecto «1,2 M»), `dias` (1–365, por defecto 2) e `idioma` («es» o «en»).
+quiere, `visualizaciones` (texto de 1 a 20), `dias` (1–365) e `idioma` («es» o «en»). Sin valores por defecto: la
+cifra que no llega no sale.
 
-Cada tarjeta tiene el aspecto de `V.fijados` de la maqueta v2: frame 16:9, título y «<canal> · N visualizaciones ·
-hace N días». Se dibuja con HyperFrames (una página, un fotograma por frase) y se pasa a JPG con ffmpeg sin metadatos
+Cada tarjeta tiene el aspecto de `V.fijados` de la maqueta v2: frame 16:9, título y «<canal>[ · N visualizaciones]
+[ · hace N días]». Se dibuja con HyperFrames (una página, un fotograma por frase) y se pasa a JPG con ffmpeg sin metadatos
 (ni EXIF del frame original ni la marca «Lavc» de ffmpeg). Sin red: GSAP y la fuente van dentro del repo.
 Salida: `salida/fijado-01.jpg` … y `datos.fijados = [{n, frase, ruta}]`.
 """
@@ -63,19 +64,28 @@ def leer_meta(opciones: dict):
     if not isinstance(canal, str) or not canal.strip() or len(canal.strip()) > MAX_CANAL:
         raise invalidas(f"«canal» es un texto de 1 a {MAX_CANAL} caracteres")
     canal = " ".join(canal.split())
-    vistas = opciones.get("visualizaciones", "1,2 M")
-    if not isinstance(vistas, str) or not vistas.strip() or len(vistas) > 20:
+    # Sin cifras por defecto: solo sale lo que llega (nada de «1,2 M · hace 2 días» inventado).
+    vistas = opciones.get("visualizaciones")
+    if vistas is not None and (not isinstance(vistas, str) or not vistas.strip() or len(vistas) > 20):
         raise invalidas("«visualizaciones» es un texto de 1 a 20 caracteres")
-    dias = opciones.get("dias", 2)
-    if isinstance(dias, bool) or not isinstance(dias, int) or not 1 <= dias <= 365:
+    dias = opciones.get("dias")
+    if dias is not None and (isinstance(dias, bool) or not isinstance(dias, int) or not 1 <= dias <= 365):
         raise invalidas("«dias» es un número entero de 1 a 365")
     idioma = opciones.get("idioma", "es")
     if idioma not in ("es", "en"):
         raise invalidas("«idioma» es «es» o «en»")
+    partes = [canal]
     if idioma == "en":
-        linea = f"{canal} · {vistas.strip()} views · {dias} day{'s' if dias != 1 else ''} ago"
+        if vistas is not None:
+            partes.append(f"{vistas.strip()} views")
+        if dias is not None:
+            partes.append(f"{dias} day{'s' if dias != 1 else ''} ago")
     else:
-        linea = f"{canal} · {vistas.strip()} visualizaciones · hace {dias} {'día' if dias == 1 else 'días'}"
+        if vistas is not None:
+            partes.append(f"{vistas.strip()} visualizaciones")
+        if dias is not None:
+            partes.append(f"hace {dias} {'día' if dias == 1 else 'días'}")
+    linea = " · ".join(partes)
     return canal, (lambda _i: linea)
 
 

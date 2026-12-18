@@ -225,7 +225,7 @@ function FilaCompetencia({ v, bruto, alTranscribir }: { v: VideoComp; bruto: { i
 export interface BrutoCompartidoVisto { id: string; url: string; titulo: string | null; de: string; creado_en: string }
 
 /** F4a · lista de «Brutos del cliente»: título (o el enlace), quién lo compartió y «Descargar» a este equipo. */
-export function ListaBrutosCliente({ brutos, bajando, alDescargar }: { brutos: BrutoCompartidoVisto[]; bajando: Record<string, "va" | "ok" | string>; alDescargar: (b: BrutoCompartidoVisto) => void }) {
+export function ListaBrutosCliente({ brutos, bajando, alDescargar }: { brutos: BrutoCompartidoVisto[]; bajando: Record<string, "va" | "ok" | string>; alDescargar?: (b: BrutoCompartidoVisto) => void }) {
   const { t } = useIdioma();
   if (!brutos.length) return <div className="vacio"><Link2 className="mx-auto mb-2" /><p>{t("v2.f4a.brutos_vacio")}</p></div>;
   return (
@@ -244,9 +244,11 @@ export function ListaBrutosCliente({ brutos, bajando, alDescargar }: { brutos: B
                   {b.de && <> · {t("v2.f4a.de", { quien: b.de })}</>}
                 </p>
               </div>
-              <button type="button" className="btn btn-borde btn-peq" disabled={estado === "va" || estado === "ok"} onClick={() => alDescargar(b)}>
-                <Upload className="i14 rotate-180" aria-hidden="true" />{estado === "va" ? t("v2.f4a.descargando") : t("v2.f4a.descargar")}
-              </button>
+              {alDescargar && (
+                <button type="button" className="btn btn-borde btn-peq" disabled={estado === "va" || estado === "ok"} onClick={() => alDescargar(b)}>
+                  <Upload className="i14 rotate-180" aria-hidden="true" />{estado === "va" ? t("v2.f4a.descargando") : t("v2.f4a.descargar")}
+                </button>
+              )}
             </div>
             {estado === "ok" && <p role="status" className="sub mt-1.5">{t("v2.f4a.bajado")}</p>}
             {estado && estado !== "va" && estado !== "ok" && <p role="alert" className="aviso-caja mt-1.5">{estado}</p>}
@@ -258,8 +260,9 @@ export function ListaBrutosCliente({ brutos, bajando, alDescargar }: { brutos: B
 }
 
 /** F4a · sección «Brutos del cliente» (solo en modo central: en local la ruta da 404 y la sección no sale). Cualquiera
- *  con acceso al cliente comparte un enlace; «Descargar» lo baja con POST /api/brutos { url } (motor descargar). */
-function BrutosCliente({ alBajar }: { alBajar: (trabajo: string, url: string) => void }) {
+ *  con acceso al cliente comparte un enlace; «Descargar» lo baja con POST /api/brutos { url } (motor descargar).
+ *  Sin `alBajar` («Mis brutos» del usuario, auditoría 18-dic) solo se comparte y se ve: sin «Descargar». */
+export function BrutosCliente({ alBajar }: { alBajar?: (trabajo: string, url: string) => void }) {
   const { t } = useIdioma();
   const textoError = useTextoError();
   const [lista, setLista] = useState<BrutoCompartidoVisto[] | null | "fallo">(null);
@@ -298,7 +301,7 @@ function BrutosCliente({ alBajar }: { alBajar: (trabajo: string, url: string) =>
     const r = await llamar<{ trabajo_id: string }>("/api/brutos", { metodo: "POST", cuerpo: { url: b.url } });
     if (r.error) return setBajando((x) => ({ ...x, [b.id]: textoError(r.error) }));
     setBajando((x) => ({ ...x, [b.id]: "ok" }));
-    alBajar(r.datos.trabajo_id, b.url);
+    alBajar?.(r.datos.trabajo_id, b.url);
   }
 
   if (!visible) return null;
@@ -319,7 +322,7 @@ function BrutosCliente({ alBajar }: { alBajar: (trabajo: string, url: string) =>
       </form>
       {aviso && <p role={aviso.ok ? "status" : "alert"} className={`aviso-caja mt-3 ${aviso.ok ? "info" : ""}`}>{aviso.texto}</p>}
       <div className="mt-3">
-        {lista === null ? <EsqueletoFilas filas={2} /> : lista === "fallo" ? <AvisoFallo tipo="red" reintentar={() => void cargar()} /> : <ListaBrutosCliente brutos={lista} bajando={bajando} alDescargar={(b) => void descargar(b)} />}
+        {lista === null ? <EsqueletoFilas filas={2} /> : lista === "fallo" ? <AvisoFallo tipo="red" reintentar={() => void cargar()} /> : <ListaBrutosCliente brutos={lista} bajando={bajando} alDescargar={alBajar ? (b) => void descargar(b) : undefined} />}
       </div>
     </section>
   );

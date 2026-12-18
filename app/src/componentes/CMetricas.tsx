@@ -465,7 +465,7 @@ export function CMetricas() {
             <AvisoFallo tipo={ganadores.carga.fallo} reintentar={ganadores.recargar} />
           ) : (
             <>
-              {ganadores.carga.datos.p80 !== null && <p className="sub mb-2">{t("p.gan_umbral", { n: formatoMetrica(ganadores.carga.datos.p80, idioma) ?? "—" })}</p>}
+              {Object.keys(ganadores.carga.datos.p80).length > 0 && <p className="sub mb-2">{t("p.gan_umbral", { n: Object.entries(ganadores.carga.datos.p80).map(([red, v]) => `${formatoMetrica(v, idioma) ?? "—"} (${red})`).join(" · ") })}</p>}
               {ganadores.carga.datos.aviso && <p className="aviso-caja info mb-2 [overflow-wrap:anywhere]" role="note">{textoIdioma(ganadores.carga.datos.aviso, ganadores.carga.datos.aviso_en, idioma)}</p>}
               {ganadores.carga.datos.ganadores.length === 0 ? (
                 <p className="vacio !py-5">{t("p.gan_vacio")}</p>

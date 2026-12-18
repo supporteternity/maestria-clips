@@ -39,13 +39,13 @@ beforeEach(async () => {
 });
 
 /** Publicación ya publicada, con su versión (huella propia) y, si se da, una lectura de vistas. */
-function publicacion(o: { publicada_hace_h: number; vistas?: number; lectura_hace_h?: number; zernio?: string | null; huella?: string; estado?: "pendiente" | "publicada" }): string {
+function publicacion(o: { publicada_hace_h: number; vistas?: number; lectura_hace_h?: number; zernio?: string | null; huella?: string; estado?: "pendiente" | "publicada"; cuenta_id?: string }): string {
   const bruto = nuevoId(), clip = nuevoId(), v = nuevoId(), p = nuevoId();
   const t = "2026-12-01T00:00:00Z";
   db.prepare("INSERT INTO bruto (id, marca_id, persona_id, origen, creado_en, actualizado_en) VALUES (?, ?, ?, 'archivo', ?, ?)").run(bruto, ids.marca_id, ids.persona_id, t, t);
   db.prepare("INSERT INTO clip (id, marca_id, persona_id, bruto_id, inicio_s, fin_s, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 0, 30, ?, ?)").run(clip, ids.marca_id, ids.persona_id, bruto, t, t);
   db.prepare("INSERT INTO version (id, marca_id, persona_id, clip_id, formato, huella_dhash, limpio, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 'vertical_completo', ?, 1, ?, ?)").run(v, ids.marca_id, ids.persona_id, clip, o.huella ?? `["${p.slice(-16).toLowerCase()}","1234567890abcdef"]`, t, t);
-  db.prepare("INSERT INTO publicacion (id, marca_id, persona_id, version_id, cuenta_social_id, tipo, estado, zernio_post_id, publicada_en, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 'trial', ?, ?, ?, ?, ?)").run(p, ids.marca_id, ids.persona_id, v, cuenta, o.estado ?? "publicada", o.zernio === undefined ? `Z${p}` : o.zernio, o.estado === "pendiente" ? null : hace(o.publicada_hace_h), t, t);
+  db.prepare("INSERT INTO publicacion (id, marca_id, persona_id, version_id, cuenta_social_id, tipo, estado, zernio_post_id, publicada_en, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 'trial', ?, ?, ?, ?, ?)").run(p, ids.marca_id, ids.persona_id, v, o.cuenta_id ?? cuenta, o.estado ?? "publicada", o.zernio === undefined ? `Z${p}` : o.zernio, o.estado === "pendiente" ? null : hace(o.publicada_hace_h), t, t);
   if (o.vistas !== undefined) {
     const l = hace(o.lectura_hace_h ?? 0);
     db.prepare("INSERT INTO metrica (id, marca_id, persona_id, publicacion_id, leida_en, vistas, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(nuevoId(), ids.marca_id, ids.persona_id, p, l, o.vistas, l, l);
@@ -251,7 +251,7 @@ describe("ganadores", () => {
     for (let i = 0; i < 4; i++) publicacion({ publicada_hace_h: 100, vistas: 1000 * (i + 1) });
     const r = calcularGanadores(db, ids.marca_id, AHORA);
     expect(r.ganadores).toEqual([]);
-    expect(r.p80).toBeNull();
+    expect(r.p80).toEqual({});
     expect(r.aviso).toMatch(/al menos 5/);
   });
 
@@ -260,7 +260,7 @@ describe("ganadores", () => {
     publicacion({ publicada_hace_h: 10, vistas: 999_999 }); // muy buena, pero con solo 10 h: no cuenta aún
     publicacion({ publicada_hace_h: 100 }); // sin métricas: no cuenta
     const r = calcularGanadores(db, ids.marca_id, AHORA);
-    expect(r.p80).toBe(800);
+    expect(r.p80).toEqual({ instagram: 800 });
     expect(r.ganadores.map((g) => g.vistas).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([800, 900, 1000]);
     expect(r.ganadores.every((g) => g.motivo === "p80")).toBe(true);
     // usa la ÚLTIMA lectura: si la peor sube, entra
@@ -268,6 +268,20 @@ describe("ganadores", () => {
     const r2 = calcularGanadores(db, ids.marca_id, AHORA);
     expect(r2.ganadores.some((g) => g.vistas === 5000)).toBe(true);
     expect(r2.ganadores.some((g) => g.vistas === 100)).toBe(false);
+  });
+
+  it("tanda 2 §11: el P80 va por red y solo con las publicadas hace entre 48 h y 30 días", () => {
+    const tiktok = nuevoId();
+    db.prepare("INSERT INTO cuenta_social (id, marca_id, persona_id, red, usuario, zernio_cuenta_id, creado_en, actualizado_en) VALUES (?, ?, ?, 'tiktok', 't', 'Z2', 'a', 'a')").run(tiktok, ids.marca_id, ids.persona_id);
+    const ig = [100, 200, 300, 400, 500].map((v) => publicacion({ publicada_hace_h: 100, vistas: v }));
+    const tk = [10, 20, 30, 40, 50].map((v) => publicacion({ publicada_hace_h: 100, vistas: v, cuenta_id: tiktok }));
+    const vieja = publicacion({ publicada_hace_h: 40 * 24, vistas: 1_000_000 }); // fuera de la ventana de 30 días
+    const r = calcularGanadores(db, ids.marca_id, AHORA);
+    expect(r.p80).toEqual({ instagram: 400, tiktok: 40 });
+    expect(r.aviso).toBeNull();
+    const p80 = r.ganadores.filter((g) => g.motivo === "p80").map((g) => g.publicacion_id).sort();
+    expect(p80).toEqual([ig[3], ig[4], tk[3], tk[4]].sort());
+    expect(p80).not.toContain(vieja);
   });
 
   it("«pegando»: más de 10.000 vistas medidas dentro de sus primeras 24 h; una lectura tardía no lo prueba", () => {
@@ -305,7 +319,7 @@ describe("ganadores", () => {
     const r1 = await ganadores.POST(peticion("POST", "/api/ganadores", { cookie, cuerpo: { publicacion_id: joven } }));
     expect((await r1.json()).ganador).toMatchObject({ publicacion_id: joven, motivo: "manual", vistas: 12_345, pegando: true });
     const r = calcularGanadores(db, ids.marca_id, AHORA);
-    expect(r.p80).toBe(800); // la joven no entra en el cálculo del 20 %
+    expect(r.p80).toEqual({ instagram: 800 }); // la joven no entra en el cálculo del 20 %
     expect(r.ganadores.filter((g) => g.motivo === "p80").map((g) => g.publicacion_id).sort()).toEqual([medidas[7], medidas[8], medidas[9]].sort());
     expect(r.ganadores.find((g) => g.motivo === "manual")).toEqual({ publicacion_id: joven, huella_dhash: expect.any(String), motivo: "manual", vistas: 12_345, pegando: true, publicaciones: [joven] });
   });
@@ -319,7 +333,7 @@ describe("ganadores", () => {
     const copia = publicacion({ publicada_hace_h: 100, vistas: 900, huella: H1_COPIA });
     const original = publicacion({ publicada_hace_h: 100, vistas: 1000, huella: H1 });
     const r = calcularGanadores(db, ids.marca_id, AHORA);
-    expect(r.p80).toBe(800);
+    expect(r.p80).toEqual({ instagram: 800 });
     expect(r.ganadores).toHaveLength(2);
     expect(r.ganadores.find((g) => g.publicacion_id === bajas[7])).toMatchObject({ motivo: "p80", publicaciones: [bajas[7]] });
     const video = r.ganadores.find((g) => g.publicacion_id === original);

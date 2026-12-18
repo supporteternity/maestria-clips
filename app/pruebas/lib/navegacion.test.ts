@@ -39,7 +39,7 @@ describe("navegación principal", () => {
     expect(GRUPOS_NAVEGACION.map((g) => g.id)).toEqual(["ideas", "crear", "publicar", "sistema"]);
     expect(GRUPOS_NAVEGACION.map((g) => g.enlaces.map((e) => e.href))).toEqual([
       ["/competencia", "/videos#guiones"],
-      ["/videos", "/versiones", "/estilos", "/carruseles"],
+      ["/videos", "/versiones", "/estilos", "/carruseles", "/jugo"],
       ["/publicar", "/cuentas", "/metricas", "/reels"],
       ["/sistema", "/logs", "/logs?pestana=errores", "/ajustes"],
     ]);

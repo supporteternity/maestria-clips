@@ -65,7 +65,7 @@ describe("C7 · un carrusel publicado en Métricas, Ganadores y la lista", () =>
     const top = pubCarrusel({ publicada_hace_h: 72, vistas: 99_000 });
     const g = calcularGanadores(db, ids.marca_id);
     expect(g.aviso).toBeNull();
-    expect(g.p80).not.toBeNull();
+    expect(Object.keys(g.p80)).toHaveLength(1);
     expect(g.ganadores).toEqual([]);
     const r = await ganadoresRuta.GET(peticion("GET", "/api/ganadores", { cookie }));
     expect(r.status).toBe(200);

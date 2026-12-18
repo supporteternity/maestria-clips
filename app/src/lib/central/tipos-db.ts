@@ -670,7 +670,7 @@ isOneToOne: false
 { Args: { "solicitud": string }; Returns: undefined
                            },
 "aprobar_envio":
-{ Args: { "envio": string }; Returns: {
+{ Args: { "envio": string,"huellas"?: Json }; Returns: {
               "actualizado_en": string,
 "cliente_id": string,
 "creado_en": string,
@@ -777,7 +777,7 @@ isOneToOne: false
                            },
 "ganadores_p80":
 { Args: { "ahora"?: string,"cliente": string }; Returns: {
-              "medidas": number,"p80": number
+              "medidas": number,"p80": number,"red": string
             }[]
                            },
 "ganchos_medidos":
@@ -867,6 +867,9 @@ isOneToOne: false
                            },
 "puede_revisar":
 { Args: { "cliente": string }; Returns: boolean
+                           },
+"quitar_check":
+{ Args: { "cliente": string,"persona": string }; Returns: undefined
                            },
 "quitar_de_cliente":
 { Args: { "cliente": string,"persona": string }; Returns: undefined

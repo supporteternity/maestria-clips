@@ -1,7 +1,7 @@
 // «Pide acceso» (F2). POST sin sesión { nombre, email, contrasena, codigo }: con el código del enlace del cliente
 // (DECISIONES 3.8) crea la cuenta en el central (pendiente) y la
-// solicitud; no entra hasta que la aprueben. Máximo 5 cada 15 min desde este equipo. GET con sesión: las pendientes
-// (quien puede invitar; la RLS decide cuáles ve).
+// solicitud; no entra hasta que la aprueben. Máximo 5 cada 15 min desde este equipo. GET con sesión: las pendientes y
+// las invitaciones vigentes (quien puede invitar; la RLS decide cuáles ve).
 import { ok, fallo, leerJson, exigirPeticionLocal, ErrorApiLocal } from "@/lib/api";
 import { dentroDelLimite } from "@/lib/limite";
 import { tokenDe, leerSesion } from "@/lib/sesion";
@@ -9,7 +9,7 @@ import { puede } from "@/lib/permisos";
 import { hayCentral } from "@/lib/central/config";
 import { conSesionCentral } from "@/lib/central/ruta";
 import { clienteActivoDe } from "@/lib/central/clientes";
-import { listarSolicitudes, pedirAcceso, exigirRol } from "@/lib/central/equipo";
+import { listarInvitaciones, listarSolicitudes, pedirAcceso, exigirRol } from "@/lib/central/equipo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +19,8 @@ const VENTANA_MS = 15 * 60 * 1000;
 
 export const GET = conSesionCentral(async (_req, s) => {
   exigirRol(clienteActivoDe(s.db, s.tokenLocal)?.rol_activo ?? null, (r) => puede(r, "invitar"));
-  return ok({ solicitudes: await listarSolicitudes(s.access) });
+  const [solicitudes, invitaciones] = await Promise.all([listarSolicitudes(s.access), listarInvitaciones(s.access)]);
+  return ok({ solicitudes, invitaciones });
 });
 
 export async function POST(req: Request): Promise<Response> {

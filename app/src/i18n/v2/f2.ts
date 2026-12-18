@@ -47,6 +47,8 @@ export const es = {
   "v2.f2.aprobar_como": "Aprobar como",
   "v2.f2.aprobar": "Aprobar",
   "v2.f2.rechazar": "Rechazar",
+  "v2.f2.invitaciones": "Invitaciones sin usar",
+  "v2.f2.anular_invitacion": "Anular invitación",
   // Invitar
   "v2.f2.invitar_titulo": "Invitar a alguien",
   "v2.f2.email": "Email",
@@ -106,6 +108,7 @@ export const es = {
   "a5.act.equipo_quitar": "Quitar a alguien de un cliente",
   "a5.act.equipo_aprobar": "Aprobar una solicitud de acceso",
   "a5.act.equipo_rechazar": "Rechazar una solicitud de acceso",
+  "a5.act.equipo_anular_invitacion": "Anular una invitación",
   "a5.act.clientes_crear": "Crear un cliente",
 };
 export const en: typeof es = {
@@ -154,6 +157,8 @@ export const en: typeof es = {
   "v2.f2.aprobar_como": "Approve as",
   "v2.f2.aprobar": "Approve",
   "v2.f2.rechazar": "Reject",
+  "v2.f2.invitaciones": "Unused invitations",
+  "v2.f2.anular_invitacion": "Cancel invitation",
   "v2.f2.invitar_titulo": "Invite someone",
   "v2.f2.email": "Email",
   "v2.f2.rol": "Role",
@@ -207,5 +212,6 @@ export const en: typeof es = {
   "a5.act.equipo_quitar": "Remove someone from a client",
   "a5.act.equipo_aprobar": "Approve an access request",
   "a5.act.equipo_rechazar": "Reject an access request",
+  "a5.act.equipo_anular_invitacion": "Cancel an invitation",
   "a5.act.clientes_crear": "Create a client",
 };

@@ -1,11 +1,12 @@
 "use client";
 // F3b · ficha de un clipper (verClipper de la maqueta v2): estado, metas de hoy, a cobrar y sus cuentas.
 // Las cuentas vienen de GET /api/central/clippers/:id (la RLS de cuenta_social decide qué se ve).
-// «Dar el check» es de Revisión (F4a): aquí no se cambia nada.
+// «Dar el check» es de Revisión (F4a). Aquí solo «Quitar el check» (auditoría 18-dic), para quien puede revisar.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Scissors, X } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { puede } from "@/lib/permisos";
 import type { ErrorApi } from "@/lib/errores-ui";
 import type { CuentaFicha, FilaClipper, ResumenClippers } from "@/app/api/central/clippers/datos";
 import { aCobrar, dinero } from "./ClipLista";
@@ -21,12 +22,15 @@ export function ClipFichaCuerpo({
   metas,
   tarifa,
   cuentas,
+  alQuitarCheck,
 }: {
   clipper: FilaClipper;
   cliente: string;
   metas: ResumenClippers["metas"];
   tarifa: number;
   cuentas: CuentaFicha[] | null;
+  /** Solo si quien mira puede revisar: con él sale «Quitar el check» al clipper que lo tiene. */
+  alQuitarCheck?: () => void;
 }) {
   const { t, idioma } = useIdioma();
   const kpis: [string, string][] = [
@@ -39,6 +43,9 @@ export function ClipFichaCuerpo({
       <p className="sub" style={{ margin: "4px 0 14px" }}>
         {t("v2.f3b.ficha_sub", { cliente, n: clipper.cuentas, estado: t(clipper.en_prueba ? "v2.f3b.en_prueba" : "v2.f3b.con_check") })}
       </p>
+      {alQuitarCheck && !clipper.en_prueba && (
+        <button type="button" className="btn btn-borde btn-peq mb-3" onClick={alQuitarCheck}>{t("v2.f3b.quitar_check")}</button>
+      )}
       <div className="rejilla g3">
         {kpis.map(([rotulo, valor]) => (
           <div key={rotulo} className="tarjeta kpi" style={{ background: "var(--panel-2)", padding: 14 }}>
@@ -80,6 +87,16 @@ export function ClipFicha({ clipper, datos, alCerrar }: { clipper: FilaClipper; 
   const cerrarRef = useRef<HTMLButtonElement>(null);
   const [cuentas, setCuentas] = useState<CuentaFicha[] | null>(null);
   const [error, setError] = useState<ErrorApi | null>(null);
+  const [enPrueba, setEnPrueba] = useState(clipper.en_prueba);
+  const [quitado, setQuitado] = useState(false);
+
+  async function quitarCheck() {
+    setError(null);
+    const r = await llamar(`/api/central/clippers/${encodeURIComponent(clipper.persona_id)}/quitar-check`, { metodo: "POST", cuerpo: {} });
+    if (r.error) return setError(r.error);
+    setEnPrueba(true);
+    setQuitado(true);
+  }
 
   useEffect(() => cerrarRef.current?.focus(), []);
   useEffect(() => {
@@ -105,7 +122,15 @@ export function ClipFicha({ clipper, datos, alCerrar }: { clipper: FilaClipper; 
             <X aria-hidden="true" className="!h-3.5 !w-3.5" />
           </button>
         </h2>
-        <ClipFichaCuerpo clipper={clipper} cliente={datos.cliente.nombre} metas={datos.metas} tarifa={datos.tarifa_por_mil} cuentas={error ? [] : cuentas} />
+        <ClipFichaCuerpo
+          clipper={{ ...clipper, en_prueba: enPrueba }}
+          cliente={datos.cliente.nombre}
+          metas={datos.metas}
+          tarifa={datos.tarifa_por_mil}
+          cuentas={error ? [] : cuentas}
+          alQuitarCheck={puede(datos.rol, "revisar") ? () => void quitarCheck() : undefined}
+        />
+        {quitado && <p role="status" className="sub mt-2">{t("v2.f3b.check_quitado")}</p>}
         {error && <p role="alert" className="aviso-caja mt-3">{error.codigo === "error_red" ? t("app.error_red") : error.mensaje}</p>}
         <div className="fila mt-[18px]">
           <span className="sp" />

@@ -135,6 +135,27 @@ describe("Preparar mi Supabase", () => {
     expect(api.escrituras()).toEqual([]);
   });
 
+  it("auditoría 18-dic: sin confirmación de email o sin SMTP en Auth no aplica nada ni da el central por listo", async () => {
+    for (const auth of [{ mailer_autoconfirm: true, smtp_host: "smtp.agencia.com" }, { mailer_autoconfirm: false, smtp_host: null }]) {
+      api.estado.auth = auth;
+      const r = await preparar();
+      expect(r.status).toBe(400);
+      const e = (await r.json()).error;
+      expect(e.codigo).toBe("servidor_auth");
+      expect(e.mensaje).toContain(auth.mailer_autoconfirm ? "Confirm email" : "SMTP");
+      expect(api.escrituras()).toEqual([]);
+      expect(await estado()).not.toMatchObject({ anon_guardada: true });
+    }
+  });
+
+  it("auditoría 18-dic: si el token no puede leer la configuración de Auth, lo dice y no aplica nada", async () => {
+    api.estado.auth = null;
+    const r = await preparar();
+    expect(r.status).toBe(400);
+    expect((await r.json()).error.codigo).toBe("servidor_auth_sin_leer");
+    expect(api.escrituras()).toEqual([]);
+  });
+
   it("aplica todas las migraciones del central, deja pendiente la primera cuenta y, dos veces, no cambia nada", async () => {
     const r = await preparar();
     expect(r.status, await r.clone().text()).toBe(200);

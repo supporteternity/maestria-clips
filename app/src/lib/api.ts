@@ -129,8 +129,8 @@ function contextoDe(req: Request): { ctx: Contexto } | { respuesta: Response } {
     // queden son de la v1 y nadie podría anularlas. No valen.
     if (hayCentral()) {
       return {
-        respuesta: fallo("clave_invalida", "Esta app está conectada al servidor central: las claves mclips_ de este equipo ya no valen. Usa una clave mc_live_ (mclips login --clave mc_live_… --central <url>).", 401, {}, {
-          mensaje_en: "This app is connected to the central server: this computer's mclips_ keys no longer work. Use an mc_live_ key (mclips login --clave mc_live_… --central <url>).",
+        respuesta: fallo("clave_invalida", "Esta app está conectada al servidor central: las claves mclips_ de este equipo ya no valen. Entra con una clave mc_live_: «mclips login --central <url>» te la pide sin que se vea.", 401, {}, {
+          mensaje_en: "This app is connected to the central server: this computer's mclips_ keys no longer work. Sign in with an mc_live_ key: «mclips login --central <url>» asks for it without showing it.",
         }),
       };
     }

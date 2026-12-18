@@ -31,9 +31,18 @@
   "datos": {
     "duracion_s": 60.0,
     "tramos": [
-      [0.0, 20.0],
-      [20.0, 40.0],
-      [40.0, 60.0]
+      [
+        0.0,
+        20.0
+      ],
+      [
+        20.0,
+        40.0
+      ],
+      [
+        40.0,
+        60.0
+      ]
     ],
     "versiones": [
       {
@@ -41,6 +50,16 @@
         "formato": "base",
         "archivo": "salida/version_1.mp4",
         "huella_dhash": [
+          "<16 hex>",
+          "<16 hex>"
+        ],
+        "huella_amplia": [
+          "<16 hex>",
+          "<16 hex>",
+          "<16 hex>",
+          "<16 hex>",
+          "<16 hex>",
+          "<16 hex>",
           "<16 hex>",
           "<16 hex>"
         ],
@@ -53,7 +72,12 @@
           "recorte_final_s": 0.0,
           "audio": "volume=1.0,highpass=f=80",
           "color": "",
-          "orden_tramos": [0, 1, 2]
+          "orden_tramos": [
+            0,
+            1,
+            2
+          ],
+          "tono": 1.0
         },
         "gancho": null,
         "gancho_aspecto": null,

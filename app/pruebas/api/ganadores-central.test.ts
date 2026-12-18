@@ -85,8 +85,8 @@ beforeEach(() => {
   doble.membresia(NAVARRO.id, ID_HUGO, "director");
   respuesta = {
     data: {
-      p80: 1000,
-      medidas: 6,
+      p80: { instagram: 1000 },
+      medidas: { instagram: 6 },
       minimo: 5,
       horas: 48,
       umbral_pegando: 10000,
@@ -127,7 +127,7 @@ describe("GET /api/ganadores en modo central", () => {
     expect(r.status).toBe(200);
     const d = await r.json();
     expect(rpcs).toEqual([{ nombre: "ganadores", args: { cliente: ID_HUGO } }]);
-    expect(d.p80).toBe(1000);
+    expect(d.p80).toEqual({ instagram: 1000 });
     expect(d.aviso).toBeNull();
     expect(d.umbral_pegando).toBe(10000);
     expect(d.pegando).toEqual(["PUB-A2"]);
@@ -139,11 +139,11 @@ describe("GET /api/ganadores en modo central", () => {
   });
 
   it("sin bastantes publicaciones: el aviso de siempre, con las que hay en el central", async () => {
-    respuesta = { data: { p80: null, medidas: 3, minimo: 5, horas: 48, umbral_pegando: 10000, publicaciones: [], manuales: [] }, error: null };
+    respuesta = { data: { p80: {}, medidas: { instagram: 3 }, minimo: 5, horas: 48, umbral_pegando: 10000, publicaciones: [], manuales: [] }, error: null };
     const cookie = await entrar(MATEO);
     const d = await (await ganadores.GET(peticion("GET", "/api/ganadores", { cookie }))).json();
     expect(d.ganadores).toEqual([]);
-    expect(d.p80).toBeNull();
+    expect(d.p80).toEqual({});
     expect(d.aviso).toBe("Hacen falta al menos 5 publicaciones con 48 horas y métricas para calcular el 20 % mejor (hay 3).");
     expect(d.aviso_en).toMatch(/there are 3/);
   });

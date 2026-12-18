@@ -391,11 +391,11 @@ describe("POST /api/ediciones/:id/cambios", () => {
     expect(sin.status).toBe(202);
     expect(entradaDe(sin.cuerpo.trabajo_id).entradas.logo).toBeUndefined();
     cerrar(sin);
-    const primero = logo("logo-1.png");
+    const primero = logo("logo-1.limpio.png");
     const r = await cambiar(sin.cuerpo.edicion_id, { cambios: [{ op: "poner", clave: "captions.max_words", valor: 3 }] });
     expect(entradaDe(r.cuerpo.trabajo_id).entradas.logo).toBe(primero);
     cerrar(r);
-    const segundo = logo("logo-2.png");
+    const segundo = logo("logo-2.limpio.png");
     const n = await cambiar(r.cuerpo.edicion_id, { cambios: [{ op: "poner", clave: "captions.max_words", valor: 2 }] });
     expect(entradaDe(n.cuerpo.trabajo_id).entradas.logo).toBe(segundo);
     // El spec de la edición no guarda el logo: solo la entrada del trabajo.

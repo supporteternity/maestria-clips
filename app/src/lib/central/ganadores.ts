@@ -1,4 +1,4 @@
-// C3: ganadores de MaesTrials en modo central. El cálculo (P80 de la última lectura con 48 h, mínimo 5) lo hace la
+// C3: ganadores de MaesTrials en modo central. El cálculo (P80 por red de la última lectura, publicadas hace 48 h – 30 días, mínimo 5) lo hace la
 // RPC ganadores(cliente) del central (20261220000100_ganadores.sql) con la RLS del rol: el clipper ve lo suyo y el
 // director, todo el cliente. La «una por vídeo» (huellas parecidas) la agrupa agruparGanadores, la misma que en local.
 // Marcar a mano escribe en la tabla ganador del central.
@@ -20,8 +20,8 @@ interface PubCentral {
 }
 
 interface RespuestaCentral {
-  p80: number | null;
-  medidas: number;
+  p80: Record<string, number>;
+  medidas: Record<string, number>;
   umbral_pegando: number;
   publicaciones: PubCentral[];
   manuales: { id: string; publicacion_id: string; huella_dhash: string; persona_id: string; marcado_en: string }[];
@@ -29,7 +29,7 @@ interface RespuestaCentral {
 
 export interface GanadoresCalculados {
   ganadores: GanadorPublico[];
-  p80: number | null;
+  p80: Record<string, number>;
   aviso: string | null;
   aviso_en: string | null;
   pegando: string[];
@@ -52,8 +52,8 @@ async function leerCrudo(token: string, cliente: string): Promise<RespuestaCentr
   if (r.error || !r.data || typeof r.data !== "object") throw sinConexion(r.error?.message);
   const d = r.data as Partial<RespuestaCentral>;
   return {
-    p80: typeof d.p80 === "number" ? d.p80 : null,
-    medidas: Number(d.medidas ?? 0) || 0,
+    p80: d.p80 && typeof d.p80 === "object" ? d.p80 : {},
+    medidas: d.medidas && typeof d.medidas === "object" ? d.medidas : {},
     umbral_pegando: Number(d.umbral_pegando ?? 10000),
     publicaciones: Array.isArray(d.publicaciones) ? d.publicaciones : [],
     manuales: Array.isArray(d.manuales) ? d.manuales : [],
@@ -72,7 +72,7 @@ function armar(d: RespuestaCentral, ahora: Date): GanadoresCalculados {
     vistasDe: (id) => vistas.get(id) ?? null,
     pegando,
   });
-  return { ganadores, p80: d.p80, ...avisoGanadores(d.p80, d.medidas), pegando: [...pegando], umbral_pegando: d.umbral_pegando };
+  return { ganadores, p80: d.p80, ...avisoGanadores(d.p80, Object.values(d.medidas).reduce((a, n) => a + Number(n || 0), 0)), pegando: [...pegando], umbral_pegando: d.umbral_pegando };
 }
 
 /** GET /api/ganadores en modo central: lo mismo que calcularGanadores, con lo que el rol ve en el central. */

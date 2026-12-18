@@ -9,6 +9,7 @@ import { fijarFabricaCentral } from "@/lib/central/cliente";
 import * as sesion from "@/app/api/sesion/route";
 import * as lista from "@/app/api/central/clippers/route";
 import * as ficha from "@/app/api/central/clippers/[id]/route";
+import * as quitarCheck from "@/app/api/central/clippers/[id]/quitar-check/route";
 import { rangos } from "@/app/api/central/clippers/datos";
 
 const LUCIA_ID = "6b1d2a3c-0000-4000-8000-00000000000d";
@@ -43,6 +44,10 @@ beforeEach(() => {
   fijarFabricaCentral((t) => {
     const c = doble.clienteCon(t);
     const rpc = async (nombre: string, args: Record<string, unknown>) => {
+      if (nombre === "quitar_check") {
+        llamadas.push({ nombre, args });
+        return { data: null, error: null };
+      }
       if (nombre !== "resumen_clippers") return c.rpc(nombre, args);
       llamadas.push({ nombre, args });
       if (!respuestas) return { data: null, error: { message: "fetch failed", code: "" } };
@@ -148,5 +153,15 @@ describe("GET /api/central/clippers/:id (ficha)", () => {
     const otro = "6b1d2a3c-0000-4000-8000-0000000000ff";
     const r = await ficha.GET(peticion("GET", `/api/central/clippers/${otro}`, { cookie }), params({ id: otro }));
     expect(r.status).toBe(404);
+  });
+});
+
+describe("POST /api/central/clippers/:id/quitar-check (auditoría 18-dic)", () => {
+  it("llama a quitar_check del central con el clipper y el cliente activo; sin sesión, 401", async () => {
+    const cookie = await entrar(MATEO);
+    const r = await quitarCheck.POST(peticion("POST", `/api/central/clippers/${LUCIA_ID}/quitar-check`, { cookie, cuerpo: {} }), params({ id: LUCIA_ID }));
+    expect(r.status, await r.clone().text()).toBe(200);
+    expect(llamadas.filter((l) => l.nombre === "quitar_check")).toEqual([{ nombre: "quitar_check", args: { persona: LUCIA_ID, cliente: ID_HUGO } }]);
+    expect((await quitarCheck.POST(peticion("POST", `/api/central/clippers/${LUCIA_ID}/quitar-check`, { cuerpo: {} }), params({ id: LUCIA_ID }))).status).toBe(401);
   });
 });

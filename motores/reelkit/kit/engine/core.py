@@ -32,15 +32,18 @@ _LOGO = re.compile(r"assets/brand/logo\.(?:png|jpg|jpeg|webp)")
 
 
 def logo_cierre(ctx, top, at):
-    """PARCHE Maestria Clips: el logo de la marca en el cierre, en una tarjeta blanca (un logo blanco o transparente se ve
-    sobre el vídeo), centrado a `top` px y entrando en `at` (reloj de la escena). Sin logo, ("", "", "")."""
+    """PARCHE Maestria Clips: el logo de la marca en el cierre, solo (sin tarjeta), centrado a `top` px y entrando en
+    `at` (reloj de la escena). Sin logo, ("", "", "")."""
     if not ctx.LOGO:
         return "", "", ""
     body = (f'<div id="cta-logo-fila" style="position:absolute;left:0;top:{top}px;width:{W}px;text-align:center">'
             f'<div id="cta-logo"><img src="{ctx.LOGO}" alt=""></div></div>')
-    css = ("\n  #cta-logo { display:inline-block; background:#fff; border-radius:28px; padding:14px 24px; opacity:0;"
-           " box-shadow:0 14px 34px rgba(0,0,0,.25); }"
-           "\n  #cta-logo img { display:block; height:96px; max-width:420px; object-fit:contain; }")
+    # Sin recuadro: contorno fino claro + oscuro y halo claro + sombra oscura suaves; así se lee un logo blanco sobre
+    # fondo claro y uno oscuro sobre fondo oscuro (probado sobre gris claro, gris medio y casi negro).
+    css = ("\n  #cta-logo { display:inline-block; opacity:0; }"
+           "\n  #cta-logo img { display:block; height:96px; max-width:420px; object-fit:contain;"
+           " filter:drop-shadow(0 0 1.5px rgba(255,255,255,.9)) drop-shadow(0 0 1.5px rgba(0,0,0,.75))"
+           " drop-shadow(0 0 12px rgba(255,255,255,.35)) drop-shadow(0 6px 16px rgba(0,0,0,.45)); }")
     js = f'tl.fromTo("#cta-logo",{{y:-40,opacity:0}},{{y:0,opacity:1,duration:.35,ease:"back.out(1.6)"}},{max(at, 0):.3f});'
     return body, js, css
 

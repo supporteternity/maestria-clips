@@ -13,12 +13,13 @@ const forma = (items: ItemMenu[]) => items.map((i) => ("grupo" in i ? `|${TEXTOS
 
 describe("menuDe(rol): el MENU de la maqueta v2", () => {
   const esperado: Record<Rol, string[]> = {
-    superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes"],
-    admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes"],
-    director: ["/", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/ajustes"],
+    superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes"],
+    admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes"],
+    director: ["/", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/ajustes"],
     admin_clippers: ["/", "/equipo", "/clippers", "/cuentas", "|Gestión", "/pagos", "/formacion", "/ajustes"],
-    clipper: ["/", "|Crear", "/versiones", "/carruseles", "/fijados", "|Lo mío", "/cuentas", "/pagos", "/formacion", "/ajustes"],
-    usuario: ["/", "/publicado", "/cuentas", "/ajustes"],
+    clipper: ["/", "|Crear", "/versiones", "/carruseles", "/jugo", "/fijados", "|Lo mío", "/cuentas", "/pagos", "/formacion", "/ajustes"],
+    // Auditoría 18-dic: el usuario comparte su bruto en «Mis brutos» (/brutos).
+    usuario: ["/", "/publicado", "/brutos", "/cuentas", "/ajustes"],
   };
   for (const rol of ROLES) it(rol, () => expect(forma(menuDe(rol))).toEqual(esperado[rol]));
 
@@ -28,6 +29,7 @@ describe("menuDe(rol): el MENU de la maqueta v2", () => {
     expect(nombre("clipper", "/cuentas")).toBe("Mis cuentas");
     expect(nombre("clipper", "/pagos")).toBe("Mis pagos");
     expect(nombre("usuario", "/")).toBe("Mi panel");
+    expect(nombre("usuario", "/brutos")).toBe("Mis brutos");
     expect(nombre("director", "/")).toBe("Inicio");
     expect(nombre("director", "/versiones")).toBe("Editar");
   });

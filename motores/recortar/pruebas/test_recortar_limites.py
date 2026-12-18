@@ -141,3 +141,14 @@ def test_opciones_invalidas_dan_un_error_de_datos(crear_trabajo, tmp_path, opcio
     assert proc.returncode == 1
     assert res["error"]["codigo"] == "opciones_invalidas", res["error"]
 
+
+
+def test_tanda3_ganchos_medidos_se_validan_y_dan_notas():
+    from recortar import ejecutar as rec  # noqa: PLC0415
+    assert rec.leer_ganchos_medidos({}) == {}
+    notas = rec.leer_ganchos_medidos({"ganchos_medidos": {"mejores": ["¿Sabes por qué?"] * 6, "peores": ["Cuando empecé"]}})
+    assert notas == pytest.approx({"pregunta": 1.0, "historia": -1.0})
+    for malo in ("x", {"mejores": "no"}, {"mejores": [1]}, {"mejores": ["a"] * 30}):
+        with pytest.raises(motor.ErrorMotor) as e:
+            rec.leer_ganchos_medidos({"ganchos_medidos": malo})
+        assert e.value.codigo == "opciones_invalidas"

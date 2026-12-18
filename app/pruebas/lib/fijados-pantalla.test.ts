@@ -75,6 +75,18 @@ describe("pantalla", () => {
     expect(html).toContain('accept="image/jpeg,image/png,image/webp"');
     expect(html).toContain(esc(es("v2.f8.vacio")));
   });
+
+  it("visualizaciones y días: dos campos opcionales y vacíos, con «déjalo vacío si no quieres que salga» (es y en)", () => {
+    const html = pintar(createElement(FijPantalla));
+    for (const k of ["v2.f8.visualizaciones", "v2.f8.dias", "v2.f8.cifra_ayuda"] as ClaveTexto[]) expect(html, k).toContain(esc(es(k)));
+    expect(es("v2.f8.cifra_ayuda")).toMatch(/déjalo vacío si no quieres que salga/i);
+    expect(html).toMatch(/<input id="fij-visualizaciones"[^>]*value=""/);
+    expect(html).toMatch(/<input id="fij-dias"[^>]*min="1"[^>]*max="365"[^>]*value=""/);
+    for (const k of ["v2.f8.visualizaciones", "v2.f8.dias", "v2.f8.cifra_ayuda"]) {
+      expect(textosEn[k as keyof typeof textosEn], k).toBeTruthy();
+      expect(textosEn[k as keyof typeof textosEn]).not.toBe(textosEs[k as keyof typeof textosEs]);
+    }
+  });
 });
 
 describe("versiones", () => {

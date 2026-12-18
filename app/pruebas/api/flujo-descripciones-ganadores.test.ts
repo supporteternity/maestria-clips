@@ -190,7 +190,7 @@ describe("(b) lecturas de métricas encadenadas → ganadores (P80), «pegando»
   const leer = (vistas: Record<string, number>) => sinSimular(analiticas(vistas), () => leerAhora.POST(peticion("POST", "/api/metricas/leer-ahora", { cookie })));
   const verGanadores = async () => (await (await ganadores.GET(peticion("GET", "/api/ganadores", { cookie }))).json()) as {
     ganadores: { publicacion_id: string | null; motivo: string; vistas: number | null; pegando: boolean; publicaciones: string[] }[];
-    p80: number | null;
+    p80: Record<string, number>;
     aviso: string | null;
     pegando: string[];
     umbral_pegando: number;
@@ -215,7 +215,7 @@ describe("(b) lecturas de métricas encadenadas → ganadores (P80), «pegando»
     expect(r.status, await r.clone().text()).toBe(200);
     expect(await r.json()).toMatchObject({ lecturas: 6, sin_datos: [] });
     g = await verGanadores();
-    expect(g.p80).toBe(400);
+    expect(g.p80).toEqual({ instagram: 400 });
     expect(g.ganadores.map((x) => [x.publicacion_id, x.motivo, x.vistas]).sort()).toEqual([[D.id, "p80", 400], [E.id, "p80", 500]].sort());
     expect(g.pegando).toEqual([]); // 9.000 no pasa de 10.000
     expect(g.umbral_pegando).toBe(10_000);
@@ -224,7 +224,7 @@ describe("(b) lecturas de métricas encadenadas → ganadores (P80), «pegando»
     r = await leer({ [A.zernio]: 5_000, [B.zernio]: 200, [C.zernio]: 300, [D.zernio]: 400, [E.zernio]: 500, [nueva.zernio]: 12_000 });
     expect(r.status).toBe(200);
     g = await verGanadores();
-    expect(g.p80).toBe(500);
+    expect(g.p80).toEqual({ instagram: 500 });
     expect(g.ganadores.map((x) => [x.publicacion_id, x.vistas]).sort()).toEqual([[A.id, 5_000], [E.id, 500]].sort());
     expect(g.ganadores.some((x) => x.publicacion_id === D.id)).toBe(false); // cuenta la última lectura, no la mejor
     expect(g.pegando).toEqual([nueva.id]);

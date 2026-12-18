@@ -164,3 +164,54 @@ def test_el_contrato_comun_conoce_el_motor_sin_parches():
     from conftest import esquema
     assert "fijado_youtube" in esquema("entrada.schema.json")["properties"]["motor"]["enum"]
     assert "_admitir_este_motor_en_el_contrato" not in EJECUTAR.read_text(encoding="utf-8")
+
+
+def test_sin_cifras_inventadas():
+    """Auditoría 18-dic: la app no manda visualizaciones ni días; la tarjeta lleva solo el canal, nunca «1,2 M · hace 2 días»."""
+    sys.path.insert(0, str(MOTORES / "fijado_youtube"))
+    import ejecutar as fijado
+    import tarjeta
+    canal, meta_de = fijado.leer_meta({"canal": "  Hugo   Digital "})
+    assert canal == "Hugo Digital"
+    assert meta_de(0) == "Hugo Digital"
+    html = tarjeta.html_tarjetas(["Hola"], canal, meta_de)
+    for inventado in ("visualizaciones", "views", "1,2 M", "hace 2"):
+        assert inventado not in html
+
+
+def _leer_meta():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("fijado_ejecutar", EJECUTAR)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo.leer_meta
+
+
+@pytest.mark.parametrize("opciones, linea", [
+    ({"canal": "Hugo"}, "Hugo"),
+    ({"canal": "Hugo", "idioma": "en"}, "Hugo"),
+    ({"canal": "Hugo", "visualizaciones": "3 K"}, "Hugo · 3 K visualizaciones"),
+    ({"canal": "Hugo", "visualizaciones": "3 K", "idioma": "en"}, "Hugo · 3 K views"),
+    ({"canal": "Hugo", "dias": 1}, "Hugo · hace 1 día"),
+    ({"canal": "Hugo", "dias": 5, "idioma": "en"}, "Hugo · 5 days ago"),
+    ({"canal": "Hugo", "visualizaciones": "1,2 M", "dias": 2}, "Hugo · 1,2 M visualizaciones · hace 2 días"),
+    ({"canal": "Hugo", "visualizaciones": "10", "dias": 1, "idioma": "en"}, "Hugo · 10 views · 1 day ago"),
+])
+def test_la_linea_solo_lleva_las_cifras_que_llegan(opciones, linea):
+    canal, meta_de = _leer_meta()(opciones)
+    assert canal == "Hugo" and meta_de(0) == linea
+
+
+@pytest.mark.parametrize("opciones", [
+    {"canal": "Hugo", "visualizaciones": ""},
+    {"canal": "Hugo", "visualizaciones": "x" * 21},
+    {"canal": "Hugo", "visualizaciones": 5},
+    {"canal": "Hugo", "dias": 0},
+    {"canal": "Hugo", "dias": 366},
+    {"canal": "Hugo", "dias": True},
+    {"canal": "Hugo", "dias": "2"},
+])
+def test_cifras_que_llegan_mal_dan_opciones_invalidas(opciones):
+    with pytest.raises(Exception) as e:
+        _leer_meta()(opciones)
+    assert getattr(e.value, "codigo", None) == "opciones_invalidas"

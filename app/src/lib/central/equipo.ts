@@ -271,6 +271,26 @@ export async function listarSolicitudes(token: string): Promise<SolicitudPendien
   return ((comprobar(r) ?? []) as SolicitudPendiente[]).sort((a, b) => a.creado_en.localeCompare(b.creado_en));
 }
 
+/** Una invitación vigente (aprobada, no anulada, de menos de 14 días): la que `membresias_invitadas` aún convertiría. */
+export interface InvitacionVigente {
+  id: string;
+  email: string;
+  rol: Rol;
+  creado_en: string;
+}
+
+/** Auditoría 18-dic: las invitaciones vigentes que ve quien gestiona (la RLS de solicitud_acceso decide cuáles). */
+export async function listarInvitaciones(token: string, ahora: Date = new Date()): Promise<InvitacionVigente[]> {
+  const desde = new Date(ahora.getTime() - 14 * 24 * 3_600_000).toISOString();
+  const r = await crearClienteCentral(token).from("solicitud_acceso").select("id, email, rol, creado_en").eq("estado", "aprobada").is("eliminado_en", null).gt("creado_en", desde);
+  return ((comprobar(r) ?? []) as InvitacionVigente[]).sort((a, b) => b.creado_en.localeCompare(a.creado_en));
+}
+
+/** «Anular invitación» (auditoría 18-dic): anular_invitacion del central decide quién puede. */
+export async function anularInvitacion(token: string, id: string): Promise<void> {
+  comprobar(await crearClienteCentral(token).rpc("anular_invitacion", { solicitud: id }));
+}
+
 export async function aprobarSolicitud(token: string, id: string, datos: { cliente_id: unknown; rol: unknown }): Promise<void> {
   const d = validarInvitacion({ email: "x@x.es", rol: datos.rol, cliente_id: datos.cliente_id });
   const mio = await miRolEn(token, d.cliente_id);
@@ -285,7 +305,8 @@ export async function rechazarSolicitud(token: string, id: string): Promise<void
 /**
  * «Pide acceso» (sin sesión): crea la cuenta en Supabase Auth (la persona nace `pendiente`) y la solicitud pendiente,
  * con el cliente del enlace (`codigo`, DECISIONES 3.8). Si ya estaba invitada, el registro le da sus membresías y puede
- * entrar ya (`activa`), sin solicitud. Con la invitación por email sin abrir: 409 invitacion_pendiente (DECISIONES 2.3).
+ * entrar ya (`activa`), sin solicitud. Con la invitación por email sin abrir, el central responde sin_enlace como a
+ * cualquier email (auditoría 18-dic: sin oráculo; cambia DECISIONES 2.3) y no se crea la cuenta en Auth.
  */
 export async function pedirAcceso(datos: { nombre: unknown; email: unknown; contrasena: unknown; codigo?: unknown }): Promise<{ estado: "pendiente" | "activa" }> {
   const nombre = typeof datos.nombre === "string" ? datos.nombre.trim().slice(0, 120) : "";
@@ -299,7 +320,6 @@ export async function pedirAcceso(datos: { nombre: unknown; email: unknown; cont
   // Antes de crear la cuenta en Auth (DECISIONES 2.3 y 3.8): con la invitación por email sin abrir, signUp abriría
   // sesión en esa cuenta sin poner contraseña; sin el enlace de un cliente, no se pide a ciegas.
   const estado = comprobar(await crearClienteCentral(null).rpc("estado_pedir_acceso", { email, codigo })) as string | null;
-  if (estado === "invitacion_pendiente") throw INVITACION_PENDIENTE();
   if (estado !== "con_enlace" && estado !== "invitado") throw SIN_ENLACE();
   const anonimo = crearClienteCentral(null);
   let alta: { data: { user: { id: string } | null; session: { access_token: string } | null }; error: { status?: number; message?: string; code?: string; name?: string } | null };
@@ -327,15 +347,9 @@ export async function pedirAcceso(datos: { nombre: unknown; email: unknown; cont
   return { estado: "pendiente" };
 }
 
-const INVITACION_PENDIENTE = () =>
-  new ErrorApiLocal("invitacion_pendiente", "Ya tienes una invitación: abre el enlace del email que te enviamos.", 409, {
-    mensaje_en: "You already have an invitation: open the link in the email we sent you.",
-    campo: "email",
-  });
-
 const SIN_ENLACE = () =>
-  new ErrorApiLocal("sin_enlace", "Para pedir acceso necesitas el enlace que te comparte un administrador o un director de tu equipo. Pídeselo y ábrelo en esta app.", 400, {
-    mensaje_en: "To request access you need the link an administrator or director of your team shares with you. Ask them for it and open it in this app.",
+  new ErrorApiLocal("sin_enlace", "Para pedir acceso necesitas el enlace que te comparte un administrador o un director de tu equipo. Pídeselo y ábrelo en esta app. Si te invitaron por email, abre el enlace de ese email.", 400, {
+    mensaje_en: "To request access you need the link an administrator or director of your team shares with you. Ask them for it and open it in this app. If you were invited by email, open the link in that email.",
   });
 
 /** Enlace para pedir acceso a `cliente` (DECISIONES 3.8): lo comparte quien gestiona ese cliente. El central decide quién. */

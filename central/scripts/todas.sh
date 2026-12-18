@@ -2,12 +2,14 @@
 # B5 · Todas las pruebas del central de una vez, contra el Supabase LOCAL y dentro del candado:
 #   (supabase start si estaba parado) → db reset → suite del central (cd central && npx vitest run) →
 #   app/pruebas/central archivo a archivo, con db reset antes de cada uno → central/scripts/deno-todas.sh →
-#   app/pruebas/central/historia1.sh → db reset → (supabase stop si lo arrancó este script).
+#   app/pruebas/central/historia1.sh → app/pruebas/central/oleada2-historias.sh (con las funciones servidas: la Historia 5,
+#   MCP de punta a punta, que uno a uno se salta) → db reset → (supabase stop si lo arrancó este script).
 # Sigue aunque una parte falle; al final, un resumen con las cifras de cada parte, y sale con 1 si algo falló.
 # Si start o db reset fallan con «supabase_storage_admin», hace `supabase stop --no-backup` (en central/: solo este
 # proyecto), `supabase start` y lo repite. Uso, desde la raíz del repo o del worktree:
 #   MCLIPS_CANDADO_ESPERA=3600 bash central/scripts/todas.sh
-# Para su prueba (central/pruebas/todas.test.ts): MCLIPS_TODAS_DENO, MCLIPS_TODAS_HISTORIA1 y MCLIPS_TODAS_PAUSA.
+# Para su prueba (central/pruebas/todas.test.ts): MCLIPS_TODAS_DENO, MCLIPS_TODAS_HISTORIA1, MCLIPS_TODAS_OLEADA2 y
+# MCLIPS_TODAS_PAUSA.
 set -uo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
@@ -19,6 +21,7 @@ fi
 
 DENO="${MCLIPS_TODAS_DENO:-$RAIZ/central/scripts/deno-todas.sh}"
 HISTORIA1="${MCLIPS_TODAS_HISTORIA1:-$RAIZ/app/pruebas/central/historia1.sh}"
+OLEADA2="${MCLIPS_TODAS_OLEADA2:-$RAIZ/app/pruebas/central/oleada2-historias.sh}"
 PAUSA="${MCLIPS_TODAS_PAUSA:-10}"
 REGISTRO="$(mktemp -t mclips-todas)"
 SALIDA="$(mktemp -t mclips-todas-salida)"
@@ -134,6 +137,11 @@ anotar "deno (funciones)" "${PIPESTATUS[0]}" "$SALIDA"
 echo "== historia1.sh"
 bash "$HISTORIA1" 2>&1 | tee "$SALIDA"
 anotar "historia1" "${PIPESTATUS[0]}" "$SALIDA"
+
+# 5. Oleada 2 con las funciones servidas (MCLIPS_FUNCIONES=1): la Historia 5, el MCP de punta a punta (auditoría 18-dic).
+echo "== oleada2-historias.sh"
+bash "$OLEADA2" 2>&1 | tee "$SALIDA"
+anotar "oleada2 con funciones (MCP)" "${PIPESTATUS[0]}" "$SALIDA"
 
 # La base queda como la semilla para quien venga detrás.
 reset || fallos+=("db reset al acabar")

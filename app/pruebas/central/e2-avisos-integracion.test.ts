@@ -53,13 +53,13 @@ describe.skipIf(!URL_CENTRAL)("E2 · avisos contra el central local", () => {
     expect(porTipo(d).revision).toBeUndefined();
   });
 
-  it("clipper: su meta, su envío con cambios y solo su cuenta sin Zernio", async () => {
+  it("clipper: su meta y su envío con cambios; sus cuentas sin Zernio, no (las conecta dirección)", async () => {
     const d = await avisosDe(SEMILLA.mateo.email);
     expect(d.incompleto).toBe(false);
     const t = porTipo(d);
     expect(t.mi_meta).toMatchObject({ n: 1, href: "/" });
     expect(t.cambios).toMatchObject({ n: 1, href: "/revision" });
-    expect(t.cuentas_sin_conectar).toMatchObject({ n: 1 });
+    expect(t.cuentas_sin_conectar).toBeUndefined();
     expect(t.meta_clippers).toBeUndefined();
     expect(t.revision).toBeUndefined();
   });

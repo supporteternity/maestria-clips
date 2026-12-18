@@ -94,6 +94,23 @@ describe('metricas-hora contra el central local', () => {
     expect(errores).toEqual([{ persona_id: ANA, sitio: 'metricas-hora', codigo: 'sin_clave' }]);
   });
 
+  it('revisión: un tope_tiempo escrito con sesión (aunque sea del futuro) no mueve la rotación; el del servicio, sí', async () => {
+    const { url, servicio } = claves();
+    const mateo = await entrarComo('mateo@prueba.local');
+    const falso = { sitio: 'metricas-hora', codigo: 'tope_tiempo', texto: `[siguiente: ${MATEO}]`, creado_en: '2099-01-01T00:00:00Z' };
+    expect((await mateo.from('error_app').insert({ ...falso, persona_id: MATEO })).error).toBeNull();
+    // Sin persona no se puede: la política obliga persona_id = auth.uid().
+    expect((await mateo.from('error_app').insert({ ...falso, persona_id: null })).error).not.toBeNull();
+    const central = centralPorRest({ url, clave: servicio, fetch });
+    const ahora = new Date();
+    const desde = new Date(ahora.getTime() - 90 * 60_000).toISOString();
+    expect(await central.ultimoTope!(desde, ahora.toISOString())).toBeNull();
+    await central.anotarError({ persona_id: null, cliente_id: null, sitio: 'metricas-hora', codigo: 'tope_tiempo', texto: `[siguiente: ${ANA}]` });
+    expect(await central.ultimoTope!(desde, new Date().toISOString())).toBe(`[siguiente: ${ANA}]`);
+    const { error } = await clienteServicio().from('error_app').delete().eq('sitio', 'metricas-hora').eq('codigo', 'tope_tiempo');
+    if (error) throw new Error(error.message);
+  });
+
   it('el trabajo de pg_cron de cada hora está programado', () => {
     expect(sql("select schedule || ' ' || command from cron.job where jobname = 'metricas-hora'")).toBe('0 * * * * select public.lanzar_metricas_hora()');
   });

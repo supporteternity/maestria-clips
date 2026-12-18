@@ -116,3 +116,38 @@ def test_bordes_con_margen_sin_pisar_vecinas():
     ini, fin = p.bordes(ws, 1, 3, duracion=10)
     assert ini <= ws[1]["inicio"] and ini >= ws[0]["fin"]
     assert fin >= ws[3]["fin"] and fin <= ws[4]["inicio"]
+
+
+# Tanda 3 §15: la parte «gancho» aprende de los ganchos medidos (6 mejores y 4 peores a 24 h, con al menos 5 medidos).
+MEDIDOS = {
+    "mejores": ["¿Sabes por qué nadie te ve?", "¿Qué harías con mil euros?", "¿Por qué fallan tus vídeos?",
+                "Tres errores que cometes al grabar", "¿Te pasa esto al grabar?", "Hoy hablamos de cámaras"],
+    "peores": ["Cuando empecé hace cinco años", "Un día me pasó algo raro", "Mi historia con la cámara", "Hoy toca luz"],
+}
+
+
+def test_notas_por_tipo_de_los_ganchos_medidos():
+    notas = p.notas_por_tipo(MEDIDOS)
+    assert notas["pregunta"] == pytest.approx(4 / 6)
+    assert notas["lista"] == pytest.approx(1 / 6)
+    assert notas["historia"] == pytest.approx(-3 / 4)
+    assert "otro" not in notas
+    assert p.notas_por_tipo(None) == {} and p.notas_por_tipo({"mejores": [], "peores": []}) == {}
+
+
+def test_el_gancho_sube_si_su_tipo_funciona_y_baja_si_no():
+    stats = {"palabras_s": 2.5, "duracion": 100}
+    notas = p.notas_por_tipo(MEDIDOS)
+    pregunta = p.analizar(palabras_de("¿Sabes cuánto cuesta grabar bien? " * 10), 0, 49)
+    historia = p.analizar(palabras_de("Cuando empecé hace cinco años grababa mal. " * 8), 0, 55)
+    assert pregunta["tipo_gancho"] == "pregunta" and historia["tipo_gancho"] == "historia"
+    assert p.partes(pregunta, stats, notas)["hook"] > p.partes(pregunta, stats)["hook"]
+    assert p.partes(historia, stats, notas)["hook"] < p.partes(historia, stats)["hook"]
+    assert 0 <= p.partes(pregunta, stats, notas)["hook"] <= 1
+
+
+def test_candidatos_usan_las_notas():
+    ws = palabras_de(" ".join(["Cuando empecé hace cinco años grababa mal."] * 6 + ["¿Sabes cuánto cuesta grabar bien?"] * 8))
+    sin = {(c["inicio"], c["partes"]["hook"]) for c in p.candidatos(ws)}
+    con = {(c["inicio"], c["partes"]["hook"]) for c in p.candidatos(ws, notas=p.notas_por_tipo(MEDIDOS))}
+    assert sin != con

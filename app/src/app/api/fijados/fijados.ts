@@ -109,7 +109,7 @@ export function archivoFijado(db: Database.Database, marca_id: string, id: strin
 
 const invalido = (es: string, en: string, campo: string) => new ErrorApiLocal("datos_invalidos", es, 400, { mensaje_en: en, campo });
 
-/** POST /api/fijados (multipart): frases, canal (opcional) y `archivo` (foto) o `bruto_id` + `segundo`. */
+/** POST /api/fijados (multipart): frases, canal, visualizaciones y dias (opcionales) y `archivo` (foto) o `bruto_id` + `segundo`. */
 export async function generarFijados(ctx: Contexto, form: FormData): Promise<{ trabajo_id: string; fijados: FijadoPublico[] }> {
   exigirEditar(ctx);
   const { db, marca_id, persona_id } = ctx;
@@ -124,7 +124,23 @@ export async function generarFijados(ctx: Contexto, form: FormData): Promise<{ t
 
   const trabajo_id = nuevoId();
   const entradas: Record<string, string> = {};
-  const opciones: Record<string, unknown> = { frases, canal };
+  // Las cifras («visualizaciones · hace N días») salen en el idioma de los textos de la marca, no en el de la interfaz.
+  const idioma = (db.prepare("SELECT idioma_textos FROM marca WHERE id = ?").get(marca_id) as { idioma_textos?: string } | undefined)?.idioma_textos === "en" ? "en" : "es";
+  const opciones: Record<string, unknown> = { frases, canal, idioma };
+  // Cifras de la línea de abajo: opcionales y sin valores por defecto (los mismos topes que el motor).
+  const vistasCrudas = form.get("visualizaciones");
+  const vistas = typeof vistasCrudas === "string" ? vistasCrudas.trim() : "";
+  if (vistas) {
+    if (vistas.length > 20) throw invalido("Las visualizaciones son un texto de hasta 20 caracteres.", "Views is a text of up to 20 characters.", "visualizaciones");
+    opciones.visualizaciones = vistas;
+  }
+  const diasCrudos = form.get("dias");
+  const diasTexto = typeof diasCrudos === "string" ? diasCrudos.trim() : "";
+  if (diasTexto) {
+    const dias = /^\d+$/.test(diasTexto) ? Number(diasTexto) : NaN;
+    if (!(dias >= 1 && dias <= 365)) throw invalido("Los días son un número entero de 1 a 365.", "Days must be a whole number from 1 to 365.", "dias");
+    opciones.dias = dias;
+  }
   const archivo = form.get("archivo");
   const bruto_id = form.get("bruto_id");
   let temporal: string | null = null;

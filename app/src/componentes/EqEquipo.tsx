@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Link2, UserCog, UserPlus, X } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { puede, quienPuedeInvitar } from "@/lib/permisos";
-import type { PersonaEquipo, SolicitudPendiente } from "@/lib/central/equipo";
+import type { InvitacionVigente, PersonaEquipo, SolicitudPendiente } from "@/lib/central/equipo";
 import type { ClienteMio } from "@/lib/central/clientes";
 import type { Rol } from "@/lib/central/tipos";
 import type { ClaveTexto } from "@/i18n/textos";
@@ -94,6 +94,8 @@ export function EquipoVista({
   alEditar,
   alAprobar,
   alRechazar,
+  invitaciones = [],
+  alAnular,
   ahora,
 }: {
   rol: Rol;
@@ -106,6 +108,9 @@ export function EquipoVista({
   alEditar: (p: PersonaEquipo) => void;
   alAprobar: (id: string, rol: Rol) => void;
   alRechazar: (id: string) => void;
+  /** Invitaciones vigentes (auditoría 18-dic); las de quien ya está en el equipo no salen. */
+  invitaciones?: InvitacionVigente[];
+  alAnular?: (id: string) => void;
   /** Para «Último acceso» (las pruebas lo fijan); por defecto, la hora de ahora. */
   ahora?: Date;
 }) {
@@ -170,16 +175,47 @@ export function EquipoVista({
               </tbody>
             </table>
           )
-        ) : solicitudes.length === 0 ? (
-          <p className="sub">{t("v2.f2.sin_solicitudes")}</p>
         ) : (
-          <ul className="flex flex-col gap-3">
-            {solicitudes.map((s) => (
-              <FilaSolicitud key={s.id} s={s} roles={roles} alAprobar={alAprobar} alRechazar={alRechazar} />
-            ))}
-          </ul>
+          <>
+            {solicitudes.length === 0 ? (
+              <p className="sub">{t("v2.f2.sin_solicitudes")}</p>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {solicitudes.map((s) => (
+                  <FilaSolicitud key={s.id} s={s} roles={roles} alAprobar={alAprobar} alRechazar={alRechazar} />
+                ))}
+              </ul>
+            )}
+            <ListaInvitaciones invitaciones={invitaciones.filter((i) => !personas.some((p) => p.email.toLowerCase() === i.email.toLowerCase()))} alAnular={alAnular} />
+          </>
         )}
       </div>
+    </>
+  );
+}
+
+function ListaInvitaciones({ invitaciones, alAnular }: { invitaciones: InvitacionVigente[]; alAnular?: (id: string) => void }) {
+  const { t } = useIdioma();
+  if (!invitaciones.length) return null;
+  return (
+    <>
+      <h3 className="titulo-seccion mt-5">{t("v2.f2.invitaciones")}</h3>
+      <ul className="mt-2 flex flex-col gap-3">
+        {invitaciones.map((i) => (
+          <li key={i.id} className="fila border-b border-[var(--borde)] pb-3 last:border-0 last:pb-0">
+            <div className="min-w-0 flex-1">
+              <b className="block [overflow-wrap:anywhere]">{i.email}</b>
+              <small className="sub">{t(claveRol(i.rol))}</small>
+            </div>
+            {alAnular && (
+              <button type="button" className="btn btn-borde btn-peq" onClick={() => alAnular(i.id)}>
+                <X aria-hidden="true" className="i14" />
+                {t("v2.f2.anular_invitacion")}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
@@ -260,6 +296,7 @@ interface DatosEquipo {
 export function PantallaEquipo() {
   const [datos, setDatos] = useState<DatosEquipo | null>(null);
   const [solicitudes, setSolicitudes] = useState<SolicitudPendiente[]>([]);
+  const [invitaciones, setInvitaciones] = useState<InvitacionVigente[]>([]);
   const [clientes, setClientes] = useState<ClienteMio[]>([]);
   const [pestana, setPestana] = useState<PestanaEquipo>("personas");
   const [fallo, setFallo] = useState<Fallo | null>(null);
@@ -271,7 +308,7 @@ export function PantallaEquipo() {
     setError(null);
     const [e, s, c] = await Promise.all([
       llamar<DatosEquipo>("/api/central/equipo"),
-      llamar<{ solicitudes: SolicitudPendiente[] }>("/api/central/solicitudes"),
+      llamar<{ solicitudes: SolicitudPendiente[]; invitaciones?: InvitacionVigente[] }>("/api/central/solicitudes"),
       llamar<{ clientes: ClienteMio[] }>("/api/central/clientes"),
     ]);
     if (e.error) {
@@ -280,6 +317,7 @@ export function PantallaEquipo() {
     }
     setDatos(e.datos);
     setSolicitudes(s.error ? [] : s.datos.solicitudes);
+    setInvitaciones(s.error ? [] : (s.datos.invitaciones ?? []));
     setClientes(c.error ? [] : c.datos.clientes);
   }, []);
   useEffect(() => {
@@ -306,6 +344,8 @@ export function PantallaEquipo() {
         alEditar={setEditando}
         alAprobar={(id, rol) => void accion(`/api/central/solicitudes/${encodeURIComponent(id)}/aprobar`, { rol, cliente_id: datos.cliente_id })}
         alRechazar={(id) => void accion(`/api/central/solicitudes/${encodeURIComponent(id)}/rechazar`)}
+        invitaciones={invitaciones}
+        alAnular={(id) => void accion(`/api/central/solicitudes/${encodeURIComponent(id)}/anular`)}
       />
       {invitando && <VentanaInvitar rol={datos.rol} clientes={clientes} activo={datos.cliente_id} alHecho={() => void cargar()} alCerrar={() => setInvitando(false)} />}
       {editando && (

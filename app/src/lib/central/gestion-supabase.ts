@@ -60,6 +60,13 @@ export interface ClienteGestion {
   secretos(ref: string): Promise<string[]>;
   /** Crea o reemplaza secretos de las funciones de Edge. El valor solo viaja en el cuerpo: nunca en un error ni un log. */
   guardarSecretos(ref: string, secretos: { name: string; value: string }[]): Promise<void>;
+  /** GET /config/auth: ¿confirma Auth el email (mailer_autoconfirm = false) y tiene SMTP propio? */
+  configAuth(ref: string): Promise<ConfigAuth>;
+}
+
+export interface ConfigAuth {
+  mailer_autoconfirm: boolean;
+  smtp_host: string | null;
 }
 
 const MAX_DETALLE = 300;
@@ -192,6 +199,12 @@ export function crearClienteGestion(o: { token: string; fetch?: Fetch; base?: st
       const d = await pedir("GET", `${proyecto(ref)}/secrets`);
       return (Array.isArray(d) ? d : []).map((s) => String((s as { name?: unknown }).name ?? "")).filter(Boolean);
     },
+    async configAuth(ref) {
+      const d = (await pedir("GET", `${proyecto(ref)}/config/auth`)) as Record<string, unknown> | null;
+      const host = d?.smtp_host;
+      // Sin el dato, se toma lo peor: sin confirmación.
+      return { mailer_autoconfirm: d?.mailer_autoconfirm !== false, smtp_host: typeof host === "string" && host.trim() ? host : null };
+    },
     async guardarSecretos(ref, secretos) {
       try {
         await pedir("POST", `${proyecto(ref)}/secrets`, { json: secretos });
@@ -234,6 +247,8 @@ export interface EstadoSimulado {
   anon: string;
   /** El proyecto ya tiene personas (alguien se registró antes): no hace falta «primera cuenta». */
   hayPersonas: boolean;
+  /** Lo que da GET /config/auth (null = el token no puede leerlo: 403). Por defecto, con confirmación y SMTP. */
+  auth: ConfigAuth | null;
 }
 
 export interface ApiSimulada {
@@ -269,6 +284,7 @@ export function apiGestionSimulada(o: OpcionesSimulada): ApiSimulada {
     destinoMetricas: null,
     anon: `eyJhbGciOiJIUzI1NiJ9.anon-simulada-${o.ref}.firma`,
     hayPersonas: false,
+    auth: { mailer_autoconfirm: false, smtp_host: "smtp.simulado.local" },
   };
   const escrituras: string[] = [];
   const falta = (p: Permiso) => (o.faltan ?? []).includes(p);
@@ -347,6 +363,7 @@ export function apiGestionSimulada(o: OpcionesSimulada): ApiSimulada {
       escrituras.push(`secrets:${lista.map((x) => x.name).join(",")}`);
       return respuesta(201, {});
     }
+    if (resto === "/config/auth" && metodo === "GET") return estado.auth ? respuesta(200, estado.auth) : respuesta(403, PROHIBIDO);
     if (resto === "/api-keys" && metodo === "GET") {
       if (falta("api_keys")) return respuesta(403, PROHIBIDO);
       return respuesta(200, [

@@ -2,6 +2,10 @@
 // envio_revision, pedir_cambios, aprobar_envio, dar_check y la RLS de bruto_enlace (el usuario también comparte).
 import { afterAll, describe, expect, it } from 'vitest';
 import { clienteServicio, CRIS, entrarComo, HUGO } from './ayuda.ts';
+// 20261225000300: en la compartida de otro clipper, cada versión con su huella.
+const huellas = (vs: string[]) => Object.fromEntries(vs.map((v) => [v, '["0123456789abcdef"]']));
+// 20261227000100: en esa cuenta, quien aprueba pasa el SHA-256 de cada versión (lo que bajó su app de Drive).
+const shas = (vs: string[]) => Object.fromEntries(vs.map((v, i) => [v, `${'c'.repeat(63)}${i}`]));
 
 const ID = {
   navarro: '00000000-0000-4000-a000-000000000003',
@@ -185,6 +189,7 @@ describe('aprobar_envio', () => {
       expect(e.ejecuta).toBe(ID.mateo);
       expect(e.datos).not.toHaveProperty('enlace_drive');
       expect(e.datos).not.toHaveProperty('enviado_por');
+      expect(e.datos).not.toHaveProperty('sha256');
     }
   });
 
@@ -197,18 +202,18 @@ describe('aprobar_envio', () => {
       const mateo = await entrarComo('mateo@prueba.local');
       const env = await mateo
         .from('envio_revision')
-        .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: cuenta, version_ids: VERSIONES.slice(0, 2), enlace_drive: DRIVE })
+        .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: cuenta, version_ids: VERSIONES.slice(0, 2), enlace_drive: DRIVE, huellas_version: huellas(VERSIONES.slice(0, 2)) })
         .select('id')
         .single();
       expect(env.error).toBeNull();
       envios.push(env.data!.id);
-      const r = await (await entrarComo('navarro@prueba.local')).rpc('aprobar_envio', { envio: env.data!.id });
+      const r = await (await entrarComo('navarro@prueba.local')).rpc('aprobar_envio', { envio: env.data!.id, huellas: shas(VERSIONES.slice(0, 2)) });
       expect(r.error).toBeNull();
       const encargos = r.data as { ejecuta: string; datos: Record<string, unknown> }[];
       expect(encargos).toHaveLength(2);
-      for (const e of encargos) {
+      for (const [i, e] of encargos.entries()) {
         expect(e.ejecuta).toBe(ID.lucia);
-        expect(e.datos).toMatchObject({ cuenta_social_id: cuenta, enlace_drive: DRIVE, enviado_por: ID.mateo, envio_id: env.data!.id });
+        expect(e.datos).toMatchObject({ cuenta_social_id: cuenta, enlace_drive: DRIVE, enviado_por: ID.mateo, envio_id: env.data!.id, sha256: shas(VERSIONES.slice(0, 2))[VERSIONES[i]] });
       }
       expect(encargos.map((e) => e.datos.version_id)).toEqual(VERSIONES.slice(0, 2));
       // Lucía los toma en su app; mateo no.
@@ -233,13 +238,13 @@ describe('aprobar_envio', () => {
       const mateo = await entrarComo('mateo@prueba.local');
       const env = await mateo
         .from('envio_revision')
-        .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: cuenta, version_ids: VERSIONES.slice(0, 3), enlace_drive: DRIVE, enlaces_version: enlaces })
+        .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: cuenta, version_ids: VERSIONES.slice(0, 3), enlace_drive: DRIVE, enlaces_version: enlaces, huellas_version: huellas(VERSIONES.slice(0, 3)) })
         .select('id, enlaces_version')
         .single();
       expect(env.error).toBeNull();
       expect(env.data!.enlaces_version).toEqual(enlaces);
       envios.push(env.data!.id);
-      const r = await (await entrarComo('navarro@prueba.local')).rpc('aprobar_envio', { envio: env.data!.id });
+      const r = await (await entrarComo('navarro@prueba.local')).rpc('aprobar_envio', { envio: env.data!.id, huellas: shas(VERSIONES.slice(0, 3)) });
       expect(r.error).toBeNull();
       const encargos = r.data as { ejecuta: string; datos: Record<string, unknown> }[];
       expect(encargos.map((e) => [e.datos.version_id, e.datos.enlace_drive])).toEqual([
@@ -333,6 +338,20 @@ describe('dar_check', () => {
     const navarro = await entrarComo('navarro@prueba.local');
     expect((await navarro.rpc('dar_check', { persona: ID.ana, cliente: CRIS })).error?.code).toBe('42501');
     expect((await navarro.rpc('dar_check', { persona: ID.hugo, cliente: HUGO })).error?.code).toBe('P0002');
+  });
+});
+
+describe('quitar_check (auditoría 18-dic, 20261225000500)', () => {
+  it('navarro quita el check a mateo: vuelve a «en prueba»; mateo no se lo quita a lucía ni navarro a la de otro cliente', async () => {
+    await clienteServicio().from('membresia').update({ en_prueba: false }).eq('persona_id', ID.mateo).eq('cliente_id', HUGO);
+    const navarro = await entrarComo('navarro@prueba.local');
+    expect((await navarro.rpc('quitar_check', { persona: ID.mateo, cliente: HUGO })).error).toBeNull();
+    const { data } = await clienteServicio().from('membresia').select('en_prueba').eq('persona_id', ID.mateo).eq('cliente_id', HUGO).single();
+    expect(data!.en_prueba).toBe(true);
+    const mateo = await entrarComo('mateo@prueba.local');
+    expect((await mateo.rpc('quitar_check', { persona: ID.lucia, cliente: HUGO })).error?.code).toBe('42501');
+    expect((await navarro.rpc('quitar_check', { persona: ID.ana, cliente: CRIS })).error?.code).toBe('42501');
+    expect((await navarro.rpc('quitar_check', { persona: ID.hugo, cliente: HUGO })).error?.code).toBe('P0002');
   });
 });
 

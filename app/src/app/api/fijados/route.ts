@@ -1,4 +1,4 @@
-// GET /api/fijados (lista de la marca) y POST /api/fijados multipart { frases, canal?, archivo | bruto_id + segundo }:
+// GET /api/fijados (lista de la marca) y POST /api/fijados multipart { frases, canal?, visualizaciones?, dias?, archivo | bruto_id + segundo }:
 // genera una imagen estilo YouTube por frase con el motor fijado_youtube (F8, V2-FR-063).
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
 import { actualizarFijadosEnZernio, generarFijados, listarFijados, MAXIMO_FRAME_BYTES } from "./fijados";

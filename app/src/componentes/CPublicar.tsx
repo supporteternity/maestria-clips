@@ -94,6 +94,20 @@ export function CPublicar() {
     return () => { vigente = false; };
   }, [buscandoClip, clips, inicial.versionId]);
   const [texto, setTexto] = useState("");
+  // Tanda 3 §16: si el clip tiene un jugo con los textos listos, se ofrece usarlos (marcado por defecto).
+  const [hayJugo, setHayJugo] = useState(false);
+  const [usarJugo, setUsarJugo] = useState(true);
+  useEffect(() => {
+    setHayJugo(false);
+    if (!clipId) return;
+    let vigente = true;
+    void llamar<{ jugos: { partes: { textos: { estado: string } } }[] }>(`/api/jugo?clip_id=${encodeURIComponent(clipId)}`).then((r) => {
+      if (vigente && !r.error) setHayJugo(r.datos.jugos.some((j) => j.partes.textos.estado === "hecha"));
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [clipId]);
   const [tipo, setTipo] = useState<"trial" | "normal">("trial");
   const [programada, setProgramada] = useState("");
   const [vista, setVista] = useState<VistaPrevia | null>(null);
@@ -151,8 +165,8 @@ export function CPublicar() {
   const activas = todas.filter((c) => c.estado === "activa");
   const cuenta = cuentaElegida(cuentaId, activas);
   const pedido = useMemo(
-    () => ({ version_id: carruselId ? "" : versionId, carrusel_id: carruselId, cuenta_social_id: cuenta, tipo: carruselId ? "normal" : tipo, texto, programada_para: programada ? new Date(programada).toISOString() : "" }),
-    [versionId, carruselId, cuenta, tipo, texto, programada],
+    () => ({ version_id: carruselId ? "" : versionId, carrusel_id: carruselId, cuenta_social_id: cuenta, tipo: carruselId ? "normal" : tipo, texto, programada_para: programada ? new Date(programada).toISOString() : "", usar_jugo: hayJugo && usarJugo }),
+    [versionId, carruselId, cuenta, tipo, texto, programada, hayJugo, usarJugo],
   );
   const clave = reintento ? claveReintento(reintento) : clavePedido(pedido);
   const nombres = new Map(todas.map((c) => [c.id, `@${c.usuario}`]));
@@ -391,6 +405,12 @@ export function CPublicar() {
               <textarea rows={3} maxLength={2200} value={texto} onChange={(e) => setTexto(e.target.value)} aria-describedby="ayuda-texto" />
               <span id="ayuda-texto" className="sub">{t(carruselId ? "c7.pub_texto_ayuda" : "c.pub_texto_ayuda")}</span>
             </label>
+            {hayJugo && !carruselId && (
+              <label className="fila md:col-span-2">
+                <input type="checkbox" checked={usarJugo} onChange={(e) => setUsarJugo(e.target.checked)} />
+                <span>{t("jugo.usar_en_publicar")}</span>
+              </label>
+            )}
             <label className="flex min-w-0 flex-col gap-1.5 md:col-span-2">
               <span className={ET}>{t("c.pub_tipo")}</span>
               <select value={pedido.tipo} onChange={(e) => setTipo(e.target.value === "normal" ? "normal" : "trial")} aria-describedby="ayuda-tipo" disabled={!!carruselId}>

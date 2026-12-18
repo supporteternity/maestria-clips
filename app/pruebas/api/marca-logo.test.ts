@@ -49,7 +49,7 @@ describe("POST /api/marca/logo", () => {
     expect(r.status).toBe(201);
     const m = await r.json();
     expect(m.nombre).toBe("Maestria");
-    expect(m.logo_ruta).toMatch(/^marca\/logo-[0-9A-HJKMNP-TV-Z]{26}\.png$/);
+    expect(m.logo_ruta).toMatch(/^marca\/logo-[0-9A-HJKMNP-TV-Z]{26}\.limpio\.png$/);
     expect(fs.readFileSync(path.join(datosDir, m.logo_ruta)).equals(PNG)).toBe(true);
     expect(logoRuta()).toBe(m.logo_ruta);
     expect(tiposActividad()).toContain("marca.subir_logo");

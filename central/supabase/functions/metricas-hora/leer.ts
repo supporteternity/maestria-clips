@@ -8,7 +8,15 @@ import { nuevoUlid } from './ulid.ts';
 
 export const BASE_ZERNIO = 'https://zernio.com/api';
 const POR_PAGINA = 50;
-const MAX_PAGINAS = 10;
+// Auditoría 18-dic: se pagina hasta la última página. Este tope solo protege de una API que no acabe nunca (50 000 posts
+// por red y persona); si se llega, se anota tope_paginas.
+const MAX_PAGINAS = 1000;
+// Arreglos tanda 1: pg_net corta a los 120 s (20261216006600_metricas.sql). Se para antes, se guarda lo leído y la hora
+// siguiente empieza por quien se quedó sin leer (rotación con el aviso tope_tiempo).
+export const PRESUPUESTO_MS = 90_000;
+const ROTACION_MS = 90 * 60_000;
+// Revisión: ninguna llamada a Zernio pasa de 20 s ni del presupuesto que queda (90 + 20 < 120 s de pg_net).
+const MAX_LLAMADA_MS = 20_000;
 
 export interface PublicacionViva {
   id: string;
@@ -37,8 +45,9 @@ export interface FilaMetrica {
 }
 
 export interface ErrorCentral {
-  persona_id: string;
-  cliente_id: string;
+  /** null en tope_tiempo: es de toda la lectura (solo lo ve el superadmin) y nadie con sesión puede escribir uno así. */
+  persona_id: string | null;
+  cliente_id: string | null;
   sitio: 'metricas-hora';
   codigo: string;
   texto: string;
@@ -46,7 +55,7 @@ export interface ErrorCentral {
 
 /** Lo que la función necesita del central (en producción, PostgREST con service_role: central-rest.ts). */
 export interface Central {
-  /** S2-3: todas (por páginas) las publicadas desde `desde`. */
+  /** S2-3: todas (por páginas) las publicadas desde `desde` (sin `desde`, todas: así se lee la lectura horaria). */
   publicacionesVivas(desde?: string): Promise<PublicacionViva[]>;
   /** T4: las `pendiente` con id de Zernio y la hora programada ya pasada (`desde <= publicada_en <= hasta`). */
   programadasVencidas?(hasta: string, desde?: string): Promise<PublicacionViva[]>;
@@ -55,12 +64,16 @@ export interface Central {
   claveZernio(persona_id: string): Promise<string | null>;
   guardarMetricas(filas: FilaMetrica[]): Promise<void>;
   anotarError(e: ErrorCentral): Promise<void>;
+  /** Arreglos tanda 1: avisos de metricas-hora con ese código desde esa hora, el último primero (sin_clave). */
+  avisosDesde?(codigo: string, desde: string): Promise<{ persona_id: string | null; creado_en: string }[]>;
+  /** Revisión: el texto del último tope_tiempo SIN persona entre `desde` y `hasta` (la rotación), o null. */
+  ultimoTope?(desde: string, hasta: string): Promise<string | null>;
 }
 
 export interface ResultadoLectura {
   leidas: number;
   personas: number;
-  errores: { persona_id: string; codigo: string }[];
+  errores: { persona_id: string | null; codigo: string }[];
 }
 
 class FalloZernio extends Error {
@@ -73,7 +86,10 @@ class FalloZernio extends Error {
 const MARGEN_CREADA_MS = 7 * 24 * 3_600_000;
 const DIA_MS = 24 * 3_600_000;
 
-/** S2-3: desde cuándo se leen: 90 días o el día 1 del mes anterior (el mes de pago que puede seguir abierto), lo antes. */
+/**
+ * Desde cuándo se miran las programadas vencidas: 90 días o el día 1 del mes anterior, lo antes. Las publicadas se leen
+ * todas (auditoría 18-dic): la spec paga las vistas ganadas en el mes aunque el post sea viejo.
+ */
 export function desdeLectura(ahora: Date): string {
   const noventa = ahora.getTime() - 90 * DIA_MS;
   const mesAnterior = Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth() - 1, 1);
@@ -112,10 +128,10 @@ function idCuenta(v: unknown): string | null {
  * S2-2: 'ajena' si está publicada pero no en la cuenta de la fila (o la cuenta no tiene accountId) o mucho antes de crear
  * la fila: no es esta publicación y no se cobra.
  */
-async function publicadaEn(f: typeof fetch, clave: string, p: PublicacionViva, si_no_hay: string): Promise<string | null | 'ajena'> {
+async function publicadaEn(f: typeof fetch, clave: string, p: PublicacionViva, si_no_hay: string, signal: AbortSignal): Promise<string | null | 'ajena'> {
   let r: Response;
   try {
-    r = await f(`${BASE_ZERNIO}/v1/posts/${encodeURIComponent(p.zernio_post_id)}`, { headers: { Authorization: `Bearer ${clave}`, Accept: 'application/json' } });
+    r = await f(`${BASE_ZERNIO}/v1/posts/${encodeURIComponent(p.zernio_post_id)}`, { headers: { Authorization: `Bearer ${clave}`, Accept: 'application/json' }, signal });
   } catch (e) {
     throw new FalloZernio('sin_conexion', `No pude hablar con Zernio (${(e as Error).message}).`);
   }
@@ -135,10 +151,20 @@ async function publicadaEn(f: typeof fetch, clave: string, p: PublicacionViva, s
   return cuando;
 }
 
-/** GET /v1/analytics de una red, página a página (como lib/metricas.ts de la app). */
-async function leerAnaliticas(f: typeof fetch, clave: string, red: string, desde: string, hasta: string): Promise<{ todas: Analitica[]; cortada: boolean }> {
-  const todas: Analitica[] = [];
+/** GET /v1/analytics de una red, página a página (como lib/metricas.ts de la app), por id de Zernio (_id y latePostId). */
+async function leerAnaliticas(
+  f: typeof fetch,
+  clave: string,
+  red: string,
+  desde: string,
+  hasta: string,
+  restante: () => number,
+): Promise<{ porId: Map<string, Analitica>; fin: 'ok' | 'cortada' | 'tiempo' }> {
+  const porId = new Map<string, Analitica>();
+  let anterior = '';
   for (let pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
+    const ms = restante();
+    if (ms <= 0) return { porId, fin: 'tiempo' };
     const url = new URL(`${BASE_ZERNIO}/v1/analytics`);
     url.searchParams.set('platform', red);
     url.searchParams.set('fromDate', desde);
@@ -146,7 +172,7 @@ async function leerAnaliticas(f: typeof fetch, clave: string, red: string, desde
     url.searchParams.set('page', String(pagina));
     let r: Response;
     try {
-      r = await f(url, { headers: { Authorization: `Bearer ${clave}`, Accept: 'application/json' } });
+      r = await f(url, { headers: { Authorization: `Bearer ${clave}`, Accept: 'application/json' }, signal: AbortSignal.timeout(Math.min(MAX_LLAMADA_MS, ms)) });
     } catch (e) {
       throw new FalloZernio('sin_conexion', `No pude hablar con Zernio (${(e as Error).message}).`);
     }
@@ -156,9 +182,15 @@ async function leerAnaliticas(f: typeof fetch, clave: string, red: string, desde
     if (!r.ok) throw new FalloZernio(`zernio_${r.status}`, `Zernio respondió ${r.status} al leer las métricas.`);
     const cuerpo = (await r.json().catch(() => ({}))) as { posts?: unknown[]; pagination?: { pages?: unknown } };
     const posts = (cuerpo.posts ?? []) as Record<string, unknown>[];
+    // Una página vacía es el fin de esa red, diga lo que diga `pages`.
+    if (!posts.length) return { porId, fin: 'ok' };
+    // Una página igual a la anterior: Zernio no avanza (no se sigue pidiendo lo mismo); se avisa como un tope.
+    const ids = posts.map((p) => String(p._id ?? '')).join(',');
+    if (ids === anterior) return { porId, fin: 'cortada' };
+    anterior = ids;
     for (const p of posts) {
       const m = (p.analytics ?? {}) as Record<string, unknown>;
-      todas.push({
+      const a: Analitica = {
         postId: String(p._id ?? ''),
         latePostId: txt(p.latePostId),
         vistas: num(m.views),
@@ -168,20 +200,26 @@ async function leerAnaliticas(f: typeof fetch, clave: string, red: string, desde
         guardados: num(m.saves),
         // completionRate es de TikTok («0 elsewhere»): en las demás redes no es un dato.
         retencion: p.platform === 'tiktok' ? num(m.completionRate) : null,
-      });
+      };
+      // Como el find de antes: gana el primero que casa.
+      for (const k of [a.postId, a.latePostId]) if (k && !porId.has(k)) porId.set(k, a);
     }
     const paginas = num(cuerpo.pagination?.pages);
-    if (paginas !== null ? pagina >= paginas : posts.length < POR_PAGINA) return { todas, cortada: false };
+    if (paginas !== null ? pagina >= paginas : posts.length < POR_PAGINA) return { porId, fin: 'ok' };
   }
-  return { todas, cortada: true };
+  return { porId, fin: 'cortada' };
 }
 
-export async function leerMetricasHora(o: { central: Central; fetch: typeof fetch; ahora?: Date }): Promise<ResultadoLectura> {
+export async function leerMetricasHora(o: { central: Central; fetch: typeof fetch; ahora?: Date; reloj?: () => number }): Promise<ResultadoLectura> {
   const ahora = o.ahora ?? new Date();
+  const reloj = o.reloj ?? Date.now;
+  const inicio = reloj();
+  const restante = () => PRESUPUESTO_MS - (reloj() - inicio);
+  const agotado = () => restante() <= 0;
   const leida_en = ahora.toISOString();
   const hoy = leida_en.slice(0, 10);
   const desdeCentral = desdeLectura(ahora);
-  const pubs = await o.central.publicacionesVivas(desdeCentral);
+  const pubs = await o.central.publicacionesVivas();
   // T4: lo programado con la hora ya pasada también se mira. Si el central no lo da, se leen las publicadas igual.
   let vencidas: PublicacionViva[] = [];
   try {
@@ -191,90 +229,170 @@ export async function leerMetricasHora(o: { central: Central; fetch: typeof fetc
   }
   const programadas = new Set(vencidas.map((p) => p.id));
   const porPersona = new Map<string, PublicacionViva[]>();
-  for (const p of [...pubs, ...vencidas]) porPersona.set(p.persona_id, [...(porPersona.get(p.persona_id) ?? []), p]);
+  for (const lista of [pubs, vencidas]) {
+    for (const p of lista) {
+      const suyas = porPersona.get(p.persona_id);
+      if (suyas) suyas.push(p);
+      else porPersona.set(p.persona_id, [p]);
+    }
+  }
 
   const resultado: ResultadoLectura = { leidas: 0, personas: porPersona.size, errores: [] };
-  const anotar = async (persona_id: string, cliente_id: string, codigo: string, texto: string) => {
+  if (!porPersona.size) return resultado;
+  const anotar = async (persona_id: string | null, cliente_id: string | null, codigo: string, texto: string, escribir = true) => {
     resultado.errores.push({ persona_id, codigo });
+    if (!escribir) return;
     try {
       await o.central.anotarError({ persona_id, cliente_id, sitio: 'metricas-hora', codigo, texto });
     } catch {
       /* si ni eso se puede anotar, se sigue: lo importante es no parar a los demás */
     }
   };
-
-  for (const [persona, suyas] of porPersona) {
-    const cliente = suyas[0].cliente_id;
-    let clave: string | null;
+  const avisos = async (codigo: string, haceMs: number) => {
     try {
-      clave = await o.central.claveZernio(persona);
+      return (await o.central.avisosDesde?.(codigo, new Date(ahora.getTime() - haceMs).toISOString())) ?? [];
     } catch (e) {
-      await anotar(persona, cliente, 'sin_clave', `No pude leer la clave de Zernio de esta persona (${(e as Error).message}).`);
-      continue;
+      console.error(`[metricas-hora] no pude leer los avisos ${codigo}: ${(e as Error).message}`);
+      return [];
     }
-    if (!clave) {
-      await anotar(persona, cliente, 'sin_clave', 'Esta persona no tiene clave de Zernio en el central: sus métricas no se leen hasta que la conecte en Ajustes.');
-      continue;
-    }
-    const filas: FilaMetrica[] = [];
-    try {
-      // T4: una programada vencida solo se lee si Zernio ya la da por publicada; entonces se marca así en el central.
-      const vivas: PublicacionViva[] = [];
-      let ajenas = 0;
-      for (const p of suyas) {
-        if (!programadas.has(p.id)) {
-          vivas.push(p);
-          continue;
-        }
-        const cuando = await publicadaEn(o.fetch, clave, p, leida_en);
-        if (cuando === 'ajena') ajenas += 1;
-        if (!cuando || cuando === 'ajena') continue;
-        try {
-          await o.central.marcarPublicada?.(p.id, cuando);
-        } catch (e) {
-          await anotar(persona, cliente, 'guardar', `No pude marcar como publicada una programada en el central (${(e as Error).message}).`);
-        }
-        vivas.push({ ...p, publicada_en: cuando });
-      }
-      if (ajenas) {
-        await anotar(persona, cliente, 'post_no_verificado', `${ajenas} publicación(es) no se dan por publicadas: Zernio las tiene en otra cuenta, la cuenta no tiene su id de Zernio o se publicaron antes de subirlas.`);
-      }
-      const redes = [...new Set(vivas.map((p) => p.red))];
-      for (const red of redes) {
-        const deRed = vivas.filter((p) => p.red === red);
-        const desde = deRed.map((p) => p.publicada_en).filter((x): x is string => !!x).sort()[0]?.slice(0, 10) ?? hoy;
-        const { todas: analiticas, cortada } = await leerAnaliticas(o.fetch, clave, red, desde, hoy);
-        if (cortada) {
-          await anotar(persona, cliente, 'tope_paginas', `Zernio tiene más de ${MAX_PAGINAS * POR_PAGINA} posts de ${red} en estas fechas: las publicaciones más allá del tope no se han leído esta hora.`);
-        }
-        for (const p of deRed) {
-          const a = analiticas.find((x) => x.postId === p.zernio_post_id || x.latePostId === p.zernio_post_id);
-          // Sin vistas no hay lectura: un 0 falsearía lo ganado (queda la lectura anterior).
-          if (!a || a.vistas === null) continue;
-          filas.push({
-            id: nuevoUlid(ahora.getTime()),
-            publicacion_id: p.id,
-            leida_en,
-            vistas: a.vistas,
-            likes: a.likes ?? 0,
-            comentarios: a.comentarios ?? 0,
-            compartidos: a.compartidos ?? 0,
-            guardados: a.guardados,
-            retencion: a.retencion,
-          });
-        }
-      }
-    } catch (e) {
-      const codigo = e instanceof FalloZernio ? e.codigo : 'error';
-      await anotar(persona, cliente, codigo, (e as Error).message);
-      continue;
-    }
-    if (!filas.length) continue;
+  };
+  const guardar = async (persona: string, cliente: string, filas: FilaMetrica[]) => {
+    if (!filas.length) return;
     try {
       await o.central.guardarMetricas(filas);
       resultado.leidas += filas.length;
     } catch (e) {
       await anotar(persona, cliente, 'guardar', `No pude guardar las métricas en el central (${(e as Error).message}).`);
+    }
+  };
+
+  // Rotación: por id, empezando por la primera que se quedó sin leer la hora anterior (o la siguiente si ya no está).
+  // El puntero va en el texto de un tope_tiempo sin persona: nadie con sesión puede escribir uno (error_app_crear).
+  const personas = [...porPersona.keys()].sort();
+  let ultimo: string | null = null;
+  try {
+    ultimo = (await o.central.ultimoTope?.(new Date(ahora.getTime() - ROTACION_MS).toISOString(), leida_en)) ?? null;
+  } catch (e) {
+    console.error(`[metricas-hora] no pude leer el último tope_tiempo: ${(e as Error).message}`);
+  }
+  const puntero = ultimo ? /\[siguiente: ([^\]]+)\]/.exec(ultimo)?.[1] : undefined;
+  const corte = puntero ? personas.findIndex((p) => p >= puntero) : -1;
+  const orden = corte > 0 ? [...personas.slice(corte), ...personas.slice(0, corte)] : personas;
+  // sin_clave: una vez al día por persona.
+  const yaSinClave = new Set((await avisos('sin_clave', DIA_MS)).map((a) => a.persona_id));
+  const avisarTope = async (desde: number, aMedias: boolean) => {
+    const quedan = orden.slice(desde);
+
+    await anotar(
+      null,
+      null,
+      'tope_tiempo',
+      `Se acabó el tiempo de esta hora (${PRESUPUESTO_MS / 1000} s): ${quedan.length} persona(s) sin leer${aMedias ? ' y 1 a medias' : ''}. Lo leído está guardado; la hora siguiente empieza por ellas.${quedan.length ? ` [siguiente: ${quedan[0]}]` : ''}`,
+    );
+  };
+
+  for (let k = 0; k < orden.length; k++) {
+    if (agotado()) {
+      await avisarTope(k, false);
+      break;
+    }
+    const persona = orden[k];
+    const suyas = porPersona.get(persona)!;
+    const cliente = suyas[0].cliente_id;
+    let clave: string | null;
+    try {
+      clave = await o.central.claveZernio(persona);
+    } catch (e) {
+      await anotar(persona, cliente, 'sin_clave', `No pude leer la clave de Zernio de esta persona (${(e as Error).message}).`, !yaSinClave.has(persona));
+      continue;
+    }
+    if (!clave) {
+      await anotar(persona, cliente, 'sin_clave', 'Esta persona no tiene clave de Zernio en el central: sus métricas no se leen hasta que la conecte en Ajustes.', !yaSinClave.has(persona));
+      continue;
+    }
+    // T4: una programada vencida solo se lee si Zernio ya la da por publicada; entonces se marca así en el central.
+    const porRed = new Map<string, PublicacionViva[]>();
+    try {
+      let ajenas = 0;
+      let fallo: Error | null = null;
+      for (const p0 of suyas) {
+        let p = p0;
+        if (programadas.has(p.id)) {
+          // Sin tiempo, las programadas que faltan esperan a la hora siguiente (siguen pendientes).
+          if (agotado()) continue;
+          let cuando: string | null | 'ajena';
+          try {
+            cuando = await publicadaEn(o.fetch, clave, p, leida_en, AbortSignal.timeout(Math.min(MAX_LLAMADA_MS, restante())));
+          } catch (e) {
+            // Revisión: un fallo solo salta esa programada; una clave rechazada corta la persona (catch de fuera).
+            if (e instanceof FalloZernio && e.codigo === 'clave_caducada') throw e;
+            fallo ??= e as Error;
+            continue;
+          }
+          if (cuando === 'ajena') ajenas += 1;
+          if (!cuando || cuando === 'ajena') continue;
+          try {
+            await o.central.marcarPublicada?.(p.id, cuando);
+          } catch (e) {
+            await anotar(persona, cliente, 'guardar', `No pude marcar como publicada una programada en el central (${(e as Error).message}).`);
+          }
+          p = { ...p, publicada_en: cuando };
+        }
+        const deRed = porRed.get(p.red);
+        if (deRed) deRed.push(p);
+        else porRed.set(p.red, [p]);
+      }
+      if (fallo) await anotar(persona, cliente, fallo instanceof FalloZernio ? fallo.codigo : 'error', fallo.message);
+      if (ajenas) {
+        await anotar(persona, cliente, 'post_no_verificado', `${ajenas} publicación(es) no se dan por publicadas: Zernio las tiene en otra cuenta, la cuenta no tiene su id de Zernio o se publicaron antes de subirlas.`);
+      }
+    } catch (e) {
+      await anotar(persona, cliente, e instanceof FalloZernio ? e.codigo : 'error', (e as Error).message);
+      continue;
+    }
+    let sinTiempo = false;
+    for (const [red, deRed] of porRed) {
+      let desde = hoy;
+      for (const p of deRed) if (p.publicada_en && p.publicada_en.slice(0, 10) < desde) desde = p.publicada_en.slice(0, 10);
+      let leidas: Awaited<ReturnType<typeof leerAnaliticas>>;
+      try {
+        leidas = await leerAnaliticas(o.fetch, clave, red, desde, hoy, restante);
+      } catch (e) {
+        // Un fallo en una red solo afecta a esa red; una clave rechazada vale para todas.
+        const codigo = e instanceof FalloZernio ? e.codigo : 'error';
+        await anotar(persona, cliente, codigo, (e as Error).message);
+        if (codigo === 'clave_caducada') break;
+        continue;
+      }
+      if (leidas.fin === 'cortada') {
+        await anotar(persona, cliente, 'tope_paginas', `No leí todas las analíticas de ${red}: Zernio tiene más de ${MAX_PAGINAS * POR_PAGINA} posts en estas fechas o repitió una página. Las publicaciones que faltan no se han leído esta hora.`);
+      }
+      const filas: FilaMetrica[] = [];
+      for (const p of deRed) {
+        const a = leidas.porId.get(p.zernio_post_id);
+        // Sin vistas no hay lectura: un 0 falsearía lo ganado (queda la lectura anterior).
+        if (!a || a.vistas === null) continue;
+        filas.push({
+          id: nuevoUlid(ahora.getTime()),
+          publicacion_id: p.id,
+          leida_en,
+          vistas: a.vistas,
+          likes: a.likes ?? 0,
+          comentarios: a.comentarios ?? 0,
+          compartidos: a.compartidos ?? 0,
+          guardados: a.guardados,
+          retencion: a.retencion,
+        });
+      }
+      await guardar(persona, cliente, filas);
+      if (leidas.fin === 'tiempo') {
+        sinTiempo = true;
+        break;
+      }
+    }
+    if (sinTiempo) {
+      await avisarTope(k + 1, true);
+      break;
     }
   }
   return resultado;

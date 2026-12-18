@@ -115,6 +115,47 @@ describe("modo local", () => {
     expect(pedidos[0].opciones!.canal).toBe(nombre);
   });
 
+  it("sin visualizaciones ni días no manda cifras al motor (nada inventado)", async () => {
+    expect((await generar("Una", { canal: "Hugo" })).status).toBe(201);
+    expect(pedidos[0].opciones).not.toHaveProperty("visualizaciones");
+    expect(pedidos[0].opciones).not.toHaveProperty("dias");
+  });
+
+  it("las cifras salen en el idioma de los textos de la marca: «en» → idioma en; el resto, es", async () => {
+    expect((await generar("Una", { visualizaciones: "3 K" })).status).toBe(201);
+    expect(pedidos[0].opciones).toMatchObject({ idioma: "es" });
+    db.prepare("UPDATE marca SET idioma_textos = 'en' WHERE id = ?").run(marca_id);
+    try {
+      expect((await generar("Una", { visualizaciones: "3 K" })).status).toBe(201);
+      expect(pedidos[1].opciones).toMatchObject({ idioma: "en" });
+    } finally {
+      db.prepare("UPDATE marca SET idioma_textos = 'neutro' WHERE id = ?").run(marca_id);
+    }
+  });
+
+  it("pasa visualizaciones y días al motor solo si vienen, y rechaza los que no valen", async () => {
+    expect((await generar("Una", { visualizaciones: " 3 K ", dias: "5" })).status).toBe(201);
+    expect(pedidos[0].opciones).toMatchObject({ visualizaciones: "3 K", dias: 5 });
+    expect((await generar("Una", { visualizaciones: "  ", dias: "" })).status).toBe(201);
+    expect(pedidos[1].opciones).not.toHaveProperty("visualizaciones");
+    expect(pedidos[1].opciones).not.toHaveProperty("dias");
+    for (const [extra, campo] of [
+      [{ visualizaciones: "x".repeat(21) }, "visualizaciones"],
+      [{ dias: "0" }, "dias"],
+      [{ dias: "366" }, "dias"],
+      [{ dias: "2.5" }, "dias"],
+      [{ dias: "dos" }, "dias"],
+    ] as const) {
+      const r = await generar("Una", extra);
+      expect(r.status).toBe(400);
+      const { error } = await r.json();
+      expect(error.codigo).toBe("datos_invalidos");
+      expect(error.campo).toBe(campo);
+      expect(error.mensaje_en).toBeTruthy();
+    }
+    expect(pedidos).toHaveLength(2);
+  });
+
   it("acepta 100 líneas y rechaza 101 sin lanzar el motor", async () => {
     const cien = Array.from({ length: 100 }, (_, i) => `Frase ${i + 1}`).join("\n");
     expect((await generar(cien)).status).toBe(201);

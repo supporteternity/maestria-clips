@@ -751,7 +751,7 @@ export const HERRAMIENTAS: Herramienta[] = [
   {
     nombre: 'anadir_cuenta',
     uso: 'mclips cuentas anadir <usuario> [--zernio <id>]',
-    descripcion: 'Añade una cuenta propia de Instagram (y, si se da, su id de cuenta en Zernio).',
+    descripcion: 'Añade una cuenta propia de Instagram. --zernio es su id de cuenta en Zernio; en modo central solo lo da dirección o el admin de clippers: un clipper la añade sin él.',
     confirmacion: 'no',
     esquema: esquema({ usuario: s('Usuario de Instagram.'), zernio_cuenta_id: s('Id de la cuenta en Zernio (opcional).') }, ['usuario']),
     cli: { posicionales: ['usuario'], opciones: { '--zernio': 'zernio_cuenta_id' } },
@@ -1262,6 +1262,30 @@ export const HERRAMIENTAS: Herramienta[] = [
         pendientes: r?.pendientes,
       };
     },
+  },
+  {
+    nombre: 'sacar_jugo',
+    uso: 'mclips jugo <clip> [--confirmar <token>]',
+    descripcion:
+      'Saca todo el jugo de un clip: textos para cada red, 3 guiones nuevos y la ficha de un carrusel, con la sesión de Claude de la persona (0 créditos). ' +
+      'Sin token devuelve la vista previa con las llamadas que gastará; con el token_confirmacion de esa vista previa devuelve jugo_id y trabajo_id.',
+    confirmacion: 'si_gasta',
+    esquema: esquema({ clip_id: s('Id del clip.'), token_confirmacion: TOKEN_CARRUSEL }, ['clip_id']),
+    cli: { posicionales: ['clip_id'], opciones: { '--confirmar': 'token_confirmacion' } },
+    ejecutar: (api, a) => {
+      const clip_id = id(a, 'clip_id');
+      if (opcional(a, 'token_confirmacion') === undefined) return api.llamar('POST', '/api/jugo', { cuerpo: { clip_id } });
+      return api.llamar('POST', '/api/jugo', { cuerpo: { clip_id, confirmar: true, token_confirmacion: token(a) } });
+    },
+  },
+  {
+    nombre: 'ver_jugo',
+    uso: 'mclips jugo ver <id>',
+    descripcion: 'Estado de un paquete del jugo (cada parte), con sus textos por red y sus guiones. Solo lee: no llama a Claude.',
+    confirmacion: 'no',
+    esquema: esquema({ jugo_id: s('Id del paquete del jugo.') }, ['jugo_id']),
+    cli: { posicionales: ['jugo_id'] },
+    ejecutar: (api, a) => api.llamar('GET', `/api/jugo/${id(a, 'jugo_id')}`),
   },
 ];
 

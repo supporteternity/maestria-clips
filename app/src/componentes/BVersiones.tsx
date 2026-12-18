@@ -14,6 +14,7 @@ import { Pantalla } from "./Pantalla";
 import { AvisoFallo } from "./Estados";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 import { PDescripciones } from "./PDescripciones";
+import { BotonJugo } from "./JJugo";
 import { ConfirmarMontaje, PPaginas } from "./PPaginas";
 import { contradicciones, cuerpoEditar, type EleccionHuecos, type PaginaVista } from "@/lib/paginas-ui";
 import type { Carga } from "./useCarga";
@@ -605,6 +606,7 @@ export function BVersiones() {
             )}
 
             <PDescripciones clipId={clipId} recarga={recargaDesc} />
+            <BotonJugo clipId={clipId} />
             </div>
           )}
         </>

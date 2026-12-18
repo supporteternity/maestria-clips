@@ -1,6 +1,10 @@
 // F4a · rutas de Revisión y brutos compartidos con el doble del central (sin RLS: la barrera de verdad se prueba en
 // central/pruebas/revision.test.ts y, de punta a punta, en pruebas/central/revision.test.ts). Aquí: lo que decide la app.
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import type Database from "better-sqlite3";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { prepararApp, peticion, cookieDe, params } from "../ayuda";
@@ -10,6 +14,24 @@ import * as sesion from "@/app/api/sesion/route";
 import * as revision from "@/app/api/central/revision/route";
 import * as revisar from "@/app/api/central/revision/[id]/route";
 import * as brutosEnlace from "@/app/api/central/brutos-enlace/route";
+
+// S1-1 (arreglos tanda 1): la bajada de Drive es la del motor `descargar` en simulación (copia datos/simulacion/
+// version-simulada.mp4, nunca sale a la red); aquí se apunta qué motores se llaman y se puede hacer fallar la bajada.
+const motor = vi.hoisted(() => ({ fallar: false, llamadas: [] as string[] }));
+vi.mock("@/lib/motores", async (original) => {
+  const real = await original<typeof import("@/lib/motores")>();
+  return {
+    ...real,
+    ejecutarMotor: async (p: Parameters<typeof real.ejecutarMotor>[0]) => {
+      motor.llamadas.push(p.motor);
+      if (motor.fallar && p.motor === "descargar") throw new real.ErrorMotorApp("drive_no_publico", "Ese archivo de Drive no es público.");
+      const r = await real.ejecutarMotor(p);
+      // Cada enlace da bytes distintos: así se ve que cada huella sale del enlace de SU versión.
+      if (p.motor === "descargar") for (const a of r.archivos) if (a.tipo === "video") fs.appendFileSync(a.ruta_absoluta, String(p.opciones?.url));
+      return r;
+    },
+  };
+});
 
 const NAVARRO = { id: "6b1d2a3c-0000-4000-8000-00000000000d", email: "navarro@prueba.local", contrasena: "prueba-1234" };
 const HUGO_U = { id: "6b1d2a3c-0000-4000-8000-00000000000e", email: "hugo@prueba.local", contrasena: "prueba-1234" };
@@ -21,6 +43,10 @@ const subDe = (t: string | null) => (t ? (JSON.parse(Buffer.from(t.split(".")[1]
 
 /** El doble con las funciones de F4a (las comprobaciones de rol, como las del central, para ver el 403 en la app). */
 class DobleRevision extends DobleCentral {
+  /** Los argumentos de cada llamada a aprobar_envio. */
+  aprobaciones: Record<string, unknown>[] = [];
+  /** Se ejecuta al entrar en aprobar_envio (p. ej., para cambiar la cuenta entre la lectura de la app y la RPC). */
+  antesDeAprobar: (() => void) | null = null;
   rolDe(uid: string | null, cliente: string): string | null {
     const p = this.filas("persona").find((x) => x.id === uid);
     if (p?.es_superadmin) return "superadmin";
@@ -32,6 +58,10 @@ class DobleRevision extends DobleCentral {
     const prohibido = { data: null, error: { message: "No puedes revisar en este cliente", code: "42501" } };
     const rpc = async (nombre: string, args: Record<string, unknown> = {}) => {
       if (nombre === "pedir_cambios" || nombre === "aprobar_envio") {
+        if (nombre === "aprobar_envio") {
+          this.aprobaciones.push(args);
+          this.antesDeAprobar?.();
+        }
         const e = this.tabla("envio_revision").get(args.envio as string);
         if (!e) return { data: null, error: { message: "No existe ese envío", code: "P0002" } };
         if (!REVISORES.includes(this.rolDe(uid, e.cliente_id as string) ?? "")) return prohibido;
@@ -40,14 +70,20 @@ class DobleRevision extends DobleCentral {
           Object.assign(e, { estado: "cambios", comentario: args.comentario ?? null, revisado_por: uid });
           return { data: null, error: null };
         }
+        // 20261227000100: a la compartida de otro clipper, el SHA-256 de cada versión o 23514.
+        const cta = this.tabla("cuenta_social").get(e.cuenta_social_id as string);
+        const deOtro = !!cta?.compartida && !!cta.clipper_id && cta.clipper_id !== e.clipper_id;
+        const huellas = (args.huellas ?? {}) as Record<string, unknown>;
+        if (deOtro && (e.version_ids as string[]).some((v) => !/^[0-9a-f]{64}$/.test(String(huellas[v])))) return { data: null, error: { message: "falta el SHA-256", code: "23514" } };
         Object.assign(e, { estado: "aprobado", revisado_por: uid });
         const encargos = (e.version_ids as string[]).map((v, i) => {
-          const fila = { id: `enc-${e.id}-${i}`, cliente_id: e.cliente_id, pedido_por: uid, ejecuta: e.clipper_id, tipo: "publicar", estado: "pendiente", datos: { version_id: v, cuenta_social_id: e.cuenta_social_id, tipo: e.tipo, envio_id: e.id } };
+          const fila = { id: `enc-${e.id}-${i}`, cliente_id: e.cliente_id, pedido_por: uid, ejecuta: deOtro ? cta!.clipper_id : e.clipper_id, tipo: "publicar", estado: "pendiente", datos: { version_id: v, cuenta_social_id: e.cuenta_social_id, tipo: e.tipo, envio_id: e.id, ...(deOtro ? { sha256: huellas[v] } : {}) } };
           this.poner("encargo", fila);
           return fila;
         });
         return { data: encargos, error: null };
       }
+      if (nombre === "puede_revisar") return { data: REVISORES.includes(this.rolDe(uid, args.cliente as string) ?? ""), error: null };
       if (nombre === "dar_check") {
         if (!REVISORES.includes(this.rolDe(uid, args.cliente as string) ?? "")) return prohibido;
         const m = this.filas("membresia").find((x) => x.persona_id === args.persona && x.cliente_id === args.cliente && x.rol === "clipper");
@@ -67,6 +103,8 @@ let doble: DobleRevision;
 
 beforeEach(() => {
   ({ db, datos } = prepararApp());
+  motor.fallar = false;
+  motor.llamadas.length = 0;
   activarModoCentral();
   doble = new DobleRevision().instalar();
   for (const u of [MATEO, ANA, FERNANDO, NAVARRO, HUGO_U]) doble.usuario(u);
@@ -216,25 +254,16 @@ describe("POST /api/central/revision · un enlace de archivo por versión (cuent
     expect(doble.filas("envio_revision")[0].huellas_version).toEqual({ [v1]: huella(v1), [v2]: huella(v2) });
   });
 
-  it("si el central aún no tiene la columna huellas_version (PGRST204), envía sin ella", async () => {
+  it("auditoría 18-dic: a la compartida de otro, una versión sin huella (menos de 8 s) da 400 sin_huella y no envía", async () => {
     const cookie = await entrar(MATEO);
-    const [v1] = cincoVersiones();
-    const original = doble.clienteCon.bind(doble);
-    doble.clienteCon = (t) => {
-      const c = original(t) as unknown as { from: (n: string) => { insert: (f: Record<string, unknown>) => unknown } };
-      const from = c.from;
-      c.from = (n: string) => {
-        const q = from(n);
-        if (n !== "envio_revision") return q;
-        const insert = q.insert.bind(q);
-        q.insert = (f) => ("huellas_version" in f ? Promise.resolve({ data: null, error: { code: "PGRST204", message: "Could not find the 'huellas_version' column" } }) : insert(f));
-        return q;
-      };
-      return c as unknown as ReturnType<typeof original>;
-    };
-    const r = await enviar(cookie, { cuenta_social_id: COMPARTIDA, version_ids: [v1], enlaces_version: { [v1]: archivo(1) } });
-    expect(r.status, await r.clone().text()).toBe(201);
-    expect(doble.filas("envio_revision")[0]).not.toHaveProperty("huellas_version");
+    const [v1, v2] = cincoVersiones();
+    db.prepare("UPDATE version SET huella_dhash = NULL WHERE id = ?").run(v2);
+    const r = await enviar(cookie, { cuenta_social_id: COMPARTIDA, version_ids: [v1, v2], enlaces_version: { [v1]: archivo(1), [v2]: archivo(2) } });
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toMatchObject({ codigo: "sin_huella", campo: "version_ids" });
+    expect(doble.filas("envio_revision")).toEqual([]);
+    // A su cuenta propia, sí.
+    expect((await enviar(cookie, { cuenta_social_id: CUENTA, version_ids: [v2] })).status).toBe(201);
   });
 
   it("con su cuenta propia no se piden ni se guardan enlaces por versión (como hoy)", async () => {
@@ -297,12 +326,91 @@ describe("POST /api/central/revision/:id (pedir cambios, aprobar, dar el check)"
     expect(mios[0]).toMatchObject({ estado: "cambios", comentario: "Más corto el gancho" });
   });
 
-  it("«Aprobar y publicar» crea 5 encargos para mateo", async () => {
+  it("«Aprobar y publicar» crea 5 encargos para mateo (su cuenta: no baja nada ni pasa huellas)", async () => {
     const id = await envioDeMateo();
     const r = await accion(await entrar(NAVARRO), id, { accion: "aprobar" });
     expect(r.status).toBe(200);
     expect((await r.json()).encargos).toBe(5);
     expect(doble.filas("encargo").filter((e) => e.ejecuta === MATEO.id)).toHaveLength(5);
+    expect(doble.aprobaciones).toEqual([{ envio: id }]);
+    expect(motor.llamadas).not.toContain("descargar");
+  });
+
+  // S1-1 (arreglos tanda 1): a la compartida de otro clipper, la huella la fija quien aprueba con lo que baja de Drive.
+  describe("a la cuenta compartida de ana (otro clipper)", () => {
+    const archivo = (n: number) => `https://drive.google.com/file/d/archivo-${n}/view`;
+    async function envioACompartida(): Promise<{ id: string; versiones: string[] }> {
+      const cm = await entrar(MATEO);
+      const [v1, v2] = cincoVersiones();
+      const r = await enviar(cm, { cuenta_social_id: COMPARTIDA, version_ids: [v1, v2], enlaces_version: { [v1]: archivo(1), [v2]: archivo(2) } });
+      expect(r.status).toBe(201);
+      return { id: (await r.json()).envio.id as string, versiones: [v1, v2] };
+    }
+    /** El archivo que «hay en Drive» (lo copia el motor descargar simulado) y su SHA-256. */
+    function videoEnDrive(): string {
+      const ruta = path.join(datos, "simulacion", "version-simulada.mp4");
+      fs.mkdirSync(path.dirname(ruta), { recursive: true });
+      execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=160x284:rate=10", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", ruta]);
+      return createHash("sha256").update(fs.readFileSync(ruta)).digest("hex");
+    }
+    const restosDeDescarga = () => {
+      const t = path.join(datos, "trabajos");
+      return fs.existsSync(t) ? fs.readdirSync(t).filter((d) => fs.existsSync(path.join(t, d, "descargar"))) : [];
+    };
+
+    it("baja cada versión de su enlace, saca el SHA-256 de los bytes, borra lo bajado y lo pasa a aprobar_envio", async () => {
+      videoEnDrive();
+      const bytes = fs.readFileSync(path.join(datos, "simulacion", "version-simulada.mp4"));
+      const sha = (n: number) => createHash("sha256").update(bytes).update(archivo(n)).digest("hex");
+      const { id, versiones } = await envioACompartida();
+      const r = await accion(await entrar(NAVARRO), id, { accion: "aprobar" });
+      expect(r.status, JSON.stringify(await r.clone().json())).toBe(200);
+      expect((await r.json()).encargos).toBe(2);
+      expect(doble.aprobaciones).toEqual([{ envio: id, huellas: { [versiones[0]]: sha(1), [versiones[1]]: sha(2) } }]);
+      expect(motor.llamadas.filter((m) => m === "descargar")).toHaveLength(2);
+      expect(doble.filas("encargo").map((e) => [e.ejecuta, (e.datos as { version_id: string; sha256: string })])).toEqual([
+        [ANA.id, expect.objectContaining({ version_id: versiones[0], sha256: sha(1) })],
+        [ANA.id, expect.objectContaining({ version_id: versiones[1], sha256: sha(2) })],
+      ]);
+      expect(restosDeDescarga()).toEqual([]);
+    }, 60_000);
+
+    it("si una bajada falla: 502 con el motivo en es/en y no se aprueba nada", async () => {
+      videoEnDrive();
+      const { id } = await envioACompartida();
+      motor.fallar = true;
+      const r = await accion(await entrar(NAVARRO), id, { accion: "aprobar" });
+      expect(r.status).toBe(502);
+      const err = (await r.json()).error;
+      expect(err.codigo).toBe("drive_bajada_fallida");
+      expect(err.mensaje).toMatch(/No se ha aprobado nada/);
+      expect(err.mensaje_en).toMatch(/Nothing was approved/);
+      expect(doble.aprobaciones).toEqual([]);
+      expect(doble.tabla("envio_revision").get(id)!.estado).toBe("pendiente");
+      expect(doble.filas("encargo")).toEqual([]);
+      expect(restosDeDescarga()).toEqual([]);
+    });
+
+    it("quien no puede revisar (el propio clipper) recibe 403 sin bajar nada de Drive", async () => {
+      videoEnDrive();
+      const { id } = await envioACompartida();
+      const r = await accion(await entrar(MATEO), id, { accion: "aprobar" });
+      expect(r.status).toBe(403);
+      expect(motor.llamadas).not.toContain("descargar");
+      expect(doble.tabla("envio_revision").get(id)!.estado).toBe("pendiente");
+    });
+  });
+
+  it("si la cuenta pasa a compartida de otro entre la lectura y la RPC (23514): 409 «vuelve a intentarlo» en es/en", async () => {
+    const id = await envioDeMateo();
+    doble.antesDeAprobar = () => Object.assign(doble.tabla("cuenta_social").get(CUENTA)!, { compartida: true, clipper_id: ANA.id });
+    const r = await accion(await entrar(NAVARRO), id, { accion: "aprobar" });
+    expect(r.status).toBe(409);
+    const err = (await r.json()).error;
+    expect(err.codigo).toBe("aprobar_de_nuevo");
+    expect(err.mensaje).toMatch(/vuelve a intentarlo/i);
+    expect(err.mensaje_en).toMatch(/try again/i);
+    expect(doble.filas("encargo")).toEqual([]);
   });
 
   it("«Dar el check» deja a mateo sin prueba", async () => {

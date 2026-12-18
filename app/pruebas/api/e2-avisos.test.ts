@@ -123,12 +123,11 @@ describe("GET /api/central/avisos", () => {
     expect(tipos(d)).toEqual(["meta_clippers", "cuentas_sin_conectar", "clave_zernio"]);
   });
 
-  it("clipper: lo que le falta para su meta, sus envíos con «pide cambios», sus cuentas sin Zernio y su clave", async () => {
+  it("clipper: lo que le falta para su meta, sus envíos con «pide cambios» y su clave; sus cuentas sin Zernio, no (las conecta dirección)", async () => {
     const d = await leer(MATEO, "?zona=Europe/Madrid");
-    expect(tipos(d)).toEqual(["mi_meta", "cambios", "cuentas_sin_conectar", "clave_zernio"]);
+    expect(tipos(d)).toEqual(["mi_meta", "cambios", "clave_zernio"]);
     expect(d.avisos[0]).toEqual({ tipo: "mi_meta", n: 1, href: "/", faltan_clips: 2, faltan_trials: 0 });
     expect(d.avisos[1]).toEqual({ tipo: "cambios", n: 1, href: "/revision" });
-    expect(d.avisos[2]).toEqual({ tipo: "cuentas_sin_conectar", n: 1, href: "/cuentas" });
     expect(rpcs.find((x) => x.nombre === "metas_hoy")?.args).toEqual({ persona: MATEO.id, zona: "Europe/Madrid" });
     expect(rpcs.some((x) => x.nombre === "resumen_clippers")).toBe(false);
   });

@@ -132,6 +132,14 @@ describe("ClipFichaCuerpo (verClipper)", () => {
     expect(h).toContain("$98,50");
   });
 
+  it("auditoría 18-dic: «Quitar el check» solo con el check y si quien mira puede revisar", () => {
+    const pinta = (en_prueba: boolean, alQuitarCheck?: () => void) =>
+      renderToStaticMarkup(createElement(ClipFichaCuerpo, { clipper: { ...mateo, en_prueba }, cliente: "Hugo", metas: datos.metas, tarifa: 1, cuentas: [], alQuitarCheck }));
+    expect(pinta(false, () => {})).toContain(t("v2.f3b.quitar_check"));
+    expect(pinta(true, () => {})).not.toContain(t("v2.f3b.quitar_check"));
+    expect(pinta(false)).not.toContain(t("v2.f3b.quitar_check"));
+  });
+
   it("sin cuentas, lo dice", () => {
     const h = renderToStaticMarkup(createElement(ClipFichaCuerpo, { clipper: mateo, cliente: "Hugo", metas: datos.metas, tarifa: 1, cuentas: [] }));
     expect(h).toContain(t("v2.f3b.sin_cuentas"));

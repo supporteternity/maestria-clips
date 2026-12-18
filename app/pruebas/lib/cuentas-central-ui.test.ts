@@ -81,6 +81,20 @@ describe("Cuentas en modo central (V.cuentas)", () => {
     expect(b.querySelector("select[name=red]")).not.toBeNull();
   });
 
+  it("S2-2: el clipper no pone el id de Zernio, ni al dar de alta ni en su cuenta sin él; quien conecta cuentas, sí", () => {
+    const b = pantalla({ rol: "clipper", yo: LUCIA });
+    expect(b.querySelector('input[aria-label="Id de Zernio de @hugo.clips.lucia"]')).toBeNull();
+    expect(b.textContent).not.toContain("Identificador de la cuenta en Zernio");
+    expect(b.querySelector("tbody")!.textContent).toContain("Sin id de Zernio: lo pone dirección");
+    // El texto del alta tampoco le pide el id de Zernio.
+    expect(b.textContent).not.toContain("el id que te da Zernio");
+    expect(b.textContent).toContain("El id de Zernio lo pone dirección");
+    const g = pantalla({ rol: "admin_clippers" });
+    expect(g.querySelector('input[aria-label="Id de Zernio de @hugo.clips.lucia"]')).not.toBeNull();
+    expect(g.textContent).toContain("Identificador de la cuenta en Zernio");
+    expect(g.textContent).toContain("el id que te da Zernio");
+  });
+
   it("el usuario la ve en solo lectura: sin alta, sin botones y sin selectores", () => {
     const b = pantalla({ rol: "usuario" });
     expect(b.textContent).toContain("Solo lectura");

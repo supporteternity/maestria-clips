@@ -1,7 +1,7 @@
 "use client";
 // Marco de la app (F1, como docs/maqueta-v1.html): con sesión, barra lateral de vidrio + cabecera azul marino; por debajo de
 // 900 px la barra va en un cajón que abre ☰. Sin sesión, solo una barra con el logo, el idioma y el tema.
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { LogOut, Menu, Settings, X } from "lucide-react";
@@ -122,61 +122,87 @@ export function LogoMaestria({ className = "", etiqueta }: { className?: string;
   );
 }
 
-/** Placa detrás del logo propio: clara (la de siempre) u oscura (solo para logos claros, que en una placa blanca no se verían). */
-export type PlacaLogo = "clara" | "oscura";
+/**
+ * Tono del recuadro del logo propio (diseño 2026-12-18-logo-sin-placa-blanca): «fondo» si el logo trae su propio fondo (el recuadro
+ * toma el color de su borde y el logo lo llena), «claro» si es claro sobre transparente (recuadro marino) y «oscuro» en el resto
+ * (recuadro teñido de su color). Nunca una placa blanca.
+ */
+export type TonoLogo = "fondo" | "oscuro" | "claro";
 
 /** Canal sRGB (0-255) a lineal, como la luminancia relativa de WCAG. */
 const lineal = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+const luminancia = ([r, g, b]: number[]) => 0.2126 * lineal(r) + 0.7152 * lineal(g) + 0.0722 * lineal(b);
+const contraste = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+const hexDe = (r: number, g: number, b: number) => "#" + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("").toUpperCase();
 
 /**
- * Qué placa lleva un logo, a partir de sus píxeles RGBA (diseño 2026-12-14-logo-propio-placa): cuentan solo los visibles (alfa ≥ 50 %);
- * si casi no hay transparencia, el logo trae su fondo y basta la clara; si no, la oscura solo cuando la luminancia media pasa de 0,4.
+ * Tono y color de un logo a partir de sus píxeles RGBA de `lado`×`lado`: cuentan solo los visibles (alfa ≥ 50 %); si casi no hay
+ * transparencia (≥ 90 %), «fondo» con el color medio del borde visible; si no, el tono cuyo recuadro contrasta más con la
+ * luminancia media («oscuro»: tinte de su color; «claro»: marino), con el color medio de lo visible. Sin nada visible: «oscuro» sin color (el recuadro usa el primario).
  */
-export function placaParaLogo(pixeles: Uint8ClampedArray): PlacaLogo {
+export function tonoDeLogo(pixeles: Uint8ClampedArray, lado = 24): { tono: TonoLogo; color: string | null } {
   const total = Math.floor(pixeles.length / 4);
-  let visibles = 0;
-  let suma = 0;
+  let visibles = 0, lum = 0, r = 0, g = 0, b = 0;
   for (let i = 0; i < total; i++) {
     const o = i * 4;
     if (pixeles[o + 3] < 128) continue;
     visibles++;
-    suma += 0.2126 * lineal(pixeles[o]) + 0.7152 * lineal(pixeles[o + 1]) + 0.0722 * lineal(pixeles[o + 2]);
+    r += pixeles[o]; g += pixeles[o + 1]; b += pixeles[o + 2];
+    lum += luminancia([pixeles[o], pixeles[o + 1], pixeles[o + 2]]);
   }
-  if (visibles === 0 || visibles >= total * 0.9) return "clara";
-  return suma / visibles > 0.4 ? "oscura" : "clara";
+  if (visibles === 0) return { tono: "oscuro", color: null };
+  if (visibles >= total * 0.9 && total === lado * lado) {
+    let n = 0, br = 0, bg = 0, bb = 0;
+    for (let i = 0; i < total; i++) {
+      const x = i % lado, y = Math.floor(i / lado);
+      // Las esquinas transparentes (canvas: 0,0,0,0) no cuentan: oscurecerían el color.
+      if ((x !== 0 && y !== 0 && x !== lado - 1 && y !== lado - 1) || pixeles[i * 4 + 3] < 128) continue;
+      n++; br += pixeles[i * 4]; bg += pixeles[i * 4 + 1]; bb += pixeles[i * 4 + 2];
+    }
+    return { tono: "fondo", color: n ? hexDe(br / n, bg / n, bb / n) : hexDe(r / visibles, g / visibles, b / visibles) };
+  }
+  const medio = [r / visibles, g / visibles, b / visibles];
+  // El recuadro con más contraste en su peor extremo (globals.css): el tinte al 38 % con blanco («oscuro») o #1c2e6a («claro»).
+  const l = lum / visibles;
+  const tinte = luminancia(medio.map((c) => c * 0.38 + 255 * 0.62));
+  const tono = contraste(l, tinte) >= contraste(l, luminancia([0x1c, 0x2e, 0x6a])) ? "oscuro" : "claro";
+  return { tono, color: hexDe(medio[0], medio[1], medio[2]) };
 }
 
-/** Mide el logo ya cargado en un canvas de 24×24 (mismo origen: no queda contaminado); si algo falla, la placa clara. */
-function medirPlaca(img: HTMLImageElement): PlacaLogo {
+type MedidaLogo = ReturnType<typeof tonoDeLogo>;
+const SIN_MEDIDA: MedidaLogo = { tono: "oscuro", color: null };
+
+/** Mide el logo ya cargado en un canvas de 24×24 (mismo origen: no queda contaminado); si algo falla, tono oscuro sin color. */
+function medirLogo(img: HTMLImageElement): MedidaLogo {
   try {
     const lienzo = document.createElement("canvas");
     lienzo.width = lienzo.height = 24;
     const ctx = lienzo.getContext("2d", { willReadFrequently: true });
-    if (!ctx || !img.naturalWidth) return "clara";
+    if (!ctx || !img.naturalWidth) return SIN_MEDIDA;
     ctx.drawImage(img, 0, 0, 24, 24);
-    return placaParaLogo(ctx.getImageData(0, 0, 24, 24).data);
+    return tonoDeLogo(ctx.getImageData(0, 0, 24, 24).data);
   } catch {
-    return "clara";
+    return SIN_MEDIDA;
   }
 }
 
 /**
- * Logo propio de la marca (hallazgo 5 de la pasada visual): siempre sobre una placa (.logo-propio en globals.css) para que se vea en
- * claro y en oscuro sea como sea el logo, sin deformarlo ni recolorearlo. Lo usan la barra lateral, Mi marca, la entrada y la bienvenida.
+ * Logo propio de la marca: llena su recuadro redondeado (.logo-propio en globals.css), como el de Maestria, sin placa blanca, sin
+ * deformarlo, recortarlo ni recolorearlo. Lo usan la barra lateral, Mi marca, la entrada y la bienvenida.
  */
 export function LogoPropio({ src, className = "", alt = "", onError }: { src: string; className?: string; alt?: string; onError?: () => void }) {
-  const [medida, setMedida] = useState<{ src: string; placa: PlacaLogo } | null>(null);
+  const [medida, setMedida] = useState<{ src: string } & MedidaLogo>();
   const ref = useRef<HTMLImageElement>(null);
   // Si la imagen ya venía cargada (caché) antes de enganchar onLoad, se mide igual.
   useEffect(() => {
     const img = ref.current;
-    if (img?.complete && img.naturalWidth) setMedida({ src, placa: medirPlaca(img) });
+    if (img?.complete && img.naturalWidth) setMedida({ src, ...medirLogo(img) });
   }, [src]);
-  const placa = medida?.src === src ? medida.placa : "clara";
+  const { tono, color } = medida?.src === src ? medida : SIN_MEDIDA;
   return (
-    <span className={`logo-propio ${className}`.trim()} data-placa={placa}>
+    <span className={`logo-propio ${className}`.trim()} data-tono={tono} style={color ? ({ "--logo-color": color } as CSSProperties) : undefined}>
       {/* lazy, como hacía next/image: sin él React 19 añade un <link rel="preload"> al pintarlo en el servidor. */}
-      <img ref={ref} src={src} alt={alt} loading="lazy" onLoad={(e) => setMedida({ src, placa: medirPlaca(e.currentTarget) })} onError={onError} />
+      <img ref={ref} src={src} alt={alt} loading="lazy" onLoad={(e) => setMedida({ src, ...medirLogo(e.currentTarget) })} onError={onError} />
     </span>
   );
 }

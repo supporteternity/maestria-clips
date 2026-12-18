@@ -29,8 +29,10 @@ type PubG = {
 };
 type ManualG = { id: string; publicacion_id: string; huella_dhash: string; persona_id: string; marcado_en: string };
 type Ganadores = {
-  p80: number | null;
-  medidas: number;
+  // 20261225000600: por red (solo las redes con al menos 5 publicaciones de entre 48 h y 30 días).
+  p80: Record<string, number>;
+  medidas: Record<string, number>;
+  dias: number;
   minimo: number;
   horas: number;
   umbral_pegando: number;
@@ -38,7 +40,8 @@ type Ganadores = {
   manuales: ManualG[];
 };
 
-// Publicaciones de la prueba (prefijo GAN100): 3 de Mateo y 3 de Lucía con 72 h en Hugo; una de Mateo de 10 h (no
+// Publicaciones de la prueba (prefijo GAN100): 3 de Mateo y 3 de Lucía con 72 h en Hugo, todas en Instagram (la
+// cuenta de Mateo: el P80 va por red); una de Mateo de 10 h (no
 // entra: menos de 48 h); una programada de Lucía (no entra: no está publicada); y 2 de Ana en Fernando.
 const pub = (id: string, cliente: string, cuenta: string, persona: string, huella: string, publicada: string | null, estado = 'publicada') => ({
   id,
@@ -56,9 +59,9 @@ const PUBS = [
   pub('GAN100M2', HUGO, CUENTA_MATEO, MATEO, 'h-m2', hace(72)),
   pub('GAN100M3', HUGO, CUENTA_MATEO, MATEO, 'h-m3', hace(72)),
   pub('GAN100M4', HUGO, CUENTA_MATEO, MATEO, 'h-m4', hace(10)),
-  pub('GAN100L1', HUGO, CUENTA_LUCIA, LUCIA, 'h-l1', hace(72)),
-  pub('GAN100L2', HUGO, CUENTA_LUCIA, LUCIA, 'h-l2', hace(72)),
-  pub('GAN100L3', HUGO, CUENTA_LUCIA, LUCIA, 'h-l3', hace(72)),
+  pub('GAN100L1', HUGO, CUENTA_MATEO, LUCIA, 'h-l1', hace(72)),
+  pub('GAN100L2', HUGO, CUENTA_MATEO, LUCIA, 'h-l2', hace(72)),
+  pub('GAN100L3', HUGO, CUENTA_MATEO, LUCIA, 'h-l3', hace(72)),
   pub('GAN100L4', HUGO, CUENTA_LUCIA, LUCIA, 'h-l4', hace(-5), 'pendiente'),
   pub('GAN100A1', CRIS, CUENTA_ANA, ANA, 'h-a1', hace(72)),
   pub('GAN100A2', CRIS, CUENTA_ANA, ANA, 'h-a2', hace(72)),
@@ -111,8 +114,8 @@ afterAll(limpiar);
 describe('ganadores(cliente): el P80 en el central', () => {
   it('director: P80 de 1.000 con 6 publicaciones de 48 h; ganan L3 y M3 (la última lectura manda)', async () => {
     const g = await ganadoresComo('navarro@prueba.local', HUGO);
-    expect(g.p80).toBe(1000);
-    expect(g.medidas).toBe(6);
+    expect(g.p80).toEqual({ instagram: 1000 });
+    expect(g.medidas).toEqual({ instagram: 6 });
     expect(g.minimo).toBe(5);
     expect(g.horas).toBe(48);
     expect(g.umbral_pegando).toBe(10000);
@@ -129,15 +132,15 @@ describe('ganadores(cliente): el P80 en el central', () => {
   it('admin y superadmin ven lo mismo que el director', async () => {
     for (const email of ['luis@prueba.local', 'fernando@prueba.local']) {
       const g = await ganadoresComo(email, HUGO);
-      expect(g.p80).toBe(1000);
+      expect(g.p80).toEqual({ instagram: 1000 });
       expect(ids(g, (p) => p.ganadora_p80)).toEqual(['GAN100L3', 'GAN100M3']);
     }
   });
 
   it('clipper: solo lo suyo, con el P80 de todo el cliente', async () => {
     const g = await ganadoresComo('mateo@prueba.local', HUGO);
-    expect(g.p80).toBe(1000);
-    expect(g.medidas).toBe(6);
+    expect(g.p80).toEqual({ instagram: 1000 });
+    expect(g.medidas).toEqual({ instagram: 6 });
     expect(ids(g, (p) => p.ganadora_p80)).toEqual(['GAN100M3']);
     expect(ids(g)).toEqual(['GAN100M1', 'GAN100M2', 'GAN100M3', 'GAN100M4']);
     expect(g.publicaciones.every((p) => p.persona_id === MATEO)).toBe(true);
@@ -145,8 +148,8 @@ describe('ganadores(cliente): el P80 en el central', () => {
 
   it('con menos de 5 publicaciones de 48 h no hay P80 (Fernando tiene 2)', async () => {
     const g = await ganadoresComo('fernando@prueba.local', CRIS);
-    expect(g.p80).toBeNull();
-    expect(g.medidas).toBe(2);
+    expect(g.p80).toEqual({});
+    expect(g.medidas).toEqual({ instagram: 2 });
     expect(ids(g, (p) => p.ganadora_p80)).toEqual([]);
     expect(ids(g)).toEqual(['GAN100A1', 'GAN100A2']);
   });
@@ -163,8 +166,8 @@ describe('ganadores(cliente): el P80 en el central', () => {
     const c = await entrarComo('navarro@prueba.local');
     const { data, error } = await c.rpc('ganadores', { cliente: HUGO, ahora: hace(60) });
     expect(error).toBeNull();
-    expect((data as Ganadores).p80).toBeNull();
-    expect((data as Ganadores).medidas).toBe(0);
+    expect((data as Ganadores).p80).toEqual({});
+    expect((data as Ganadores).medidas).toEqual({});
   });
 });
 
@@ -218,5 +221,38 @@ describe('tabla ganador: los marcados a mano', () => {
     await s.from('ganador').update({ eliminado_en: new Date().toISOString() }).eq('id', 'GAN100MAN3');
     const g = await ganadoresComo('navarro@prueba.local', HUGO);
     expect(g.manuales.map((m) => m.id)).not.toContain('GAN100MAN3');
+  });
+});
+
+// Auditoría 18-dic (20261225000600): el P80 va por red y solo con lo publicado hace entre 48 h y 30 días.
+describe('ganadores por red y con ventana de 30 días', () => {
+  // 5 de Lucía en TikTok (10…50 vistas): P80 de TikTok = 40 → ganan T4 y T5, aunque en Instagram el P80 sea 1.000.
+  // Y una de Mateo en Instagram de hace 40 días con 1.000.000 de vistas: fuera de la ventana, ni cuenta ni gana.
+  const tiktok = [10, 20, 30, 40, 50].map((v, i) => ({ id: `GAN200T${i + 1}`, vistas: v }));
+  beforeAll(async () => {
+    const s = clienteServicio();
+    const r1 = await s.from('publicacion').insert([
+      ...tiktok.map((t) => pub(t.id, HUGO, CUENTA_LUCIA, LUCIA, `h-${t.id}`, hace(72))),
+      pub('GAN200V1', HUGO, CUENTA_MATEO, MATEO, 'h-v1', hace(40 * 24)),
+    ]);
+    if (r1.error) throw new Error(r1.error.message);
+    const r2 = await s.from('metrica').insert([
+      ...tiktok.map((t) => met(`${t.id}M`, t.id, 1, t.vistas)),
+      met('GAN200V1M', 'GAN200V1', 1, 1_000_000),
+    ]);
+    if (r2.error) throw new Error(r2.error.message);
+  });
+  afterAll(async () => {
+    await clienteServicio().from('publicacion').delete().like('id', 'GAN200%');
+  });
+
+  it('cada red con su P80; lo de hace más de 30 días no entra', async () => {
+    const g = await ganadoresComo('navarro@prueba.local', HUGO);
+    expect(g.p80).toEqual({ instagram: 1000, tiktok: 40 });
+    expect(g.medidas).toEqual({ instagram: 6, tiktok: 5 });
+    expect(g.dias).toBe(30);
+    const gana = g.publicaciones.filter((p) => /^GAN[12]00/.test(p.id) && p.ganadora_p80).map((p) => p.id).sort();
+    expect(gana).toEqual(['GAN100L3', 'GAN100M3', 'GAN200T4', 'GAN200T5']);
+    expect(g.publicaciones.find((p) => p.id === 'GAN200V1')).toMatchObject({ elegible: false, ganadora_p80: false });
   });
 });

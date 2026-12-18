@@ -7,6 +7,7 @@ import {
   Clapperboard,
   FlaskConical,
   GalleryHorizontal,
+  Citrus,
   GraduationCap,
   KeyRound,
   LayoutDashboard,
@@ -18,6 +19,7 @@ import {
   Settings,
   TriangleAlert,
   Users,
+  Video,
   Wallet,
 } from "lucide-react";
 import type { ClaveTexto } from "@/i18n/textos";
@@ -28,7 +30,7 @@ export type ItemMenu = EnlaceNav | { grupo: ClaveTexto };
 
 type Pantalla =
   | "inicio" | "clientes" | "equipo" | "clippers" | "cuentas"
-  | "editar" | "estilos" | "carruseles" | "fijados"
+  | "editar" | "estilos" | "carruseles" | "jugo" | "fijados" | "brutos"
   | "revision" | "trials" | "publicado"
   | "pagos" | "formacion" | "logs" | "errores" | "claves" | "ajustes";
 type Grupo = "|Crear" | "|Publicar" | "|Gestión" | "|Lo mío";
@@ -42,7 +44,9 @@ const PANTALLAS: Record<Pantalla, EnlaceNav> = {
   editar: { href: "/versiones", clave: "v2.nav.editar", icono: Clapperboard },
   estilos: { href: "/estilos", clave: "f1.estilos", icono: Palette },
   carruseles: { href: "/carruseles", clave: "nav.carruseles", icono: GalleryHorizontal },
+  jugo: { href: "/jugo", clave: "nav.jugo", icono: Citrus },
   fijados: { href: "/fijados", clave: "v2.nav.fijados", icono: Pin },
+  brutos: { href: "/brutos", clave: "v2.nav.brutos", icono: Video },
   revision: { href: "/revision", clave: "v2.nav.revision", icono: CircleCheckBig },
   trials: { href: "/trials", clave: "v2.nav.trials", icono: FlaskConical },
   publicado: { href: "/publicado", clave: "v2.nav.publicado", icono: ChartLine },
@@ -62,12 +66,12 @@ const GRUPOS: Record<Grupo, ClaveTexto> = {
 };
 
 const MENU: Record<Rol, (Pantalla | Grupo)[]> = {
-  superadmin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "formacion", "logs", "errores", "claves", "ajustes"],
-  admin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "formacion", "logs", "errores", "ajustes"],
-  director: ["inicio", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "ajustes"],
+  superadmin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "formacion", "logs", "errores", "claves", "ajustes"],
+  admin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "formacion", "logs", "errores", "ajustes"],
+  director: ["inicio", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "ajustes"],
   admin_clippers: ["inicio", "equipo", "clippers", "cuentas", "|Gestión", "pagos", "formacion", "ajustes"],
-  clipper: ["inicio", "|Crear", "editar", "carruseles", "fijados", "|Lo mío", "cuentas", "pagos", "formacion", "ajustes"],
-  usuario: ["inicio", "publicado", "cuentas", "ajustes"],
+  clipper: ["inicio", "|Crear", "editar", "carruseles", "jugo", "fijados", "|Lo mío", "cuentas", "pagos", "formacion", "ajustes"],
+  usuario: ["inicio", "publicado", "brutos", "cuentas", "ajustes"],
 };
 
 /** Nombres propios por rol, como `nombre()` de la maqueta: el clipper ve «Hoy», «Mis cuentas», «Mis pagos»; el usuario, «Mi panel». */

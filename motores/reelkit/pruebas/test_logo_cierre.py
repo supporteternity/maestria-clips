@@ -74,3 +74,16 @@ def test_motor_sin_entrada_logo_quita_el_del_spec(tmp_path, crear_trabajo, clip_
     assert res["estado"] == "ok", (proc.stderr, res)
     spec = json.loads((proyecto / "spec.json").read_text(encoding="utf-8"))
     assert spec["brand"] == {"accent": "#123456"}
+
+
+def test_logo_del_cierre_sin_tarjeta_blanca_y_con_halo(tmp_path):
+    """Diseño 2026-12-18: solo el logo, sin tarjeta; un halo claro fino y una sombra oscura suave lo hacen legible
+    sobre cualquier fondo, sin deformarlo."""
+    logo_png(tmp_path / LOGO)
+    construir(tmp_path, {"brand": {"accent": "#1F7AF5", "logo": LOGO}})
+    c = cierre(tmp_path)
+    regla = c[c.index("#cta-logo {"):c.index("}", c.index("#cta-logo {"))]
+    for tarjeta in ("background", "border-radius", "padding", "box-shadow"):
+        assert tarjeta not in regla, tarjeta
+    img = c[c.index("#cta-logo img {"):c.index("}", c.index("#cta-logo img {"))]
+    assert "drop-shadow(" in img and "object-fit:contain" in img

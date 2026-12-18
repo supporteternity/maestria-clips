@@ -8,7 +8,7 @@ import { ClientesVista, SelectorClienteVista, activoDelSelector } from "@/compon
 import { EquipoVista, haceCuanto } from "@/componentes/EqEquipo";
 import { traducir } from "@/i18n/textos";
 import { FormInvitar } from "@/componentes/EqInvitar";
-import { AvisoInvitacionPendiente, CLAVE_CODIGO_ACCESO, FormPedirAcceso, codigoAccesoDe, guardarCodigoAcceso } from "@/componentes/EqPedirAcceso";
+import { CLAVE_CODIGO_ACCESO, FormPedirAcceso, codigoAccesoDe, guardarCodigoAcceso } from "@/componentes/EqPedirAcceso";
 import type { PersonaEquipo, ResumenCliente } from "@/lib/central/equipo";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -158,6 +158,17 @@ describe("Equipo y roles", () => {
     expect(html).toContain('value="clipper"');
     expect(html).not.toContain('value="admin"');
   });
+
+  it("auditoría 18-dic: las invitaciones vigentes salen con «Anular invitación»; la de quien ya está en el equipo, no", () => {
+    const invitaciones = [
+      { id: "I1", email: "invitada@prueba.local", rol: "clipper" as const, creado_en: "2026-12-15T10:00:00Z" },
+      { id: "I2", email: EQUIPO[0].email, rol: "clipper" as const, creado_en: "2026-12-15T10:00:00Z" },
+    ];
+    const html = pintar(createElement(EquipoVista, { ...props, invitaciones, alAnular: nada, rol: "director", pestana: "solicitudes", alPestana: nada }));
+    expect(html).toContain("invitada@prueba.local");
+    expect(html).toContain("Anular invitación");
+    expect(html.match(/Anular invitación/g)).toHaveLength(1);
+  });
 });
 
 describe("Invitar", () => {
@@ -186,13 +197,6 @@ describe("Pide acceso", () => {
     expect(html).toContain("necesitas el enlace");
     expect(html).not.toContain('type="password"');
     expect(html).not.toContain("Enviar solicitud");
-  });
-
-  // DECISIONES 2.3 (b): «Pide acceso» con un email ya invitado por email.
-  it("invitación pendiente: «abre el enlace del email» y la opción de reenviarlo", () => {
-    const html = pintar(createElement(AvisoInvitacionPendiente, { email: "nuevo@prueba.local" }));
-    expect(html).toContain("Ya tienes una invitación: abre el enlace del email que te enviamos.");
-    expect(html).toContain("Reenviar el email");
   });
 
   it("el código sale de ?acceso= de la URL", () => {

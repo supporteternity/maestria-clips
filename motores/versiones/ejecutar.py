@@ -55,13 +55,36 @@ from comun import huella, motor, titulo as dibujo_titulo  # noqa: E402
 
 # escala del cuadro entero (<= 1) y dónde va (arriba, centro, abajo), color, velocidad, segundos recortados al final,
 # filtro de audio. Medido con el reel real de R3-11: las 10 parejas quedan entre 18 y 24,5 de distancia (umbral 8).
+# Tanda 3 §14: «tono» sube o baja el tono de la voz (como mucho un 4 %) sin cambiar la duración; la base no lo toca.
 RECETAS = [
-    {"escala": 1.00, "posicion": "centro", "color": "", "velocidad": 1.00, "recorte_final_s": 0.0, "audio": "volume=1.0,highpass=f=80"},
-    {"escala": 0.90, "posicion": "arriba", "color": "", "velocidad": 1.04, "recorte_final_s": 0.4, "audio": "volume=1.1,equalizer=f=3000:t=q:w=1:g=3"},
-    {"escala": 0.76, "posicion": "centro", "color": "", "velocidad": 1.08, "recorte_final_s": 0.8, "audio": "volume=0.9,equalizer=f=200:t=q:w=1:g=-3"},
-    {"escala": 0.84, "posicion": "arriba", "color": "", "velocidad": 0.96, "recorte_final_s": 1.2, "audio": "volume=1.2,lowpass=f=12000"},
-    {"escala": 0.88, "posicion": "abajo", "color": "eq=saturation=1.25:contrast=1.06", "velocidad": 1.12, "recorte_final_s": 1.6, "audio": "volume=1.05,highpass=f=120,lowpass=f=10000"},
+    {"escala": 1.00, "posicion": "centro", "color": "", "velocidad": 1.00, "recorte_final_s": 0.0, "audio": "volume=1.0,highpass=f=80", "tono": 1.0},
+    {"escala": 0.90, "posicion": "arriba", "color": "", "velocidad": 1.04, "recorte_final_s": 0.4, "audio": "volume=1.1,equalizer=f=3000:t=q:w=1:g=3", "tono": 1.03},
+    {"escala": 0.76, "posicion": "centro", "color": "", "velocidad": 1.08, "recorte_final_s": 0.8, "audio": "volume=0.9,equalizer=f=200:t=q:w=1:g=-3", "tono": 0.97},
+    {"escala": 0.84, "posicion": "arriba", "color": "", "velocidad": 0.96, "recorte_final_s": 1.2, "audio": "volume=1.2,lowpass=f=12000", "tono": 1.04},
+    {"escala": 0.88, "posicion": "abajo", "color": "eq=saturation=1.25:contrast=1.06", "velocidad": 1.12, "recorte_final_s": 1.6, "audio": "volume=1.05,highpass=f=120,lowpass=f=10000", "tono": 0.96},
 ]
+MUESTREO = 48000
+FOTOGRAMAS_AMPLIOS = 8
+
+
+def filtro_audio(r: dict) -> str:
+    """El audio de la receta: tono (asetrate a un muestreo fijo y vuelta), su ecualización y la velocidad. atempo se
+    divide por el tono para que la duración solo dependa de la velocidad."""
+    tono = r.get("tono", 1.0)
+    if tono == 1.0:
+        return f"{r['audio']},atempo={r['velocidad']}"
+    return (f"aresample={MUESTREO},asetrate={MUESTREO}*{tono},aresample={MUESTREO},{r['audio']},"
+            f"atempo={r['velocidad'] / tono:.6f}")
+
+
+def segundos_amplios(duracion: float) -> list[float]:
+    """Tanda 3 §14: 8 fotogramas repartidos entre el 10 % y el 90 % del vídeo, para comparar las versiones entre sí."""
+    return [round(duracion * (0.1 + 0.8 * i / (FOTOGRAMAS_AMPLIOS - 1)), 3) for i in range(FOTOGRAMAS_AMPLIOS)]
+
+
+def huellas_dobles_iguales(a: tuple[list[str], list[str]], b: tuple[list[str], list[str]]) -> bool:
+    """Dos versiones se parecen si se parecen con la huella de la app (2 fotogramas) o con la amplia (8)."""
+    return huella.mismo_video(a[0], b[0]) or huella.mismo_video(a[1], b[1])
 
 
 def _medida_vista(pista: dict) -> tuple[int, int]:
@@ -124,14 +147,14 @@ def aplicar_reserva(receta: dict, extra: dict) -> dict:
     return r
 
 
-def elegir_receta(receta: dict, previas: list[list[str]], crear) -> tuple[dict, list[str], int]:
+def elegir_receta(receta: dict, previas: list, crear, mismo=huella.mismo_video) -> tuple[dict, list, int]:
     """Crea la versión con su receta y, si se parece a una previa, con las reservas. Devuelve (receta, huella, intentos)."""
     intentos = 0
     for extra in [{}] + RESERVAS:
         r = aplicar_reserva(receta, extra)
         h = crear(r)
         intentos += 1
-        if not any(huella.mismo_video(h, otra) for otra in previas):
+        if not any(mismo(h, otra) for otra in previas):
             return r, h, intentos
     return r, h, intentos
 
@@ -468,30 +491,32 @@ def trabajo(ctx: motor.Contexto) -> None:
             # los tramos se montan en el orden de esta versión ([src], [srca]) y encima va su receta, como antes
             grafo = montaje(tramos, orden, fin, con_audio) + ";" + filtro(forma, r, ancho, alto, titulo, aspecto).replace("[0:v]", "[src]")
             if con_audio:
-                grafo += f";[srca]{r['audio']},atempo={r['velocidad']}[a]"
+                grafo += f";[srca]{filtro_audio(r)}[a]"
             args += ["-filter_complex", grafo, "-map", "[v]"]
             if con_audio:
                 args += ["-map", "[a]", "-c:a", "aac"]
             args += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                      "-map_metadata", "-1", "-movflags", "+faststart", str(destino)]
             motor.correr(args, "version_fallida", f"No se pudo crear la versión {n} ({formato}).")
-            return huella.huella_video(destino)
+            return huella.huella_video(destino), huella.huella_video(destino, segundos_amplios(fin / r["velocidad"]))
 
-        r, h, intentos = elegir_receta(receta, [v["huella_dhash"] for v in versiones], crear)
+        r, (h, ha), intentos = elegir_receta(receta, [(v["huella_dhash"], v["huella_amplia"]) for v in versiones], crear,
+                                             huellas_dobles_iguales)
         ctx.medir(f"version_{n}", inicio)
         ctx.anadir_archivo(destino, "video")
         versiones.append({"numero": n, "formato": formato, "archivo": ctx.archivos[-1]["ruta"], "huella_dhash": h,
-                          "intentos": intentos, "gancho": ganchos[n - 1] if ganchos else None,
+                          "huella_amplia": ha, "intentos": intentos, "gancho": ganchos[n - 1] if ganchos else None,
                           "gancho_aspecto": aspecto if ganchos else None,
                           "cambios": {"encuadre": [r["escala"], r.get("posicion", "centro")], "velocidad": r["velocidad"],
-                                      "recorte_final_s": r["recorte_final_s"], "audio": r["audio"],
+                                      "recorte_final_s": r["recorte_final_s"], "audio": r["audio"], "tono": r.get("tono", 1.0),
                                       "color": r.get("color", ""), "orden_tramos": orden}})
     ctx.medir("total", total)
     for i, a in enumerate(versiones):
         for b in versiones[i + 1:]:
-            if huella.mismo_video(a["huella_dhash"], b["huella_dhash"]):
+            if huellas_dobles_iguales((a["huella_dhash"], a["huella_amplia"]), (b["huella_dhash"], b["huella_amplia"])):
+                cerca = min(huella.distancia(a["huella_dhash"], b["huella_dhash"]), huella.distancia(a["huella_amplia"], b["huella_amplia"]))
                 ctx.aviso(f"Las versiones {a['numero']} y {b['numero']} se parecen demasiado (huella a "
-                          f"{huella.distancia(a['huella_dhash'], b['huella_dhash']):.1f} de 8 o menos).")
+                          f"{cerca:.1f} de 8 o menos).")
     ctx.datos.update({"duracion_s": duracion, "tramos": tramos, "ordenes_distintos": distintos,
                       "versiones": versiones})
 

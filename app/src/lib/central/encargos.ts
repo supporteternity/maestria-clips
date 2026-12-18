@@ -2,14 +2,16 @@
 // versiones») lo ejecuta la app de quien debe hacerlo, con su archivo y su clave, cuando está abierta. El central nunca
 // publica. `tomar_encargos()` (A4) marca en_curso y devuelve los pendientes de la persona del JWT. Uno a la vez.
 import type Database from "better-sqlite3";
+import fs from "node:fs";
+import { createHash } from "node:crypto";
 import { ErrorApiLocal } from "../api";
 import { ahoraIso } from "../fechas";
 import { registrarActividad, registrarError } from "../registro";
-import { prepararPublicacion, exigirSeguidoresTrial, avisosLimites, publicar, exigirPublicarEncargo, publicacionesDelEquipo, huellasParecidas, type PublicacionDeCuenta } from "../publicaciones";
+import { prepararPublicacion, exigirSeguidoresTrial, avisosLimites, publicar, exigirPublicarEncargo, publicacionesDelEquipo, type PublicacionDeCuenta } from "../publicaciones";
 import { esArchivoDeDrive } from "../drive";
 import { leerBruto, leerClip, listarBrutos, listarClips, rutaEnDatos, relativaADatos, urlHttpValida, esCarpetaDeDrive, type ClipPublico } from "../brutos";
 import { colaDeLaApp } from "../trabajos";
-import { ejecutarMotor } from "../motores";
+import { carpetaTrabajo, ejecutarMotor } from "../motores";
 import { nuevoId } from "../ulid";
 import { opcionesDeVersiones, origenDelGancho } from "../versiones-opciones";
 import { editarConEstilo } from "../editar-con-estilo";
@@ -75,7 +77,7 @@ export function horaParaSubir(db: Database.Database, cuentaId: string, externas:
 }
 
 /** Publicar: las mismas dos fases que la app (vista previa y confirmar), con las reglas FR-031 en las dos. */
-async function publicarEncargo(db: Database.Database, e: EncargoCentral, token: string): Promise<Resultado> {
+async function publicarEncargo(db: Database.Database, e: EncargoCentral): Promise<Resultado> {
   const d = e.datos ?? {};
   // R5 (T6): el admin de clippers y el usuario nunca publican; se para antes de llegar a Zernio.
   exigirPublicarEncargo(db, e.ejecuta, e.cliente_id);
@@ -86,7 +88,7 @@ async function publicarEncargo(db: Database.Database, e: EncargoCentral, token: 
     // 3.2: cuenta compartida de otro clipper; la versión está en su equipo y llega por el enlace de Drive del envío.
     const enlace = urlHttpValida(d.enlace_drive);
     if (!version_id || !enlace) return fallido("Esta versión no está en este equipo.", "version_no_esta");
-    const r = await traerVersionDeDrive(db, e, version_id, enlace, token);
+    const r = await traerVersionDeDrive(db, e, version_id, enlace);
     if (!("traida" in r)) return r;
     traida = r.traida;
   }
@@ -132,7 +134,7 @@ async function publicarEncargo(db: Database.Database, e: EncargoCentral, token: 
  * POST /api/brutos { url }); después `limpiar` (fuera metadatos) y, si se puede, `huella` (regla de vídeo repetido).
  * Clip = el bruto entero; versión de quien ejecuta, formato base, limpia. Devuelve `traida` (va al resultado) o un fallo.
  */
-async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, version_id: string, enlace: string, token: string): Promise<{ traida: Record<string, unknown> } | Resultado> {
+async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, version_id: string, enlace: string): Promise<{ traida: Record<string, unknown> } | Resultado> {
   if (esCarpetaDeDrive(enlace)) {
     return fallido("El enlace de Drive de este envío es una carpeta: hace falta el enlace del archivo de esta versión (Compartir → Copiar enlace del vídeo).", "drive_carpeta");
   }
@@ -140,8 +142,12 @@ async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, ver
   if (!esArchivoDeDrive(enlace)) {
     return fallido("El enlace de esta versión no es de un archivo de Google Drive: con una cuenta compartida solo se baja de ahí (Compartir → Copiar enlace del vídeo).", "drive_no_archivo");
   }
-  const esperada = await huellaAprobada(e, version_id, token);
-  if ("estado" in esperada) return esperada;
+  // S1-1 (arreglos tanda 1): el SHA-256 de lo que bajó y vio quien aprobó (aprobar_envio, datos.sha256). Sin él no hay
+  // forma de saber que lo de Drive es lo aprobado; la huella dHash que declara el clipper al enviar ya no cuenta.
+  const esperada = typeof e.datos?.sha256 === "string" && SHA256.test(e.datos.sha256) ? e.datos.sha256 : null;
+  if (!esperada) {
+    return fallido("Este encargo no trae la huella (SHA-256) del vídeo aprobado: sin ella no se puede comprobar lo que se baja de Drive. Pide que lo aprueben otra vez.", "sin_huella");
+  }
   // Un id que ya existe en la base (borrado o de otra marca) no se reutiliza.
   if (db.prepare("SELECT 1 FROM version WHERE id = ?").get(version_id)) return fallido("Esta versión no está en este equipo.", "version_no_esta");
   const otra = db
@@ -164,6 +170,10 @@ async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, ver
   const bruto = db.prepare("SELECT ruta, duracion_s FROM bruto WHERE id = ? AND marca_id = ?").get(bruto_id, e.cliente_id) as { ruta: string; duracion_s: number | null } | undefined;
   const video = bruto ? rutaEnDatos(bruto.ruta) : null;
   if (!bruto || !video) return fallido("No encuentro el vídeo que se bajó de Drive.", "archivo_falta");
+  // S1-1: los bytes bajados, antes de limpiarlos, tienen que ser EXACTAMENTE los que se aprobaron.
+  if ((await sha256DeArchivo(video)) !== esperada) {
+    return fallido("El vídeo del enlace de Drive no es el que se aprobó (su huella no coincide): puede que lo hayan cambiado. Pide que lo envíen otra vez a revisión.", "huella_distinta");
+  }
   const limpio = await ejecutarMotor({ motor: "limpiar", trabajo_id: t.id, subcarpeta: "limpiar", marca_id: e.cliente_id, entradas: { video } });
   const ruta = limpio.archivos.find((a) => a.tipo === "video")?.ruta_absoluta ?? limpio.archivos[0]?.ruta_absoluta;
   if (!ruta) return fallido("No se pudieron quitar los metadatos del vídeo bajado de Drive.", "resultado_invalido");
@@ -173,10 +183,6 @@ async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, ver
     if (Array.isArray(h.datos.huella_dhash)) huella = JSON.stringify(h.datos.huella_dhash);
   } catch {
     // Sin huella (p. ej. un vídeo de menos de 8 s): la regla de los 4 días sigue mirando el id de la versión.
-  }
-  // S1-1: lo bajado tiene que ser lo que se aprobó (si el envío trae su huella): si no, otro vídeo distinto.
-  if (esperada.huella && !huellasParecidas(esperada.huella, huella)) {
-    return fallido("El vídeo del enlace de Drive no es el que se aprobó (su huella no coincide): puede que lo hayan cambiado. Pide que lo envíen otra vez a revisión.", "huella_distinta");
   }
   const ahora = ahoraIso();
   const clip_id = nuevoId();
@@ -191,22 +197,30 @@ async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, ver
   return { traida: { bruto_id, url: enlace } };
 }
 
+const SHA256 = /^[0-9a-f]{64}$/;
+
+/** S1-1: el SHA-256 (hex) de un archivo, leído por trozos. */
+export function sha256DeArchivo(ruta: string): Promise<string> {
+  return new Promise((resolver, rechazar) => {
+    const h = createHash("sha256");
+    fs.createReadStream(ruta).on("data", (d) => h.update(d)).on("error", rechazar).on("end", () => resolver(h.digest("hex")));
+  });
+}
+
 /**
- * S1-1: la huella (dHash) de la versión aprobada: `datos.huella_dhash` del encargo o, si no, `huellas_version` del envío
- * en el central. Sin huella (envío viejo o central sin la columna: 42703/PGRST204) → null: solo vale la restricción de Drive.
+ * S1-1: lo que hace quien aprueba un envío a la cuenta compartida de otro clipper: baja `enlace` con el motor `descargar`
+ * (el mismo que trae la versión en traerVersionDeDrive) a una carpeta de trabajo temporal, saca el SHA-256 de los bytes y
+ * borra la carpeta. Lanza si la bajada falla.
  */
-async function huellaAprobada(e: EncargoCentral, version_id: string, token: string): Promise<{ huella: string | null } | Resultado> {
-  const d = e.datos ?? {};
-  if (typeof d.huella_dhash === "string" && d.huella_dhash) return { huella: d.huella_dhash };
-  if (typeof d.envio_id !== "string" || !d.envio_id) return { huella: null };
+export async function sha256DeDrive(enlace: string, marca_id: string): Promise<string> {
+  const trabajo_id = nuevoId();
   try {
-    const r = await crearClienteCentral(token).from("envio_revision").select("huellas_version").eq("id", d.envio_id).maybeSingle();
-    if (r.error && (r.error.code === "42703" || r.error.code === "PGRST204")) return { huella: null };
-    if (r.error) throw new Error(r.error.message);
-    const h = (r.data as { huellas_version?: Record<string, unknown> | null } | null)?.huellas_version?.[version_id];
-    return { huella: typeof h === "string" && h ? h : null };
-  } catch (err) {
-    return fallido(`No pude leer del servidor central la huella de la versión aprobada (${(err as Error)?.message || String(err)}). Se reintenta cuando lo vuelvas a pedir.`, "sin_conexion");
+    const r = await ejecutarMotor({ motor: "descargar", trabajo_id, marca_id, entradas: {}, opciones: { url: enlace }, subcarpeta: "descargar" });
+    const video = r.archivos.find((a) => a.tipo === "video");
+    if (!video) throw new Error("La descarga no devolvió ningún vídeo.");
+    return await sha256DeArchivo(video.ruta_absoluta);
+  } finally {
+    fs.rmSync(carpetaTrabajo(trabajo_id), { recursive: true, force: true });
   }
 }
 
@@ -329,9 +343,9 @@ async function crearVersionesEncargo(db: Database.Database, e: EncargoCentral): 
   return { estado: "hecho", resultado };
 }
 
-async function ejecutar(db: Database.Database, e: EncargoCentral, token: string): Promise<Resultado> {
+async function ejecutar(db: Database.Database, e: EncargoCentral): Promise<Resultado> {
   try {
-    if (e.tipo === "publicar") return await publicarEncargo(db, e, token);
+    if (e.tipo === "publicar") return await publicarEncargo(db, e);
     if (e.tipo === "crear_versiones") return await crearVersionesEncargo(db, e);
     return fallido(`Esta app no sabe hacer encargos de tipo «${String(e.tipo)}».`, "tipo_desconocido");
   } catch (err) {
@@ -417,7 +431,7 @@ export async function atenderEncargos(db: Database.Database, token: string): Pro
     const horaDe = (e: EncargoCentral) => (typeof e.datos?.programada_para === "string" ? Date.parse(e.datos.programada_para) || 0 : Number.MIN_SAFE_INTEGER);
     encargos.sort((a, b) => horaDe(a) - horaDe(b));
     for (const e of encargos) {
-      const r = await ejecutar(db, e, token);
+      const r = await ejecutar(db, e);
       const local = db.prepare("SELECT 1 FROM marca WHERE id = ?").get(e.cliente_id) ? e.cliente_id : null;
       if (local) {
         registrarActividad(db, {

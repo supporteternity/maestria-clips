@@ -189,3 +189,12 @@ Rutas de la regla 57 de `api-local.md`. Lo que gasta (llamadas a la sesión de C
 |---|---|---|---|---|
 | `ver_ganchos` | `mclips ganchos` | `GET /api/ganchos`: tipos de gancho de la competencia y de tus reels de 90 días, pendientes y tope. Solo lee | — | No |
 | `etiquetar_ganchos` | `mclips ganchos etiquetar [--confirmar si]` | Sin `confirmar`, `GET /api/ganchos` y devuelve `{ que_pasara, videos, llamadas, pendientes }`; con él, `POST /api/ganchos/etiquetar` → 202 `{ trabajo_id, videos, llamadas }` (una llamada a Claude por vídeo sin etiqueta, como mucho el tope) | `confirmar?` (booleano; en el CLI, `si`) | Sí (gasta llamadas de Claude) |
+
+## Sacar todo el jugo (2026-12-18; diseño en `docs/superpowers/specs/2026-12-16-sacar-todo-el-jugo-design.md` y tanda 3 §16)
+
+Dos pasos, como lo demás que gasta: sin token, la vista previa del gasto (llamadas a la sesión de Claude de la persona, 0 créditos) y un token; con él, el trabajo.
+
+| Herramienta MCP | Comando CLI | Efecto | Argumentos | Pide confirmación |
+|---|---|---|---|---|
+| `sacar_jugo` | `mclips jugo <clip> [--confirmar <token>]` | Sin token, `POST /api/jugo` `{ clip_id }` → vista previa `{ partes, llamadas_claude, token_confirmacion }`; con él, `POST /api/jugo` `{ clip_id, confirmar: true, token_confirmacion }` → 202 `{ jugo_id, trabajo_id }` (textos por red, 3 guiones y la ficha de un carrusel) | `clip_id`, `token_confirmacion?` | Sí (gasta llamadas de Claude) |
+| `ver_jugo` | `mclips jugo ver <id>` | `GET /api/jugo/:id`: estado de cada parte, textos y guiones. Solo lee | `jugo_id` | No |

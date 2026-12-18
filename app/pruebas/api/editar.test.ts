@@ -168,9 +168,9 @@ describe("POST /api/clips/:id/editar", () => {
     };
     expect((await pedir()).logo).toBeUndefined();
     fs.mkdirSync(path.join(datos, "marca"), { recursive: true });
-    fs.writeFileSync(path.join(datos, "marca/logo-A.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]));
-    fijarLogo(db, ids.marca_id, "marca/logo-A.png");
-    expect((await pedir()).logo).toBe(path.join(datos, "marca/logo-A.png"));
+    fs.writeFileSync(path.join(datos, "marca/logo-A.limpio.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]));
+    fijarLogo(db, ids.marca_id, "marca/logo-A.limpio.png");
+    expect((await pedir()).logo).toBe(path.join(datos, "marca/logo-A.limpio.png"));
     fs.writeFileSync(path.join(datos, "marca/logo-B.png"), "<svg></svg>");
     fijarLogo(db, ids.marca_id, "marca/logo-B.png");
     expect((await pedir()).logo).toBeUndefined();

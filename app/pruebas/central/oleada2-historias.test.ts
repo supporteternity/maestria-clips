@@ -209,12 +209,12 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
   // ───────────────────────────── Historia 2 · Roles, equipo y clientes ─────────────────────────────
   describe("Historia 2 · roles, equipo y clientes", () => {
     const MENUS: Record<Rol, string[]> = {
-      superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "/versiones", "/estilos", "/carruseles", "/fijados", "/revision", "/trials", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes"],
-      admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "/versiones", "/estilos", "/carruseles", "/fijados", "/revision", "/trials", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes"],
-      director: ["/", "/clippers", "/cuentas", "/versiones", "/estilos", "/carruseles", "/fijados", "/revision", "/trials", "/pagos", "/ajustes"],
+      superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "/revision", "/trials", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes"],
+      admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "/revision", "/trials", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes"],
+      director: ["/", "/clippers", "/cuentas", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "/revision", "/trials", "/pagos", "/ajustes"],
       admin_clippers: ["/", "/equipo", "/clippers", "/cuentas", "/pagos", "/formacion", "/ajustes"],
-      clipper: ["/", "/versiones", "/carruseles", "/fijados", "/cuentas", "/pagos", "/formacion", "/ajustes"],
-      usuario: ["/", "/publicado", "/cuentas", "/ajustes"],
+      clipper: ["/", "/versiones", "/carruseles", "/jugo", "/fijados", "/cuentas", "/pagos", "/formacion", "/ajustes"],
+      usuario: ["/", "/publicado", "/brutos", "/cuentas", "/ajustes"],
     };
 
     it("2.1 · cada uno de los 6 roles entra, elige Hugo y ve el menú de su rol y nada más", async () => {
@@ -331,12 +331,13 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
         });
       } else {
         // R3 + DECISIONES 2.3 (c). La invitación llega por email (Mailpit) y crea ya la cuenta en Auth, sin contraseña.
-        // (b) «Pide acceso» con ese email no crea nada ni abre sesión: «abre el enlace del email».
+        // (b) «Pide acceso» con ese email no crea nada ni abre sesión.
         await en(eqNuevo, async () => {
           const r = await solicitudesRuta.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Clipper B9", email: nuevoClipper.email, contrasena: CONTRASENA } }));
-          expect(r.status).toBe(409);
+          // Auditoría 18-dic: la misma respuesta neutra que cualquier email sin enlace (sin oráculo).
+          expect(r.status).toBe(400);
           const e = (await json(r)).error as { codigo: string; mensaje: string };
-          expect(e).toMatchObject({ codigo: "invitacion_pendiente", mensaje: "Ya tienes una invitación: abre el enlace del email que te enviamos." });
+          expect(e.codigo).toBe("sin_enlace");
           const entrar = await sesionRuta.POST(peticion("POST", "/api/sesion", { cuerpo: { email: nuevoClipper.email, contrasena: CONTRASENA } }));
           expect(entrar.status).toBe(401);
         });
@@ -762,6 +763,74 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
     expect(r.status).toBe(201);
     return ((await json(r)).tanda as { fijados: { id: string }[] }).fijados.map((f) => f.id);
   }
+
+  // ───────────── Tanda 2 §13 · lo que ve el MCP (clave de servicio) frente a lo que deja la RLS, rol a rol ─────────────
+  describe.skipIf(!FUNCIONES)("tanda 2 §13 · el MCP no enseña filas que la persona no ve con la RLS", () => {
+    const PERMISOS = ["leer_metricas", "leer_clippers", "crear_versiones", "publicar", "gestionar_cuentas", "ver_logs"];
+    type Resultado = { isError?: boolean; structuredContent?: Json };
+
+    async function llamar(clave: string, name: string, args: Json = {}): Promise<Resultado | null> {
+      const r = await fetch(`${URL_CENTRAL}/functions/v1/mcp`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${clave}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+      });
+      if (r.status !== 200) return null; // sin acceso: no enseña nada
+      const res = ((await r.json()) as { result?: Resultado }).result ?? null;
+      return res && !res.isError ? res : null;
+    }
+    const ids = (filas: unknown, campo: string) => ((filas ?? []) as Json[]).map((f) => String(f[campo]));
+    const sobran = (delMcp: string[], conRls: string[]) => delMcp.filter((x) => !new Set(conRls).has(x));
+
+    for (const [nombre, u] of Object.entries(SEMILLA)) {
+      it(`${nombre}: cada herramienta de lectura, en cada cliente al que llega, es un subconjunto de lo que ve con su sesión`, async () => {
+        const nombreClave = `B9 RLS ${nombre} ${marca}`;
+        const { data: clave, error } = await (await como(FERNANDO.email)).rpc("crear_clave_mcp", { persona: u.id, nombre: nombreClave, permisos: PERMISOS, dias: 1 });
+        expect(error).toBeNull();
+        const { data: fila } = await sb.from("clave_mcp").select("id").eq("nombre", nombreClave).single();
+        limpiar.claves.push(fila!.id as string);
+        const yo = await como(u.email);
+        const rls = async (tabla: string, campo: string, cliente?: string) => {
+          let q = yo.from(tabla).select(campo);
+          if (cliente) q = q.eq("cliente_id", cliente);
+          const { data, error: e } = await q;
+          expect(e, `${nombre} lee ${tabla}`).toBeNull();
+          return ids(data, campo);
+        };
+
+        const clientes = await llamar(clave as string, "clientes");
+        const visibles = ids(clientes?.structuredContent?.clientes, "id");
+        expect(sobran(visibles, await rls("cliente", "id")), `${nombre}: clientes`).toEqual([]);
+
+        for (const cliente of visibles) {
+          const donde = `${nombre} en ${cliente}`;
+          const pubs = await rls("publicacion", "id", cliente);
+          const encargos = await rls("encargo", "id", cliente);
+          const m = await llamar(clave as string, "metricas", { cliente, dias: 365 });
+          expect(sobran(ids(m?.structuredContent?.detalle, "publicacion_id"), pubs), `${donde}: metricas`).toEqual([]);
+          const v = await llamar(clave as string, "versiones", { cliente, dias: 365 });
+          expect(sobran(ids(v?.structuredContent?.publicaciones, "publicacion_id"), pubs), `${donde}: versiones (publicaciones)`).toEqual([]);
+          expect(sobran(ids(v?.structuredContent?.encargos_versiones, "encargo_id"), encargos), `${donde}: versiones (encargos)`).toEqual([]);
+          const cl = await llamar(clave as string, "clippers", { cliente });
+          const { data: mems } = await yo.from("membresia").select("persona_id").eq("cliente_id", cliente).eq("rol", "clipper");
+          expect(sobran(ids(cl?.structuredContent?.clippers, "persona_id"), ids(mems, "persona_id")), `${donde}: clippers`).toEqual([]);
+          const cu = await llamar(clave as string, "cuentas", { cliente });
+          expect(sobran(ids(cu?.structuredContent?.cuentas, "id"), await rls("cuenta_social", "id", cliente)), `${donde}: cuentas`).toEqual([]);
+          const en_ = await llamar(clave as string, "encargo", { cliente });
+          expect(sobran(ids(en_?.structuredContent?.encargos, "id"), encargos), `${donde}: encargo`).toEqual([]);
+          const b = await llamar(clave as string, "brutos", { cliente, dias: 365 });
+          expect(sobran(ids(b?.structuredContent?.enlaces, "id"), await rls("bruto_enlace", "id", cliente)), `${donde}: brutos (enlaces)`).toEqual([]);
+          expect(sobran(ids(b?.structuredContent?.encargos, "encargo_id"), encargos), `${donde}: brutos (encargos)`).toEqual([]);
+          const l = await llamar(clave as string, "logs", { cliente });
+          // actividad no trae id: se compara la fila entera (las mismas columnas que lee el MCP).
+          const cols = "creado_en,quien,clave_nombre,rol,tipo,donde,resultado";
+          const { data: act } = await yo.from("actividad").select(cols).eq("cliente_id", cliente);
+          const firma = (f: Json) => cols.split(",").map((k) => String(f[k])).join("|");
+          expect(sobran(((l?.structuredContent?.actividad ?? []) as Json[]).map(firma), ((act ?? []) as Json[]).map(firma)), `${donde}: logs`).toEqual([]);
+        }
+      });
+    }
+  });
 
   describe("Historia 6 · motores, estilos, fijados y formación", () => {
     /** Estilo validado en el Mac de navarro (su carpeta con spec y transcripción). Preparar datos locales. */

@@ -1,10 +1,14 @@
 // Perfil de «Mi marca».
 import fs from "node:fs";
+import path from "node:path";
 import type Database from "better-sqlite3";
 import type { IdiomaTextos, Marca } from "@/contratos/tipos";
 import { ahoraIso } from "./fechas";
 import { ErrorApiLocal, marcaActual } from "./api";
 import { rutaEnDatos } from "./brutos";
+import { carpetaDatos } from "./base";
+import { limpiarLogo } from "./logo-limpio";
+import { nuevoId } from "./ulid";
 
 export const IDIOMAS_TEXTOS: IdiomaTextos[] = ["neutro", "latino", "es-ES", "en"];
 const TEXTOS = ["tono", "cliente_ideal", "oferta", "competencia"] as const;
@@ -110,6 +114,41 @@ export function formatoLogo(b: Uint8Array): FormatoLogo | null {
   return null;
 }
 
+/** Un logo que ya pasó por limpiarLogo lleva «.limpio.» en el nombre: así no se vuelve a limpiar tras reiniciar (logo-subida-3). */
+const YA_LIMPIO = /\.limpio\.(png|jpg|webp)$/;
+
+/** Guarda un logo en datos/marca/logo-<ulid>[.limpio].<ext> y devuelve su ruta relativa. Sin `limpio`, la limpieza se reintenta. */
+export function guardarLogo(bytes: Uint8Array, ext: FormatoLogo["ext"], limpio = true): string {
+  const relativa = `marca/logo-${nuevoId()}${limpio ? ".limpio" : ""}.${ext}`;
+  const absoluta = path.join(carpetaDatos(), relativa);
+  fs.mkdirSync(path.dirname(absoluta), { recursive: true });
+  fs.writeFileSync(absoluta, bytes);
+  return relativa;
+}
+
+/**
+ * Un logo subido antes de la limpieza (18-dic) se limpia aquí, una sola vez y por marca: lo llaman el GET del logo y el
+ * render del cierre. Queda una copia marcada (limpia, o el original si no había nada que quitar); el original no se borra.
+ * La ruta solo cambia si sigue siendo la leída: un DELETE o POST que llegue mientras tanto gana y la copia se borra.
+ */
+export function limpiarLogoAntiguo(db: Database.Database, marca_id: string): void {
+  const ruta = leerMarca(db, marca_id)?.logo_ruta ?? null;
+  const archivo = rutaEnDatos(ruta);
+  if (!ruta || !archivo || YA_LIMPIO.test(ruta) || !fs.existsSync(archivo) || !fs.statSync(archivo).isFile()) return;
+  const bytes = new Uint8Array(fs.readFileSync(archivo));
+  const formato = formatoLogo(bytes);
+  if (!formato) return;
+  let limpio: ReturnType<typeof limpiarLogo>;
+  try {
+    limpio = limpiarLogo(bytes);
+  } catch {
+    return; // ffmpeg no está o agotó el tiempo: sin marcar, se reintenta en el siguiente GET o render
+  }
+  const nueva = guardarLogo(limpio?.bytes ?? bytes, limpio?.ext ?? formato.ext);
+  const r = db.prepare("UPDATE marca SET logo_ruta = ?, actualizado_en = ? WHERE id = ? AND logo_ruta = ?").run(nueva, ahoraIso(), marca_id, ruta);
+  if (r.changes === 0) fs.rmSync(path.join(carpetaDatos(), nueva), { force: true });
+}
+
 /** Pone o quita el logo (ruta relativa a datos/). Solo lo usan POST y DELETE /api/marca/logo. */
 export function fijarLogo(db: Database.Database, id: string, ruta: string | null): Marca {
   db.prepare("UPDATE marca SET logo_ruta = ?, actualizado_en = ? WHERE id = ?").run(ruta, ahoraIso(), id);
@@ -122,6 +161,7 @@ export function fijarLogo(db: Database.Database, id: string, ruta: string | null
  * de datos/ o si sus bytes no son PNG, JPEG ni WebP (el de Maestria por defecto no va en los reels).
  */
 export function rutaLogoDeLaMarca(db: Database.Database, marca_id: string): string | null {
+  limpiarLogoAntiguo(db, marca_id);
   const archivo = rutaEnDatos(leerMarca(db, marca_id).logo_ruta);
   if (!archivo || !fs.existsSync(archivo) || !fs.statSync(archivo).isFile()) return null;
   const cabecera = Buffer.alloc(12);

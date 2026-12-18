@@ -187,6 +187,27 @@ const RESPUESTAS_SIMULADAS: Record<string, (prompt: string) => Record<string, un
   }),
   "POST /api/guiones/:id/rehacer": rehacerSimulado,
   "POST /api/clips/:id/descripciones": descripcionesSimuladas,
+  // «Sacar todo el jugo» (tanda 3 §16; SITIO_JUGO de jugo.ts): respuestas que pasan la validación de cada parte.
+  "jugo.textos": (prompt) => ({
+    textos: Object.fromEntries(
+      (["instagram", "tiktok", "youtube", "facebook"] as const)
+        .filter((red) => prompt.includes(`Redes: `) && prompt.split("Redes: ")[1].split("\n")[0].includes(red))
+        .map((red) => [red, red === "instagram"
+          ? { gancho: "Texto simulado para vender más", texto: "Texto simulado para Instagram.\n\n#ventas #tiendas #negocio #clientes #mentoria" }
+          : red === "youtube" ? { titulo: "Título simulado", texto: "Descripción simulada para YouTube." } : { texto: `Texto simulado para ${red}.` }]),
+    ),
+  }),
+  "jugo.guiones": () => ({
+    guiones: [
+      { angulo: "parte 2", texto: "Guion simulado: la segunda parte de lo que contaste." },
+      { angulo: "lo contrario", texto: "Guion simulado: qué pasa si haces justo lo contrario." },
+      { angulo: "el error común", texto: "Guion simulado: el error que casi todos cometen." },
+    ],
+  }),
+  "jugo.carrusel": (prompt) => {
+    const palabra = /dice exactamente la palabra «([^»]+)»/.exec(prompt)?.[1] ?? "GUIA";
+    return { titulo: "Carrusel simulado", guion: [1, 2, 3, 4, 5].map((n) => `SLIDE ${n}\n${n === 5 ? `Comenta ${palabra}` : `Idea simulada ${n}.`}`).join("\n\n") };
+  },
   // FR-043 (regla 46): páginas oficiales de ejemplo (no se abre nada: el navegador tampoco se usa en simulación).
   "POST /api/clips/:id/paginas": () => ({
     menciones: [

@@ -449,7 +449,7 @@ function ClavesMcp({ datos, recargar }: { datos: DatosClavesMcp; recargar: () =>
         <div className="vidrio tarjeta">
           <h3 className="mb-2.5 text-base font-bold">{t("v2.f6.por_cli")}</h3>
           <code className="codigo block whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {`MCLIPS_CLAVE=mc_live_… mclips login --central ${central}\nmclips metricas --cliente hugo --dias 7\nmclips versiones crear --cliente hugo --bruto video.mp4 --estilo viral2`}
+            {`mclips login --central ${central}\nmclips metricas --cliente hugo --dias 7\nmclips versiones crear --cliente hugo --bruto video.mp4 --estilo viral2`}
           </code>
         </div>
         <div className="vidrio tarjeta">

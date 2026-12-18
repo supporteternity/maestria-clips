@@ -1,4 +1,4 @@
-// mclips contra el central (v2, V2-FR-053): `MCLIPS_CLAVE=mc_live_… mclips login --central <url>` guarda el login en
+// mclips contra el central (v2, V2-FR-053): `mclips login --central <url>` (pide la clave sin eco; MCLIPS_CLAVE para scripts) guarda el login en
 // <MCLIPS_CONFIG_DIR o ~/.mclips>/central.json (permisos 600) y, mientras exista, los comandos van a la herramienta
 // del MCP remoto (/functions/v1/mcp) con X-Mclips-Quien: claude_cli. `mclips logout` lo borra y mclips vuelve a la app
 // local de este equipo (v1), que sigue igual.
@@ -13,6 +13,8 @@ export interface EntornoCentral {
   fetch?: Fetch;
   salida: (t: string) => void;
   error: (t: string) => void;
+  /** Pide la clave por la terminal sin eco (tanda 2 §12); null si no hay terminal. */
+  leerClave?: (pregunta: string) => Promise<string | null>;
 }
 
 export interface LoginCentral {
@@ -104,7 +106,7 @@ async function llamarHerramienta(login: LoginCentral, nombre: string, args: Reco
   return { texto, datos: cuerpo.result?.structuredContent ?? null };
 }
 
-/** `MCLIPS_CLAVE=mc_live_… mclips login --central <url>` (--clave mc_live_… sigue valiendo, con aviso; C7-4). */
+/** `mclips login --central <url>`: la clave se pide sin eco; MCLIPS_CLAVE sirve para scripts (--clave sigue valiendo, con aviso; C7-4). */
 export async function login(argv: string[], e: EntornoCentral): Promise<number> {
   let clave = e.env.MCLIPS_CLAVE?.trim();
   let central = e.env.MCLIPS_CENTRAL?.trim();
@@ -120,6 +122,7 @@ export async function login(argv: string[], e: EntornoCentral): Promise<number> 
       return 2;
     }
   }
+  if (!clave && central && e.leerClave) clave = (await e.leerClave('Clave mc_live_… (no se ve al escribirla): '))?.trim();
   try {
     if (!central) throw new ErrorCentral('falta_dato', 'Falta --central <url> (la dirección de tu central de Maestria Clips).', 2);
     if (!clave?.startsWith('mc_live_')) throw new ErrorCentral('falta_dato', 'Falta la clave mc_live_… (créala el superadmin en «Claude CLI y MCP»).', 2);
@@ -137,6 +140,51 @@ export async function login(argv: string[], e: EntornoCentral): Promise<number> 
     e.error(`${x.message.split(clave ?? '\u0000').join('***')}\n`);
     return x.salida;
   }
+}
+
+interface EntradaTerminal extends NodeJS.EventEmitter {
+  isTTY?: boolean;
+  setRawMode(modo: boolean): unknown;
+  setEncoding?(c: BufferEncoding): unknown;
+  resume(): unknown;
+  pause(): unknown;
+}
+
+/** Lee una línea de la terminal en modo crudo, sin escribir lo tecleado (tanda 2 §12). null sin terminal o con Ctrl-C/Ctrl-D. */
+export function leerClaveSinEco(pregunta: string, entrada: EntradaTerminal, salida: { write(t: string): unknown }): Promise<string | null> {
+  if (!entrada.isTTY) return Promise.resolve(null);
+  salida.write(pregunta);
+  entrada.setRawMode(true);
+  entrada.setEncoding?.('utf8');
+  entrada.resume();
+  let texto = '';
+  return new Promise((resolver) => {
+    let acabado = false;
+    const fin = (r: string | null) => {
+      if (acabado) return;
+      acabado = true;
+      entrada.off('data', alLeer);
+      entrada.off('end', alCerrar);
+      // 'error' se deja escuchado: uno que llegue después no debe tumbar el proceso.
+      entrada.setRawMode(false);
+      entrada.pause();
+      salida.write('\n');
+      resolver(r);
+    };
+    const alLeer = (trozo: string | Buffer) => {
+      for (const c of String(trozo)) {
+        if (c === '\r' || c === '\n') return fin(texto);
+        if (c === '\u0003' || c === '\u0004') return fin(null);
+        if (c === '\u007f' || c === '\b') texto = texto.slice(0, -1);
+        else texto += c;
+      }
+    };
+    // La entrada se cierra o falla antes de Intro: como Ctrl-D, sin colgarse.
+    const alCerrar = () => fin(null);
+    entrada.on('data', alLeer);
+    entrada.on('end', alCerrar);
+    entrada.on('error', alCerrar);
+  });
 }
 
 export function logout(e: EntornoCentral): number {

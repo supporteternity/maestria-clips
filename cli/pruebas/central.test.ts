@@ -1,10 +1,12 @@
-// F6 · `MCLIPS_CLAVE=mc_live_… mclips login --central <url>` (--clave sigue valiendo, con aviso; C7-4) y las acciones contra el MCP remoto del central (V2-FR-053).
+// F6 · `mclips login --central <url>` (clave sin eco o MCLIPS_CLAVE) (--clave sigue valiendo, con aviso; C7-4) y las acciones contra el MCP remoto del central (V2-FR-053).
 // Con un fetch falso. Sin login guardado, mclips sigue hablando con la app local (v1) igual que antes.
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PassThrough } from 'node:stream';
 import { ejecutarCli } from '../src/cli.ts';
+import { leerClaveSinEco } from '../src/central.ts';
 
 const CLAVE = 'mc_live_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789wXyZ';
 const CENTRAL = 'http://127.0.0.1:54321';
@@ -27,7 +29,7 @@ const resultado = (text: string, structuredContent: unknown, isError = false) =>
   cuerpo: { jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text }], structuredContent, ...(isError ? { isError: true } : {}) } },
 });
 
-async function correr(argv: string[], responder: Responder = () => resultado('ok', {}), env: Record<string, string> = {}) {
+async function correr(argv: string[], responder: Responder = () => resultado('ok', {}), env: Record<string, string> = {}, leerClave?: (pregunta: string) => Promise<string | null>) {
   const llamadas: Llamada[] = [];
   const f = async (url: string, init?: RequestInit) => {
     const cabeceras: Record<string, string> = {};
@@ -39,7 +41,7 @@ async function correr(argv: string[], responder: Responder = () => resultado('ok
   };
   let salida = '';
   let errores = '';
-  const codigo = await ejecutarCli(argv, { env: { MCLIPS_CONFIG_DIR: carpeta, ...env }, fetch: f, salida: (t) => (salida += t), error: (t) => (errores += t) });
+  const codigo = await ejecutarCli(argv, { env: { MCLIPS_CONFIG_DIR: carpeta, ...env }, fetch: f, salida: (t) => (salida += t), error: (t) => (errores += t), leerClave });
   return { codigo, salida, errores, llamadas };
 }
 
@@ -89,6 +91,49 @@ describe('mclips login --clave', () => {
     expect(r.codigo).toBe(0);
     expect(r.errores).toContain('--clave está obsoleto: la clave queda en el historial. Usa la variable MCLIPS_CLAVE.');
     expect(r.errores).not.toContain(CLAVE);
+  });
+
+  it('tanda 2 §12: sin MCLIPS_CLAVE ni --clave, la pide por la terminal y no la repite', async () => {
+    const preguntas: string[] = [];
+    const r = await correr(['login', '--central', CENTRAL], () => resultado('', { clientes: [] }), {}, async (p) => (preguntas.push(p), `${CLAVE}\n`));
+    expect(r.codigo).toBe(0);
+    expect(preguntas).toHaveLength(1);
+    expect(JSON.parse(readFileSync(archivo(), 'utf8')).clave).toBe(CLAVE);
+    expect(r.salida + r.errores).not.toContain(CLAVE);
+  });
+
+  it('tanda 2 §12: con MCLIPS_CLAVE no pregunta', async () => {
+    let preguntado = false;
+    await correr(['login', '--central', CENTRAL], () => resultado('', { clientes: [] }), { MCLIPS_CLAVE: CLAVE }, async () => ((preguntado = true), null));
+    expect(preguntado).toBe(false);
+  });
+
+  it('tanda 2 §12: leerClaveSinEco lee en modo crudo sin escribir lo tecleado, con borrar, y deja la terminal como estaba', async () => {
+    const entrada = Object.assign(new PassThrough(), { isTTY: true, modos: [] as boolean[], setRawMode(m: boolean) { this.modos.push(m); return this; } });
+    let escrito = '';
+    const p = leerClaveSinEco('Clave: ', entrada, { write: (t: string) => ((escrito += t), true) });
+    entrada.write('mc_live_x');
+    entrada.write('Y\u007fZ\r');
+    expect(await p).toBe('mc_live_xZ');
+    expect(escrito).toBe('Clave: \n');
+    expect(entrada.modos).toEqual([true, false]);
+  });
+
+  it('tanda 2 §12: si la entrada se cierra o falla antes de Intro, no se cuelga (null, como Ctrl-D) y deja la terminal como estaba', async () => {
+    for (const cerrar of [(e: PassThrough) => e.end(), (e: PassThrough) => e.destroy(new Error('EIO'))]) {
+      const entrada = Object.assign(new PassThrough(), { isTTY: true, modos: [] as boolean[], setRawMode(m: boolean) { this.modos.push(m); return this; } });
+      const p = leerClaveSinEco('Clave: ', entrada, { write: () => true });
+      entrada.write('mc_live_a');
+      cerrar(entrada);
+      expect(await p).toBeNull();
+      expect(entrada.modos).toEqual([true, false]);
+      expect(entrada.listenerCount('data') + entrada.listenerCount('end')).toBe(0);
+    }
+  });
+
+  it('tanda 2 §12: sin terminal (tubería) no pregunta', async () => {
+    const entrada = Object.assign(new PassThrough(), { isTTY: false, setRawMode() { return this; } });
+    expect(await leerClaveSinEco('Clave: ', entrada, { write: () => true })).toBeNull();
   });
 });
 

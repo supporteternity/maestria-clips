@@ -17,6 +17,7 @@ import {
   type ApiSimulada,
   type ArchivoFuncion,
   type ClienteGestion,
+  type ConfigAuth,
   type Permiso,
   type Sobra,
 } from "./gestion-supabase";
@@ -474,12 +475,39 @@ function leerArchivos(f: FuncionPaquete): ArchivoFuncion[] {
 }
 
 /**
+ * Auditoría 18-dic: sin confirmación de email, quien se registre con el email de un invitado se queda con su rol (también
+ * el de admin), y sin SMTP propio los emails de Supabase no llegan. Antes de tocar nada, Auth tiene que estar así.
+ */
+async function exigirAuthLista(c: ClienteGestion, ref: string): Promise<void> {
+  let auth: ConfigAuth;
+  try {
+    auth = await c.configAuth(ref);
+  } catch (e) {
+    if (e instanceof ErrorGestion && e.codigo === "sin_permiso") {
+      throw new ErrorApiLocal("servidor_auth_sin_leer", "El token no puede leer la configuración de Auth: dale el permiso de leer «Auth config» para comprobar la confirmación de email y el SMTP.", 400, {
+        mensaje_en: "The token can't read the Auth configuration: give it permission to read «Auth config» so the email confirmation and SMTP can be checked.",
+      });
+    }
+    traducir(e, null, { es: "No pude leer la configuración de Auth", en: "I couldn't read the Auth configuration" });
+  }
+  const falta: { es: string; en: string }[] = [];
+  if (auth.mailer_autoconfirm) falta.push({ es: "enciende «Confirm email» (Authentication → Sign In / Providers → Email)", en: "turn on «Confirm email» (Authentication → Sign In / Providers → Email)" });
+  if (!auth.smtp_host) falta.push({ es: "configura tu SMTP (Authentication → Emails → SMTP Settings)", en: "set up your SMTP (Authentication → Emails → SMTP Settings)" });
+  if (falta.length) {
+    throw new ErrorApiLocal("servidor_auth", `Antes de preparar, en Supabase ${falta.map((f) => f.es).join(" y ")}. Sin eso, quien se registre con el email de un invitado se queda con su rol.`, 400, {
+      mensaje_en: `Before preparing, in Supabase ${falta.map((f) => f.en).join(" and ")}. Without it, whoever signs up with an invited email gets their role.`,
+    });
+  }
+}
+
+/**
  * V2-FR-092/095: aplica las migraciones que faltan (en orden, cada una con su apunte en la misma transacción), publica
  * las funciones nuevas o cambiadas y devuelve la URL y la `anon`. Lo ya apuntado no se repite: dos veces = una.
  * Si una migración no cabe en una consulta, va troceada (entonces ya no es atómica: se apunta al final).
  */
 export async function preparar(c: ClienteGestion, ref: string, p: Paquete): Promise<ResultadoPreparar> {
   const que = { es: "No pude preparar el proyecto", en: "I couldn't prepare the project" };
+  await exigirAuthLista(c, ref);
   let r: Remoto;
   try {
     r = await leerRemoto(c, ref);

@@ -13,6 +13,7 @@ import * as recortar from "@/app/api/brutos/[id]/recortar/route";
 import * as transcripciones from "@/app/api/transcripciones/route";
 import * as versiones from "@/app/api/clips/[id]/versiones/route";
 import { colaDeLaApp } from "@/lib/trabajos";
+import { fijarLectorCentralGanchos } from "@/lib/ganchos-del-trabajo";
 import { nuevoId } from "@/lib/ulid";
 import type Database from "better-sqlite3";
 
@@ -245,6 +246,28 @@ describe("recortar y versiones", () => {
     db.prepare("UPDATE bruto SET transcripcion_ruta = ? WHERE id = ?").run(rel, b.id);
     return b;
   }
+
+  it("tanda 3 §15: con al menos 5 ganchos medidos, recortar los recibe (mejores y peores); con menos, no", async () => {
+    const hace = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    const medidas = (n: number) => Array.from({ length: n }, (_, i) => ({ gancho: `¿Gancho ${i}?`, tipo: null, publicada_en: hace(72), vistas_24h: (i + 1) * 100 }));
+    const opciones = async (n: number) => {
+      fijarLectorCentralGanchos(async () => medidas(n));
+      try {
+        const b = await brutoConTranscripcion();
+        const r = await recortar.POST(peticion("POST", `/api/brutos/${b.id}/recortar`, { cookie, cuerpo: { max_clips: 1 } }), params({ id: b.id }));
+        const { trabajo_id } = await r.clone().json();
+        const t = await hecho(r);
+        expect(t.estado, t.resultado_json).toBe("hecho");
+        return JSON.parse((db.prepare("SELECT entrada_json FROM trabajo WHERE id = ?").get(trabajo_id) as { entrada_json: string }).entrada_json).opciones;
+      } finally {
+        fijarLectorCentralGanchos(null);
+      }
+    };
+    const con = await opciones(8);
+    expect(con.ganchos_medidos.mejores).toEqual(["¿Gancho 7?", "¿Gancho 6?", "¿Gancho 5?", "¿Gancho 4?", "¿Gancho 3?", "¿Gancho 2?"]);
+    expect(con.ganchos_medidos.peores).toEqual(["¿Gancho 0?", "¿Gancho 1?"]);
+    expect((await opciones(4)).ganchos_medidos).toBeUndefined();
+  }, 120_000);
 
   it("no deja recortar sin transcripción", async () => {
     const b = (await (await subir({ archivo: largo })).json()).bruto;

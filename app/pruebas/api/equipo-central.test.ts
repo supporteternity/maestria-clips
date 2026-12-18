@@ -146,15 +146,14 @@ describe("Pide acceso: POST /api/central/solicitudes (sin sesión)", () => {
     expect(rpcs.map((x) => x.nombre)).toEqual(["estado_pedir_acceso"]);
   });
 
-  it("email con la invitación por email sin abrir: 409 invitacion_pendiente («abre el enlace del email») y sin signUp", async () => {
-    estadoPedir = "invitacion_pendiente";
+  it("auditoría 18-dic: con la invitación por email sin abrir el central dice sin_enlace: el mismo 400 neutro, sin signUp", async () => {
+    estadoPedir = "sin_enlace";
     const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "otro@prueba.local", contrasena: "contrasena-larga", codigo: "c0d1g0enlace" } }));
-    expect(r.status).toBe(409);
-    const e = ((await r.json()) as { error: { codigo: string; mensaje: string; campo?: string } }).error;
-    expect(e.codigo).toBe("invitacion_pendiente");
-    expect(e.mensaje).toBe("Ya tienes una invitación: abre el enlace del email que te enviamos.");
+    expect(r.status).toBe(400);
+    const e = ((await r.json()) as { error: { codigo: string; mensaje: string } }).error;
+    expect(e.codigo).toBe("sin_enlace");
+    expect(e.mensaje).toContain("Si te invitaron por email, abre el enlace de ese email.");
     expect(altas).toEqual([]);
-    expect(rpcs.map((x) => x.nombre)).toEqual(["estado_pedir_acceso"]);
   });
 
   it("invitación guardada (sin email enviado) y sin código: crea la cuenta y no deja solicitud", async () => {

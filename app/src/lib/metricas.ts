@@ -15,6 +15,8 @@ import type { Fetch } from "@/integraciones/comun/http";
 export const UMBRAL_PEGANDO = 10_000;
 export const HORAS_MINIMAS_GANADOR = 48;
 export const MINIMO_PARA_P80 = 5;
+/** Tanda 2 §11: el P80 solo mira las publicadas en los últimos 30 días. */
+export const DIAS_VENTANA_GANADOR = 30;
 /** Lectura de analíticas: páginas de 50 (lo que trae Zernio por defecto) y como mucho 10 por lectura (H28). */
 const POR_PAGINA_ANALITICAS = 50;
 const MAX_PAGINAS_ANALITICAS = 10;
@@ -229,14 +231,15 @@ export function calcularGanadores(
   db: Database.Database,
   marca_id: string,
   ahora: Date = new Date(),
-): { ganadores: GanadorPublico[]; p80: number | null; aviso: string | null; aviso_en: string | null; pegando: string[]; umbral_pegando: number } {
+): { ganadores: GanadorPublico[]; p80: Record<string, number>; aviso: string | null; aviso_en: string | null; pegando: string[]; umbral_pegando: number } {
   const limite = new Date(ahora.getTime() - HORAS_MINIMAS_GANADOR * 3_600_000).toISOString();
+  const desde = new Date(ahora.getTime() - DIAS_VENTANA_GANADOR * 86_400_000).toISOString();
   const pubs = db
     .prepare(
-      `SELECT p.id, v.huella_dhash FROM publicacion p LEFT JOIN version v ON v.id = p.version_id
-        WHERE p.marca_id = ? AND p.estado = 'publicada' AND p.eliminado_en IS NULL AND p.publicada_en IS NOT NULL AND p.publicada_en <= ?`,
+      `SELECT p.id, v.huella_dhash, c.red FROM publicacion p LEFT JOIN version v ON v.id = p.version_id LEFT JOIN cuenta_social c ON c.id = p.cuenta_social_id
+        WHERE p.marca_id = ? AND p.estado = 'publicada' AND p.eliminado_en IS NULL AND p.publicada_en IS NOT NULL AND p.publicada_en <= ? AND p.publicada_en > ?`,
     )
-    .all(marca_id, limite) as { id: string; huella_dhash: string | null }[];
+    .all(marca_id, limite, desde) as { id: string; huella_dhash: string | null; red: string | null }[];
   // La última lectura de cada publicación, elegida en SQLite: la lectura horaria suma una fila por publicación y hora,
   // y traerlas todas a memoria para quedarse con la última crecía sin fin.
   const ultimas = new Map<string, Lectura>();
@@ -248,12 +251,15 @@ export function calcularGanadores(
   const medidas = pubs.filter((p) => ultimas.has(p.id)).map((p) => ({ ...p, vistas: ultimas.get(p.id)!.vistas as number }));
   const umbral_pegando = umbralPegando(db, marca_id);
   const pegando = pegandoPublicaciones(db, marca_id, umbral_pegando);
-  let p80: number | null = null;
-  let candidatas: { id: string; huella_dhash: string; vistas: number }[] = [];
-  if (medidas.length >= MINIMO_PARA_P80) {
-    const corte = percentil(medidas.map((m) => m.vistas), 80);
-    p80 = corte;
-    candidatas = medidas.filter((m): m is typeof m & { huella_dhash: string } => m.vistas >= corte && m.vistas > 0 && !!m.huella_dhash);
+  // Tanda 2 §11: el P80 va por red (cada red tiene su escala de vistas); una red con menos de 5 medidas no lo tiene.
+  const p80: Record<string, number> = {};
+  const candidatas: { id: string; huella_dhash: string; vistas: number }[] = [];
+  for (const red of new Set(medidas.map((m) => m.red))) {
+    const deRed = medidas.filter((m) => m.red === red);
+    if (red === null || deRed.length < MINIMO_PARA_P80) continue;
+    const corte = percentil(deRed.map((m) => m.vistas), 80);
+    p80[red] = corte;
+    candidatas.push(...deRed.filter((m): m is typeof m & { huella_dhash: string } => m.vistas >= corte && m.vistas > 0 && !!m.huella_dhash));
   }
   const manuales = (db.prepare("SELECT huella_dhash FROM ganador WHERE marca_id = ? AND motivo = 'manual' AND eliminado_en IS NULL").all(marca_id) as { huella_dhash: string }[]).map((g) => g.huella_dhash);
   const ganadores = agruparGanadores({
@@ -268,8 +274,8 @@ export function calcularGanadores(
 }
 
 /** El aviso (regla 32: en español y en inglés) cuando no hay bastantes publicaciones para el P80; null si las hay. */
-export function avisoGanadores(p80: number | null, medidas: number): { aviso: string | null; aviso_en: string | null } {
-  if (p80 !== null) return { aviso: null, aviso_en: null };
+export function avisoGanadores(p80: Record<string, number>, medidas: number): { aviso: string | null; aviso_en: string | null } {
+  if (Object.keys(p80).length > 0) return { aviso: null, aviso_en: null };
   return {
     aviso: `Hacen falta al menos ${MINIMO_PARA_P80} publicaciones con ${HORAS_MINIMAS_GANADOR} horas y métricas para calcular el 20 % mejor (hay ${medidas}).`,
     aviso_en: `At least ${MINIMO_PARA_P80} posts that are ${HORAS_MINIMAS_GANADOR} hours old and have metrics are needed to work out the top 20% (there are ${medidas}).`,

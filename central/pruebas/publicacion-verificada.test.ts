@@ -3,7 +3,7 @@
 // un clipper no cambia el zernio_cuenta_id de su cuenta.
 // Ejecutar con candado: bash central/scripts/candado.sh bash -c "cd central && supabase db reset && npx vitest run pruebas/publicacion-verificada.test.ts"
 import { afterAll, describe, expect, it } from 'vitest';
-import { clienteServicio, entrarComo, HUGO } from './ayuda.ts';
+import { clienteServicio, CRIS, entrarComo, HUGO } from './ayuda.ts';
 
 const ID = {
   navarro: '00000000-0000-4000-a000-000000000003',
@@ -86,19 +86,72 @@ describe('S2-2 · «publicada» la pone el servicio', () => {
   });
 });
 
-describe('S2-2 · zernio_cuenta_id: el clipper lo pone si falta, no lo cambia', () => {
-  it('lucía lo rellena en su cuenta nueva, luego no lo cambia; el director sí', async () => {
+describe('S2-2 · zernio_cuenta_id: solo lo pone dirección (20261225000100)', () => {
+  it('lucía (clipper) no lo rellena en su cuenta vacía ni lo cambia; el resto de su cuenta, sí; el director, sí', async () => {
     const id = nuevoId('01JCUEV');
     expect((await clienteServicio().from('cuenta_social').insert({ id, cliente_id: HUGO, red: 'instagram', usuario: `v${id}`, clipper_id: ID.lucia })).error).toBeNull();
     creados.push({ tabla: 'cuenta_social', id });
     const lucia = await entrarComo('lucia@prueba.local');
-    expect((await lucia.from('cuenta_social').update({ zernio_cuenta_id: 'zc-1' }).eq('id', id)).error).toBeNull();
-    expect((await lucia.from('cuenta_social').update({ zernio_cuenta_id: 'zc-1', usuario: `w${id}` }).eq('id', id)).error).toBeNull();
     expect((await lucia.from('cuenta_social').update({ zernio_cuenta_id: 'zc-personal' }).eq('id', id)).error?.code).toBe('42501');
+    expect((await lucia.from('cuenta_social').update({ usuario: `w${id}` }).eq('id', id)).error).toBeNull();
     const navarro = await entrarComo('navarro@prueba.local');
     expect((await navarro.from('cuenta_social').update({ zernio_cuenta_id: 'zc-2' }).eq('id', id)).error).toBeNull();
+    expect((await lucia.from('cuenta_social').update({ zernio_cuenta_id: 'zc-personal' }).eq('id', id)).error?.code).toBe('42501');
+    // Guardar la misma fila con el mismo id (un upsert de la app) no es cambiarlo.
+    expect((await lucia.from('cuenta_social').update({ zernio_cuenta_id: 'zc-2', usuario: `x${id}` }).eq('id', id)).error).toBeNull();
     const { data } = await clienteServicio().from('cuenta_social').select('zernio_cuenta_id').eq('id', id).single();
     expect(data!.zernio_cuenta_id).toBe('zc-2');
+  });
+
+  it('lucía no crea una cuenta suya con id de Zernio; sin él, sí; el director crea una con id para ella', async () => {
+    const lucia = await entrarComo('lucia@prueba.local');
+    const con = nuevoId('01JCUEW');
+    expect((await lucia.from('cuenta_social').insert({ id: con, cliente_id: HUGO, red: 'instagram', usuario: `c${con}`, clipper_id: ID.lucia, zernio_cuenta_id: 'zc-personal' })).error?.code).toBe('42501');
+    const sin = nuevoId('01JCUEX');
+    expect((await lucia.from('cuenta_social').insert({ id: sin, cliente_id: HUGO, red: 'instagram', usuario: `s${sin}`, clipper_id: ID.lucia })).error).toBeNull();
+    creados.push({ tabla: 'cuenta_social', id: sin });
+    const dir = nuevoId('01JCUEY');
+    expect((await (await entrarComo('navarro@prueba.local')).from('cuenta_social').insert({ id: dir, cliente_id: HUGO, red: 'instagram', usuario: `d${dir}`, clipper_id: ID.lucia, zernio_cuenta_id: 'zc-de-dir' })).error).toBeNull();
+    creados.push({ tabla: 'cuenta_social', id: dir });
+  });
+});
+
+describe('S2-2 · la cuenta del clipper no cambia de cliente ni de red (20261227000200)', () => {
+  it('lucía, clipper en Hugo y en Cris, no mueve su cuenta con id de Zernio a Cris ni le cambia la red; usuario y ubicación, sí; el director cambia la red', async () => {
+    const sb = clienteServicio();
+    const memb = nuevoId('01JMEMV');
+    expect((await sb.from('membresia').insert({ id: memb, persona_id: ID.lucia, cliente_id: CRIS, rol: 'clipper' })).error).toBeNull();
+    creados.push({ tabla: 'membresia', id: memb });
+    const id = nuevoId('01JCUEZ');
+    expect((await sb.from('cuenta_social').insert({ id, cliente_id: HUGO, red: 'instagram', usuario: `m${id}`, clipper_id: ID.lucia, zernio_cuenta_id: 'zc-hugo' })).error).toBeNull();
+    creados.push({ tabla: 'cuenta_social', id });
+    const lucia = await entrarComo('lucia@prueba.local');
+    expect((await lucia.from('cuenta_social').update({ cliente_id: CRIS, red: 'tiktok' }).eq('id', id)).error?.code).toBe('42501');
+    expect((await lucia.from('cuenta_social').update({ cliente_id: CRIS }).eq('id', id)).error?.code).toBe('42501');
+    expect((await lucia.from('cuenta_social').update({ red: 'tiktok' }).eq('id', id)).error?.code).toBe('42501');
+    const fila = async () => (await sb.from('cuenta_social').select('cliente_id, red, usuario, ubicacion').eq('id', id).single()).data!;
+    expect(await fila()).toMatchObject({ cliente_id: HUGO, red: 'instagram' });
+    // Guardar la fila con el mismo cliente y la misma red (un upsert de la app) no es cambiarlos.
+    const ubicacion = { ciudad: 'Madrid', pais: 'ES' };
+    expect((await lucia.from('cuenta_social').update({ cliente_id: HUGO, red: 'instagram', usuario: `n${id}`, ubicacion }).eq('id', id)).error).toBeNull();
+    expect(await fila()).toMatchObject({ cliente_id: HUGO, red: 'instagram', usuario: `n${id}`, ubicacion });
+    const navarro = await entrarComo('navarro@prueba.local');
+    expect((await navarro.from('cuenta_social').update({ red: 'tiktok' }).eq('id', id)).error).toBeNull();
+    expect((await fila()).red).toBe('tiktok');
+  });
+
+  it('lucía, clipper en Hugo y directora en Cris, tampoco mueve su cuenta de Hugo a Cris', async () => {
+    const sb = clienteServicio();
+    // La membresía en Cris puede venir de la prueba anterior (una por persona y cliente): se pasa a director.
+    const m = await sb.from('membresia').upsert({ id: nuevoId('01JMEMW'), persona_id: ID.lucia, cliente_id: CRIS, rol: 'director' }, { onConflict: 'persona_id,cliente_id' }).select('id').single();
+    expect(m.error).toBeNull();
+    creados.push({ tabla: 'membresia', id: m.data!.id });
+    const id = nuevoId('01JCUEM');
+    expect((await sb.from('cuenta_social').insert({ id, cliente_id: HUGO, red: 'instagram', usuario: `x${id}`, clipper_id: ID.lucia, zernio_cuenta_id: 'zc-hugo-2' })).error).toBeNull();
+    creados.push({ tabla: 'cuenta_social', id });
+    const lucia = await entrarComo('lucia@prueba.local');
+    expect((await lucia.from('cuenta_social').update({ cliente_id: CRIS }).eq('id', id)).error?.code).toBe('42501');
+    expect((await sb.from('cuenta_social').select('cliente_id').eq('id', id).single()).data!.cliente_id).toBe(HUGO);
   });
 });
 

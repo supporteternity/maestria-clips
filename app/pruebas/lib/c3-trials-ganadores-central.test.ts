@@ -47,7 +47,7 @@ beforeEach(() => {
           id, persona_id: MATEO.id, huella_dhash: huella, estado: "publicada", publicada_en: hace(72), vistas, elegible: true, ganadora_p80: gana, pegando: false,
         });
         return {
-          data: { p80: 5000, medidas: 5, minimo: 5, horas: 48, umbral_pegando: 10000, publicaciones: [pub(TRIAL_GANA, H_GANA, 8000, true), pub(TRIAL_NO, H_NO, 100, false)], manuales: [] },
+          data: { p80: { instagram: 5000 }, medidas: { instagram: 5 }, minimo: 5, horas: 48, umbral_pegando: 10000, publicaciones: [pub(TRIAL_GANA, H_GANA, 8000, true), pub(TRIAL_NO, H_NO, 100, false)], manuales: [] },
           error: null,
         };
       },

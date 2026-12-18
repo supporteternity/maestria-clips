@@ -1,7 +1,7 @@
 """Puntuación de los momentos de un vídeo largo (adaptado de lib/clips/score.ts de Content-Dashboard-2, proyecto del dueño de Maestria Clips).
 
-Solo la parte de reglas medibles: sin IA y sin ranking de ganchos de la persona (eso lo puede
-añadir la app después). La puntuación es RELATIVA dentro del vídeo: compara sus tramos entre sí.
+Solo la parte de reglas medibles, sin IA. Con los ganchos medidos de la marca (tanda 3 §15: opciones.ganchos_medidos,
+6 mejores y 4 peores a 24 h) la parte «gancho» sube o baja según cómo le fue a cada tipo de gancho (notas_por_tipo). La puntuación es RELATIVA dentro del vídeo: compara sus tramos entre sí.
 
 Palabras: [{"texto", "inicio", "fin"}] como las escribe el motor transcribir.
 """
@@ -143,7 +143,24 @@ def analizar(palabras: list[dict], desde: int, hasta: int) -> dict:
     }
 
 
-def partes(f: dict, stats: dict) -> dict:
+def notas_por_tipo(medidos: dict | None) -> dict[str, float]:
+    """Nota de -1 a 1 por tipo de gancho: (mejores de ese tipo / mejores) - (peores de ese tipo / peores). Los tipos
+    salen de tipo_gancho (el de este motor), así no depende del vocabulario de la app. «otro» no lleva nota."""
+    if not medidos:
+        return {}
+    mejores, peores = medidos.get("mejores") or [], medidos.get("peores") or []
+    if not mejores:
+        return {}
+    notas: dict[str, float] = {}
+    for lista, signo in ((mejores, 1), (peores, -1)):
+        for g in lista:
+            t = tipo_gancho(g)
+            if t != "otro":
+                notas[t] = notas.get(t, 0.0) + signo / len(lista)
+    return notas
+
+
+def partes(f: dict, stats: dict, notas: dict[str, float] | None = None) -> dict:
     lo, hi = CLIP_IDEAL
     d = f["segundos"]
     if lo <= d <= hi:
@@ -168,6 +185,7 @@ def partes(f: dict, stats: dict) -> dict:
         gancho -= 0.35
     if f["gancho_s"] > 14:
         gancho -= 0.15
+    gancho = _c01(gancho) * (1 + 0.5 * (notas or {}).get(f["tipo_gancho"], 0.0))
     return {
         "hook": _r2(_c01(gancho)),
         "duration": _r2(_c01(duracion)),
@@ -194,7 +212,8 @@ def cuantos_clips(duracion_s: float) -> int:
     return min(20, 10 + int((minutos - 20) // 10))
 
 
-def candidatos(palabras: list[dict], limite: int = 24, minimo: float = CLIP_MIN_S, maximo: float = CLIP_MAX_S) -> list[dict]:
+def candidatos(palabras: list[dict], limite: int = 24, minimo: float = CLIP_MIN_S, maximo: float = CLIP_MAX_S,
+               notas: dict[str, float] | None = None) -> list[dict]:
     """Tramos que empiezan y terminan en límite de frase, los mejores sin pisarse, en orden de aparición."""
     if len(palabras) < 10:
         return []
@@ -209,7 +228,7 @@ def candidatos(palabras: list[dict], limite: int = 24, minimo: float = CLIP_MIN_
             if seg < minimo:
                 continue
             f = analizar(palabras, a["desde"], b["hasta"])
-            pt = partes(f, stats)
+            pt = partes(f, stats, notas)
             todos.append({"desde": a["desde"], "hasta": b["hasta"], "inicio": a["inicio"], "fin": b["fin"],
                           "regla": puntuar(pt), "rasgos": f, "partes": pt})
     todos.sort(key=lambda c: (-c["regla"], c["inicio"]))

@@ -128,8 +128,10 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F3a · cuentas multi-red contra el centr
   });
 
   it("mateo publica (Zernio simulado) en su cuenta bajada y la publicación llega al central sin 23503", async () => {
-    // La cuenta de la semilla no tiene id de Zernio: mateo lo pone (en el central) y baja.
-    await cambiarCuentaCentral(db, mateo.token, HUGO, CUENTA_MATEO, { zernio_cuenta_id: "66b2e19d8c3f5a7e9d0b1c2d" }, { rol: "clipper" });
+    // La cuenta de la semilla no tiene id de Zernio: mateo no puede ponerlo (S2-2, 20261225000100); lo pone la
+    // coordinadora (admin de clippers) y baja.
+    await expect(cambiarCuentaCentral(db, mateo.token, HUGO, CUENTA_MATEO, { zernio_cuenta_id: "66b2e19d8c3f5a7e9d0b1c2d" }, { rol: "clipper" })).rejects.toMatchObject({ codigo: "sin_permiso" });
+    await cambiarCuentaCentral(db, tokenCoord, HUGO, CUENTA_MATEO, { zernio_cuenta_id: "66b2e19d8c3f5a7e9d0b1c2d" }, { rol: "admin_clippers" });
     expect(db.prepare("SELECT sincronizada_en IS NOT NULL AS bajada FROM cuenta_social WHERE id = ?").get(CUENTA_MATEO)).toEqual({ bajada: 1 });
     const { version } = crearVersion(db, datos, { marca_id: HUGO, persona_id: MATEO.id });
     const p = await previa.POST(peticion("POST", "/api/publicaciones/vista-previa", { cookie: mateo.cookie, cuerpo: { version_id: version, cuenta_social_id: CUENTA_MATEO, tipo: "trial" } }));

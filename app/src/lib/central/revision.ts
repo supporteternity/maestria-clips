@@ -8,6 +8,7 @@ import { esArchivoDeDrive } from "../drive";
 import { nuevoId } from "../ulid";
 import { puede } from "../permisos";
 import { crearClienteCentral } from "./cliente";
+import { sha256DeDrive } from "./encargos";
 import type { Rol } from "./tipos";
 
 type ErrorCentral = { message?: string; code?: string } | null;
@@ -228,20 +229,22 @@ export async function enviarARevision(
     }
   }
   // S1-1: con cuenta compartida, la huella de cada versión: la app del dueño compara con ella lo que baja de Drive.
+  // Auditoría 18-dic: obligatoria (el central también lo exige). Sin huella (menos de 8 s), a la cuenta propia.
   let huellas_version: Record<string, string> | null = null;
   if (enlaces_version) {
     const h = db.prepare("SELECT huella_dhash FROM version WHERE id = ? AND marca_id = ?");
     huellas_version = {};
     for (const v of ids) {
       const huella = (h.get(v, ctx.cliente_id) as { huella_dhash: string | null } | undefined)?.huella_dhash;
-      if (huella) huellas_version[v] = huella;
+      if (!huella) {
+        throw invalido("version_ids", "Una versión no tiene huella (dura menos de 8 s): no puede ir a la cuenta compartida de otro clipper. Publícala en tu cuenta.", "A version has no fingerprint (it's under 8 s): it can't go to another clipper's shared account. Publish it on your own account.", "sin_huella");
+      }
+      huellas_version[v] = huella;
     }
   }
   const id = nuevoId();
   const envio = { id, cliente_id: ctx.cliente_id, clipper_id: ctx.persona_id, cuenta_social_id: cuenta, version_ids: ids, enlace_drive: enlace, ...(enlaces_version ? { enlaces_version } : {}), tipo, estado: "pendiente", creado_en: new Date().toISOString() };
-  let r = await c.from("envio_revision").insert((huellas_version ? { ...envio, huellas_version } : envio) as typeof envio); // huellas_version: columna nueva del central (carril A), aún fuera de tipos-db
-  // Central sin la columna todavía (migración sin aplicar): se envía sin huellas, como antes.
-  if (huellas_version && (r.error?.code === "PGRST204" || r.error?.code === "42703")) r = await c.from("envio_revision").insert(envio);
+  const r = await c.from("envio_revision").insert((huellas_version ? { ...envio, huellas_version } : envio) as typeof envio); // huellas_version: columna nueva del central (carril A), aún fuera de tipos-db
   if (r.error) throw errorDeCentral(r.error);
   return { id };
 }
@@ -258,7 +261,10 @@ export async function revisarEnvio(token: string, envio: string, accion: unknown
     return {};
   }
   if (accion === "aprobar") {
-    const r = await c.rpc("aprobar_envio", { envio });
+    const huellas = await huellasAlAprobar(c, envio);
+    const r = await c.rpc("aprobar_envio", huellas ? { envio, huellas } : { envio });
+    // 23514: la cuenta pasó a compartida de otro clipper entre la lectura y la RPC (faltan las huellas).
+    if (r.error?.code === "23514") throw new ErrorApiLocal("aprobar_de_nuevo", "La cuenta de este envío ha cambiado mientras lo aprobabas. No se ha aprobado nada: vuelve a intentarlo.", 409, { mensaje_en: "This submission's account changed while you were approving it. Nothing was approved: try again." });
     if (r.error) throw errorDeCentral(r.error);
     return { encargos: Array.isArray(r.data) ? r.data.length : 0 };
   }
@@ -272,6 +278,46 @@ export async function revisarEnvio(token: string, envio: string, accion: unknown
     return {};
   }
   throw invalido("accion", "La acción debe ser «cambios», «aprobar» o «check».", "The action must be «cambios», «aprobar» or «check».");
+}
+
+/**
+ * S1-1 (arreglos tanda 1): si el envío va a la cuenta compartida de otro clipper, quien aprueba fija lo aprobado: baja
+ * cada versión de su enlace de Drive (como hará la app del dueño de la cuenta) y saca el SHA-256 de los bytes. null si
+ * no hace falta (cuenta propia) o si este JWT no ve el envío (el central decide: 42501 o P0002). Si una bajada falla, 502
+ * y no se aprueba nada.
+ */
+async function huellasAlAprobar(c: ReturnType<typeof crearClienteCentral>, envio: string): Promise<Record<string, string> | null> {
+  const e = await c.from("envio_revision").select("cliente_id, clipper_id, cuenta_social_id, version_ids, enlace_drive, enlaces_version").eq("id", envio).maybeSingle();
+  if (e.error) throw errorDeCentral(e.error);
+  const fila = e.data as { cliente_id: string; clipper_id: string; cuenta_social_id: string; version_ids: string[]; enlace_drive: string; enlaces_version: Record<string, unknown> | null } | null;
+  if (!fila) return null;
+  const k = await c.from("cuenta_social").select("id, red, usuario, clipper_id, compartida").eq("id", fila.cuenta_social_id).maybeSingle();
+  if (k.error) throw errorDeCentral(k.error);
+  if (!k.data || !esCompartidaDeOtro(k.data as FilaCuenta, fila.clipper_id)) return null;
+  // Antes de bajar vídeos (hasta 5 GB cada uno): quien no revisa (el propio clipper lee su envío) se queda en el 403.
+  const p = await c.rpc("puede_revisar", { cliente: fila.cliente_id });
+  if (p.error) throw errorDeCentral(p.error);
+  if (p.data !== true) throw sinPermiso();
+  const huellas: Record<string, string> = {};
+  for (const v of fila.version_ids) {
+    const enlace = typeof fila.enlaces_version?.[v] === "string" ? (fila.enlaces_version[v] as string) : fila.enlace_drive;
+    try {
+      if (!esArchivoDeDrive(enlace)) throw new Error("no es el enlace de un archivo de Drive");
+      huellas[v] = await sha256DeDrive(enlace, fila.cliente_id);
+    } catch (err) {
+      const motivo = (err as Error)?.message || String(err);
+      throw new ErrorApiLocal("drive_bajada_fallida", `No pude bajar de Drive la versión ${v} para fijar lo que se aprueba (${motivo}). No se ha aprobado nada: comprueba que el enlace es de un archivo público y vuelve a intentarlo.`, 502, {
+        mensaje_en: `I couldn't download version ${v} from Drive to fix what is being approved (${motivo}). Nothing was approved: check that the link is to a public file and try again.`,
+      });
+    }
+  }
+  return huellas;
+}
+
+/** «Quitar el check» (auditoría 18-dic): el clipper vuelve a «en prueba» en ese cliente. Decide el central. */
+export async function quitarCheck(token: string, persona: string, cliente: string): Promise<void> {
+  const r = await crearClienteCentral(token).rpc("quitar_check", { persona, cliente });
+  if (r.error) throw errorDeCentral(r.error);
 }
 
 /** Brutos que el equipo del cliente ha compartido por enlace (Drive o YouTube), del más nuevo al más antiguo. */
