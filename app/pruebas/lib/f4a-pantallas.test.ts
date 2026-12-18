@@ -110,6 +110,26 @@ describe("enviar a revisión", () => {
     expect(cuerpoEnvio({ cuenta: "K1", versiones: [], tipo: "trial", enlace: "" })).toBeNull();
   });
 
+  it("cuerpoEnvio: con la cuenta compartida de otro manda enlaces_version de las versiones marcadas (recortados); si falta uno, null", () => {
+    const enlaces = { a: " https://drive.google.com/file/d/a/view ", b: "https://drive.google.com/file/d/b/view", c: "https://drive.google.com/file/d/c/view" };
+    expect(cuerpoEnvio({ cuenta: "K2", versiones: ["a", "b"], tipo: "trial", enlace: "", porVersion: true, enlaces })).toEqual({
+      cuenta_social_id: "K2", version_ids: ["a", "b"], tipo: "trial", enlaces_version: { a: "https://drive.google.com/file/d/a/view", b: "https://drive.google.com/file/d/b/view" },
+    });
+    expect(cuerpoEnvio({ cuenta: "K2", versiones: ["a", "b"], tipo: "trial", enlace: "", porVersion: true, enlaces: { a: "https://drive.google.com/file/d/a/view", b: " " } })).toBeNull();
+    // Con otra cuenta no se mandan aunque estén escritos.
+    expect(cuerpoEnvio({ cuenta: "K1", versiones: ["a"], tipo: "trial", enlace: "", porVersion: false, enlaces })).toEqual({ cuenta_social_id: "K1", version_ids: ["a"], tipo: "trial" });
+  });
+
+  it("FormEnvio con la cuenta compartida de otro clipper elegida explica que hace falta el enlace de cada archivo", () => {
+    const html = renderToStaticMarkup(createElement(FormEnvio, { clips: [{ id: "C1", titulo: "«Hola»" }], cuentas: [{ id: "K2", red: "instagram", usuario: "hugo.compartida", compartida_de_otro: true }], carpetaDrive: null, alCerrar: nada, alEnviado: nada }));
+    expect(html).toContain(es["v2.f4a.enlaces_version_ayuda"]);
+  });
+
+  it("FormEnvio con una cuenta propia no pide enlaces por versión", () => {
+    const html = renderToStaticMarkup(createElement(FormEnvio, { clips: [{ id: "C1", titulo: "«Hola»" }], cuentas: [{ id: "K1", red: "instagram", usuario: "hugo.ai.clips2", compartida_de_otro: false }], carpetaDrive: null, alCerrar: nada, alEnviado: nada }));
+    expect(html).not.toContain(es["v2.f4a.enlaces_version_ayuda"]);
+  });
+
   it("FormEnvio sin cuentas avisa de que hay que pedir una", () => {
     const html = renderToStaticMarkup(createElement(FormEnvio, { clips: [{ id: "C1", titulo: "«Hola»" }], cuentas: [], carpetaDrive: null, alCerrar: nada, alEnviado: nada }));
     expect(html).toContain(es["v2.f4a.sin_cuentas"]);
@@ -117,7 +137,7 @@ describe("enviar a revisión", () => {
   });
 
   it("FormEnvio con cuentas ofrece la cuenta, el modo y el enlace de Drive", () => {
-    const html = renderToStaticMarkup(createElement(FormEnvio, { clips: [{ id: "C1", titulo: "«Hola»" }], cuentas: [{ id: "K1", red: "instagram", usuario: "hugo.ai.clips2" }], carpetaDrive: "https://drive.google.com/mia", alCerrar: nada, alEnviado: nada }));
+    const html = renderToStaticMarkup(createElement(FormEnvio, { clips: [{ id: "C1", titulo: "«Hola»" }], cuentas: [{ id: "K1", red: "instagram", usuario: "hugo.ai.clips2", compartida_de_otro: false }], carpetaDrive: "https://drive.google.com/mia", alCerrar: nada, alEnviado: nada }));
     expect(html).toContain("@hugo.ai.clips2");
     expect(html).toContain(es["v2.f4a.modo_trial"]);
     expect(html).toContain(es["v2.f4a.enlace"]);

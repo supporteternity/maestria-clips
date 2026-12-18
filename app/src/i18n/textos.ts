@@ -22,6 +22,7 @@ import { es as es_e1, en as en_e1 } from "./v2/e1";
 import { es as es_e4, en as en_e4 } from "./v2/e4";
 import { es as es_e2, en as en_e2 } from "./v2/e2";
 import { es as es_e3, en as en_e3 } from "./v2/e3";
+import { es as es_gan, en as en_gan } from "./v2/ganchos";
 export type IdiomaInterfaz = "es" | "en";
 
 const es = {
@@ -1025,6 +1026,7 @@ const es = {
   "a5.act.estilo_validar": "Validar un estilo",
   "a5.act.estructura_crear": "Sacar la estructura de un vídeo",
   "a5.act.gancho_listar": "Ver los tipos de gancho",
+  "a5.act.gancho_aprenden": "Ver los ganchos que aprenden",
   "a5.act.gancho_etiquetar": "Etiquetar ganchos con Claude",
   "a5.act.estructura_listar": "Ver las estructuras",
   "a5.act.ganador_listar": "Ver los ganadores",
@@ -1343,6 +1345,7 @@ const es = {
   "trab_err.frame_ilegible": "No se pudo leer la foto. Prueba con otra (JPG o PNG).",
   "trab_err.tramos_invalidos": "Los tramos de las versiones no son válidos: tienen que ir seguidos desde el segundo 0 y quedar dentro del clip.",
   "trab_err.ganchos_invalidos": "Los ganchos no son válidos: hace falta uno distinto para cada formato y ninguno puede ser demasiado largo.",
+  "trab_err.aspecto_invalido": "El aspecto del gancho no es válido: tiene que ser Maestria o Classic.",
   "trab_err.codex_sin_imagenes": "Codex no hizo ninguna imagen: tu cuenta de Codex no tiene el generador de imágenes. Revisa que tu plan de ChatGPT lo incluya y vuelve a entrar con «codex logout» y «codex login» en la Terminal.",
   "trab_err.codex_ocupado": "Codex ya está haciendo otro carrusel: hace uno a la vez. Espera a que termine y vuelve a lanzarlo.",
   "trab_err.codex_sin_cupo": "Se acabó el cupo de imágenes de Codex de las últimas 24 horas. Sube el tope en el kit de marca o espera.",
@@ -1875,6 +1878,7 @@ const es = {
   ...es_e4,
   ...es_e2,
   ...es_e3,
+  ...es_gan,
 };
 
 type Claves = keyof typeof es;
@@ -2877,6 +2881,7 @@ const en: Record<Claves, string> = {
   "a5.act.estilo_validar": "Validate a style",
   "a5.act.estructura_crear": "Extract a video's structure",
   "a5.act.gancho_listar": "View hook types",
+  "a5.act.gancho_aprenden": "View the hooks that learn",
   "a5.act.gancho_etiquetar": "Label hooks with Claude",
   "a5.act.estructura_listar": "View structures",
   "a5.act.ganador_listar": "View winners",
@@ -3194,6 +3199,7 @@ const en: Record<Claves, string> = {
   "trab_err.frame_ilegible": "The photo could not be read. Try another one (JPG or PNG).",
   "trab_err.tramos_invalidos": "The version stretches are not valid: they must run back to back from second 0 and stay inside the clip.",
   "trab_err.ganchos_invalidos": "The hooks are not valid: each format needs a different one and none can be too long.",
+  "trab_err.aspecto_invalido": "The hook style is not valid: it must be Maestria or Classic.",
   "trab_err.codex_sin_imagenes": "Codex made no images: your Codex account doesn't have the image generator. Check that your ChatGPT plan includes it and sign in again with \"codex logout\" and \"codex login\" in Terminal.",
   "trab_err.codex_ocupado": "Codex is already making another carousel: it does one at a time. Wait until it finishes and run it again.",
   "trab_err.codex_sin_cupo": "Codex's image quota for the last 24 hours is used up. Raise the limit in the brand kit or wait.",
@@ -3725,6 +3731,7 @@ const en: Record<Claves, string> = {
   ...en_e4,
   ...en_e2,
   ...en_e3,
+  ...en_gan,
 };
 
 export type ClaveTexto = Claves;

@@ -35,7 +35,7 @@ export function filaPublicacion(db: Database.Database, id: string): Record<strin
   const p = db
     .prepare(
       `SELECT p.id, p.marca_id, p.persona_id, p.version_id, p.carrusel_id, p.cuenta_social_id, p.tipo, p.estado, p.zernio_post_id, p.publicada_en, p.eliminado_en,
-              v.huella_dhash, v.clip_id
+              v.huella_dhash, v.clip_id, v.gancho_pantalla, v.gancho_origen, v.gancho_tipo
          FROM publicacion p LEFT JOIN version v ON v.id = p.version_id WHERE p.id = ?`,
     )
     .get(id) as Record<string, string | null> | undefined;
@@ -52,6 +52,9 @@ export function filaPublicacion(db: Database.Database, id: string): Record<strin
     zernio_post_id: p.zernio_post_id,
     publicada_en: p.publicada_en,
     eliminado_en: p.eliminado_en,
+    // Decisión 3.6 (central 20261223000100): el gancho quemado, para aprender del cliente entero. Sin gancho, la fila de
+    // siempre (también contra un central sin esa migración).
+    ...(p.gancho_pantalla ? { gancho: p.gancho_pantalla, gancho_origen: p.gancho_origen, gancho_tipo: p.gancho_tipo } : {}),
   };
 }
 
@@ -90,6 +93,28 @@ export function alQuedarFallida(db: Database.Database, id: string, antes: { esta
   const fila = filaPublicacion(db, id);
   if (!fila || fila.estado !== "fallida") return;
   encolarCentral(db, "publicacion", fila);
+}
+
+/**
+ * Decisión 3.6: el trabajo «ganchos» acaba de etiquetar el gancho quemado de una versión. Sus publicaciones que ya
+ * subieron (publicadas, o programadas con hora) vuelven a la bandeja con su gancho_tipo: el central lo deja rellenar si
+ * iba vacío (publicacion_proteger, 20261223000100) y así aprende el tipo de los ganchos del cliente entero. Sin gancho
+ * quemado no hace nada: la fila sería la de siempre.
+ */
+export function alEtiquetarGancho(db: Database.Database, version_id: string): void {
+  if (!hayCentral()) return;
+  const pubs = db
+    .prepare(
+      `SELECT p.id FROM publicacion p JOIN version v ON v.id = p.version_id
+        WHERE p.version_id = ? AND v.gancho_pantalla IS NOT NULL
+          AND (p.estado = 'publicada' OR (p.estado = 'pendiente' AND p.publicada_en IS NOT NULL))
+        ORDER BY p.id`,
+    )
+    .all(version_id) as { id: string }[];
+  for (const { id } of pubs) {
+    const fila = filaPublicacion(db, id);
+    if (fila) encolarCentral(db, "publicacion", fila);
+  }
 }
 
 /** Una pasada de versiones de un clip ha terminado: evento «editado» con el id del trabajo (uno por pasada). */

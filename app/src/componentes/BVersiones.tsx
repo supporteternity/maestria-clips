@@ -18,6 +18,7 @@ import { ConfirmarMontaje, PPaginas } from "./PPaginas";
 import { contradicciones, cuerpoEditar, type EleccionHuecos, type PaginaVista } from "@/lib/paginas-ui";
 import type { Carga } from "./useCarga";
 import { useIdioma } from "./Idioma";
+import { AvisoGanchosVersiones } from "./AjGanchos";
 import { useCarga } from "./useCarga";
 import { ArrowLeft, Film, Palette, Sparkles } from "lucide-react";
 import { estilosParaEditar, idsDelMenu, claveErrorEditar, clipDeEdicion, type EstiloLista } from "@/lib/edicion-ui";
@@ -44,7 +45,7 @@ import {
 } from "@/lib/galeria-vista";
 
 interface ClipLista { id: string; inicio_s: number; fin_s: number; puntuacion: number | null; bruto_id: string; creado_en?: string; estado?: string }
-interface VersionLeida extends VersionClip { gancho?: string | null; descripcion?: string | null }
+interface VersionLeida extends VersionClip { gancho?: string | null; descripcion?: string | null; gancho_pantalla?: string | null; gancho_origen?: string | null }
 const FORMATOS_CONOCIDOS = ["base", "vertical_completo", "franjas_titulo", "titulo_subrayado", "titulo_desaparece"];
 
 /** Todos los clips de la marca en una sola petición (GET /api/clips, regla 42). */
@@ -339,7 +340,13 @@ export function BVersiones() {
   }
 
   const delTrabajo = fin?.estado === "hecho" && trabajo ? versionesDeResultado(fin.resultado) : [];
-  const versiones = unirVersiones(guardadas, delTrabajo).map((v, i) => ({ ...v, gancho: guardadas[i]?.gancho ?? null, descripcion: guardadas[i]?.descripcion ?? null }));
+  const versiones = unirVersiones(guardadas, delTrabajo).map((v, i) => ({
+    ...v,
+    gancho: guardadas[i]?.gancho ?? null,
+    descripcion: guardadas[i]?.descripcion ?? null,
+    gancho_pantalla: guardadas[i]?.gancho_pantalla ?? null,
+    gancho_origen: guardadas[i]?.gancho_origen ?? null,
+  }));
   const etiquetaFormato = (f: string) => (FORMATOS_CONOCIDOS.includes(f) ? t(`b.ver.formato_${f}` as "b.ver.formato_base") : f || "—");
 
   const hayClips = !carga.cargando && !carga.fallo && carga.datos.length > 0;
@@ -545,6 +552,8 @@ export function BVersiones() {
                         <Sparkles aria-hidden="true" />
                         {enviando ? t("b.ver.creando") : t("b.ver.crear")}
                       </button>
+                      {/* Decisión 3.6: con «Ganchos que aprenden» encendido, qué hará Claude y cuántas llamadas quedan hoy. */}
+                      <AvisoGanchosVersiones />
                       {sinTitulo && (
                         <ConfirmarSinTitulo
                           alSeguir={() => void crearVersiones()}

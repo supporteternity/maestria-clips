@@ -16,6 +16,8 @@ import { buscarPaginas } from "./paginas";
 import { analizarReel, type EntradaEnlace } from "./estilo-enlace";
 import { ejecutarTrabajoCarrusel, type EntradaCarrusel } from "./carruseles";
 import { etiquetarGanchos, type EntradaGanchos } from "./ganchos";
+import { prepararGanchosDelTrabajo } from "./ganchos-del-trabajo";
+import { ajustesGanchos } from "./ganchos-aprenden";
 
 /** Regla 38: por debajo de esto libre en la carpeta de datos, no se encola un trabajo pesado. */
 export const MINIMO_LIBRE_PESADO_BYTES = 2 * 1024 ** 3;
@@ -79,6 +81,9 @@ export function colaDeLaApp(db: Database.Database): Cola {
         const previo = tipo === "reelkit" && e.recortar ? e.recortar : null;
         let avisoGraficos: string | null = null;
         let avisoBroll: string | null = null;
+        let avisoGanchos: string | null = null;
+        let opciones = e.opciones;
+        let dominio = e.dominio ?? {};
         const r = await (async () => {
           let entradas = previo ? { ...e.entradas, video: await recortarTramo(ctx, previo, (p, paso) => ctx.avisar(p * PARTE_RECORTAR, paso)) } : e.entradas;
           // Diseño 2026-12-14 graficos-animados: con un estilo que trae `graficos`, Claude elige los del clip antes del render.
@@ -103,24 +108,36 @@ export function colaDeLaApp(db: Database.Database): Cola {
               if (g3.aviso) avisoGraficos = avisoGraficos ? `${avisoGraficos} ${g3.aviso}` : g3.aviso;
             }
           }
+          // Decisión 3.6 (Ganchos que aprenden): con el interruptor de la marca, Claude escribe los 5 ganchos antes del motor.
+          if (tipo === "versiones") {
+            const persona = db.prepare("SELECT persona_id FROM trabajo WHERE id = ?").get(ctx.trabajo_id) as { persona_id: string } | undefined;
+            if (persona) {
+              if (ajustesGanchos(db, ctx.marca_id).ganchos_ia) ctx.avisar(0, "escribiendo los ganchos");
+              const g = await prepararGanchosDelTrabajo(db, { marca_id: ctx.marca_id, persona_id: persona.persona_id }, { opciones: opciones ?? {}, dominio });
+              if (Array.isArray(g.opciones.ganchos)) opciones = g.opciones;
+              dominio = g.dominio;
+              avisoGanchos = g.aviso;
+            }
+          }
           return ejecutarMotor({
             motor: tipo,
             trabajo_id: ctx.trabajo_id,
             marca_id: ctx.marca_id,
             entradas,
-            opciones: e.opciones,
+            opciones,
             alProgreso: (ev) => ctx.avisar(previo ? PARTE_RECORTAR + ev.progreso * (1 - PARTE_RECORTAR) : ev.progreso, ev.paso),
           });
         })().catch((err) => {
-          alFallar(db, ctx, tipo, e.dominio ?? {});
+          alFallar(db, ctx, tipo, dominio);
           throw err;
         });
         const alFinal = gancho(tipo);
         if (alFinal) {
           const persona = db.prepare("SELECT persona_id FROM trabajo WHERE id = ?").get(ctx.trabajo_id) as { persona_id: string };
-          await alFinal(db, ctx, e.dominio ?? {}, r, persona);
+          await alFinal(db, ctx, dominio, r, persona);
         }
-        return { datos: r.datos, archivos: r.archivos, avisos: avisoGraficos || avisoBroll ? [...(r.avisos ?? []), ...([avisoGraficos, avisoBroll] as (string | null)[]).filter((x): x is string => !!x)] : r.avisos, tiempos_s: r.tiempos_s };
+        const extras = ([avisoGraficos, avisoBroll, avisoGanchos] as (string | null)[]).filter((x): x is string => !!x);
+        return { datos: r.datos, archivos: r.archivos, avisos: extras.length ? [...(r.avisos ?? []), ...extras] : r.avisos, tiempos_s: r.tiempos_s };
       });
     }
     // FR-043 (regla 46): páginas oficiales de un clip. No es un motor de vídeo: espera a Claude y a la red, no es pesado.

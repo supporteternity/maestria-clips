@@ -39,6 +39,10 @@ function rpcDoble(nombre: string, args: Record<string, unknown>) {
     if (por === "red") return { data: [fila("instagram", { vistas: 11000 }), fila("tiktok", { vistas: 5000 })], error: null };
     if (por === "clipper") return { data: [fila(MATEO.id, { nombre: "Mateo", vistas: 11000 })], error: null };
     if (por === "cuenta") return { data: [fila("CUENTA-M", { nombre: "hugo.clips.mateo", red: "instagram", vistas: 11000 })], error: null };
+    if (por === "cliente") {
+      if (!conPorCliente) return { data: null, error: { message: "Desglose desconocido: cliente", code: "22023" } };
+      return { data: [fila(ID_HUGO, { nombre: "Hugo · Digital Guidance", publicados: 2, vistas: 16000 }), fila("CLI-CRIS", { nombre: "Fernando Ortiz", vistas: 5000 })], error: null };
+    }
     return {
       data: [
         fila("PUB-1", { nombre: "hugo.clips.mateo", red: "instagram", tipo: "trial", publicada_en: new Date().toISOString(), vistas: 11000 }),
@@ -56,12 +60,15 @@ function rpcDoble(nombre: string, args: Record<string, unknown>) {
 }
 /** false: un central sin la migración de vistas_por_dia (la app vuelve a una metricas_por por día). */
 let conVistasPorDia = true;
+/** false: un central sin la migración 20261222000100 (metricas_por no admite por = 'cliente'). */
+let conPorCliente = true;
 
 beforeEach(() => {
   prepararApp();
   activarModoCentral();
   pedidas = [];
   conVistasPorDia = true;
+  conPorCliente = true;
   doble = new DobleCentral();
   doble.usuario(MATEO);
   doble.cliente(ID_HUGO, "Hugo · Digital Guidance");
@@ -223,6 +230,66 @@ describe("GET /api/central/panel · portada C1", () => {
     const rc = pedidas.find((p) => p.nombre === "resumen_clippers")!;
     expect(rc.args.cliente).toBe(ID_HUGO);
     expect(Date.parse(rc.args.hasta as string) - Date.parse(rc.args.desde as string)).toBeGreaterThanOrEqual(23 * HORA);
+  });
+});
+
+// Fase 9 del plan v2 (V2-FR-013): con «Todos los clientes», la vista agregada y el desglose «Por cliente».
+describe("GET /api/central/panel · Todos los clientes", () => {
+  const pedir = async (consulta: string) => {
+    const r = await sesion.POST(peticion("POST", "/api/sesion", { cuerpo: { email: MATEO.email, contrasena: MATEO.contrasena } }));
+    const cookie = cookieDe(r);
+    const p = await panel.GET(peticion("GET", `/api/central/panel${consulta}`, { cookie }));
+    return { r: p, d: (await p.json()) as Record<string, unknown> };
+  };
+  const porCliente = (d: Record<string, unknown>) => (d.por_cliente as { clave: string; nombre: string; vistas: number }[]).map((f) => [f.clave, f.nombre, f.vistas]);
+
+  it("el admin con ?cliente=todos: todo con cliente null, el desglose por cliente y sin «Clippers hoy»", async () => {
+    doble.membresia(MATEO.id, ID_HUGO, "admin");
+    const { r, d } = await pedir("?cliente=todos");
+    expect(r.status).toBe(200);
+    expect(d.todos).toBe(true);
+    expect(pedidas.every((p) => p.args.cliente === null)).toBe(true);
+    expect(pedidas.filter((p) => p.nombre === "metricas_por" && p.args.por === "cliente")).toHaveLength(1);
+    expect(porCliente(d)).toEqual([
+      [ID_HUGO, "Hugo · Digital Guidance", 16000],
+      ["CLI-CRIS", "Fernando Ortiz", 5000],
+    ]);
+    expect(d.clippers_hoy).toBeNull();
+  });
+
+  it("sin ?cliente=todos, el cliente activo y sin desglose por cliente (ni la llamada)", async () => {
+    doble.membresia(MATEO.id, ID_HUGO, "admin");
+    const { d } = await pedir("");
+    expect(d.todos).toBe(false);
+    expect(d.por_cliente).toEqual([]);
+    expect(pedidas.some((p) => p.args.por === "cliente")).toBe(false);
+  });
+
+  it("el director, el clipper y el usuario no tienen «Todos los clientes»: se queda el cliente activo", async () => {
+    for (const rol of ["director", "clipper", "usuario"] as const) {
+      doble.membresia(MATEO.id, ID_HUGO, rol);
+      pedidas = [];
+      const { d } = await pedir("?cliente=todos");
+      expect(d.todos, rol).toBe(false);
+      expect(pedidas.every((p) => p.args.cliente === ID_HUGO), rol).toBe(true);
+      expect(d.por_cliente, rol).toEqual([]);
+    }
+  });
+
+  it("con un central sin por = 'cliente', el panel sale igual, sin el desglose", async () => {
+    doble.membresia(MATEO.id, ID_HUGO, "admin");
+    conPorCliente = false;
+    const { r, d } = await pedir("?cliente=todos");
+    expect(r.status).toBe(200);
+    expect(d.por_cliente).toEqual([]);
+  });
+
+  it("con «Solo Trial Reels», el desglose por cliente cuenta solo los trials", async () => {
+    doble.membresia(MATEO.id, ID_HUGO, "admin");
+    doble.poner("publicacion", { id: "PUB-1", persona_id: MATEO.id, cliente_id: ID_HUGO });
+    doble.poner("publicacion", { id: "PUB-2", persona_id: "otra", cliente_id: "CLI-CRIS" });
+    const { d } = await pedir("?cliente=todos&trial=1");
+    expect(porCliente(d)).toEqual([[ID_HUGO, "Hugo · Digital Guidance", 11000]]);
   });
 });
 

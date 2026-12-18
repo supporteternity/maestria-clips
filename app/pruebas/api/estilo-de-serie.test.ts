@@ -7,7 +7,7 @@ import { prepararApp, peticion, cookieDe, params } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as estilos from "@/app/api/estilos/route";
 import * as estilo from "@/app/api/estilos/[id]/route";
-import { NOMBRE_DE_SERIE } from "@/lib/estilos";
+import { NOMBRE_DE_SERIE, ESTILOS_DE_SERIE } from "@/lib/estilos";
 import type Database from "better-sqlite3";
 
 const SPEC_DE_SERIE = path.resolve(__dirname, "../../../motores/reelkit/estilos/maestria/spec.json");
@@ -21,7 +21,10 @@ beforeEach(async () => {
   cookie = cookieDe(await sesion.POST(peticion("POST", "/api/sesion", { cuerpo: { email: "ana@ejemplo.com", contrasena: "contrasena-larga" } })));
 });
 
-const listar = async () => (await (await estilos.GET(peticion("GET", "/api/estilos", { cookie }))).json()).estilos as { id: string; nombre: string; estado: string; motor: string; huecos: string[]; tiene_muestra: boolean }[];
+const listarTodos = async () => (await (await estilos.GET(peticion("GET", "/api/estilos", { cookie }))).json()).estilos as { id: string; nombre: string; estado: string; motor: string; huecos: string[]; tiene_muestra: boolean }[];
+/** Sin los 5 estilos medidos que también vienen con la app (fase 5 del plan v2; los prueba estilos-medidos.test.ts). */
+const MEDIDOS = new Set(ESTILOS_DE_SERIE.filter((e) => e.nombre !== NOMBRE_DE_SERIE).map((e) => e.nombre));
+const listar = async () => (await listarTodos()).filter((e) => !MEDIDOS.has(e.nombre));
 
 describe("estilo de serie", () => {
   it("GET /api/estilos lo crea una vez, validado, con el spec de motores/reelkit/estilos/maestria", async () => {
@@ -32,7 +35,8 @@ describe("estilo de serie", () => {
     expect(fila.validado_en).toBeTruthy();
     expect(fs.readFileSync(path.join(datos, fila.carpeta, "spec.json"), "utf8")).toBe(fs.readFileSync(SPEC_DE_SERIE, "utf8"));
     expect(await listar()).toHaveLength(1);
-    expect((db.prepare("SELECT COUNT(*) n FROM estilo").get() as { n: number }).n).toBe(1);
+    expect((db.prepare("SELECT COUNT(*) n FROM estilo WHERE nombre = ?").get(NOMBRE_DE_SERIE) as { n: number }).n).toBe(1);
+    expect((db.prepare("SELECT COUNT(*) n FROM estilo").get() as { n: number }).n).toBe(ESTILOS_DE_SERIE.length);
   });
 
   it("si la persona lo borra, no vuelve", async () => {

@@ -35,6 +35,8 @@ export interface Panel {
   por_red: FilaDesglose[];
   por_clipper: FilaDesglose[];
   por_cuenta: FilaDesglose[];
+  /** Fase 9 (V2-FR-013): una fila por cliente, solo con «Todos los clientes»; si no, vacío. */
+  por_cliente: FilaDesglose[];
   pegando: FilaDesglose[];
   objetivos: { clips_hoy: number; trials_hoy: number; meta_clips_dia: number; meta_trials_dia: number };
 }
@@ -106,6 +108,24 @@ async function desglose(rpc: Rpc, cliente: string | null, desde: string, hasta: 
   return ((Array.isArray(d) ? d : []) as Record<string, unknown>[]).map(aFila);
 }
 
+/**
+ * Fase 9: lo ganado por cliente (metricas_por con por = 'cliente', migración 20261222000100). Un central sin esa
+ * migración contesta «Desglose desconocido» (22023): el panel sale igual, sin el desglose.
+ */
+async function desglosePorCliente(rpc: Rpc, desde: string, hasta: string): Promise<FilaDesglose[]> {
+  let r: { data: unknown; error: ({ message?: string; code?: string }) | null };
+  try {
+    r = await rpc("metricas_por", { cliente: null, desde, hasta, por: "cliente" });
+  } catch (e) {
+    throw falloCentral({ message: (e as Error).message });
+  }
+  if (r.error) {
+    if (r.error.code === "22023" && /desglose desconocido/i.test(r.error.message ?? "")) return [];
+    throw falloCentral(r.error);
+  }
+  return ((Array.isArray(r.data) ? r.data : []) as Record<string, unknown>[]).map(aFila);
+}
+
 async function ajustes(access: string): Promise<{ umbral_pegando: number; meta_clips_dia: number; meta_trials_dia: number }> {
   const r = await crearClienteCentral(access).from("ajuste_global").select("umbral_pegando, meta_clips_dia, meta_trials_dia").eq("id", "global").maybeSingle();
   if (r.error) throw falloCentral(r.error);
@@ -136,6 +156,8 @@ export interface OpcionesPanel {
   soloTrial?: boolean;
   /** Rol en el cliente activo: el usuario no ve «Clippers hoy». */
   rol?: string | null;
+  /** «Todos los clientes» (?cliente=todos): la ruta lo deja solo a superadmin y admin. */
+  todos?: boolean;
 }
 
 export interface Tramo {
@@ -167,6 +189,8 @@ export interface FilaClipperHoy {
 
 export interface PortadaPanel {
   periodo: Periodo;
+  /** Fase 9: los datos son de «Todos los clientes» (cliente null), con el desglose `por_cliente`. */
+  todos: boolean;
   solo_trial: boolean;
   /** Los KPIs del periodo anterior (para «+12 % vs ayer»); null con «todo». */
   kpis_antes: KpisPanel | null;
@@ -253,7 +277,7 @@ export function ventanasDe(periodo: Periodo, ahora: Date, desde?: string, hasta?
 export function opcionesDeConsulta(q: URLSearchParams): OpcionesPanel {
   const p = q.get("periodo") ?? "hoy";
   if (!(PERIODOS as readonly string[]).includes(p)) throw periodoInvalido(`Periodo desconocido: ${p}.`, `Unknown period: ${p}.`);
-  return { periodo: p as Periodo, desde: q.get("desde") ?? undefined, hasta: q.get("hasta") ?? undefined, soloTrial: q.get("trial") === "1" };
+  return { periodo: p as Periodo, desde: q.get("desde") ?? undefined, hasta: q.get("hasta") ?? undefined, soloTrial: q.get("trial") === "1", todos: q.get("cliente") === "todos" };
 }
 
 const esTrial = (f: FilaDesglose) => f.tipo === "trial";
@@ -276,12 +300,13 @@ function juntar(filas: FilaDesglose[], clave: (f: FilaDesglose) => string | null
   return [...m.values()].sort((a, b) => b.vistas - a.vistas || a.clave.localeCompare(b.clave));
 }
 
-/** De qué clipper es cada publicación (la RLS de `publicacion` decide qué se ve). */
-async function personasDe(access: string, ids: string[]): Promise<Map<string, string>> {
-  if (!ids.length) return new Map();
-  const r = await crearClienteCentral(access).from("publicacion").select("id, persona_id").in("id", ids);
+/** De qué clipper y de qué cliente es cada publicación (la RLS de `publicacion` decide qué se ve). */
+async function personasDe(access: string, ids: string[]): Promise<{ persona: Map<string, string>; cliente: Map<string, string> }> {
+  if (!ids.length) return { persona: new Map(), cliente: new Map() };
+  const r = await crearClienteCentral(access).from("publicacion").select("id, persona_id, cliente_id").in("id", ids);
   if (r.error) throw falloCentral(r.error);
-  return new Map(((r.data ?? []) as { id: string; persona_id: string }[]).map((x) => [x.id, String(x.persona_id)]));
+  const filas = (r.data ?? []) as { id: string; persona_id: string; cliente_id: string }[];
+  return { persona: new Map(filas.map((x) => [x.id, String(x.persona_id)])), cliente: new Map(filas.map((x) => [x.id, String(x.cliente_id)])) };
 }
 
 /** Los KPIs de métricas (vistas, likes, comentarios, compartidos y pegando) con solo los trials. */
@@ -375,7 +400,9 @@ export async function leerPanel(access: string, cliente: string | null, ahora: D
     const [ev, me] = await Promise.all([kpis(rpc, cliente, t.eventos.desde, t.eventos.hasta), kpis(rpc, cliente, t.metricas.desde, t.metricas.hasta)]);
     return { ...me, subidos: ev.subidos, editados: ev.editados };
   };
-  const [k, kAntes, kHoy, por_red, por_clipper, por_cuenta, pubs, pubsAntes, porDia, clippers30, pubs30, a, actualizado_en, hoyClippers] = await Promise.all([
+  // Fase 9: «Todos los clientes» pide el desglose por cliente (con un cliente elegido no hace falta).
+  const conPorCliente = cliente === null && !!opciones.todos;
+  const [k, kAntes, kHoy, por_red, por_clipper, por_cuenta, pubs, pubsAntes, porDia, clippers30, pubs30, a, actualizado_en, hoyClippers, por_cliente] = await Promise.all([
     conKpis(v),
     v.antes ? conKpis(v.antes) : Promise.resolve(null),
     kpis(rpc, cliente, hoy, ahora.toISOString()),
@@ -390,17 +417,19 @@ export async function leerPanel(access: string, cliente: string | null, ahora: D
     ajustes(access),
     ultimaLectura(access),
     cliente && opciones.rol !== "usuario" ? clippersHoy(rpc, cliente, ahora) : Promise.resolve(null),
+    conPorCliente ? desglosePorCliente(rpc, m.desde, m.hasta) : Promise.resolve([] as FilaDesglose[]),
   ]);
   const enHoy = (f: FilaDesglose) => !!f.publicada_en && Date.parse(f.publicada_en) >= Date.parse(hoy);
   // Los trials de hoy (objetivos) salen de las publicaciones de hoy, sea cual sea el periodo.
   const pubsHoy = periodo === "hoy" ? pubs : await desglose(rpc, cliente, hoy, ahora.toISOString(), "publicacion");
 
-  let datos = { kpis: k, kpis_antes: kAntes, por_red, por_clipper, por_cuenta, pegando: pegan(pubs, a.umbral_pegando), top: clippers30 };
+  let datos = { kpis: k, kpis_antes: kAntes, por_red, por_clipper, por_cuenta, por_cliente, pegando: pegan(pubs, a.umbral_pegando), top: clippers30 };
   if (soloTrial) {
     const trials = pubs.filter(esTrial);
     const trials30 = pubs30.filter(esTrial);
-    const personas = await personasDe(access, [...new Set([...trials, ...trials30].map((f) => f.clave))]);
+    const { persona: personas, cliente: clientes } = await personasDe(access, [...new Set([...trials, ...trials30].map((f) => f.clave))]);
     const nombres = new Map([...por_clipper, ...clippers30].map((f) => [f.clave, f.nombre]));
+    const nombresCliente = new Map(por_cliente.map((f) => [f.clave, f.nombre]));
     const porPersona = (filas: FilaDesglose[]) =>
       juntar(filas, (f) => personas.get(f.clave) ?? null, (f) => nombres.get(personas.get(f.clave) ?? "") ?? "—", () => null);
     datos = {
@@ -409,6 +438,7 @@ export async function leerPanel(access: string, cliente: string | null, ahora: D
       por_red: juntar(trials, (f) => f.red, (f) => f.red ?? "", (f) => f.red),
       por_clipper: porPersona(trials),
       por_cuenta: juntar(trials, (f) => `${f.red ?? ""}:${f.nombre}`, (f) => f.nombre, (f) => f.red),
+      por_cliente: conPorCliente ? juntar(trials, (f) => clientes.get(f.clave) ?? null, (f) => nombresCliente.get(clientes.get(f.clave) ?? "") ?? "—", () => null) : [],
       pegando: pegan(trials, a.umbral_pegando),
       top: porPersona(trials30),
     };
@@ -421,6 +451,7 @@ export async function leerPanel(access: string, cliente: string | null, ahora: D
     por_red: datos.por_red,
     por_clipper: datos.por_clipper,
     por_cuenta: datos.por_cuenta,
+    por_cliente: datos.por_cliente,
     pegando: datos.pegando,
     objetivos: {
       clips_hoy: kHoy.editados,
@@ -429,6 +460,7 @@ export async function leerPanel(access: string, cliente: string | null, ahora: D
       meta_trials_dia: a.meta_trials_dia,
     },
     periodo,
+    todos: conPorCliente,
     solo_trial: soloTrial,
     kpis_antes: datos.kpis_antes,
     vistas_dia: porDia,

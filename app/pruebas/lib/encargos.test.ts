@@ -206,6 +206,24 @@ describe("atenderEncargos · publicar una versión de otro equipo por Drive (3.2
     expect(enCentral(e2).estado).toBe("fallido");
     expect((enCentral(e2).resultado as { codigo: string }).codigo).toBe("drive_mismo_enlace");
   }, 60_000);
+
+  it("enlace por versión: 2 versiones con su propio enlace de archivo (escalonadas como aprobar_envio) → se publican las 2", async () => {
+    const otro = "https://drive.google.com/file/d/2ZyXwVuTsRqPoNmLkJiHgFe/view?usp=sharing";
+    const segunda = "01JVERSIONDEOTROCLIPPER002";
+    const luego = new Date(Date.now() + 40 * 60_000).toISOString();
+    const e1 = encargo("publicar", { version_id: VERSION, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: ARCHIVO, enviado_por: "otro-clipper" });
+    const e2 = encargo("publicar", { version_id: segunda, cuenta_social_id: cuenta, tipo: "feed", enlace_drive: otro, enviado_por: "otro-clipper", programada_para: luego });
+    await atenderEncargos(db, token);
+    await atenderEncargos(db, token);
+    for (const [id, version, url] of [[e1, VERSION, ARCHIVO], [e2, segunda, otro]] as const) {
+      const e = enCentral(id);
+      expect(e.estado, JSON.stringify(e.resultado)).toBe("hecho");
+      const r = e.resultado as { publicacion_id: string; traida_de_drive: { url: string } };
+      expect(r.traida_de_drive.url).toBe(url);
+      expect(db.prepare("SELECT version_id FROM publicacion WHERE id = ?").get(r.publicacion_id)).toEqual({ version_id: version });
+    }
+    expect(db.prepare("SELECT COUNT(*) AS n FROM trabajo WHERE tipo = 'descargar'").get()).toEqual({ n: 2 });
+  }, 60_000);
 });
 
 describe("horaLibreParaEncargo", () => {

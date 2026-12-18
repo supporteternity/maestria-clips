@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProveedorIdioma } from "@/componentes/Idioma";
-import { ClientesVista, SelectorClienteVista } from "@/componentes/EqClientes";
+import { ClientesVista, SelectorClienteVista, activoDelSelector } from "@/componentes/EqClientes";
 import { EquipoVista, haceCuanto } from "@/componentes/EqEquipo";
 import { traducir } from "@/i18n/textos";
 import { FormInvitar } from "@/componentes/EqInvitar";
@@ -75,6 +75,17 @@ describe("selector de cliente", () => {
       expect(html).not.toContain("Todos los clientes");
       expect(html).toContain("Hugo · Digital Guidance");
     }
+  });
+
+  it("en Inicio con «Todos los clientes» (fase 9) el selector lo marca; solo superadmin y admin, y solo en Inicio", () => {
+    expect(activoDelSelector("admin", "/", "?cliente=todos", HUGO)).toBe("todos");
+    expect(activoDelSelector("superadmin", "/", "?periodo=semana&cliente=todos", HUGO)).toBe("todos");
+    expect(activoDelSelector("admin", "/", "", HUGO)).toBe(HUGO);
+    expect(activoDelSelector("admin", "/clientes", "?cliente=todos", HUGO)).toBe(HUGO);
+    expect(activoDelSelector("director", "/", "?cliente=todos", HUGO)).toBe(HUGO);
+    expect(activoDelSelector("admin", null, "?cliente=todos", null)).toBe(null);
+    const html = pintar(createElement(SelectorClienteVista, { rol: "admin", clientes: mios, activo: "todos", alElegir: nada }));
+    expect(html).toMatch(/<option value="todos" selected="">Todos los clientes<\/option>/);
   });
 
   it("admin de clippers y usuario no tienen selector", () => {

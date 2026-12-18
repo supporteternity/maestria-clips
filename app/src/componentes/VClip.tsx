@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ArrowLeft, Palette, Send, ShieldCheck, Sparkles, Text, X } from "lucide-react";
 import { useIdioma } from "./Idioma";
+import type { ClaveTexto } from "@/i18n/textos";
 import { VMarco } from "./VTarjetaVideo";
 import { ChipEstado } from "./VGaleria";
 import { enlacePublicar } from "@/lib/publicar-ui";
@@ -146,6 +147,9 @@ export interface VersionV2 {
   limpio: boolean;
   gancho?: string | null;
   descripcion?: string | null;
+  /** Decisión 3.6: el gancho quemado en el vídeo y de dónde salió (null en las versiones de antes). */
+  gancho_pantalla?: string | null;
+  gancho_origen?: string | null;
 }
 
 /**
@@ -197,6 +201,13 @@ export function VVersiones({ clipId, versiones, etiquetaFormato }: { clipId: str
                 <b className="text-[13px]">{t("b.ver.version", { n: v.numero })}</b>
                 <span className="sub !text-[11.5px]">{t("v2.gancho_ig")}</span>
                 <span className="v2-gancho-v">{v.gancho ?? <span className="font-normal text-[var(--texto-3)]">{t("v2.sin_gancho")}</span>}</span>
+                {v.gancho_pantalla && (
+                  <>
+                    <span className="sub !text-[11.5px]">{t("v2.gan.en_video")}</span>
+                    <span className="text-[12px] [overflow-wrap:anywhere]">{v.gancho_pantalla}</span>
+                    {v.gancho_origen && <span className="chip gris self-start">{t(`v2.gan.origen_${v.gancho_origen}` as ClaveTexto)}</span>}
+                  </>
+                )}
                 {v.limpio ? (
                   <span className="chip ok self-start">
                     <ShieldCheck aria-hidden="true" className="!h-3.5 !w-3.5" />

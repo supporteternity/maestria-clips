@@ -6,11 +6,11 @@ import { ErrorApiLocal } from "../api";
 import { ahoraIso } from "../fechas";
 import { registrarActividad, registrarError } from "../registro";
 import { prepararPublicacion, exigirSeguidoresTrial, avisosLimites, publicar, exigirPublicarEncargo } from "../publicaciones";
-import { leerBruto, leerClip, listarBrutos, listarClips, rutaEnDatos, relativaADatos, urlHttpValida, type ClipPublico } from "../brutos";
+import { leerBruto, leerClip, listarBrutos, listarClips, rutaEnDatos, relativaADatos, urlHttpValida, esCarpetaDeDrive, type ClipPublico } from "../brutos";
 import { colaDeLaApp } from "../trabajos";
 import { ejecutarMotor } from "../motores";
 import { nuevoId } from "../ulid";
-import { opcionesDeVersiones } from "../versiones-opciones";
+import { opcionesDeVersiones, origenDelGancho } from "../versiones-opciones";
 import { editarConEstilo } from "../editar-con-estilo";
 import type { Cola } from "../cola";
 import { crearClienteCentral } from "./cliente";
@@ -91,16 +91,6 @@ async function publicarEncargo(db: Database.Database, e: EncargoCentral): Promis
   if (reprogramada) resultado.reprogramada = reprogramada;
   if (traida) resultado.traida_de_drive = traida;
   return { estado: "hecho", resultado };
-}
-
-/** Un enlace de carpeta de Drive: el motor `descargar` baja un archivo y la carpeta no dice cuál es la versión. */
-function esCarpetaDeDrive(url: string): boolean {
-  try {
-    const u = new URL(url);
-    return (u.hostname === "drive.google.com" || u.hostname === "docs.google.com") && /^\/drive\/(u\/\d+\/)?folders\//.test(u.pathname);
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -255,11 +245,13 @@ async function crearVersionesEncargo(db: Database.Database, e: EncargoCentral): 
   const video = rutaEnDatos(clip.ruta);
   if (!video) return { estado: "fallido", resultado: { ...resultado, motivo: "No encuentro el vídeo de este clip.", codigo: "archivo_falta" } };
   const titulo = typeof d.titulo === "string" && d.titulo.trim() ? d.titulo.trim().slice(0, 120) : null;
+  const opciones = opcionesDeVersiones(db, e.cliente_id, clip, titulo);
   const t = cola.encolar({
     marca_id: e.cliente_id,
     persona_id: e.ejecuta,
     tipo: "versiones",
-    entrada: { entradas: { video }, opciones: opcionesDeVersiones(db, e.cliente_id, clip, titulo), dominio: { clip_id: clip.id } },
+    // Decisión 3.6: el origen del gancho va en el dominio (version.gancho_origen); con «Ganchos que aprenden» lo cambia el trabajo.
+    entrada: { entradas: { video }, opciones, dominio: { clip_id: clip.id, ...origenDelGancho(opciones, titulo) } },
   });
   resultado.trabajo_id = t.id;
   const fin = await esperarTrabajo(cola, db, t.id);

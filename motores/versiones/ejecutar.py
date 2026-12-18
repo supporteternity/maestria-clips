@@ -34,6 +34,10 @@ V2-FR-061 (método de MaesTrials): cada versión cambia también el gancho y el 
     ganchos. Sin él, en español, como antes.
   datos.versiones[].gancho (o null), datos.versiones[].cambios.orden_tramos, datos.tramos y
   datos.ordenes_distintos.
+  - Aspecto (decisión 3.6, diseño 2026-12-16-ganchos-que-aprenden §5): opciones.gancho_aspecto «maestria» (por defecto, el
+    de siempre) o «classic» (el texto «Classic» de Instagram de MaesTrials: cajas negras unidas, MAYÚSCULAS, a la izquierda).
+    Con Classic los ganchos van de 1 a 44 caracteres en 2 líneas de 22 y van a la izquierda también en «franjas_titulo».
+    datos.versiones[].gancho_aspecto (null sin gancho).
 """
 from __future__ import annotations
 
@@ -144,7 +148,7 @@ def _par(n: float) -> int:
     return max(2, int(n) // 2 * 2)
 
 
-def filtro(formato: str, r: dict, ancho: int, alto: int, titulo: tuple[int, int] | None) -> str:
+def filtro(formato: str, r: dict, ancho: int, alto: int, titulo: tuple[int, int] | None, aspecto: str = "maestria") -> str:
     """filter_complex de una versión: [0:v] el clip, [1:v] el título (si hay). Sale [v]."""
     ritmo = f"setsar=1,setpts=PTS/{r['velocidad']}" + (f",{r['color']}" if r.get("color") else "")
     if formato == "franjas_titulo":
@@ -164,7 +168,8 @@ def filtro(formato: str, r: dict, ancho: int, alto: int, titulo: tuple[int, int]
     escala = f"[1:v]scale={tw}:{th}[t]"
     if formato == "franjas_titulo":
         franja = (alto - _par(alto * BANDA)) // 2
-        x, y = (ancho - tw) // 2, max(0, (franja - th) // 2)
+        x = int(ancho * ZONA_SEGURA_LADO) if aspecto == "classic" else (ancho - tw) // 2
+        y = max(0, (franja - th) // 2)
         return f"{base};{escala};[b][t]overlay={x}:{y},format=yuv420p[v]"
     x, y = int(ancho * ZONA_SEGURA_LADO), int(alto * ZONA_SEGURA_ARRIBA)
     if formato == "titulo_subrayado":
@@ -264,16 +269,47 @@ def idioma_de_opciones(opciones: dict) -> str:
     return IDIOMAS[dado]
 
 
-def ganchos_de_titulo(texto: str, idioma: str = "es") -> list[str]:
+def aspecto_de_opciones(opciones: dict) -> str:
+    """opciones.gancho_aspecto: «maestria» (por defecto) o «classic»."""
+    dado = opciones.get("gancho_aspecto", "maestria")
+    if dado not in dibujo_titulo.ASPECTOS:
+        raise motor.ErrorMotor("aspecto_invalido", "El aspecto del gancho tiene que ser maestria o classic.",
+                               f"gancho_aspecto={dado!r}")
+    return dado
+
+
+def _cabe(gancho: str, aspecto: str) -> bool:
+    if aspecto == "classic":
+        return len(gancho) <= dibujo_titulo.MAX_CLASSIC and dibujo_titulo.partir_gancho(gancho) is not None
+    return len(gancho) <= dibujo_titulo.MAX_CARACTERES
+
+
+def _acortar(plantilla: str, t: str, aspecto: str) -> str:
+    """La plantilla con el título entero o, si no cabe, con el título cortado en una palabra y «…»."""
+    if _cabe(plantilla.format(t=t), aspecto):
+        return plantilla.format(t=t)
+    palabras = t.split()
+    for n in range(len(palabras) - 1, 0, -1):
+        g = plantilla.format(t=" ".join(palabras[:n]).rstrip(",;:.") + "…")
+        if _cabe(g, aspecto):
+            return g
+    maximo = dibujo_titulo.MAX_CLASSIC if aspecto == "classic" else dibujo_titulo.MAX_CARACTERES
+    hueco = max(1, maximo - len(plantilla.replace("{t}", "")))
+    return plantilla.format(t=t[:hueco - 1].rstrip() + "…")
+
+
+def ganchos_de_titulo(texto: str, idioma: str = "es", aspecto: str = "maestria") -> list[str]:
     """5 ganchos distintos a partir del título, con las plantillas del idioma («es», «en» o el idioma de textos de la
-    marca); si no caben, se acorta con «…»."""
+    marca); si no caben (120 caracteres, o 2 líneas de 22 con Classic), se acorta con «…»."""
     t = texto.strip()
-    salida = []
-    for plantilla in PLANTILLAS_POR_IDIOMA[IDIOMAS.get(idioma, idioma)]:
-        hueco = dibujo_titulo.MAX_CARACTERES - len(plantilla.replace("{t}", ""))
-        corto = t if len(t) <= hueco else t[:hueco - 1].rstrip() + "…"
-        salida.append(plantilla.format(t=corto))
-    return salida
+    if aspecto != "classic":
+        salida = []
+        for plantilla in PLANTILLAS_POR_IDIOMA[IDIOMAS.get(idioma, idioma)]:
+            hueco = dibujo_titulo.MAX_CARACTERES - len(plantilla.replace("{t}", ""))
+            corto = t if len(t) <= hueco else t[:hueco - 1].rstrip() + "…"
+            salida.append(plantilla.format(t=corto))
+        return salida
+    return [_acortar(p, t, aspecto) for p in PLANTILLAS_POR_IDIOMA[IDIOMAS.get(idioma, idioma)]]
 
 
 def _tramos_invalidos(detalle: str) -> motor.ErrorMotor:
@@ -335,16 +371,18 @@ def tramos_del_clip(opciones: dict, duracion: float) -> list[list[float]]:
     return tramos
 
 
-def ganchos_de_opciones(opciones: dict) -> list[str] | None:
-    """opciones.ganchos comprobados (5 textos distintos de 1 a 120 caracteres); None si no llegan."""
+def ganchos_de_opciones(opciones: dict, aspecto: str = "maestria") -> list[str] | None:
+    """opciones.ganchos comprobados (5 textos distintos de 1 a 120 caracteres; con Classic, de 1 a 44 en 2 líneas de 22);
+    None si no llegan."""
     dados = opciones.get("ganchos")
     if dados is None:
         return None
+    maximo = dibujo_titulo.MAX_CLASSIC if aspecto == "classic" else dibujo_titulo.MAX_CARACTERES
     if (not isinstance(dados, list) or len(dados) != len(FORMATOS) or not all(isinstance(g, str) for g in dados)
-            or any(not g.strip() or len(g.strip()) > dibujo_titulo.MAX_CARACTERES for g in dados)
+            or any(not g.strip() or not _cabe(g.strip(), aspecto) for g in dados)
             or len({g.strip().lower() for g in dados}) != len(dados)):
         raise motor.ErrorMotor("ganchos_invalidos", f"Hacen falta {len(FORMATOS)} ganchos distintos, de 1 a "
-                               f"{dibujo_titulo.MAX_CARACTERES} caracteres cada uno.", f"ganchos={dados!r}")
+                               f"{maximo} caracteres cada uno.", f"ganchos={dados!r}")
     return [g.strip() for g in dados]
 
 
@@ -379,7 +417,8 @@ def trabajo(ctx: motor.Contexto) -> None:
     titulo_png = ctx.ruta_entrada("titulo") if "titulo" in ctx.entrada.get("entradas", {}) else None
     motor.exigir_programa("ffmpeg")
     texto_titulo = str(ctx.opciones.get("titulo_texto") or "").strip()
-    ganchos = ganchos_de_opciones(ctx.opciones)
+    aspecto = aspecto_de_opciones(ctx.opciones)
+    ganchos = ganchos_de_opciones(ctx.opciones, aspecto)
     idioma = idioma_de_opciones(ctx.opciones)
     duracion, ancho, alto, con_audio = sondear(video)
     minimo = max(huella.SEGUNDOS) + 1 + max(r["recorte_final_s"] for r in RECETAS)
@@ -396,14 +435,15 @@ def trabajo(ctx: motor.Contexto) -> None:
         ctx.aviso(f"El clip no es vertical 9:16 ({ancho}x{alto}): las versiones salen con esa misma forma.")
     ancho, alto = ancho - ancho % 2, alto - alto % 2
     if ganchos is None and titulo_png is None and texto_titulo:
-        ganchos = ganchos_de_titulo(texto_titulo, idioma)
+        ganchos = ganchos_de_titulo(texto_titulo, idioma, aspecto)
     pngs: list[Path | None] = [titulo_png] * len(FORMATOS)
     if ganchos:
         # V2-FR-061 y P3: un gancho por versión, cada uno dibujado por HyperFrames
         ctx.progreso(0.02, "dibujando los ganchos")
         inicio_t = time.monotonic()
         pngs = [dibujo_titulo.dibujar(g, int(ancho * ANCHO_MAX_TITULO), ctx.salida / "titulo" / f"gancho_{n}",
-                                      ctx.salida / "titulo" / f"gancho_{n}.png") for n, g in enumerate(ganchos, start=1)]
+                                      ctx.salida / "titulo" / f"gancho_{n}.png", aspecto)
+                for n, g in enumerate(ganchos, start=1)]
         ctx.medir("titulo", inicio_t)
     if pngs[0] is None:
         ctx.aviso("No llegó el título dibujado (entradas.titulo): las versiones con título salen sin él.")
@@ -426,7 +466,7 @@ def trabajo(ctx: motor.Contexto) -> None:
             if usa_titulo:
                 args += ["-i", str(png)]
             # los tramos se montan en el orden de esta versión ([src], [srca]) y encima va su receta, como antes
-            grafo = montaje(tramos, orden, fin, con_audio) + ";" + filtro(forma, r, ancho, alto, titulo).replace("[0:v]", "[src]")
+            grafo = montaje(tramos, orden, fin, con_audio) + ";" + filtro(forma, r, ancho, alto, titulo, aspecto).replace("[0:v]", "[src]")
             if con_audio:
                 grafo += f";[srca]{r['audio']},atempo={r['velocidad']}[a]"
             args += ["-filter_complex", grafo, "-map", "[v]"]
@@ -442,6 +482,7 @@ def trabajo(ctx: motor.Contexto) -> None:
         ctx.anadir_archivo(destino, "video")
         versiones.append({"numero": n, "formato": formato, "archivo": ctx.archivos[-1]["ruta"], "huella_dhash": h,
                           "intentos": intentos, "gancho": ganchos[n - 1] if ganchos else None,
+                          "gancho_aspecto": aspecto if ganchos else None,
                           "cambios": {"encuadre": [r["escala"], r.get("posicion", "centro")], "velocidad": r["velocidad"],
                                       "recorte_final_s": r["recorte_final_s"], "audio": r["audio"],
                                       "color": r.get("color", ""), "orden_tramos": orden}})

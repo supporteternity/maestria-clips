@@ -479,11 +479,13 @@ export function CabeceraVista({
       {abierto ? <div className="fondo-cajon" aria-hidden="true" onClick={cerrarCajon} /> : null}
       <div className="principal" inert={abierto || undefined}>
         {conMarco ? (
-          <header className="cabecera">
+          // D1: por debajo de 600 px los botones en una fila (☰ a la izquierda) y la fecha y el saludo debajo a todo el ancho;
+          // en una sola fila el texto quedaba en ~100 px y la fecha y el saludo salían en 3 líneas cada uno.
+          <header className="cabecera max-[599px]:flex-wrap">
             <button
               ref={botonMenu}
               type="button"
-              className="redondo boton-menu"
+              className="redondo boton-menu max-[599px]:mr-auto"
               aria-label={t("f1.abrir_menu")}
               aria-expanded={abierto}
               aria-controls="lateral"
@@ -491,8 +493,8 @@ export function CabeceraVista({
             >
               <Menu />
             </button>
-            <div className="min-w-0 flex-1">
-              <p className="fecha">{fecha}</p>
+            <div className="min-w-0 flex-1 max-[599px]:order-last max-[599px]:basis-full">
+              <p className="fecha truncate">{fecha}</p>
               {/* El título de la pantalla para lectores de pantalla es el <h1> de cada pantalla. */}
               <p className="titulo" aria-hidden="true">{conQuien}</p>
             </div>

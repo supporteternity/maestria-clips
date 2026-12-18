@@ -12,6 +12,7 @@ import * as estilos from "@/app/api/estilos/route";
 import * as validar from "@/app/api/estilos/[id]/validar/route";
 import * as brutos from "@/app/api/brutos/route";
 import { fijarEspacioLibre, AVISO_POCO_DISCO_BYTES, tamanoCarpeta } from "@/lib/sistema";
+import { ESTILOS_DE_SERIE } from "@/lib/estilos";
 import type Database from "better-sqlite3";
 
 let db: Database.Database;
@@ -62,8 +63,8 @@ describe("sistema", () => {
     const mensaje = (await a.json()).error.mensaje;
     expect(mensaje).toMatch(/Actualizar Maestria Clips\.command/);
     expect(mensaje).not.toMatch(/actualizar\.sh/);
-    // Regla 48: la lista solo trae el estilo de serie.
-    expect((await (await estilos.GET(peticion("GET", "/api/estilos", { cookie }))).json()).estilos.map((e: { nombre: string }) => e.nombre)).toEqual(["Maestria (de serie)"]);
+    // Regla 48 y fase 5 del plan v2: la lista solo trae los estilos que vienen con la app (el de serie y los 5 medidos).
+    expect((await (await estilos.GET(peticion("GET", "/api/estilos", { cookie }))).json()).estilos.map((e: { nombre: string }) => e.nombre).sort()).toEqual(ESTILOS_DE_SERIE.map((e) => e.nombre).sort());
     expect((await validar.POST(peticion("POST", "/api/estilos/NO/validar", { cookie }), params({ id: "NO" }))).status).toBe(404);
     const t = "2026-12-01T00:00:00Z";
     const p = (db.prepare("SELECT id FROM persona").get() as { id: string }).id;

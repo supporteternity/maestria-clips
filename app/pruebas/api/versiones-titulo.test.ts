@@ -70,6 +70,17 @@ describe("título opcional en las versiones", () => {
     expect(db.prepare("SELECT COUNT(*) n FROM trabajo").pluck().get()).toBe(0);
   });
 
+  it("decisión 3.6: con título, el dominio dice que el gancho sale de las plantillas; sin nada, no dice origen", async () => {
+    const dominio = async (r: Response) => {
+      const { trabajo_id } = await r.json();
+      await colaDeLaApp(db).esperarVacia();
+      return JSON.parse((db.prepare("SELECT entrada_json FROM trabajo WHERE id = ?").get(trabajo_id) as { entrada_json: string }).entrada_json).dominio;
+    };
+    const clip = unClip();
+    expect(await dominio(await pedir(clip, { titulo: "Hola" }))).toEqual({ clip_id: clip, gancho_origen: "plantilla" });
+    expect(await dominio(await pedir(clip))).toEqual({ clip_id: clip });
+  });
+
   it("clip inexistente sigue dando 404 aunque venga título", async () => {
     expect((await pedir("NOEXISTE", { titulo: "Hola" })).status).toBe(404);
   });

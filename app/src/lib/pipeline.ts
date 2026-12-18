@@ -11,6 +11,7 @@ import { ahoraIso } from "./fechas";
 import type { ContextoTrabajo } from "./cola";
 import { edicionDeTrabajo, marcarEdicion, estiloDeClip } from "./ediciones";
 import { alTerminarVersiones } from "./central/bandeja";
+import { ORIGENES_GANCHO, type OrigenGancho } from "./ganchos-aprenden";
 
 export type Dominio = Record<string, string>;
 
@@ -66,16 +67,19 @@ export function leerClips(r: ResultadoMotor): { inicio: number; fin: number; pun
   });
 }
 
-/** datos.versiones de «versiones»: al menos una, cada una con un formato conocido, su vídeo y su huella (lista de textos). */
-function leerVersiones(r: ResultadoMotor): { ruta: string; formato: string; huella_dhash: string[] }[] {
+/** datos.versiones de «versiones»: al menos una, cada una con un formato conocido, su vídeo y su huella (lista de textos).
+ *  Decisión 3.6: también el gancho que el motor quemó en el vídeo y su aspecto (null si no hay o no valen). */
+function leerVersiones(r: ResultadoMotor): { ruta: string; formato: string; huella_dhash: string[]; gancho: string | null; gancho_aspecto: string | null }[] {
   const versiones = r.datos.versiones;
   if (!Array.isArray(versiones) || !versiones.length) return invalido("El motor de versiones no devolvió ninguna versión.", JSON.stringify(versiones) ?? "sin versiones");
   return versiones.map((v, i) => {
-    const x = v as { formato?: unknown; archivo?: unknown; huella_dhash?: unknown } | null;
+    const x = v as { formato?: unknown; archivo?: unknown; huella_dhash?: unknown; gancho?: unknown; gancho_aspecto?: unknown } | null;
     if (!x || !esTexto(x.formato) || !FORMATOS_VERSION.has(x.formato) || !Array.isArray(x.huella_dhash) || !x.huella_dhash.every(esTexto)) {
       return invalido("El motor de versiones devolvió una versión sin formato o sin huella válidos.", `versión ${i}: ${JSON.stringify(v)}`);
     }
-    return { formato: x.formato, huella_dhash: x.huella_dhash as string[], ruta: archivoDelMotor(r.carpeta, x.archivo, `el vídeo de la versión ${i + 1}`) };
+    const gancho = esTexto(x.gancho) && x.gancho.trim() && x.gancho.trim().length <= 120 ? x.gancho.trim() : null;
+    const gancho_aspecto = gancho && (x.gancho_aspecto === "classic" || x.gancho_aspecto === "maestria") ? x.gancho_aspecto : gancho ? "maestria" : null;
+    return { formato: x.formato, huella_dhash: x.huella_dhash as string[], gancho, gancho_aspecto, ruta: archivoDelMotor(r.carpeta, x.archivo, `el vídeo de la versión ${i + 1}`) };
   });
 }
 type Gancho = (db: Database.Database, ctx: ContextoTrabajo, dominio: Dominio, r: ResultadoMotor, ids: { persona_id: string }) => Promise<void>;
@@ -197,7 +201,7 @@ const alTerminar: Record<string, Gancho> = {
   async versiones(db, ctx, d, r, ids) {
     const versiones = leerVersiones(r);
     // Cada versión pasa por «limpiar» (fuera metadatos) antes de guardarse como lista para publicar.
-    const limpias: { ruta: string; formato: string; huella: string[] }[] = [];
+    const limpias: { ruta: string; formato: string; huella: string[]; gancho: string | null; gancho_aspecto: string | null }[] = [];
     for (const [i, v] of versiones.entries()) {
       ctx.avisar(0.9 + (0.1 * i) / versiones.length, `quitando metadatos de la versión ${i + 1}`);
       const l = await ejecutarMotor({
@@ -207,11 +211,13 @@ const alTerminar: Record<string, Gancho> = {
         marca_id: ctx.marca_id,
         entradas: { video: v.ruta },
       });
-      limpias.push({ ruta: relativaADatos(l.archivos[0].ruta_absoluta), formato: v.formato, huella: v.huella_dhash });
+      limpias.push({ ruta: relativaADatos(l.archivos[0].ruta_absoluta), formato: v.formato, huella: v.huella_dhash, gancho: v.gancho, gancho_aspecto: v.gancho_aspecto });
     }
     const ahora = ahoraIso();
     // Auditoría m2 (diseño 2026-12-13 §2): las versiones de un clip editado llevan el estilo de su edición (null si no lo hay).
     const estilo_id = estiloDeClip(db, ctx.marca_id, d.clip_id);
+    // Decisión 3.6: de dónde salió el gancho quemado (lo decide quien encola o, con «Ganchos que aprenden», el propio trabajo).
+    const origen = ORIGENES_GANCHO.includes(d.gancho_origen as OrigenGancho) ? d.gancho_origen : null;
     db.transaction(() => {
       // Una pasada nueva sustituye a las versiones anteriores del clip, salvo las que ya se publicaron o están en una publicación.
       db.prepare(
@@ -221,8 +227,8 @@ const alTerminar: Record<string, Gancho> = {
       ).run(ahora, ahora, d.clip_id, ctx.marca_id);
       for (const l of limpias) {
         db.prepare(
-          "INSERT INTO version (id, marca_id, persona_id, clip_id, estilo_id, formato, huella_dhash, ruta, limpio, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
-        ).run(nuevoId(), ctx.marca_id, ids.persona_id, d.clip_id, estilo_id, l.formato, JSON.stringify(l.huella), l.ruta, ahora, ahora);
+          "INSERT INTO version (id, marca_id, persona_id, clip_id, estilo_id, formato, huella_dhash, ruta, limpio, gancho_pantalla, gancho_origen, gancho_aspecto, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)",
+        ).run(nuevoId(), ctx.marca_id, ids.persona_id, d.clip_id, estilo_id, l.formato, JSON.stringify(l.huella), l.ruta, l.gancho, l.gancho ? origen : null, l.gancho_aspecto, ahora, ahora);
       }
     })();
     // v2 (B4): evento «editado» del clip para metas y KPIs del central (solo en modo central).

@@ -18,6 +18,7 @@ import { AjustesGlobales } from "./AjustesGlobales";
 import { AjServidor } from "./AjServidor";
 import { AjPerfil } from "./AjPerfil";
 import { AjConexiones } from "./AjConexiones";
+import { AjGanchos } from "./AjGanchos";
 
 /** Etiqueta de campo como `label.et` de la maqueta (12 px, seminegrita, texto-2). */
 const ET = "text-[12px] font-semibold text-[var(--texto-2)]";
@@ -152,6 +153,8 @@ export function GAjustes() {
           {/* E4: «Mi perfil», en modo central para quien no tiene Ajustes globales; si no, no pinta nada. */}
           <AjPerfil />
           <Preferencias />
+          {/* Decisión 3.6: «Ganchos que aprenden» y el aspecto del gancho, ajustes de la marca. */}
+          <AjGanchos />
         </div>
       </div>
       {/* F1b (A11): Servidor central, solo para el superadmin (la API responde 403 a los demás y no se pinta). */}

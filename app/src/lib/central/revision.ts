@@ -3,7 +3,7 @@
 // La app solo enseña u oculta con puede() y comprueba lo que es suyo (que las versiones están en este equipo).
 import type Database from "better-sqlite3";
 import { ErrorApiLocal } from "../api";
-import { urlHttpValida } from "../brutos";
+import { esCarpetaDeDrive, urlHttpValida } from "../brutos";
 import { nuevoId } from "../ulid";
 import { puede } from "../permisos";
 import { crearClienteCentral } from "./cliente";
@@ -15,6 +15,15 @@ export interface CuentaVista {
   id: string;
   red: string;
   usuario: string;
+  /** Compartida y de otro clipper: la publica la app de su dueño, que baja cada versión de su enlace de archivo. */
+  compartida_de_otro?: boolean;
+}
+
+type FilaCuenta = { id: string; red: string; usuario: string; clipper_id?: string | null; compartida?: boolean | null };
+
+/** Compartida y con dueño distinto de quien envía: como en aprobar_envio (20261221000100). */
+function esCompartidaDeOtro(c: FilaCuenta, persona_id: string): boolean {
+  return c.compartida === true && !!c.clipper_id && c.clipper_id !== persona_id;
 }
 
 export interface EnvioVisto {
@@ -116,7 +125,7 @@ export async function estadoRevision(token: string, persona_id: string, cliente_
   const [yo, mem, ctas] = await Promise.all([
     c.from("persona").select("carpeta_drive").eq("id", persona_id).maybeSingle(),
     c.from("membresia").select("en_prueba").eq("persona_id", persona_id).eq("cliente_id", cliente_id).is("eliminado_en", null).maybeSingle(),
-    c.from("cuenta_social").select("id, red, usuario").eq("cliente_id", cliente_id).is("eliminado_en", null),
+    c.from("cuenta_social").select("id, red, usuario, clipper_id, compartida").eq("cliente_id", cliente_id).is("eliminado_en", null),
   ]);
   for (const r of [yo, mem, ctas]) if (r.error) throw errorDeCentral(r.error);
   const en_prueba = (mem.data as { en_prueba?: boolean } | null)?.en_prueba ?? null;
@@ -135,7 +144,7 @@ export async function estadoRevision(token: string, persona_id: string, cliente_
     puede_publicar,
     puede_enviar: puede(rol, "editar") && !puede_publicar,
     carpeta_drive: (yo.data as { carpeta_drive?: string | null } | null)?.carpeta_drive ?? null,
-    cuentas: ((ctas.data ?? []) as CuentaVista[]).map((x) => ({ id: x.id, red: x.red, usuario: x.usuario })),
+    cuentas: ((ctas.data ?? []) as FilaCuenta[]).map((x) => ({ id: x.id, red: x.red, usuario: x.usuario, compartida_de_otro: esCompartidaDeOtro(x, persona_id) })),
     cola: (await verEnvios(token, cliente_id, (cola.data ?? []) as FilaEnvio[])).reverse(), // la cola, del más antiguo al más nuevo
     mios: await verEnvios(token, cliente_id, (mios.data ?? []) as FilaEnvio[]),
   };
@@ -145,7 +154,41 @@ function invalido(campo: string, mensaje: string, mensaje_en: string, codigo = "
   return new ErrorApiLocal(codigo, mensaje, 400, { mensaje_en, campo });
 }
 
-/** «Enviar a revisión»: las versiones tienen que estar en este equipo; el enlace de Drive, el del envío o el del perfil. */
+/**
+ * Enlaces de archivo por versión (`enlaces_version`, { version_id: url }) para una cuenta compartida de otro clipper:
+ * uno por cada versión del envío, http(s), que no sea una carpeta de Drive y sin repetir (cada versión, su archivo).
+ */
+function enlacesPorVersion(valor: unknown, ids: string[]): Record<string, string> {
+  const campo = "enlaces_version";
+  if (valor !== undefined && valor !== null && (typeof valor !== "object" || Array.isArray(valor))) {
+    throw invalido(campo, "Los enlaces por versión no son válidos.", "The per-version links aren't valid.");
+  }
+  const dados = (valor ?? {}) as Record<string, unknown>;
+  if (Object.keys(dados).some((k) => !ids.includes(k))) {
+    throw invalido(campo, "Hay un enlace de una versión que no va en este envío.", "There's a link for a version that isn't in this submission.");
+  }
+  const enlaces: Record<string, string> = {};
+  for (const id of ids) {
+    const bruto = dados[id];
+    if (bruto === undefined || bruto === null || (typeof bruto === "string" && !bruto.trim())) {
+      throw invalido(campo, "Esta cuenta es de otro clipper: pon el enlace del archivo de Drive de cada versión (Compartir → Copiar enlace del vídeo).", "This account belongs to another clipper: add the Drive file link of each version (Share → Copy link of the video).", "falta_enlace_version");
+    }
+    const url = urlHttpValida(bruto);
+    if (!url) throw invalido(campo, "Algún enlace de versión no es válido: tiene que empezar por https://.", "A version link isn't valid: it must start with https://.");
+    if (esCarpetaDeDrive(url)) throw invalido(campo, "Ese enlace es de una carpeta de Drive: hace falta el enlace del archivo de cada versión.", "That's a Drive folder link: each version needs its own file link.");
+    enlaces[id] = url;
+  }
+  if (new Set(Object.values(enlaces)).size !== ids.length) {
+    throw invalido(campo, "Dos versiones llevan el mismo enlace: cada versión necesita el de su propio archivo.", "Two versions have the same link: each version needs its own file link.");
+  }
+  return enlaces;
+}
+
+/**
+ * «Enviar a revisión»: las versiones tienen que estar en este equipo; el enlace de Drive, el del envío o el del perfil.
+ * Con una cuenta compartida de otro clipper, además el enlace del archivo de cada versión (`enlaces_version`); con
+ * cualquier otra cuenta no se piden ni se guardan.
+ */
 export async function enviarARevision(
   db: Database.Database,
   token: string,
@@ -163,6 +206,10 @@ export async function enviarARevision(
   const tipo = cuerpo.tipo === undefined ? "trial" : cuerpo.tipo;
   if (tipo !== "trial" && tipo !== "feed") throw invalido("tipo", "El modo debe ser Trial Reel o Reel normal.", "The mode must be Trial Reel or normal Reel.");
   const c = crearClienteCentral(token);
+  const k = await c.from("cuenta_social").select("id, red, usuario, clipper_id, compartida").eq("id", cuenta).maybeSingle();
+  if (k.error) throw errorDeCentral(k.error);
+  const fila = k.data as FilaCuenta | null;
+  const enlaces_version = fila && esCompartidaDeOtro(fila, ctx.persona_id) ? enlacesPorVersion(cuerpo.enlaces_version, ids) : null;
   let enlace: string | null;
   if (cuerpo.enlace_drive !== undefined && cuerpo.enlace_drive !== null && cuerpo.enlace_drive !== "") {
     enlace = urlHttpValida(cuerpo.enlace_drive);
@@ -176,7 +223,7 @@ export async function enviarARevision(
     }
   }
   const id = nuevoId();
-  const r = await c.from("envio_revision").insert({ id, cliente_id: ctx.cliente_id, clipper_id: ctx.persona_id, cuenta_social_id: cuenta, version_ids: ids, enlace_drive: enlace, tipo, estado: "pendiente", creado_en: new Date().toISOString() });
+  const r = await c.from("envio_revision").insert({ id, cliente_id: ctx.cliente_id, clipper_id: ctx.persona_id, cuenta_social_id: cuenta, version_ids: ids, enlace_drive: enlace, ...(enlaces_version ? { enlaces_version } : {}), tipo, estado: "pendiente", creado_en: new Date().toISOString() });
   if (r.error) throw errorDeCentral(r.error);
   return { id };
 }

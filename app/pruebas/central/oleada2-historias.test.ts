@@ -310,11 +310,18 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       expect(await invitar(eqNavarro, navarro, correo("dir2"), "director")).toBe(403);
       expect(await invitar(eqCoord, coord, correo("dir3"), "director")).toBe(403);
       const antesDelEmail = await correosPara(nuevoClipper.email);
-      expect(await invitar(eqCoord, coord, nuevoClipper.email, "clipper")).toBe(200);
+      // Si la función `invitar` está servida lo dice la respuesta, no MCLIPS_FUNCIONES: `supabase start` con edge_runtime
+      // la sirve sola en cuanto el contenedor está listo (con el Mac cargado, a veces aún no), y así la prueba no depende de eso.
+      const invitado = await en(eqCoord, async () => {
+        const r = await invitarRuta.POST(peticion("POST", "/api/central/equipo/invitar", { cookie: coord.cookie, cuerpo: { email: nuevoClipper.email, rol: "clipper", cliente_id: HUGO } }));
+        return { status: r.status, email: (await json(r)).email };
+      });
+      expect(invitado.status).toBe(200);
+      const emailEnviado = invitado.email === "enviado";
       // Saltándose la app, el central dice lo mismo.
       expect((await (await como(LUIS.email)).rpc("invitar", { email: correo("admin"), cliente: HUGO, rol: "admin" })).error?.code).toBe("42501");
       expect((await (await como(COORD.email)).rpc("invitar", { email: correo("dir3"), cliente: HUGO, rol: "director" })).error?.code).toBe("42501");
-      if (!FUNCIONES) {
+      if (!emailEnviado) {
         // Sin la función `invitar` servida no sale el email: la invitación queda guardada y «Pide acceso» con ese email
         // entra al momento (sin código: no es a ciegas, ya está invitado).
         await en(eqNuevo, async () => {
@@ -787,10 +794,9 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       expect(menu).not.toContain(roto);
     });
 
-    // V2-SC-005 «5 estilos × 5 versiones»: la app no tiene una ruta que pida versiones de un bruto en un estilo sin pasar por
-    // el render de reelkit (POST /api/clips/:id/editar) y el motor versiones de verdad; ese recorrido lo prueba en
-    // simulación motores/versiones/pruebas/test_cinco_estilos.py (pytest). Aquí no se duplica.
-    it.todo("6.1 · el mismo bruto en 5 estilos da 5 × 5 versiones por la app (cubierto por motores/versiones/pruebas/test_cinco_estilos.py)");
+    // V2-SC-005 «5 estilos × 5 versiones» con los 5 estilos medidos que vienen con la app: no necesita el central y va en
+    // la suite normal, pruebas/api/estilos-medidos.test.ts (mismo bruto → editar con cada estilo → 5 versiones de cada
+    // edición, 25; un estilo roto a propósito no sale en el menú). El motor versiones de verdad: test_cinco_estilos.py.
 
     it("6.2 · de un frame y un bloc de 3 frases salen 3 fijados (frame + título), cada uno con su imagen", async () => {
       const frases = ["Dejé mi trabajo por esto", "Nadie te cuenta esto", "El error que me costó 10.000 €"];

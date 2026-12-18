@@ -37,6 +37,10 @@ const GANCHOS_SIMULADOS_EN = [
   "Try this before you film your next video.",
 ];
 
+/** Decisión 3.6: 5 ganchos simulados distintos de hasta 44 letras (caben en 2 líneas de 22 de Classic), sin signos raros. */
+const GANCHOS_VERSIONES = ["Esto cambia cómo grabas", "Nadie te cuenta este truco", "El error que te cuesta", "Prueba esto antes de grabar", "Así dupliqué mis ventas"];
+const GANCHOS_VERSIONES_EN = ["This changes how you film", "Nobody tells you this trick", "The mistake that costs you", "Try this before you film", "How I doubled my sales"];
+
 /** FR-009: la simulación escribe en inglés si el prompt lo pide (las líneas «Escribe … en inglés.» de guiones.ts y descripciones.ts). */
 const pideIngles = (prompt: string) => /^Escribe .*en inglés\.$/m.test(prompt);
 
@@ -196,6 +200,8 @@ const RESPUESTAS_SIMULADAS: Record<string, (prompt: string) => Record<string, un
       { id: "p2", contradice: false, explicacion: pideIngles(prompt) ? "Simulated: it matches the page." : "Simulada: coincide con la página." },
     ],
   }),
+  // Ganchos que aprenden (decisión 3.6; SITIO_GANCHOS_IA de ganchos-aprenden.ts): 5 ganchos cortos que caben en Classic.
+  "versiones.ganchos": (prompt) => ({ ganchos: pideIngles(prompt) ? GANCHOS_VERSIONES_EN : GANCHOS_VERSIONES }),
   // Etiquetas de gancho (diseño 2026-12-14-etiquetas-gancho; SITIO_GANCHOS de ganchos.ts): el tipo, por palabras del texto.
   "ganchos.etiquetar": tipoSimulado,
   // Chat de edición (Versiones v2, diseño 2026-12-13 §8): respuestas grabadas por palabras clave del pedido.

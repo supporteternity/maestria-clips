@@ -132,6 +132,16 @@ export function urlHttpValida(valor: unknown): string | null {
   }
 }
 
+/** Un enlace de carpeta de Drive: el motor `descargar` baja un archivo y la carpeta no dice cuál es la versión. */
+export function esCarpetaDeDrive(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (u.hostname === "drive.google.com" || u.hostname === "docs.google.com") && /^\/drive\/(u\/\d+\/)?folders\//.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 /** Copia un vídeo a datos/brutos/<id>/ y lo apunta en la base (con sus comprobaciones de disco y de que se lee como vídeo). */
 export async function guardarBruto(
   db: Database.Database,

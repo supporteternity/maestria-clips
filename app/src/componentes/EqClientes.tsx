@@ -3,9 +3,10 @@
 // clippers; «Abrir» y «Equipo» lo dejan como cliente activo. «Nuevo cliente», solo superadmin (el central también lo
 // exige). Aquí vive también el selector de cliente de la barra lateral (V2-FR-013).
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ArrowUpRight, Building2, Plus } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { DESTINO_TODOS, conTodosEnUrl } from "@/lib/todos-clientes";
 import type { ResumenCliente } from "@/lib/central/equipo";
 import type { ClienteMio } from "@/lib/central/clientes";
 import type { Rol } from "@/lib/central/tipos";
@@ -170,7 +171,10 @@ export function opcionesSelectorCliente(rol: Rol | null, clientes: ClienteMio[])
   return rol === "superadmin" || rol === "admin" ? [{ id: "todos", nombre: null }, ...lista] : lista;
 }
 
-/** Selector de cliente (pintar() de la maqueta). Vacío para admin de clippers y usuario. «todos» lleva a Clientes. */
+/**
+ * Selector de cliente (pintar() de la maqueta). Vacío para admin de clippers y usuario. «todos» abre Inicio con la vista
+ * agregada de todos los clientes (fase 9: /?cliente=todos, con la pestaña «Por cliente»).
+ */
 export function SelectorClienteVista({ rol, clientes, activo, alElegir }: { rol: Rol | null; clientes: ClienteMio[]; activo: string | null; alElegir: (id: string) => void }) {
   const { t } = useIdioma();
   const opciones = opcionesSelectorCliente(rol, clientes);
@@ -187,9 +191,18 @@ export function SelectorClienteVista({ rol, clientes, activo, alElegir }: { rol:
   );
 }
 
+/**
+ * Qué marca el selector (fase 9): en Inicio con ?cliente=todos, «Todos los clientes» (solo superadmin y admin, los que
+ * tienen esa opción); si no, el cliente activo.
+ */
+export function activoDelSelector(rol: Rol | null, ruta: string | null, busqueda: string, activo: string | null): string | null {
+  const puede = rol === "superadmin" || rol === "admin";
+  return puede && ruta === "/" && conTodosEnUrl(busqueda) ? "todos" : activo;
+}
+
 /** El selector con sus datos (GET /api/central/clientes). Para montarlo en la barra lateral en modo central. */
 export function SelectorCliente({ rol }: { rol: Rol | null }) {
-  const router = useRouter();
+  const ruta = usePathname();
   const [datos, setDatos] = useState<{ clientes: ClienteMio[]; activo: string | null } | null>(null);
   useEffect(() => {
     let vivo = true;
@@ -199,12 +212,13 @@ export function SelectorCliente({ rol }: { rol: Rol | null }) {
     };
   }, [rol]);
   if (!datos) return null;
+  // Fase 9: en Inicio con «Todos los clientes», el selector lo dice (solo se pinta en el navegador, tras leer los datos).
   return (
     <SelectorClienteVista
       rol={rol}
       clientes={datos.clientes}
-      activo={datos.activo}
-      alElegir={(id) => (id === "todos" ? router.push("/clientes") : void elegirCliente(id, window.location.pathname))}
+      activo={activoDelSelector(rol, ruta, window.location.search, datos.activo)}
+      alElegir={(id) => (id === "todos" ? window.location.assign(DESTINO_TODOS) : void elegirCliente(id, window.location.pathname))}
     />
   );
 }

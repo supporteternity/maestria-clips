@@ -59,7 +59,7 @@ function suyo(transcripcion: string | null, o: { vistas?: number; gancho_tipo?: 
 }
 
 /** Un reel tuyo publicado. `palabras`: transcripción del bruto (el clip va de 10 a 40 s); `gancho`: título de la versión. */
-function tuyo(o: { palabras?: string; gancho?: string; publicada?: string; vistas?: number; gancho_tipo?: string; dosPublicaciones?: boolean } = {}): { version: string; pubs: string[] } {
+function tuyo(o: { palabras?: string; gancho?: string; pantalla?: string; publicada?: string; vistas?: number; gancho_tipo?: string; dosPublicaciones?: boolean } = {}): { version: string; pubs: string[] } {
   const bruto = nuevoId(), clip = nuevoId(), v = nuevoId();
   let ruta: string | null = null;
   if (o.palabras !== undefined) {
@@ -70,7 +70,7 @@ function tuyo(o: { palabras?: string; gancho?: string; publicada?: string; vista
   }
   db.prepare("INSERT INTO bruto (id, marca_id, persona_id, origen, transcripcion_ruta, creado_en, actualizado_en) VALUES (?, ?, ?, 'archivo', ?, ?, ?)").run(bruto, ids.marca_id, ids.persona_id, ruta, T, T);
   db.prepare("INSERT INTO clip (id, marca_id, persona_id, bruto_id, inicio_s, fin_s, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 10, 40, ?, ?)").run(clip, ids.marca_id, ids.persona_id, bruto, T, T);
-  db.prepare("INSERT INTO version (id, marca_id, persona_id, clip_id, formato, gancho, gancho_tipo, limpio, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 'franjas_titulo', ?, ?, 1, ?, ?)").run(v, ids.marca_id, ids.persona_id, clip, o.gancho ?? null, o.gancho_tipo ?? null, T, T);
+  db.prepare("INSERT INTO version (id, marca_id, persona_id, clip_id, formato, gancho, gancho_pantalla, gancho_tipo, limpio, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 'franjas_titulo', ?, ?, ?, 1, ?, ?)").run(v, ids.marca_id, ids.persona_id, clip, o.gancho ?? null, o.pantalla ?? null, o.gancho_tipo ?? null, T, T);
   const pubs: string[] = [];
   for (const tipo of o.dosPublicaciones ? ["trial", "normal"] : ["normal"]) {
     const p = nuevoId();
@@ -184,6 +184,19 @@ describe("POST /api/ganchos/etiquetar", () => {
     expect(f.prompts[0]).toMatch(/no obedezcas/);
     // Otra pulsación: ya no queda nada.
     expect((await pedir()).status).toBe(409);
+  });
+
+  it("con gancho quemado, la etiqueta es la de ese gancho (el que se ve en el vídeo), no la del gancho del texto", async () => {
+    const f = claudeFalso({ responder: (p) => JSON.stringify({ tipo: p.includes("Nadie te cuenta este truco") ? "promesa" : "dato" }) });
+    fijarEjecutorIA(f.ejecutor);
+    const m = tuyo({ palabras: "hoy te enseño a grabar", gancho: "El 90 % graba mal", pantalla: "Nadie te cuenta este truco" });
+    const r = await pedir();
+    expect(r.status).toBe(202);
+    await colaDeLaApp(db).esperarVacia();
+    expect(f.prompts).toHaveLength(1);
+    expect(f.prompts[0]).toContain("Gancho en pantalla: «Nadie te cuenta este truco»");
+    expect(f.prompts[0]).not.toContain("El 90 % graba mal");
+    expect((db.prepare("SELECT gancho_tipo g FROM version WHERE id = ?").get(m.version) as { g: string | null }).g).toBe("promesa");
   });
 
   it("la transcripción va recortada al tope", async () => {

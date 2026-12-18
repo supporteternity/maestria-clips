@@ -237,7 +237,7 @@ const HERRAMIENTAS: Herramienta[] = [
     nombre: "encargo",
     descripcion:
       "Estado y resultado de un encargo (crear_versiones o publicar): pendiente, en_curso, hecho o fallido, y su resultado (ids de las versiones, " +
-      "publicación, motivo del fallo). Sin «id», los últimos encargos del cliente. Ves los que pediste o ejecutas (superadmin y admin, todos).",
+      "publicación, motivo del fallo). Sin «id», los últimos encargos del cliente. Ves los que pediste o ejecutas (superadmin, admin y director, todos los del cliente).",
     permiso: null,
     algunoDe: ["crear_versiones", "publicar"],
     propiedades: { cliente: PROP_CLIENTE, id: { type: "string", description: "Id del encargo (lo da crear_versiones o publicar al confirmar)." } },
@@ -384,8 +384,8 @@ async function ejecutar(ctx: Contexto, nombre: string, a: Json): Promise<Resulta
     if (c.rol === "admin_clippers") return [yo, ...(await ctx.almacen.clippers(c.id, yo)).map((x) => x.persona_id)];
     return null;
   };
-  /** Como encargo_leer: superadmin y admin ven todos; el resto, los que pidió o ejecuta. */
-  const veTodosLosEncargos = c.rol === "superadmin" || c.rol === "admin";
+  /** Como encargo_leer: superadmin, admin y director (3.3 de DECISIONES-dueño-2026-12-16) ven todos; el resto, los que pidió o ejecuta. */
+  const veTodosLosEncargos = c.rol === "superadmin" || c.rol === "admin" || c.rol === "director";
 
   switch (nombre) {
     case "metricas": {
@@ -419,7 +419,7 @@ async function ejecutar(ctx: Contexto, nombre: string, a: Json): Promise<Resulta
     case "versiones": {
       const dias = entero(a, "dias", 30, 1, 365);
       const desde = new Date(ctx.ahora.getTime() - dias * 86_400_000).toISOString();
-      // Como la RLS: publicaciones, el clipper solo las suyas; encargos, quien no es superadmin/admin solo los que pidió o ejecuta.
+      // Como la RLS: publicaciones, el clipper solo las suyas; encargos, quien no es superadmin, admin ni director solo los que pidió o ejecuta.
       const publicaciones = await ctx.almacen.publicaciones(c.id, desde, await alcance());
       const hechos = await ctx.almacen.encargosVersiones(c.id, desde, veTodosLosEncargos ? null : yo);
       const encargos = hechos.map((e) => {
@@ -465,7 +465,7 @@ async function ejecutar(ctx: Contexto, nombre: string, a: Json): Promise<Resulta
       const id = texto(a, "id", false);
       if (id) {
         const e = await ctx.almacen.encargo(id);
-        // Como encargo_leer: si no lo pediste ni lo ejecutas (y no eres superadmin/admin), para ti no existe.
+        // Como encargo_leer: si no lo pediste ni lo ejecutas (y no eres superadmin, admin ni director), para ti no existe.
         if (!e || e.cliente_id !== c.id || (!veTodosLosEncargos && e.pedido_por !== yo && e.ejecuta !== yo)) {
           throw new ErrorHerramienta("encargo_no_encontrado", `No encuentro el encargo ${id} entre los tuyos de ${c.nombre}.`, "error");
         }

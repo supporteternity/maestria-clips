@@ -153,7 +153,17 @@ export function opcionesDeVersiones(db: Database.Database, marca_id: string, cli
   if (gancho) opciones.titulo_texto = gancho;
   const tramos = tr ? tramosDeFrases(frases, tr.cierreDesde) : null;
   if (tramos) opciones.tramos = tramos;
-  const idioma = (db.prepare("SELECT idioma_textos FROM marca WHERE id = ?").get(marca_id) as { idioma_textos: string } | undefined)?.idioma_textos;
-  if (idioma === "en") opciones.idioma = "en";
+  const marca = db.prepare("SELECT idioma_textos, gancho_aspecto FROM marca WHERE id = ?").get(marca_id) as { idioma_textos: string; gancho_aspecto: string } | undefined;
+  if (marca?.idioma_textos === "en") opciones.idioma = "en";
+  // Decisión 3.6: el aspecto «Classic» solo se manda si la marca lo eligió (sin él, el motor usa el de siempre).
+  if (marca?.gancho_aspecto === "classic") opciones.gancho_aspecto = "classic";
   return opciones;
+}
+
+/** Decisión 3.6: de dónde sale el gancho que se quemará (va en el dominio del trabajo y luego en version.gancho_origen).
+ *  Con ganchos a mano, «manual»; con título, las plantillas sobre él; sin título, la primera frase. Sin nada, {}. */
+export function origenDelGancho(opciones: Record<string, unknown>, titulo: string | null): { gancho_origen?: string } {
+  if (Array.isArray(opciones.ganchos)) return { gancho_origen: "manual" };
+  if (titulo) return { gancho_origen: "plantilla" };
+  return typeof opciones.titulo_texto === "string" ? { gancho_origen: "primera_frase" } : {};
 }

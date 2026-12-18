@@ -19,9 +19,11 @@ export interface Consulta {
   desde?: string;
   hasta?: string;
   soloTrial: boolean;
+  /** Fase 9: «Todos los clientes» (?cliente=todos; la ruta solo lo deja a superadmin y admin). */
+  todos?: boolean;
 }
 
-/** ?periodo=…&desde=…&hasta=…&trial=1 de GET /api/central/panel («hoy» y sin trial: sin consulta). */
+/** ?periodo=…&desde=…&hasta=…&trial=1&cliente=todos de GET /api/central/panel («hoy» y sin más: sin consulta). */
 export function consultaUrl(c: Consulta): string {
   const q = new URLSearchParams();
   if (c.periodo !== "hoy") q.set("periodo", c.periodo);
@@ -30,6 +32,7 @@ export function consultaUrl(c: Consulta): string {
     q.set("hasta", c.hasta);
   }
   if (c.soloTrial) q.set("trial", "1");
+  if (c.todos) q.set("cliente", "todos");
   const s = q.toString();
   return s ? `?${s}` : "";
 }

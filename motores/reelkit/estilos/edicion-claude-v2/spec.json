@@ -1,0 +1,90 @@
+{
+  "_nota": "Edición Claude v2 (referencias/crear-videos-pro/estilos/Estilo Maestria/edicion-claude/estilo.md, aprobado 9,5/10). Reflejado: tinta #101010, azul #0050E0, rojo #E5484D y verde #16A34A; subtítulos palabra a palabra que suben (rise) debajo de la barbilla (y 1090), blancos con sombra suave sobre el A-roll, trozos de hasta 6 palabras con la parte final grande (132 px) en el azul; dos encuadres alternos 100 % / 116 % con un corte cada ~2 grupos; entrada con desenfoque y zoom (zoom_blur) en algunos cortes; pastilla del gancho arriba (y 252) durante 2,8 s; gráficos cada ~4 s y cierre «Comenta» con la palabra grande. No reflejado: Hanken Grotesk, Spline Sans Mono y Newsreader cursiva (no vienen con HyperFrames; se usa Inter), la destacada en su propia línea en MAYÚSCULAS con la línea normal a 46 px (reelkit pone la primera mitad a 0,6 em), los gráficos de interfaz sobre fondo #F5F6F8 con cuadrícula (65 % del tiempo, cambio cada 1,9 s; aquí como mínimo cada 4 s), el empuje lento dentro de cada plano, el riser del principio, la música con carve (la música la pone la marca), el fondo azul del cierre y el fundido a negro de 0,3 s, y la ganancia fija +8,8 dB con limitador.",
+  "brand": {
+    "accent": "#0050E0",
+    "good": "#16A34A",
+    "bad": "#E5484D",
+    "ink": "#101010"
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "captions": {
+    "max_words": 6,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [
+      "comenta"
+    ],
+    "break_before": []
+  },
+  "presenter": {
+    "face": [
+      540,
+      560
+    ],
+    "auto": {
+      "every": 2,
+      "zoom": 1.16
+    }
+  },
+  "scenes": [],
+  "look": {
+    "font": "Inter",
+    "caption": {
+      "size": 132,
+      "weight": 700,
+      "upper": false,
+      "color": "white",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "soft",
+      "y": 1090,
+      "lines": 2,
+      "anim": "rise"
+    }
+  },
+  "transitions": {
+    "kinds": [
+      "zoom_blur"
+    ],
+    "intro": null,
+    "every": 4
+  },
+  "hook": {
+    "words": 4,
+    "dur": 2.8,
+    "style": "box",
+    "y": 252
+  },
+  "graficos": {
+    "cada_s": 4,
+    "tipos": [
+      "lista",
+      "dato",
+      "versus",
+      "golpe",
+      "icono"
+    ]
+  },
+  "cta": {
+    "desde_el_final": 3.0,
+    "t": 0.0,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "style": "texto",
+    "box_at": 0.4,
+    "type_at": 1.0,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM"
+  },
+  "audio": {
+    "sfx_gain": 0.7,
+    "sfx": "propios",
+    "whoosh": true,
+    "pop": true,
+    "impact": true,
+    "riser": false
+  }
+}

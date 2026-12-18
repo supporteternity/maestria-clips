@@ -7,8 +7,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, FlaskConical, Flame, Heart, MessageCircle, Share2, Sparkles, Upload, Clapperboard, Users, type LucideIcon } from "lucide-react";
+import { Building2, Eye, FlaskConical, Flame, Heart, MessageCircle, Share2, Sparkles, Upload, Clapperboard, Users, type LucideIcon } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { conTodosEnUrl } from "@/lib/todos-clientes";
 import type { ErrorApi } from "@/lib/errores-ui";
 import type { ClaveTexto } from "@/i18n/textos";
 import type { Rol } from "@/lib/central/tipos";
@@ -20,10 +21,11 @@ import { BotonReintentar, useFalloRed } from "./Conexion";
 import { consultaUrl, FiltrosPortada, GraficoVistasDia, normalizar, notaCambio, PodioClippers, TablaClippersHoy, textoFuente, type Consulta } from "./InicioEquipoPortada";
 
 export type DatosPanel = Panel & PortadaPanel & { rol: Rol | null };
-export type Filtro = "resumen" | "plataforma" | "clipper" | "cuenta" | "objetivos";
+export type Filtro = "resumen" | "cliente" | "plataforma" | "clipper" | "cuenta" | "objetivos";
 
 const FILTROS: { id: Filtro; clave: ClaveTexto }[] = [
   { id: "resumen", clave: "v2.f5a.filtro_resumen" },
+  { id: "cliente", clave: "v2.f5a.filtro_cliente" },
   { id: "plataforma", clave: "v2.f5a.filtro_plataforma" },
   { id: "clipper", clave: "v2.f5a.filtro_clipper" },
   { id: "cuenta", clave: "v2.f5a.filtro_cuenta" },
@@ -152,7 +154,7 @@ function Objetivo({ rotulo, hecho, meta }: { rotulo: string; hecho: number; meta
   );
 }
 
-const DESDE_CONSULTA = (d: DatosPanel): Consulta => ({ periodo: d.periodo ?? "hoy", soloTrial: !!d.solo_trial });
+const DESDE_CONSULTA = (d: DatosPanel): Consulta => ({ periodo: d.periodo ?? "hoy", soloTrial: !!d.solo_trial, todos: !!d.todos });
 
 export function InicioEquipoVista({
   datos,
@@ -222,7 +224,7 @@ export function InicioEquipoVista({
 
   const pestanas = (
     <div className="subrayadas !border-b-0" role="tablist" aria-label={t("v2.f5a.filtros")}>
-      {FILTROS.map((f) => (
+      {FILTROS.filter((f) => f.id !== "cliente" || datos.todos).map((f) => (
         <button
           key={f.id}
           type="button"
@@ -245,6 +247,12 @@ export function InicioEquipoVista({
           <Eye aria-hidden="true" className="size-4" />
           {t("v2.f5a.solo_lectura_inicio")}
         </div>
+      )}
+      {datos.todos && (
+        <p className="sub flex items-center gap-2" role="note">
+          <Building2 aria-hidden="true" className="size-4" />
+          {t("v2.f5a.todos_aviso")}
+        </p>
       )}
       <FiltrosPortada pestanas={pestanas} consulta={consulta} alCambiar={(c) => alCambiarConsulta?.(c)} busqueda={busqueda} alBuscar={setBusqueda} />
       {consulta.soloTrial && (
@@ -294,6 +302,12 @@ export function InicioEquipoVista({
                 {conBusqueda(datos.por_red, (f) => <TablaDesglose filas={f} columna="v2.f5a.col_red" nombre={(x) => nombres.red(x.clave)} />, filtrar.red)}
               </section>
             </div>
+          )}
+          {filtro === "cliente" && datos.todos && (
+            <section className="tarjeta vidrio">
+              <h3 className="mb-1.5">{t("v2.f5a.por_cliente_titulo")}</h3>
+              {conBusqueda(datos.por_cliente ?? [], (f) => <TablaDesglose filas={f} columna="v2.f5a.col_cliente" nombre={(x) => x.nombre} />)}
+            </section>
           )}
           {filtro === "plataforma" && (
             <section className="tarjeta vidrio">
@@ -350,7 +364,8 @@ export function InicioEquipo() {
   const [datos, setDatos] = useState<DatosPanel | null>(null);
   const [error, setError] = useState<ErrorApi | null>(null);
   const [vuelta, setVuelta] = useState(0);
-  const [consulta, setConsulta] = useState<Consulta>({ periodo: "hoy", soloTrial: false });
+  // Fase 9: «Todos los clientes» del selector llega como /?cliente=todos (la ruta decide si el rol puede).
+  const [consulta, setConsulta] = useState<Consulta>(() => ({ periodo: "hoy", soloTrial: false, todos: conTodosEnUrl() }));
   const [cargando, setCargando] = useState(false);
   const reintentar = useCallback(() => {
     setError(null);

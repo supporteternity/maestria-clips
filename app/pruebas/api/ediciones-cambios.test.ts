@@ -51,7 +51,9 @@ const T = "2026-12-01T00:00:00Z";
 
 beforeAll(() => {
   const c = fs.mkdtempSync(path.join(os.tmpdir(), "mclips-cambios-"));
-  muestra = videoDePrueba(["-f", "lavfi", "-i", "mandelbrot=size=320x180:rate=15", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "20", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]);
+  // testsrc y no mandelbrot: cada render de la cola real recodifica el clip a 1080x1920 crf 16, y mandelbrot (ruido fino en
+  // todo el cuadro) costaba ~44 s de CPU por render frente a ~11 s; con el Mac a carga 100–200 eso pasaba de los 90 s.
+  muestra = videoDePrueba(["-f", "lavfi", "-i", "testsrc=size=320x180:rate=15", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "20", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]);
   // Bruto de verdad para ampliar un clip (F10): 60 s.
   largo = videoDePrueba(["-f", "lavfi", "-i", "testsrc=size=320x180:rate=15", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "60", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]);
   // Bruto con más sonido que imagen (F10): 45 s de imagen y 60 s de audio. ffprobe dice 60 s para el archivo.

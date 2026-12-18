@@ -4,6 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProveedorIdioma } from "@/componentes/Idioma";
 import { InicioEquipoVista, type DatosPanel } from "@/componentes/InicioEquipo";
+import { consultaUrl } from "@/componentes/InicioEquipoPortada";
+import { conTodosEnUrl, DESTINO_TODOS } from "@/lib/todos-clientes";
 import { PublicadoVista, type DatosPublicado } from "@/app/publicado/ContenidoPublicado";
 import { Inicio } from "@/componentes/Inicio";
 import { InicioCentral } from "@/componentes/InicioCentral";
@@ -59,6 +61,8 @@ const PANEL: DatosPanel = {
     { persona_id: "P-D", nombre: "Diego P.", cuentas: 4, clips_hoy: 3, trials_hoy: 4, en_prueba: true },
   ],
   actualizado_en: "2026-12-15T09:48:00Z",
+  todos: false,
+  por_cliente: [],
 };
 const AHORA = new Date("2026-12-15T10:00:00Z");
 
@@ -236,6 +240,49 @@ describe("InicioEquipo · portada de la maqueta (C1)", () => {
     const pos = ["Buscar clip", "Vistas por día", "Top clippers", "Vídeos subidos hoy", "Los que están pegando", "Clippers hoy"].map((x) => html.indexOf(x));
     expect(pos.every((p) => p >= 0)).toBe(true);
     expect([...pos].sort((a, b) => a - b)).toEqual(pos);
+  });
+});
+
+// Fase 9 (V2-FR-013): con «Todos los clientes», la pestaña «Por cliente» y el aviso de que se ven todos.
+describe("InicioEquipo · Todos los clientes", () => {
+  const TODOS: DatosPanel = {
+    ...PANEL,
+    rol: "admin",
+    todos: true,
+    clippers_hoy: null,
+    por_cliente: [fila("CLI-J", "Hugo · Digital Guidance", 900_000, { red: null, tipo: null, publicados: 12 }), fila("CLI-C", "Fernando Ortiz", 300_000, { red: null, tipo: null })],
+  };
+  const pestanas = (html: string) => [...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
+
+  it("añade «Por cliente» tras «Resumen» y la pinta con cada cliente", () => {
+    expect(pestanas(pintar(createElement(InicioEquipoVista, { datos: TODOS })))).toEqual(["Resumen", "Por cliente", "Por plataforma", "Por clipper", "Por cuenta", "Objetivos"]);
+    const html = pintar(createElement(InicioEquipoVista, { datos: TODOS, filtroInicial: "cliente" }));
+    expect(html).toContain("Hugo · Digital Guidance");
+    expect(html).toContain("Fernando Ortiz");
+    expect(html.indexOf("Hugo · Digital Guidance")).toBeLessThan(html.indexOf("Fernando Ortiz"));
+  });
+
+  it("dice que se ven todos los clientes", () => {
+    expect(pintar(createElement(InicioEquipoVista, { datos: TODOS }))).toContain("Todos los clientes");
+    expect(pintar(createElement(InicioEquipoVista, { datos: PANEL }))).not.toContain("Todos los clientes");
+  });
+
+  it("con un cliente elegido no sale la pestaña", () => {
+    expect(pestanas(pintar(createElement(InicioEquipoVista, { datos: PANEL })))).not.toContain("Por cliente");
+  });
+
+  it("consultaUrl lleva ?cliente=todos", () => {
+    expect(consultaUrl({ periodo: "hoy", soloTrial: false, todos: true })).toBe("?cliente=todos");
+    expect(consultaUrl({ periodo: "semana", soloTrial: true, todos: true })).toBe("?periodo=semana&trial=1&cliente=todos");
+    expect(consultaUrl({ periodo: "hoy", soloTrial: false })).toBe("");
+  });
+
+  it("el selector lleva a /?cliente=todos y la pantalla lo lee de la dirección", () => {
+    expect(DESTINO_TODOS).toBe("/?cliente=todos");
+    expect(conTodosEnUrl("?cliente=todos")).toBe(true);
+    expect(conTodosEnUrl(DESTINO_TODOS.slice(1))).toBe(true);
+    expect(conTodosEnUrl("?periodo=semana")).toBe(false);
+    expect(conTodosEnUrl("")).toBe(false);
   });
 });
 

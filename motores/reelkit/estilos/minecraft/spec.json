@@ -1,0 +1,89 @@
+{
+  "_nota": "Minecraft (referencias/crear-videos-pro/estilos/creadores/minecraft/estilo.md). Reflejado: subtítulo de 1-3 palabras en mayúsculas, sans muy gruesa sin borde ni caja, centrado en y≈1505, amarillo #F8F850 de acento, rojo #781820 de las pastillas de alerta, todo entra con pop, casi sin transiciones (un destello de vez en cuando), título del gancho blanco con sombra en la zona segura (y 310), gráficos (iconos que saltan) cada ~5 s y cierre «COMENTA» con la palabra grande en el acento. No reflejado: es animación pixel-art sin cara (aquí el bruto es de cara a cámara), cielo nocturno con estrellas y hierba, la mesa de crafteo 3×3 que marca el progreso, rótulos «HUECO N DE 9» en letra pixel, karaoke con palabras pendientes en gris #808088 (reelkit no tiene karaoke por palabra activa), etiquetas giradas, cajas de texto a máquina, sonidos chiptune de 8 bits, cofre del cierre y vuelta en bucle al gancho. El verde de los checks no está medido: se usa el verde de serie #16A34A.",
+  "brand": {
+    "accent": "#F8F850",
+    "good": "#16A34A",
+    "bad": "#781820",
+    "ink": "#000810"
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "captions": {
+    "max_words": 3,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [
+      "comenta"
+    ],
+    "break_before": []
+  },
+  "presenter": {
+    "face": [
+      540,
+      560
+    ],
+    "auto": {
+      "every": 6,
+      "zoom": 1.0
+    }
+  },
+  "scenes": [],
+  "look": {
+    "font": "Montserrat",
+    "caption": {
+      "size": 78,
+      "weight": 900,
+      "upper": true,
+      "color": "white",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "soft",
+      "y": 1465,
+      "lines": 1,
+      "anim": "pop"
+    }
+  },
+  "transitions": {
+    "kinds": [
+      "flash"
+    ],
+    "intro": null,
+    "every": 4
+  },
+  "hook": {
+    "words": 4,
+    "dur": 3.0,
+    "style": "plain",
+    "y": 310
+  },
+  "graficos": {
+    "cada_s": 5,
+    "tipos": [
+      "icono",
+      "lista",
+      "dato",
+      "golpe"
+    ]
+  },
+  "cta": {
+    "desde_el_final": 4.0,
+    "t": 0.0,
+    "keyword": "PALABRA",
+    "label": "COMENTA",
+    "style": "texto",
+    "box_at": 0.4,
+    "type_at": 1.0,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM"
+  },
+  "audio": {
+    "sfx_gain": 0.7,
+    "sfx": "propios",
+    "whoosh": false,
+    "pop": true,
+    "impact": true,
+    "riser": false
+  }
+}

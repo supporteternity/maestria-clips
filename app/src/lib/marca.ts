@@ -8,14 +8,22 @@ import { rutaEnDatos } from "./brutos";
 
 export const IDIOMAS_TEXTOS: IdiomaTextos[] = ["neutro", "latino", "es-ES", "en"];
 const TEXTOS = ["tono", "cliente_ideal", "oferta", "competencia"] as const;
-const EDITABLES = new Set<string>(["nombre", "logo_ruta", ...TEXTOS, "idioma_textos", "ubicacion_defecto_id", "tope_creditos_mes", "umbral_pegando"]);
+const EDITABLES = new Set<string>([
+  "nombre", "logo_ruta", ...TEXTOS, "idioma_textos", "ubicacion_defecto_id", "tope_creditos_mes", "umbral_pegando",
+  "ganchos_ia", "claude_tope_dia", "gancho_aspecto",
+]);
 /** FR-030 (regla 31): más de este número de vistas en sus primeras 24 h = «pegando». */
 export const UMBRAL_PEGANDO_MINIMO = 100;
 export const UMBRAL_PEGANDO_MAXIMO = 10_000_000;
 
+/** Decisión 3.6: tope diario de llamadas a Claude (común con «Sacar todo el jugo»). */
+export const CLAUDE_TOPE_DIA_MAXIMO = 200;
+export const ASPECTOS_GANCHO = ["maestria", "classic"] as const;
+
 export function leerMarca(db: Database.Database, id: string): Marca {
-  const f = db.prepare("SELECT * FROM marca WHERE id = ?").get(id) as Marca;
-  return f;
+  const f = db.prepare("SELECT * FROM marca WHERE id = ?").get(id) as (Omit<Marca, "ganchos_ia"> & { ganchos_ia: number }) | undefined;
+  // ganchos_ia es 0/1 en la SQLite; en el contrato, booleano.
+  return (f ? { ...f, ganchos_ia: f.ganchos_ia === 1 } : f) as Marca;
 }
 
 function invalido(mensaje: string, mensaje_en: string, campo: string): never {
@@ -45,6 +53,20 @@ export function guardarMarca(db: Database.Database, id: string, cambios: Record<
         invalido("El umbral de «pegando» debe ser un número entero de 100 a 10.000.000 vistas.", "The \"taking off\" threshold must be a whole number from 100 to 10,000,000 views.", campo);
       }
       sets.push("umbral_pegando = ?");
+      valores.push(valor);
+    } else if (campo === "ganchos_ia") {
+      if (typeof valor !== "boolean") invalido("«Ganchos que aprenden» se enciende o se apaga (true o false).", "\"Hooks that learn\" is on or off (true or false).", campo);
+      sets.push("ganchos_ia = ?");
+      valores.push(valor ? 1 : 0);
+    } else if (campo === "claude_tope_dia") {
+      if (!Number.isInteger(valor) || (valor as number) < 0 || (valor as number) > CLAUDE_TOPE_DIA_MAXIMO) {
+        invalido(`El tope diario de Claude debe ser un número entero de 0 a ${CLAUDE_TOPE_DIA_MAXIMO}.`, `The daily Claude limit must be a whole number from 0 to ${CLAUDE_TOPE_DIA_MAXIMO}.`, campo);
+      }
+      sets.push("claude_tope_dia = ?");
+      valores.push(valor);
+    } else if (campo === "gancho_aspecto") {
+      if (!ASPECTOS_GANCHO.includes(valor as (typeof ASPECTOS_GANCHO)[number])) invalido("Aspecto del gancho no válido: maestria o classic.", "The hook style is not valid: maestria or classic.", campo);
+      sets.push("gancho_aspecto = ?");
       valores.push(valor);
     } else if (campo === "logo_ruta") {
       // Regla 23: el logo solo se pone subiéndolo (POST /api/marca/logo); aquí solo se puede quitar.

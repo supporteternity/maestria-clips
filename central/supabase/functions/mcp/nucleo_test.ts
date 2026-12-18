@@ -405,11 +405,12 @@ Deno.test("versiones con clave de leer métricas (director): publicaciones con v
   const pubs = r.structuredContent.publicaciones as Record<string, unknown>[];
   assertEquals(pubs.map((p) => p.version_id), ["VER-MATEO", "VER-LUCIA"]);
   assertParte(pubs[1], { version_id: "VER-LUCIA", cuenta_social_id: "CUENTA-OFICIAL", tipo: "feed", estado: "programada", publicada_en: null });
-  // El director ve solo los encargos que pidió o ejecuta (como la RLS de encargo): el de Lucía no.
+  // 3.3 (DECISIONES-dueño-2026-12-16): el director ve todos los encargos de su cliente (como encargo_leer), también el de Lucía.
   const encs = r.structuredContent.encargos_versiones as Record<string, unknown>[];
-  assertEquals(encs.map((e) => e.encargo_id), ["ENC-H2"]);
-  assertEquals(encs[0].version_ids, []);
-  assertParte(encs[0].resultado, { trabajo_id: "T2" });
+  assertEquals(encs.map((e) => e.encargo_id).sort(), ["ENC-H1", "ENC-H2"]);
+  const h2 = encs.find((e) => e.encargo_id === "ENC-H2")!;
+  assertEquals(h2.version_ids, []);
+  assertParte(h2.resultado, { trabajo_id: "T2" });
   assert(String(r.structuredContent.aviso).toLowerCase().includes("no publicadas"));
   assert(r.content[0].text.includes("VER-MATEO"));
   assertParte(f.actividades.at(-1), { tipo: "mcp.versiones", resultado: "ok", cliente_id: HUGO, rol: "director", clave_nombre: "Solo lectura" });
@@ -522,10 +523,11 @@ Deno.test("hallazgo 12b · encargo: estado y resultado (ids de versiones) de uno
   const r = await herramienta(h, kl, "encargo", { cliente: "hugo", id });
   assertParte(r.structuredContent.encargo, { id, estado: "hecho", tipo: "crear_versiones" });
   assert(r.content[0].text.includes("V1, V2"), r.content[0].text);
-  // Navarro (director) no lo pidió ni lo ejecuta: como encargo_leer, no lo ve. Luis (admin) sí.
-  const ajeno = await herramienta(h, f.clave(P.navarro, ["publicar"]), "encargo", { cliente: "hugo", id });
+  // Mateo (clipper) no lo pidió ni lo ejecuta: como encargo_leer, no lo ve. Luis (admin) y Navarro (director, 3.3) sí.
+  const ajeno = await herramienta(h, f.clave(P.mateo, ["crear_versiones"]), "encargo", { cliente: "hugo", id });
   assertEquals((ajeno.structuredContent.error as { codigo: string }).codigo, "encargo_no_encontrado");
   assertParte((await herramienta(h, f.clave(P.luis, ["publicar"]), "encargo", { cliente: "hugo", id })).structuredContent.encargo, { id });
+  assertParte((await herramienta(h, f.clave(P.navarro, ["publicar"]), "encargo", { cliente: "hugo", id })).structuredContent.encargo, { id });
   const lista = await herramienta(h, kl, "encargo", { cliente: "hugo" });
   assertEquals((lista.structuredContent.encargos as { id: string }[]).map((e) => e.id), [id]);
   // Sin crear_versiones ni publicar en la clave: sin permiso.

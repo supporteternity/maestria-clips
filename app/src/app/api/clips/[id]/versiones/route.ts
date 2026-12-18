@@ -1,11 +1,12 @@
-// GET /api/clips/:id/versiones (contrato, reglas 17 y 28): solo lectura, las versiones del clip con su gancho y su descripción (o null).
+// GET /api/clips/:id/versiones (contrato, reglas 17 y 28): solo lectura, las versiones del clip con su gancho y su descripción (o null)
+// y, desde la decisión 3.6, el gancho quemado en el vídeo y su origen.
 // POST /api/clips/:id/versiones { titulo? } (contrato, regla 16): encola las 5 versiones de un clip (cada una limpia de metadatos).
 // V2-FR-061: con la transcripción del clip, los tramos van en los límites de frase y, sin título, el gancho es la primera frase.
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { exigirEditar } from "@/lib/central/rol-edicion";
 import { leerClip, rutaEnDatos } from "@/lib/brutos";
 import { colaDeLaApp } from "@/lib/trabajos";
-import { opcionesDeVersiones } from "@/lib/versiones-opciones";
+import { opcionesDeVersiones, origenDelGancho } from "@/lib/versiones-opciones";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,12 +28,14 @@ export const POST = conSesion<{ id: string }>("clip.versiones", async (req, ctx,
   if (!clip) return fallo("no_encontrado", "No existe ese clip.", 404);
   const video = rutaEnDatos(clip.ruta);
   if (!video) throw new ErrorApiLocal("archivo_falta", "No encuentro el vídeo de este clip.");
+  const opciones = opcionesDeVersiones(ctx.db, ctx.marca_id, clip, tituloTexto ?? null);
   const t = colaDeLaApp(ctx.db).encolar({
     marca_id: ctx.marca_id,
     persona_id: ctx.persona_id,
     tipo: "versiones",
-    // V2-FR-061: tramos en los límites de frase y, sin título, la primera frase como gancho (si hay transcripción)
-    entrada: { entradas: { video }, opciones: opcionesDeVersiones(ctx.db, ctx.marca_id, clip, tituloTexto ?? null), dominio: { clip_id: clip.id } },
+    // V2-FR-061: tramos en los límites de frase y, sin título, la primera frase como gancho (si hay transcripción).
+    // Decisión 3.6: el origen del gancho va en el dominio (version.gancho_origen); con «Ganchos que aprenden» lo cambia el trabajo.
+    entrada: { entradas: { video }, opciones, dominio: { clip_id: clip.id, ...origenDelGancho(opciones, tituloTexto ?? null) } },
   });
   return ok({ trabajo_id: t.id }, 202);
 });
@@ -40,7 +43,18 @@ export const POST = conSesion<{ id: string }>("clip.versiones", async (req, ctx,
 export const GET = conSesion<{ id: string }>("clip.versiones_leer", async (_req, ctx, { id }) => {
   if (!leerClip(ctx.db, ctx.marca_id, id)) return fallo("no_encontrado", "No existe ese clip.", 404);
   const filas = ctx.db
-    .prepare("SELECT id, formato, limpio, gancho, descripcion FROM version WHERE clip_id = ? AND marca_id = ? AND eliminado_en IS NULL ORDER BY creado_en, id")
-    .all(id, ctx.marca_id) as { id: string; formato: string; limpio: number; gancho: string | null; descripcion: string | null }[];
-  return ok({ versiones: filas.map((v) => ({ id: v.id, formato: v.formato, limpio: v.limpio === 1, gancho: v.gancho, descripcion: v.descripcion })) });
+    .prepare("SELECT id, formato, limpio, gancho, descripcion, gancho_pantalla, gancho_origen FROM version WHERE clip_id = ? AND marca_id = ? AND eliminado_en IS NULL ORDER BY creado_en, id")
+    .all(id, ctx.marca_id) as { id: string; formato: string; limpio: number; gancho: string | null; descripcion: string | null; gancho_pantalla: string | null; gancho_origen: string | null }[];
+  // Decisión 3.6: también el gancho quemado en el vídeo y de dónde salió (null en las versiones de antes).
+  return ok({
+    versiones: filas.map((v) => ({
+      id: v.id,
+      formato: v.formato,
+      limpio: v.limpio === 1,
+      gancho: v.gancho,
+      descripcion: v.descripcion,
+      gancho_pantalla: v.gancho_pantalla,
+      gancho_origen: v.gancho_origen,
+    })),
+  });
 });

@@ -36,6 +36,12 @@ export interface Marca extends Fila {
   tope_creditos_mes: number | null;
   /** Regla 31 (FR-030): vistas en las primeras 24 h para «pegando» (100 a 10.000.000; 10.000 por defecto). */
   umbral_pegando: number;
+  /** Decisión 3.6: «Ganchos que aprenden» (Claude escribe los 5 ganchos de las versiones), apagado por defecto. */
+  ganchos_ia: boolean;
+  /** Tope diario de llamadas a Claude de la marca (0 a 200; 20 por defecto). */
+  claude_tope_dia: number;
+  /** Aspecto del gancho quemado: el de siempre o «Classic» de Instagram. */
+  gancho_aspecto: 'maestria' | 'classic';
 }
 
 /** Nunca incluye el secreto: solo si está configurada y sus últimos 4 caracteres. */

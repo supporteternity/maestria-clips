@@ -1,6 +1,6 @@
 // R2 · Lista de encargos del cliente (V2-FR-052: «El encargo muestra su estado»). Solo lectura, con el JWT de la
-// persona: la RLS `encargo_leer` decide qué filas ve (las que pidió, las que ejecuta, y todas si es superadmin o admin
-// del cliente). Un director ve las que pidió él («Aprobar y publicar»), no las de otros directores. Sin migraciones.
+// persona: la RLS `encargo_leer` decide qué filas ve (las que pidió, las que ejecuta, y todas si es superadmin, admin o
+// director del cliente: 3.3 de DECISIONES-dueño-2026-12-16, migración 20261222000200).
 // Los nombres salen de `persona` con la misma RLS: si no se pueden leer (p. ej. un clipper no lee al director), null.
 import { crearClienteCentral } from "./cliente";
 import { errorDeCentral } from "./revision";

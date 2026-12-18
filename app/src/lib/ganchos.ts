@@ -9,6 +9,7 @@ import { exigirClaude, pedirJsonAClaude, respuestaInvalida } from "./ia";
 import { rutaEnDatos } from "./brutos";
 import { clipOrigenDe } from "./ediciones";
 import { TIPOS_GANCHO, esTipoGancho, type TipoGancho } from "./ganchos-calculos";
+import { alEtiquetarGancho } from "./central/bandeja";
 
 type Ids = { marca_id: string; persona_id: string };
 
@@ -45,24 +46,31 @@ function videosSuyos(db: Database.Database, marca_id: string): GanchoSuyo[] {
 }
 
 /** Tus reels publicados en los últimos 90 días, con la última lectura con vistas y la etiqueta de su versión. */
-function reelsTuyos(db: Database.Database, marca_id: string, ahora: Date): (GanchoTuyo & { clip_id: string; gancho: string | null })[] {
+function reelsTuyos(db: Database.Database, marca_id: string, ahora: Date): (GanchoTuyo & TextoVersion)[] {
   const desde = new Date(ahora.getTime() - DIAS_TUYOS * 86_400_000).toISOString();
   return db
     .prepare(
-      `SELECT p.id, p.version_id, p.publicada_en, v.gancho_tipo, v.gancho, v.clip_id,
+      `SELECT p.id, p.version_id, p.publicada_en, v.gancho_tipo, v.gancho, v.gancho_pantalla, v.clip_id,
               (SELECT m.vistas FROM metrica m WHERE m.publicacion_id = p.id AND m.eliminado_en IS NULL AND m.vistas IS NOT NULL
                 ORDER BY m.leida_en DESC, m.id DESC LIMIT 1) AS vistas
          FROM publicacion p JOIN version v ON v.id = p.version_id
         WHERE p.marca_id = ? AND p.estado = 'publicada' AND p.eliminado_en IS NULL AND p.publicada_en >= ?
         ORDER BY p.publicada_en DESC, p.id DESC`,
     )
-    .all(marca_id, desde) as (GanchoTuyo & { clip_id: string; gancho: string | null })[];
+    .all(marca_id, desde) as (GanchoTuyo & TextoVersion)[];
 }
 
-/** Texto de una versión tuya: su título de gancho y lo que se dice en el tramo del clip original. "" si no hay nada. */
-function textoDeVersion(db: Database.Database, marca_id: string, r: { clip_id: string; gancho: string | null }): string {
+type TextoVersion = { clip_id: string; gancho: string | null; gancho_pantalla: string | null };
+
+/**
+ * Texto de una versión tuya: su gancho y lo que se dice en el tramo del clip original. "" si no hay nada. Decisión 3.6:
+ * con gancho quemado (version.gancho_pantalla), la etiqueta es la de ese gancho, el que se ve en el vídeo; el gancho del
+ * texto de «Descripciones» (version.gancho) solo cuenta en las versiones de antes, que no lo guardaban.
+ */
+function textoDeVersion(db: Database.Database, marca_id: string, r: TextoVersion): string {
   const partes: string[] = [];
-  if (r.gancho?.trim()) partes.push(`Título en pantalla: «${r.gancho.trim()}»`);
+  if (r.gancho_pantalla?.trim()) partes.push(`Gancho en pantalla: «${r.gancho_pantalla.trim()}»`);
+  else if (r.gancho?.trim()) partes.push(`Título en pantalla: «${r.gancho.trim()}»`);
   const clip = db
     .prepare("SELECT c.inicio_s, c.fin_s, b.transcripcion_ruta FROM clip c JOIN bruto b ON b.id = c.bruto_id WHERE c.id = ? AND c.marca_id = ?")
     .get(clipOrigenDe(db, marca_id, r.clip_id), marca_id) as { inicio_s: number; fin_s: number; transcripcion_ruta: string | null } | undefined;
@@ -176,11 +184,12 @@ export async function etiquetarGanchos(
   }
   for (const version_id of entrada.tuyos) {
     paso();
-    const r = db.prepare("SELECT clip_id, gancho FROM version WHERE id = ? AND marca_id = ? AND gancho_tipo IS NULL").get(version_id, ids.marca_id) as { clip_id: string; gancho: string | null } | undefined;
+    const r = db.prepare("SELECT clip_id, gancho, gancho_pantalla FROM version WHERE id = ? AND marca_id = ? AND gancho_tipo IS NULL").get(version_id, ids.marca_id) as TextoVersion | undefined;
     const texto = r ? textoDeVersion(db, ids.marca_id, r) : "";
     if (texto) {
       const tipo = await pedirTipo(db, ids, texto);
       db.prepare("UPDATE version SET gancho_tipo = ?, actualizado_en = ? WHERE id = ?").run(tipo, new Date().toISOString(), version_id);
+      alEtiquetarGancho(db, version_id); // la etiqueta llega tras publicar: lo ya subido vuelve al central con ella
       etiquetados++;
     }
     hechos++;

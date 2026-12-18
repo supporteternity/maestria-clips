@@ -43,8 +43,8 @@ describe("GET /api/clips/:id/versiones", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({
       versiones: [
-        { id: a, formato: "vertical_completo", limpio: true, gancho: null, descripcion: null },
-        { id: b, formato: "franjas_titulo", limpio: true, gancho: null, descripcion: null },
+        { id: a, formato: "vertical_completo", limpio: true, gancho: null, descripcion: null, gancho_pantalla: null, gancho_origen: null },
+        { id: b, formato: "franjas_titulo", limpio: true, gancho: null, descripcion: null, gancho_pantalla: null, gancho_origen: null },
       ],
     });
   });
@@ -53,13 +53,13 @@ describe("GET /api/clips/:id/versiones", () => {
     const clip = clipNuevo();
     const con = versionNueva(clip, "vertical_completo", 1, "2026-12-01T00:00:01Z");
     const sin = versionNueva(clip, "franjas_titulo", 0, "2026-12-01T00:00:02Z");
-    db.prepare("UPDATE version SET gancho = ?, descripcion = ? WHERE id = ?").run("El error que casi todos cometen", "Mira esto.\n\n#a #b #c #d #e", con);
+    db.prepare("UPDATE version SET gancho = ?, descripcion = ?, gancho_pantalla = ?, gancho_origen = 'ia' WHERE id = ?").run("El error que casi todos cometen", "Mira esto.\n\n#a #b #c #d #e", "Nadie te cuenta esto", con);
     const r = await leer(clip);
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({
       versiones: [
-        { id: con, formato: "vertical_completo", limpio: true, gancho: "El error que casi todos cometen", descripcion: "Mira esto.\n\n#a #b #c #d #e" },
-        { id: sin, formato: "franjas_titulo", limpio: false, gancho: null, descripcion: null },
+        { id: con, formato: "vertical_completo", limpio: true, gancho: "El error que casi todos cometen", descripcion: "Mira esto.\n\n#a #b #c #d #e", gancho_pantalla: "Nadie te cuenta esto", gancho_origen: "ia" },
+        { id: sin, formato: "franjas_titulo", limpio: false, gancho: null, descripcion: null, gancho_pantalla: null, gancho_origen: null },
       ],
     });
   });

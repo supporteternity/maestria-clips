@@ -1,0 +1,90 @@
+{
+  "_nota": "Albert explosivo (referencias/crear-videos-pro/estilos/creadores/albert-explosivo/estilo.md). Reflejado: subtítulo de la capa Cara (mayúsculas, blanco, 1-3 palabras, claves en verde #299046), rojo #E9483A para lo malo, texto #222121, saltos de encuadre cada ~4 s (cambio de capa cada 4,3 s), sacudida en los cortes y fogonazo de entrada (efecto a pantalla completa del gancho), titular del gancho al principio, gráficos que cuentan números cada ~4 s y cierre con la caja de comentario donde se teclea la palabra. No reflejado (reelkit no lo hace): las dos capas Pantalla/Cara con tarjeta flotante sobre fondo beige #F0EFEA y costura en y=571, la letra de máquina de escribir sobre caja negra, la cursiva con serifa para nombres y cifras, la palabra clave un 25 % más grande, logos como personajes («X mató a Y»), memes, resaltador amarillo #FAEFA1, brillo diagonal y el corazón rojo final. Audio sin medir en la ficha: efectos propios genéricos.",
+  "brand": {
+    "accent": "#299046",
+    "good": "#299046",
+    "bad": "#E9483A",
+    "ink": "#222121"
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "captions": {
+    "max_words": 3,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [
+      "comenta"
+    ],
+    "break_before": []
+  },
+  "presenter": {
+    "face": [
+      540,
+      560
+    ],
+    "auto": {
+      "every": 4,
+      "zoom": 1.2
+    }
+  },
+  "scenes": [],
+  "look": {
+    "font": "Inter",
+    "caption": {
+      "size": 76,
+      "weight": 900,
+      "upper": true,
+      "color": "white",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "hard",
+      "y": 1160,
+      "lines": 1,
+      "anim": "pop"
+    }
+  },
+  "transitions": {
+    "kinds": [
+      "shake"
+    ],
+    "intro": "flash",
+    "every": 1
+  },
+  "hook": {
+    "words": 5,
+    "dur": 3.0,
+    "style": "box",
+    "y": 420
+  },
+  "graficos": {
+    "cada_s": 4,
+    "tipos": [
+      "dato",
+      "versus",
+      "lista",
+      "icono",
+      "golpe"
+    ]
+  },
+  "cta": {
+    "desde_el_final": 4.5,
+    "t": 0.0,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "style": "box",
+    "box_at": 0.4,
+    "type_at": 1.0,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM"
+  },
+  "audio": {
+    "sfx_gain": 0.7,
+    "sfx": "propios",
+    "whoosh": true,
+    "pop": true,
+    "impact": true,
+    "riser": false
+  }
+}

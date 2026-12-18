@@ -211,6 +211,75 @@ describe('aprobar_envio', () => {
     }
   });
 
+  it('enlace por versión · cuenta compartida de lucía con 2 enlaces de archivo: cada encargo lleva el de su versión', async () => {
+    const sb = clienteServicio();
+    const cuenta = '01JCUENTAHUGOCOMPARTIDA01';
+    const c = await sb.from('cuenta_social').insert({ id: cuenta, cliente_id: HUGO, red: 'instagram', usuario: 'hugo.compartida.lucia2', clipper_id: ID.lucia, compartida: true });
+    expect(c.error).toBeNull();
+    const enlaces = {
+      [VERSIONES[0]]: 'https://drive.google.com/file/d/archivo-v1/view',
+      [VERSIONES[1]]: 'https://drive.google.com/file/d/archivo-v2/view',
+    };
+    try {
+      const mateo = await entrarComo('mateo@prueba.local');
+      const env = await mateo
+        .from('envio_revision')
+        .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: cuenta, version_ids: VERSIONES.slice(0, 3), enlace_drive: DRIVE, enlaces_version: enlaces })
+        .select('id, enlaces_version')
+        .single();
+      expect(env.error).toBeNull();
+      expect(env.data!.enlaces_version).toEqual(enlaces);
+      envios.push(env.data!.id);
+      const r = await (await entrarComo('navarro@prueba.local')).rpc('aprobar_envio', { envio: env.data!.id });
+      expect(r.error).toBeNull();
+      const encargos = r.data as { ejecuta: string; datos: Record<string, unknown> }[];
+      expect(encargos.map((e) => [e.datos.version_id, e.datos.enlace_drive])).toEqual([
+        [VERSIONES[0], enlaces[VERSIONES[0]]],
+        [VERSIONES[1], enlaces[VERSIONES[1]]],
+        [VERSIONES[2], DRIVE], // sin enlace propio: el del envío, como hoy
+      ]);
+      for (const e of encargos) expect(e).toMatchObject({ ejecuta: ID.lucia, datos: { enviado_por: ID.mateo } });
+    } finally {
+      await sb.from('encargo').delete().eq('datos->>cuenta_social_id', cuenta);
+      await sb.from('envio_revision').delete().eq('cuenta_social_id', cuenta);
+      await sb.from('cuenta_social').delete().eq('id', cuenta);
+    }
+  });
+
+  it('enlace por versión · con la cuenta propia del clipper los encargos siguen sin enlace_drive', async () => {
+    const mateo = await entrarComo('mateo@prueba.local');
+    const env = await mateo
+      .from('envio_revision')
+      .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: CUENTA_MATEO, version_ids: VERSIONES.slice(0, 1), enlace_drive: DRIVE, enlaces_version: { [VERSIONES[0]]: 'https://drive.google.com/file/d/x/view' } })
+      .select('id')
+      .single();
+    expect(env.error).toBeNull();
+    envios.push(env.data!.id);
+    const r = await (await entrarComo('navarro@prueba.local')).rpc('aprobar_envio', { envio: env.data!.id });
+    expect(r.error).toBeNull();
+    expect((r.data as { datos: Record<string, unknown> }[])[0].datos).not.toHaveProperty('enlace_drive');
+  });
+
+  it('enlace por versión · solo de versiones del envío, http(s), sin repetir y en un objeto (23514)', async () => {
+    const mateo = await entrarComo('mateo@prueba.local');
+    const malos: unknown[] = [
+      { '01JVOTRA': 'https://drive.google.com/file/d/a/view' },
+      { [VERSIONES[0]]: 'javascript:alert(1)' },
+      { [VERSIONES[0]]: 42 },
+      { [VERSIONES[0]]: 'https://drive.google.com/file/d/a/view', [VERSIONES[1]]: 'https://drive.google.com/file/d/a/view' },
+      ['https://drive.google.com/file/d/a/view'],
+    ];
+    for (const enlaces_version of malos) {
+      const r = await mateo
+        .from('envio_revision')
+        .insert({ cliente_id: HUGO, clipper_id: ID.mateo, cuenta_social_id: CUENTA_MATEO, version_ids: VERSIONES.slice(0, 2), enlace_drive: DRIVE, enlaces_version })
+        .select('id')
+        .single();
+      if (r.data) envios.push(r.data.id);
+      expect(r.error?.code, JSON.stringify(enlaces_version)).toBe('23514');
+    }
+  });
+
   it('3.2 · a una cuenta de lucía NO compartida mateo ni siquiera puede enviar (RLS de envio_revision, como hoy)', async () => {
     const mateo = await entrarComo('mateo@prueba.local');
     const env = await mateo

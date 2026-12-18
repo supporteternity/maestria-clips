@@ -69,7 +69,7 @@ recibe sus membresías y pasa a `activa`.
 | `publicacion`, `evento_clip` | miembros del cliente (usuario incluido); el clipper solo las suyas | insertar y actualizar (upsert): `persona_id = auth.uid()` y rol ≠ usuario |
 | `metrica` | como su `publicacion` | el dueño de la publicación (rol ≠ usuario) y `service_role` |
 | `bruto_enlace` | miembros del cliente | `persona_id = auth.uid()` y con rol en el cliente, **usuario incluido** (oleada 2, V2-FR-029) |
-| `encargo` | `pedido_por` o `ejecuta` = yo; superadmin/admin del cliente | insertar `pendiente` con `pedido_por = auth.uid()`: superadmin, admin, director para cualquiera; clipper solo con `ejecuta = auth.uid()`. Actualizar: solo `ejecuta`, y solo `estado`, `resultado`, `actualizado_en` |
+| `encargo` | `pedido_por` o `ejecuta` = yo; superadmin/admin/director del cliente (3.3; `20261222000200`) | insertar `pendiente` con `pedido_por = auth.uid()`: superadmin, admin, director para cualquiera; clipper solo con `ejecuta = auth.uid()`. Actualizar: solo `ejecuta`, y solo `estado`, `resultado`, `actualizado_en` |
 | `solicitud_acceso` | superadmin y quien es admin/director/admin_clippers en algún cliente | solo vía funciones (y el alta `pendiente` de arriba) |
 | `actividad`, `error_app` | superadmin todo; admin sus clientes; **cada persona lo suyo** (desvío 1) | insertar: `persona_id = auth.uid()`. `error_app.arreglado_en`: superadmin o admin |
 | `ajuste_global` | todos los autenticados | superadmin (solo update) |
@@ -155,12 +155,12 @@ Todas `security definer` con `search_path = public` salvo donde se dice.
 | `publicaciones_de_cuenta(cuenta, desde) → table(id, huella_dhash, tipo, publicada_en)` | authenticated | Publicaciones no fallidas desde `desde` de **toda** cuenta con la misma red y usuario (o el mismo `zernio_cuenta_id`), de cualquier cliente, sin persona ni cliente. Solo si quien llama ve esa cuenta (clipper: la suya o `compartida`); si no, `42501`. Para las reglas de publicar (Review Focus 2). |
 | `ganado_en(cliente, desde, hasta) → table` | authenticated, service_role | **security invoker**. Por publicación: última lectura antes de `hasta` − última antes de `desde`, nunca < 0. `cliente` null = todos los que ve. |
 | `kpis(cliente, desde, hasta) → table` | authenticated, service_role | **security invoker** (la RLS pone el alcance). Los 8 KPIs de Inicio: `subidos`, `editados`, `pegando` (≥ `umbral_pegando`, 10000 si no hay), `vistas`, `likes`, `comentarios`, `compartidos`, `cuentas_activas`. |
-| `metricas_por(cliente, desde, hasta, por) → table` | authenticated, service_role | `por` en `red`, `clipper`, `cuenta`, `publicacion` (otro: `22023`). Da nombres de clipper y cuenta, pero solo de lo que ve el rol (todo el cliente, o el clipper lo suyo). |
+| `metricas_por(cliente, desde, hasta, por) → table` | authenticated, service_role | `por` en `red`, `clipper`, `cuenta`, `publicacion`, `cliente` (otro: `22023`). Da nombres de clipper, cuenta y cliente, pero solo de lo que ve el rol (todo el cliente, o el clipper lo suyo). Con `por = 'cliente'` y `cliente` null, una fila por cliente («Todos los clientes», fase 9; `20261222000100`). |
 | `fijar_destino_metricas(url, clave) → void` | service_role | Guarda en Vault `metricas_hora_url` y `metricas_hora_clave`. URL no http(s) o clave vacía: `22023`. |
 | `lanzar_metricas_hora() → bigint` | service_role | `net.http_post` a la URL de Vault con `Authorization: Bearer <clave>` (timeout 120 s). Sin destino en Vault: `null` y no hace nada. |
 | `primer_dia(mes) → date` | todos | `language sql immutable`, sin `security definer`. Primer día del mes. |
 | `llama_servicio() → bool` | todos | Sin `security definer`. `auth.role() = 'service_role'` (por el JWT, no por `current_user`). |
-| `calcular_pagos(mes) → void` | authenticated, service_role | Recalcula las filas `abierto` del mes en los clientes que ve quien llama (todos con service_role). Vistas ganadas en el mes × tarifa / 1000. Trials solo si `trials_cuentan_pago`. Un (cliente, mes) con alguna fila cerrada o pagada no se toca. Sin sesión: `42501`. |
+| `calcular_pagos(mes) → void` | authenticated, service_role | Recalcula las filas `abierto` del mes en los clientes que ve quien llama (todos con service_role). Vistas ganadas en el mes × tarifa / 1000. Trials solo si `trials_cuentan_pago`; si no, un trial pasado al feed cobra como feed lo ganado desde `al_feed_en` (3.9; `20261222000300`). Un (cliente, mes) con alguna fila cerrada o pagada no se toca. Sin sesión: `42501`. |
 | `cerrar_mes(mes) → void` | authenticated, service_role | Solo un mes acabado (`22023`). Superadmin o admin (`42501`). Recalcula y pasa a `cerrado` en sus clientes: la tarifa queda fija (Review Focus 4). |
 | `marcar_pagado(pago) → void` | authenticated, service_role | Superadmin o admin del cliente. Solo `cerrado` (`22023`). La app no mueve dinero. |
 | `metas_hoy(persona, zona default 'UTC') → table(clips, trials, meta_clips, meta_trials)` | authenticated, service_role | La propia persona, superadmin, admin/director/admin_clippers de algún cliente suyo, o service_role (si no, `42501`). «Hoy» en `zona` (desconocida: UTC). |
@@ -237,8 +237,8 @@ Cómo los lee la app:
 ### Herramientas `encargo` y `brutos` (hallazgo 12b, solo lectura)
 
 - `encargo` (`cliente`, `id` opcional; CLI `mclips encargo --cliente <c> [--id <e>]`): estado y `resultado` de un
-  encargo; sin `id`, los de los últimos 30 días. Alcance de `encargo_leer`: superadmin y admin, todos; el resto, los que
-  pidió o ejecuta. Permiso: la clave lleva `crear_versiones` o `publicar` (y el rol lo deja).
+  encargo; sin `id`, los de los últimos 30 días. Alcance de `encargo_leer`: superadmin, admin y director, todos; el resto,
+  los que pidió o ejecuta. Permiso: la clave lleva `crear_versiones` o `publicar` (y el rol lo deja).
 - `brutos` (`cliente`, `dias` 1–365, 30; CLI `mclips brutos --cliente <c> [--dias 30]`): los `bruto_enlace` del cliente y
   los brutos pedidos en encargos `crear_versiones`. Los vídeos brutos y sus clips no están en el central (V2-FR-002); una
   lista completa de los brutos de cada equipo pediría una migración (tabla espejo o un tipo de encargo `listar`).
@@ -262,7 +262,7 @@ lista lo que el central ya sabe:
   `cuenta_social_id`, `persona_id`, `tipo`, `estado`, `publicada_en`, `creado_en`. El clipper ve solo las suyas.
 - `encargos_versiones`: los `crear_versiones` en `hecho`: `encargo_id`, `bruto`, `ejecuta`, `hecho_en`, `version_ids`
   (los de `resultado.version_ids`, que la app deja desde el hallazgo 12a) y `resultado`.
-  Como la RLS de `encargo`: superadmin y admin ven todos; el resto, los que pidió o ejecuta.
+  Como la RLS de `encargo`: superadmin, admin y director ven todos; el resto, los que pidió o ejecuta.
 
 **Las versiones no publicadas no están en el central** (V2-FR-002: lo pesado se queda en el equipo que las hizo): su id
 lo da la app de ese equipo. La herramienta lo dice en su descripción y en `aviso`.
@@ -358,3 +358,17 @@ clave, fijados en el servidor.
 - **App**: `GET /api/errores` en modo central devuelve en cada error `persona_id`, `persona_nombre`, `rol`, `quien`,
   `clave_nombre` y `cliente_nombre` (`leerErroresCentral`; sin canal, `persona`). La pantalla Errores en modo central
   añade las columnas Quién (persona · clave «…» y el chip del canal), Rol y Cliente, como Logs; en local, como antes.
+
+### Panel por cliente, encargos del director y Trial al feed (17-dic, `202612220001…0003`)
+
+- `20261222000100_metricas_por_cliente`: `metricas_por(…, por = 'cliente')`: `clave` = `cliente.id`, `nombre` =
+  `cliente.nombre`, `red`/`tipo`/`publicada_en` null. Mismo alcance (`ve_de_persona`). La app lo pide solo con «Todos
+  los clientes» (`GET /api/central/panel?cliente=todos`, superadmin y admin): `por_cliente` en la respuesta y la
+  pestaña «Por cliente» de Inicio. Prueba: `central/pruebas/metricas-por-cliente.test.ts`.
+- `20261222000200_encargos_del_director`: `encargo_leer` deja leer al director todos los encargos de su cliente
+  (DECISIONES 3.3). Cambiar el estado sigue siendo solo de quien lo ejecuta. El MCP (`encargo`, `brutos`, `versiones`)
+  usa el mismo alcance. Prueba: `central/pruebas/encargos-director.test.ts`.
+- `20261222000300_trial_al_feed_cobra`: `calcular_pagos` con `trials_cuentan_pago = false` paga un trial con
+  `al_feed_en` como feed: desde el mes de `al_feed_en`, lo ganado desde la última lectura con `leida_en <= al_feed_en`,
+  y cuenta como publicación de ese mes (DECISIONES 3.9). Diseño:
+  `docs/superpowers/specs/2026-12-17-trial-al-feed-cobra-design.md`. Prueba: `central/pruebas/trial-al-feed-pago.test.ts`.

@@ -1,0 +1,89 @@
+{
+  "_nota": "Viral2 (referencias/crear-videos-pro/estilos/creadores/viral2/estilo.md). Reflejado: subtítulo en MAYÚSCULAS blancas #FBFBFB de 2-4 palabras, letra condensada, en y 1376, que cambia de golpe sin animación; naranja terracota #C4735C como único acento; cambios de escena cada ~2,5 s alternando barrido rápido y corte duro, con golpe de sonido en cada uno; gancho corto (1,8 s) arriba en y 309; gráficos cada ~4 s y cierre con la palabra gigante en naranja. No reflejado: es animación pixel-art sin cara (aquí el bruto es de cara a cámara), sala oscura #0D0D11-#1B1B1F con la mascota, tarjetas que crecen y se rellenan, la caja negra #050505 de 90 px detrás del subtítulo (reelkit no tiene caja de frase: se usa sombra dura), la letra pixel (Oswald es la más parecida), el tajo diagonal (se usa el barrido), la palabra clave escrita letra a letra y las chispas del cierre. Rojo y verde no medidos: los de serie.",
+  "brand": {
+    "accent": "#C4735C",
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#0D0D11"
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "captions": {
+    "max_words": 4,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [
+      "comenta"
+    ],
+    "break_before": []
+  },
+  "presenter": {
+    "face": [
+      540,
+      560
+    ],
+    "auto": {
+      "every": 3,
+      "zoom": 1.0
+    }
+  },
+  "scenes": [],
+  "look": {
+    "font": "Oswald",
+    "caption": {
+      "size": 60,
+      "weight": 700,
+      "upper": true,
+      "color": "white",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "hard",
+      "y": 1376,
+      "lines": 1,
+      "anim": "none"
+    }
+  },
+  "transitions": {
+    "kinds": [
+      "whip"
+    ],
+    "intro": null,
+    "every": 2
+  },
+  "hook": {
+    "words": 3,
+    "dur": 1.8,
+    "style": "plain",
+    "y": 309
+  },
+  "graficos": {
+    "cada_s": 4,
+    "tipos": [
+      "dato",
+      "lista",
+      "icono",
+      "versus"
+    ]
+  },
+  "cta": {
+    "desde_el_final": 3.0,
+    "t": 0.0,
+    "keyword": "PALABRA",
+    "label": "COMENTA",
+    "style": "texto",
+    "box_at": 0.4,
+    "type_at": 1.0,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM"
+  },
+  "audio": {
+    "sfx_gain": 0.7,
+    "sfx": "propios",
+    "whoosh": true,
+    "pop": true,
+    "impact": true,
+    "riser": false
+  }
+}

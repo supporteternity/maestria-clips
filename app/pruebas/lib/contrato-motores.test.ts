@@ -198,6 +198,28 @@ describe("versiones → versiones del clip (FR-022): los 5 formatos, con el tít
     expect(limpiar.llamadas).toHaveLength(5);
   });
 
+  it("decisión 3.6: guarda el gancho quemado (gancho_pantalla), su aspecto y su origen (del dominio); sin gancho o con uno que no vale, null", async () => {
+    const c = clip(bruto());
+    const ganchos = ["Uno", "Dos", "  ", "x".repeat(121), "Cinco"];
+    const conGancho = { duracion_s: 60, versiones: [1, 2, 3, 4, 5].map((n) => ({ ...versionMotor(n), gancho: ganchos[n - 1], gancho_aspecto: n === 2 ? "classic" : n === 5 ? "raro" : "maestria" })) };
+    await correr("versiones", { clip_id: c, gancho_origen: "ia" }, resultado(conGancho, archivosVersiones));
+    const filas = db.prepare("SELECT formato, gancho_pantalla, gancho_origen, gancho_aspecto FROM version WHERE clip_id = ? AND eliminado_en IS NULL").all(c) as Record<string, string | null>[];
+    const de = (f: string) => filas.find((x) => x.formato === f);
+    expect(de("base")).toMatchObject({ gancho_pantalla: "Uno", gancho_origen: "ia", gancho_aspecto: "maestria" });
+    expect(de("vertical_completo")).toMatchObject({ gancho_pantalla: "Dos", gancho_origen: "ia", gancho_aspecto: "classic" });
+    expect(de("franjas_titulo")).toMatchObject({ gancho_pantalla: null, gancho_origen: null, gancho_aspecto: null });
+    expect(de("titulo_subrayado")).toMatchObject({ gancho_pantalla: null, gancho_origen: null, gancho_aspecto: null });
+    expect(de("titulo_desaparece")).toMatchObject({ gancho_pantalla: "Cinco", gancho_aspecto: "maestria" });
+  });
+
+  it("decisión 3.6: un origen desconocido en el dominio no se guarda", async () => {
+    const c = clip(bruto());
+    const conGancho = { duracion_s: 60, versiones: [1, 2, 3, 4, 5].map((n) => ({ ...versionMotor(n), gancho: `G${n}` })) };
+    await correr("versiones", { clip_id: c, gancho_origen: "inventado" }, resultado(conGancho, archivosVersiones));
+    const origenes = db.prepare("SELECT DISTINCT gancho_origen FROM version WHERE clip_id = ?").all(c) as { gancho_origen: string | null }[];
+    expect(origenes).toEqual([{ gancho_origen: null }]);
+  });
+
   it.each([
     ["falta versiones", { duracion_s: 60 }],
     ["versiones vacía", { duracion_s: 60, versiones: [] }],

@@ -10,6 +10,7 @@ import { ahoraIso } from "./fechas";
 import { medirDuracion, rutaEnDatos } from "./brutos";
 import { huecosDeSpec } from "./capturas";
 import { raizProyecto } from "./motores";
+import { CARPETA_POR_DEFECTO } from "./estilos-carpetas";
 
 export const NOMBRE_MAXIMO = 60;
 export const SPEC_MAXIMO_BYTES = 1024 * 1024;
@@ -262,21 +263,40 @@ export function tieneMuestra(carpetaRelativa: string | null): boolean {
 /** Regla 48: el estilo de serie que viene con la app (motores/reelkit/estilos/maestria). */
 export const NOMBRE_DE_SERIE = "Maestria (de serie)";
 
-/** Crea el estilo de serie, ya validado, si la marca nunca lo ha tenido (si lo borró, no vuelve). Sin el spec de serie, nada. */
+/**
+ * Estilos que vienen con la app (motores/reelkit/estilos/<slug>/spec.json): el de serie (regla 48) y, desde la fase 5 del
+ * plan v2, los 5 medidos en el repo crear-videos-pro, cada uno en la carpeta del menú del plan (maqueta-v2). Edición
+ * estilo 1, Motions combo y Adilet-gringo no están: faltan sus estilo.md. El de serie, en la carpeta por defecto (Viral),
+ * como hasta ahora.
+ */
+export const ESTILOS_DE_SERIE: readonly { slug: string; nombre: string; carpeta_menu: string }[] = [
+  { slug: "maestria", nombre: NOMBRE_DE_SERIE, carpeta_menu: CARPETA_POR_DEFECTO },
+  { slug: "albert-explosivo", nombre: "Albert explosivo", carpeta_menu: "Viral" },
+  { slug: "viral2", nombre: "Viral2", carpeta_menu: "Viral" },
+  { slug: "animationviral", nombre: "Animationviral", carpeta_menu: "Viral" },
+  { slug: "minecraft", nombre: "Minecraft", carpeta_menu: "Motion" },
+  { slug: "edicion-claude-v2", nombre: "Edición Claude v2", carpeta_menu: "Talking head" },
+];
+
+/**
+ * Crea los estilos que vienen con la app, ya validados, que la marca nunca ha tenido (si borró uno, no vuelve; se mira por
+ * nombre, sin distinguir mayúsculas). Uno sin su spec en motores/reelkit/estilos, no se crea.
+ */
 export function asegurarEstiloDeSerie(db: Database.Database, ids: { marca_id: string; persona_id: string }): void {
   // Sin distinguir mayúsculas, como el resto de nombres de estilo (regla 26, H40); los borrados también cuentan (no vuelve).
-  const clave = NOMBRE_DE_SERIE.toLocaleLowerCase("es");
-  const nombres = db.prepare("SELECT nombre FROM estilo WHERE marca_id = ?").all(ids.marca_id) as { nombre: string }[];
-  if (nombres.some((n) => n.nombre.toLocaleLowerCase("es") === clave)) return;
-  const origen = path.join(raizProyecto(), "motores", "reelkit", "estilos", "maestria", "spec.json");
-  if (!fs.existsSync(origen)) return;
-  const id = nuevoId();
-  const relativa = `estilos/${id}`;
-  const dir = path.join(carpetaDatos(), relativa);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.copyFileSync(origen, path.join(dir, "spec.json"));
-  const ahora = ahoraIso();
-  db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, validado_en, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 'reelkit', 'validado', ?, ?, ?)").run(
-    id, ids.marca_id, ids.persona_id, NOMBRE_DE_SERIE, relativa, ahora, ahora, ahora,
-  );
+  const nombres = new Set((db.prepare("SELECT nombre FROM estilo WHERE marca_id = ?").all(ids.marca_id) as { nombre: string }[]).map((n) => n.nombre.toLocaleLowerCase("es")));
+  for (const e of ESTILOS_DE_SERIE) {
+    if (nombres.has(e.nombre.toLocaleLowerCase("es"))) continue;
+    const origen = path.join(raizProyecto(), "motores", "reelkit", "estilos", e.slug, "spec.json");
+    if (!fs.existsSync(origen)) continue;
+    const id = nuevoId();
+    const relativa = `estilos/${id}`;
+    const dir = path.join(carpetaDatos(), relativa);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(origen, path.join(dir, "spec.json"));
+    const ahora = ahoraIso();
+    db.prepare(
+      "INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, validado_en, creado_en, actualizado_en, carpeta_menu) VALUES (?, ?, ?, ?, ?, 'reelkit', 'validado', ?, ?, ?, ?)",
+    ).run(id, ids.marca_id, ids.persona_id, e.nombre, relativa, ahora, ahora, ahora, e.carpeta_menu);
+  }
 }

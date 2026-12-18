@@ -14,6 +14,7 @@ import * as brutosEnlace from "@/app/api/central/brutos-enlace/route";
 const NAVARRO = { id: "6b1d2a3c-0000-4000-8000-00000000000d", email: "navarro@prueba.local", contrasena: "prueba-1234" };
 const HUGO_U = { id: "6b1d2a3c-0000-4000-8000-00000000000e", email: "hugo@prueba.local", contrasena: "prueba-1234" };
 const CUENTA = "01JCUENTAHUGOMATEO0000000";
+const COMPARTIDA = "01JCUENTAHUGOCOMPARTIDA00";
 const REVISORES = ["superadmin", "admin", "director"];
 
 const subDe = (t: string | null) => (t ? (JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString("utf8")) as { sub: string }).sub : null);
@@ -77,6 +78,8 @@ beforeEach(() => {
   doble.tabla("membresia").get(`m-${ANA.id}-${ID_HUGO}`)!.en_prueba = false;
   doble.tabla("persona").get(MATEO.id)!.carpeta_drive = "https://drive.google.com/drive/folders/mateo";
   doble.poner("cuenta_social", { id: CUENTA, cliente_id: ID_HUGO, red: "instagram", usuario: "hugo.ai.clips2", clipper_id: MATEO.id, compartida: false });
+  // Compartida y de ana (otro clipper): la publica la app de ana, que baja cada versión de su enlace de archivo.
+  doble.poner("cuenta_social", { id: COMPARTIDA, cliente_id: ID_HUGO, red: "instagram", usuario: "hugo.compartida", clipper_id: ANA.id, compartida: true });
 });
 
 afterEach(() => {
@@ -153,6 +156,55 @@ describe("POST /api/central/revision (enviar a revisión)", () => {
   });
 });
 
+describe("POST /api/central/revision · un enlace de archivo por versión (cuenta compartida de otro clipper)", () => {
+  const archivo = (n: number) => `https://drive.google.com/file/d/archivo-${n}/view`;
+
+  it("con la cuenta compartida de ana, un enlace por versión: se guardan en enlaces_version", async () => {
+    const cookie = await entrar(MATEO);
+    const [v1, v2] = cincoVersiones();
+    const r = await enviar(cookie, { cuenta_social_id: COMPARTIDA, version_ids: [v1, v2], enlaces_version: { [v1]: ` ${archivo(1)} `, [v2]: archivo(2) } });
+    expect(r.status).toBe(201);
+    expect(doble.filas("envio_revision")[0]).toMatchObject({ cuenta_social_id: COMPARTIDA, version_ids: [v1, v2], enlaces_version: { [v1]: archivo(1), [v2]: archivo(2) } });
+  });
+
+  it("con la cuenta compartida de ana y sin el enlace de alguna versión: 400 falta_enlace_version", async () => {
+    const cookie = await entrar(MATEO);
+    const [v1, v2] = cincoVersiones();
+    for (const enlaces_version of [undefined, { [v1]: archivo(1) }, { [v1]: archivo(1), [v2]: "  " }]) {
+      const r = await enviar(cookie, { cuenta_social_id: COMPARTIDA, version_ids: [v1, v2], enlaces_version });
+      expect(r.status).toBe(400);
+      expect((await r.json()).error).toMatchObject({ codigo: "falta_enlace_version", campo: "enlaces_version" });
+    }
+    expect(doble.filas("envio_revision")).toEqual([]);
+  });
+
+  it("enlaces que no valen: no http, carpeta de Drive, de otra versión, repetidos o no objeto → 400", async () => {
+    const cookie = await entrar(MATEO);
+    const [v1, v2] = cincoVersiones();
+    const malos: unknown[] = [
+      { [v1]: "mi archivo", [v2]: archivo(2) },
+      { [v1]: "https://drive.google.com/drive/folders/carpeta", [v2]: archivo(2) },
+      { [v1]: archivo(1), [v2]: archivo(2), "01JOTRAVERSION00000000000": archivo(3) },
+      { [v1]: archivo(1), [v2]: archivo(1) },
+      [archivo(1), archivo(2)],
+    ];
+    for (const enlaces_version of malos) {
+      const r = await enviar(cookie, { cuenta_social_id: COMPARTIDA, version_ids: [v1, v2], enlaces_version });
+      expect(r.status, JSON.stringify(enlaces_version)).toBe(400);
+      expect((await r.json()).error.campo).toBe("enlaces_version");
+    }
+    expect(doble.filas("envio_revision")).toEqual([]);
+  });
+
+  it("con su cuenta propia no se piden ni se guardan enlaces por versión (como hoy)", async () => {
+    const cookie = await entrar(MATEO);
+    const [v1] = cincoVersiones();
+    expect((await enviar(cookie, { cuenta_social_id: CUENTA, version_ids: [v1] })).status).toBe(201);
+    expect((await enviar(cookie, { cuenta_social_id: CUENTA, version_ids: [v1], enlaces_version: { [v1]: archivo(1) } })).status).toBe(201);
+    for (const f of doble.filas("envio_revision")) expect(f.enlaces_version ?? {}).toEqual({});
+  });
+});
+
 describe("GET /api/central/revision", () => {
   it("navarro ve la cola con el clipper, la cuenta, las versiones y «Ver en Drive»; mateo, solo lo suyo", async () => {
     const cm = await entrar(MATEO);
@@ -160,7 +212,10 @@ describe("GET /api/central/revision", () => {
     const mateo = await (await revision.GET(peticion("GET", "/api/central/revision", { cookie: cm }))).json();
     expect(mateo).toMatchObject({ puede_revisar: false, puede_publicar: false, en_prueba: true, cola: [], carpeta_drive: "https://drive.google.com/drive/folders/mateo" });
     expect(mateo.mios).toHaveLength(1);
-    expect(mateo.cuentas).toEqual([{ id: CUENTA, red: "instagram", usuario: "hugo.ai.clips2" }]);
+    expect(mateo.cuentas).toEqual([
+      { id: CUENTA, red: "instagram", usuario: "hugo.ai.clips2", compartida_de_otro: false },
+      { id: COMPARTIDA, red: "instagram", usuario: "hugo.compartida", compartida_de_otro: true },
+    ]);
 
     const cp = await entrar(NAVARRO);
     const navarro = await (await revision.GET(peticion("GET", "/api/central/revision", { cookie: cp }))).json();

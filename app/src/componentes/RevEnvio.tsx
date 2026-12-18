@@ -19,11 +19,24 @@ export function clipsConVersiones(galeria: BrutoGaleria[]): ClipEnvio[] {
   return galeria.flatMap((b) => b.clips.filter((c) => c.estado === "versiones").map((c) => ({ id: c.id, titulo: c.primera_frase ? `«${c.primera_frase}»` : tramo(c.inicio_s, c.fin_s) })));
 }
 
-/** Cuerpo de POST /api/central/revision; null si falta la cuenta o alguna versión. El enlace solo si se escribió. */
-export function cuerpoEnvio(f: { cuenta: string; versiones: string[]; tipo: "trial" | "feed"; enlace: string }): Record<string, unknown> | null {
+/**
+ * Cuerpo de POST /api/central/revision; null si falta la cuenta o alguna versión. El enlace solo si se escribió.
+ * Con una cuenta compartida de otro clipper (`porVersion`), también el enlace del archivo de cada versión marcada
+ * (`enlaces_version`); si falta alguno, null.
+ */
+export function cuerpoEnvio(f: { cuenta: string; versiones: string[]; tipo: "trial" | "feed"; enlace: string; porVersion?: boolean; enlaces?: Record<string, string> }): Record<string, unknown> | null {
   if (!f.cuenta || !f.versiones.length) return null;
   const enlace = f.enlace.trim();
-  return { cuenta_social_id: f.cuenta, version_ids: f.versiones, tipo: f.tipo, ...(enlace ? { enlace_drive: enlace } : {}) };
+  let enlaces_version: Record<string, string> | null = null;
+  if (f.porVersion) {
+    enlaces_version = {};
+    for (const v of f.versiones) {
+      const url = (f.enlaces?.[v] ?? "").trim();
+      if (!url) return null;
+      enlaces_version[v] = url;
+    }
+  }
+  return { cuenta_social_id: f.cuenta, version_ids: f.versiones, tipo: f.tipo, ...(enlace ? { enlace_drive: enlace } : {}), ...(enlaces_version ? { enlaces_version } : {}) };
 }
 
 interface VersionVista {
@@ -51,6 +64,7 @@ export function FormEnvio({
   const [cuenta, setCuenta] = useState(cuentas[0]?.id ?? "");
   const [tipo, setTipo] = useState<"trial" | "feed">("trial");
   const [enlace, setEnlace] = useState("");
+  const [enlaces, setEnlaces] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
 
@@ -68,7 +82,9 @@ export function FormEnvio({
     };
   }, [clip]);
 
-  const cuerpo = cuerpoEnvio({ cuenta, versiones: marcadas, tipo, enlace });
+  // Cuenta compartida de otro clipper: su app baja cada versión de su enlace de archivo (una carpeta no le sirve).
+  const porVersion = cuentas.find((c) => c.id === cuenta)?.compartida_de_otro === true;
+  const cuerpo = cuerpoEnvio({ cuenta, versiones: marcadas, tipo, enlace, porVersion, enlaces });
 
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
@@ -133,6 +149,20 @@ export function FormEnvio({
           </div>
         ) : (
           <p className="aviso-caja mt-3">{t("v2.f4a.sin_cuentas")}</p>
+        )}
+        {porVersion && (
+          <fieldset className="mt-3" aria-describedby="rev-enlaces-ayuda">
+            <legend className="et !mt-0">{t("v2.f4a.enlaces_version")}</legend>
+            <p id="rev-enlaces-ayuda" className="sub">{t("v2.f4a.enlaces_version_ayuda")}</p>
+            {(versiones ?? []).map((v, i) =>
+              marcadas.includes(v.id) ? (
+                <div key={v.id}>
+                  <label className="et" htmlFor={`rev-enlace-${v.id}`}>{t("v2.f4a.enlace_version", { n: i + 1 })}</label>
+                  <input id={`rev-enlace-${v.id}`} type="url" required value={enlaces[v.id] ?? ""} onChange={(e) => setEnlaces((m) => ({ ...m, [v.id]: e.target.value }))} placeholder="https://drive.google.com/file/d/…" autoComplete="off" />
+                </div>
+              ) : null,
+            )}
+          </fieldset>
         )}
         <label className="et" htmlFor="rev-enlace">{t("v2.f4a.enlace")}</label>
         <input id="rev-enlace" type="url" value={enlace} onChange={(e) => setEnlace(e.target.value)} placeholder={carpetaDrive ?? "https://drive.google.com/drive/folders/…"} aria-describedby="rev-enlace-ayuda" autoComplete="off" />
