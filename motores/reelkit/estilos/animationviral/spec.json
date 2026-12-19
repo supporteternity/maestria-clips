@@ -1,5 +1,5 @@
 {
-  "_nota": "Animationviral (referencias/crear-videos-pro/estilos/creadores/animationviral/estilo.md, adaptación aprobada de la sección 11). Reflejado: Montserrat 800 a 56 px, blanco con borde oscuro de 9 px, sin franja, desde y 1415, bloques de hasta 4 palabras palabra a palabra, palabra clave en caja cian #2DD5F0, paleta cian/verde #56D480/rojo #F15A5F, título arriba de 2-4 palabras (gancho: línea blanca + línea de color, y 388), barra de progreso cian, transiciones que rotan (barrido, desenfoque, glitch RGB, destello), efectos propios en cada corte y pop y cierre «Comenta» con caja de comentario. No reflejado: es 100 % animación sin cara (aquí el bruto es de cara a cámara), personajes pixel-art, fondo #0C0F13 con rejilla y partículas, dibujo que actúa cada frase, pixelado en cuadrícula, texto oscuro dentro de la caja cian (reelkit lo pone blanco), palabras aún no dichas que no ocupan hueco, cabecera monoespaciada y marca con avatar, tarjetas de herramientas, y un cambio de escena cada ~3 s (los gráficos van como mínimo cada 4 s).",
+  "_nota": "Animationviral (referencias/crear-videos-pro/estilos/creadores/animationviral/estilo.md, adaptación aprobada de la sección 11). Reflejado: Montserrat 900 a 56 px (800 no viene en las letras de HyperFrames y abriría red), blanco con borde oscuro de 9 px, sin franja, desde y 1415, bloques de hasta 4 palabras palabra a palabra, palabra clave en caja cian #2DD5F0, paleta cian/verde #56D480/rojo #F15A5F, título arriba de 2-4 palabras (gancho: línea blanca + línea de color, y 388), barra de progreso cian, transiciones que rotan (barrido, desenfoque, glitch RGB, destello), efectos propios en cada corte y pop y cierre «Comenta» con caja de comentario. No reflejado: es 100 % animación sin cara (aquí el bruto es de cara a cámara), personajes pixel-art, fondo #0C0F13 con rejilla y partículas, dibujo que actúa cada frase, pixelado en cuadrícula, palabras aún no dichas que no ocupan hueco, cabecera monoespaciada y marca con avatar, tarjetas de herramientas, y un cambio de escena cada ~3 s (los gráficos van como mínimo cada 4 s).",
   "brand": {
     "accent": "#2DD5F0",
     "good": "#56D480",
@@ -35,7 +35,7 @@
     "progress": true,
     "caption": {
       "size": 56,
-      "weight": 800,
+      "weight": 900,
       "upper": false,
       "color": "white",
       "hl": "box",

@@ -159,6 +159,7 @@ function lineasGasto(g: Gasto): string[] {
     ...cuenta(g.imagenes_codex, 'imagen de Codex', 'imágenes de Codex'),
     ...cuenta(g.llamadas_claude, 'llamada a Claude', 'llamadas a Claude'),
   ];
+  // J4: el máximo con reintentos (hasta 2N) ya lo dice «Qué pasará» del jugo; aquí no se repite.
   const lineas = [`Gasto: ${partes.length ? partes.join(', ') : 'nada'}`];
   if (g.cupo && typeof g.cupo.gastadas_24h === 'number' && typeof g.cupo.tope === 'number') {
     lineas.push(`Cupo de Codex: ${g.cupo.gastadas_24h} de ${g.cupo.tope} imágenes en las últimas 24 h`);
@@ -174,6 +175,8 @@ function mostrar(h: Herramienta, args: Record<string, string>, r: unknown): stri
     token_confirmacion?: string;
     coste_creditos?: number | null;
     avisos?: string[];
+    /** Jugo: un solo aviso (p. ej. la transcripción recortada). */
+    aviso?: string | null;
     caduca_en?: string;
     archivos?: { ruta?: string; bytes?: number }[];
     total_bytes?: number;
@@ -186,6 +189,7 @@ function mostrar(h: Herramienta, args: Record<string, string>, r: unknown): stri
       `Qué pasará: ${v.que_pasara}`,
       ...(v.gasto && typeof v.gasto === 'object' ? lineasGasto(v.gasto) : [`Coste en créditos: ${v.coste_creditos ?? 'ninguno'}`]),
       ...(v.avisos?.length ? ['Avisos:', ...v.avisos.map((a) => `  - ${a}`)] : []),
+      ...(typeof v.aviso === 'string' && v.aviso ? [`Aviso: ${v.aviso}`] : []),
       ...(Array.isArray(v.archivos)
         ? [`Archivos que se borrarían: ${v.archivos.length} (${megas(v.total_bytes ?? 0)})`, ...v.archivos.map((x) => `  - ${x.ruta ?? '?'} (${megas(x.bytes ?? 0)})`)]
         : []),

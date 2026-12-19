@@ -270,7 +270,7 @@ export async function exigirClaude(): Promise<void> {
   const estado = await comprobarClaude({ ejecutor: ejecutorInyectado ?? ejecutorReal, simular: false });
   if (!estado.conectado) {
     const m = estado.instalado ? estado.mensaje : `${estado.mensaje} Después conéctalo con: ${estado.como_conectar}`;
-    throw new ErrorApiLocal("claude_no_conectado", m, 409);
+    throw new ErrorApiLocal("claude_no_conectado", m, 409, { mensaje_en: `Claude is not ready (not installed or not signed in). Connect it with: ${estado.como_conectar}` });
   }
 }
 
@@ -304,11 +304,12 @@ export async function pedirJsonAClaude(
   const carpetas = (opciones.carpetas ?? []).flatMap((c) => ["--add-dir", c]);
   const args = ["-p", prompt, "--tools", herramientas, ...(herramientas ? ["--allowedTools", herramientas] : []), ...carpetas, "--no-session-persistence"];
   const r = await ejecutor("claude", args, { timeoutMs: opciones.timeoutMs ?? TIEMPO_MAXIMO_MS });
-  const invalida = (mensaje: string, detalle: string): never => {
+  // `causa`: la cuota y el tiempo agotado siguen siendo `respuesta_invalida` para las pantallas, pero el jugo no los reintenta.
+  const invalida = (mensaje: string, detalle: string, causa?: "cuota_claude" | "tiempo_agotado"): never => {
     registrarError(db, { ...ids, sitio, texto: `respuesta_invalida: ${detalle}`.slice(0, 2000) });
-    throw new ErrorApiLocal("respuesta_invalida", mensaje, 502);
+    throw Object.assign(new ErrorApiLocal("respuesta_invalida", mensaje, 502), causa ? { causa } : {});
   };
-  if (r.fallo === "tiempo") return invalida("Claude tardó demasiado en responder. Inténtalo otra vez.", "tiempo agotado");
+  if (r.fallo === "tiempo") return invalida("Claude tardó demasiado en responder. Inténtalo otra vez.", "tiempo agotado", "tiempo_agotado");
   // La respuesta va en stdout; stderr solo trae avisos (con un ejecutor sin separar, se usa la salida entera).
   const stdout = r.stdout ?? r.salida;
   const json = !r.fallo && r.codigo === 0 ? extraerJson(stdout) : null;
@@ -329,6 +330,7 @@ export async function pedirJsonAClaude(
     return invalida(
       `Has agotado la cuota de uso de tu cuenta de Claude por ahora. Espera a que se renueve y vuelve a intentarlo${aviso ? ` (Claude dice: «${aviso}»)` : ""}.`,
       `cuota agotada: ${todo.slice(0, 300)}`,
+      "cuota_claude",
     );
   }
   if (r.fallo || r.codigo !== 0) return invalida("Claude no pudo responder. Inténtalo otra vez.", `código ${r.codigo ?? r.fallo}: ${todo.slice(0, 300)}`);

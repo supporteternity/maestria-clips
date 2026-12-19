@@ -198,6 +198,15 @@ describe("pedirGanchos (local, con Claude falso)", () => {
     expect(llamadas).toBe(1);
   });
 
+  it("revisión J1·3: dos peticiones a la vez con el contador en tope−1: solo una llama (se apunta antes de esperar a Claude)", async () => {
+    db.prepare("UPDATE marca SET ganchos_ia = 1, claude_tope_dia = 2").run();
+    await pedir(); // contador en 1 = tope − 1
+    const r = await Promise.all([pedir(), pedir()]);
+    expect(llamadas).toBe(2);
+    expect(llamadasClaudeHoy(db, "M")).toBe(2);
+    expect(r.map((x) => x.llamadas).sort()).toEqual([0, 1]);
+  });
+
   it("tope 0: nunca llama", async () => {
     db.prepare("UPDATE marca SET ganchos_ia = 1, claude_tope_dia = 0").run();
     expect((await pedir()).llamadas).toBe(0);
@@ -210,6 +219,17 @@ describe("pedirGanchos (local, con Claude falso)", () => {
     const r = await pedir();
     expect(r.ganchos).toBeNull();
     expect(r.aviso).toContain("claude_no_conectado");
+    expect(llamadasClaudeHoy(db, "M")).toBe(0);
+  });
+
+  it("sin red: plantillas y aviso con el código, sin contar llamada (igual que el jugo)", async () => {
+    db.prepare("UPDATE marca SET ganchos_ia = 1").run();
+    fijarEjecutorIA(async (_p, args) =>
+      args.includes("--version") ? { codigo: 0, salida: "2.1.337" } : args.includes("status") ? { codigo: 0, salida: JSON.stringify({ loggedIn: true }) } : { codigo: 1, salida: "API Error: Connection error. getaddrinfo ENOTFOUND api.anthropic.com" },
+    );
+    const r = await pedir();
+    expect(r).toMatchObject({ ganchos: null, llamadas: 0 });
+    expect(r.aviso).toContain("sin_conexion");
     expect(llamadasClaudeHoy(db, "M")).toBe(0);
   });
 });

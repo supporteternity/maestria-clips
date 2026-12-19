@@ -54,8 +54,17 @@ describe("POST /api/clips/:id/editar con branding de la marca", () => {
     const { clip, estilo } = preparar();
     guardarBranding(ids.marca_id, { ...DE_LA_MARCA, letra: "Poppins" });
     const spec = await specDeLaEdicion(clip, { estilo_id: estilo, palabra: "GUIA" });
-    expect(spec.brand).toEqual({ ...DE_LA_MARCA, font: "Poppins" });
+    expect(spec.brand).toEqual({ ...DE_LA_MARCA, font: "Poppins", estilo_accent: DEL_ESTILO.accent });
     expect((spec.cta as { keyword: string }).keyword).toBe("GUIA");
+  });
+
+  it("el @usuario: el guardado o, sin él, el del carrusel (diseño 2026-12-18 §2)", async () => {
+    const { clip, estilo } = preparar();
+    guardarBranding(ids.marca_id, DE_LA_MARCA);
+    db.prepare("INSERT INTO marca_carrusel (id, marca_id, persona_id, handle, creado_en, actualizado_en) VALUES ('mc1', ?, ?, '@delcarrusel', ?, ?)").run(ids.marca_id, ids.persona_id, T, T);
+    expect((await specDeLaEdicion(clip, { estilo_id: estilo, palabra: "GUIA" })).brand).toMatchObject({ handle: "@delcarrusel" });
+    guardarBranding(ids.marca_id, { ...DE_LA_MARCA, handle: "@propio" });
+    expect((await specDeLaEdicion(clip, { estilo_id: estilo, palabra: "GUIA" })).brand).toMatchObject({ handle: "@propio" });
   });
 
   it("sin branding, se queda el del estilo", async () => {

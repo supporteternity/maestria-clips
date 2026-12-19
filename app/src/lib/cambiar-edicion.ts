@@ -6,9 +6,10 @@
 //
 // Estado de cada edición en disco (carpeta ediciones/<id>/, relativa a datos):
 // - spec.json y transcripcion.json (la del clip BASE, en su reloj), como los deja POST /api/clips/:id/editar.
-// - estado.json { cortes, recorte, velocidad, base? }: lo escriben las ediciones hijas. Una edición sin él (las de
-//   «editar» y las de antes de la 0012) vale: sin cortes, el recorte del clip original y la velocidad de su trabajo (o
-//   la de reelkit).
+// - estado.json { cortes, recorte, velocidad, base?, sin_enfasis?, spec_propio? }: lo escriben las ediciones hijas; las de
+//   «editar» con spec propio (CLI --spec) lo escriben solo con { spec_propio: true }, que pasa a sus hijas. Una edición
+//   sin él (las demás de «editar» y las de antes de la 0012) vale: sin cortes, el recorte del clip original y la
+//   velocidad de su trabajo (o la de reelkit).
 // - Clip BASE: el vídeo sobre el que se renderiza y en cuyo reloj van los cortes y la transcripción. Es el clip original
 //   salvo tras ampliar el clip (F10): entonces `base` { inicio_s, fin_s, video } (tramo del bruto y vídeo relativo a datos,
 //   ediciones/<id>/clip.mp4), que sus hijas heredan tal cual.
@@ -34,6 +35,7 @@ import { crearEdicion, estadoReal, obtenerEdicion, palabrasDelClip, type Edicion
 import { aplicarCambios, type Corte, type EstadoEdicion as EstadoCambios, type ErrorCambio, type Recorte } from "./edicion-cambios";
 import { duracionReel, palabrasEnReloj, relojClipAReelPegado, relojReelAClip, type PalabraReel, type Segmentos } from "./reloj-edicion";
 import { validarSpecEdicion } from "./spec-edicion";
+import { aplicarBranding, brandingDeLaMarca } from "./branding";
 import { listarPistas, obtenerPista } from "./musica";
 import { finDelGanchoEnClip } from "./graficos";
 import { nuevoId } from "./ulid";
@@ -99,6 +101,8 @@ export interface EdicionCargada {
   enfasisMotor: { highlight: string[]; green: string[] } | null;
   /** estado.json `sin_enfasis`: la persona quitó todas las resaltadas; el motor no debe volver a elegirlas solo. */
   sinEnfasis: boolean;
+  /** estado.json `spec_propio`: viene de un spec propio (CLI --spec); sus hijas no cambian su brand. */
+  specPropio: boolean;
   /** Pistas de música de la marca (no borradas): el chat elige entre ellas (musica.pista). */
   pistas: { id: string; nombre: string; duracion_s: number }[];
 }
@@ -216,6 +220,7 @@ export function cargarEdicion(db: Database.Database, marca_id: string, id: strin
     capturas,
     enfasisMotor: capMotor ? { highlight: textos(capMotor.highlight), green: textos(capMotor.green) } : null,
     sinEnfasis: g.sin_enfasis === true,
+    specPropio: g.spec_propio === true,
     pistas: listarPistas(db, marca_id).map(({ id, nombre, duracion_s }) => ({ id, nombre, duracion_s })),
   };
 }
@@ -378,6 +383,15 @@ function estiloTieneEscenas(db: Database.Database, marca_id: string, e: EdicionC
     if (spec !== undefined) return conEscenas(spec);
   }
   return conEscenas(e.spec);
+}
+
+/** El brand del spec.json del estilo de la edición: undefined si no se sabe (sin estilo o sin su spec), null si no trae. */
+function brandDelEstilo(db: Database.Database, marca_id: string, e: EdicionCargada): Record<string, unknown> | null | undefined {
+  if (!e.edicion.estilo_id) return undefined;
+  const f = db.prepare("SELECT carpeta FROM estilo WHERE id = ? AND marca_id = ?").get(e.edicion.estilo_id, marca_id) as { carpeta: string | null } | undefined;
+  const spec = leerJsonSeguro(rutaEnDatos(f?.carpeta ? `${f.carpeta}/spec.json` : null));
+  if (spec === undefined) return undefined;
+  return objeto(spec) && objeto(spec.brand) ? spec.brand : null;
 }
 
 /**
@@ -765,12 +779,22 @@ export function crearEdicionHija(
           guardar_en: path.join(carpeta, "clip.mp4"),
         };
       }
+      // Diseño 2026-12-18 §2: el branding ACTUAL de Mi marca en cada render (antes la hija se quedaba con el del padre).
+      // Se parte del brand del ESTILO (el del padre puede llevar colores de marca ya quitados, o de antes de estilo_accent);
+      // el chat no puede tocar brand (INTOCABLE en spec-edicion), así que no se pierde nada suyo. Con spec propio (CLI
+      // --spec) el brand es el del padre tal cual (B3).
+      const delEstilo = base.specPropio ? undefined : brandDelEstilo(db, ids.marca_id, base);
+      if (delEstilo !== undefined) {
+        const { brand: _, ...sinBrand } = spec;
+        spec = delEstilo ? { ...sinBrand, brand: delEstilo } : sinBrand;
+      }
+      if (!base.specPropio) spec = aplicarBranding(spec, brandingDeLaMarca(db, ids.marca_id));
       const sinEnfasis = sinEnfasisDeLaHija(base, nuevo.spec, o.cambios);
       fs.writeFileSync(path.join(carpeta, "spec.json"), JSON.stringify(spec));
       fs.writeFileSync(path.join(carpeta, "transcripcion.json"), JSON.stringify({ palabras }));
       fs.writeFileSync(
         path.join(carpeta, "estado.json"),
-        JSON.stringify({ cortes, recorte: nuevo.recorte, velocidad: nuevo.velocidad, ...(baseGuardada ? { base: baseGuardada } : {}), ...(sinEnfasis ? { sin_enfasis: true } : {}) }),
+        JSON.stringify({ cortes, recorte: nuevo.recorte, velocidad: nuevo.velocidad, ...(baseGuardada ? { base: baseGuardada } : {}), ...(sinEnfasis ? { sin_enfasis: true } : {}), ...(base.specPropio ? { spec_propio: true } : {}) }),
       );
       const t = colaDeLaApp(db).encolar({
         marca_id: ids.marca_id,

@@ -269,11 +269,14 @@ export function ajustesGanchos(db: Database.Database, marca_id: string): Ajustes
   return { ganchos_ia: f?.ganchos_ia === 1, claude_tope_dia: f?.claude_tope_dia ?? 20, gancho_aspecto: f?.gancho_aspecto ?? "maestria" };
 }
 
-function contarLlamada(db: Database.Database, ids: { marca_id: string; persona_id: string }, referencia: string): void {
+/** Apunta la llamada y devuelve el id de la fila, para quitarla si no llega a Claude. */
+function contarLlamada(db: Database.Database, ids: { marca_id: string; persona_id: string }, referencia: string): string {
   const t = new Date().toISOString();
+  const id = nuevoId();
   db.prepare("INSERT INTO credito_gasto (id, marca_id, persona_id, servicio, creditos, mes, referencia, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)").run(
-    nuevoId(), ids.marca_id, ids.persona_id, SERVICIO_GANCHOS, mesLocal(new Date()), referencia, t, t,
+    id, ids.marca_id, ids.persona_id, SERVICIO_GANCHOS, mesLocal(new Date()), referencia, t, t,
   );
+  return id;
 }
 
 export interface ResultadoGanchos {
@@ -305,20 +308,21 @@ export async function pedirGanchos(
     if (llamadasClaudeHoy(db, ids.marca_id) >= ajustes.claude_tope_dia) {
       return { ganchos: null, aviso: `Tope de Claude de hoy alcanzado (${ajustes.claude_tope_dia} llamadas): los ganchos salen de las plantillas.`, llamadas };
     }
+    // Se apunta en el mismo tramo síncrono que la comprobación, antes del await: con el jugo a la vez no se pasa del tope (J1).
+    const gasto = contarLlamada(db, ids, `ganchos clip ${p.clip_id}`);
+    llamadas++;
     let respuesta: Record<string, unknown>;
     try {
       respuesta = await pedirJsonAClaude(db, ids, SITIO_GANCHOS_IA, prompt);
     } catch (e) {
       const codigo = e instanceof ErrorApiLocal ? e.codigo : "error";
-      // Sin sesión no se llegó a llamar al modelo: no cuenta. Lo demás (cuota, red, respuesta rota) sí era una llamada.
-      if (codigo !== "claude_no_conectado") {
-        contarLlamada(db, ids, `ganchos clip ${p.clip_id}`);
-        llamadas++;
+      // Sin sesión o sin red no se llegó al modelo: no cuenta (la misma regla que el jugo). Cuota o respuesta rota sí.
+      if (codigo === "claude_no_conectado" || codigo === "sin_conexion") {
+        db.prepare("DELETE FROM credito_gasto WHERE id = ?").run(gasto);
+        llamadas--;
       }
       return { ganchos: null, aviso: `Claude no pudo escribir los ganchos (${codigo}): salen de las plantillas.`, llamadas };
     }
-    contarLlamada(db, ids, `ganchos clip ${p.clip_id}`);
-    llamadas++;
     const v = validarGanchos(respuesta, ajustes.gancho_aspecto);
     if ("ganchos" in v) return { ganchos: v.ganchos, aviso: null, llamadas };
     motivo = v.motivo;

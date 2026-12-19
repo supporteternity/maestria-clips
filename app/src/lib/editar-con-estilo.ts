@@ -13,7 +13,7 @@ import { validarCarpetaEstilo } from "./estilos-validador";
 import { rutaCapturaPagina } from "./paginas";
 import { colaDeLaApp, edicionEnCurso } from "./trabajos";
 import { nuevoId } from "./ulid";
-import { aplicarBranding, leerBranding } from "./branding";
+import { aplicarBranding, brandingDeLaMarca } from "./branding";
 import { crearEdicion, clipOrigenDe, palabrasDelClip, type PalabraBruto } from "./ediciones";
 import { edicionEnCursoDeOrigen } from "./cambiar-edicion";
 import { rutaLogoDeLaMarca } from "./marca";
@@ -115,8 +115,8 @@ export function editarConEstilo(o: PedidoEditar): { en_curso: string } | { traba
   let spec = o.spec === undefined ? JSON.parse(fs.readFileSync(rutaSpec!, "utf8")) : o.spec;
   spec = ponerPalabra(spec as Record<string, unknown>, o.palabra);
   // Diseño 2026-12-13 estilo-desde-enlace §6: el branding de la marca va encima del spec del ESTILO (sin branding, el del
-  // estilo). Un spec propio (CLI --spec) no se toca: quien lo manda ya eligió sus colores.
-  if (o.spec === undefined) spec = aplicarBranding(spec as Record<string, unknown>, leerBranding(o.marca_id));
+  // estilo). Un spec propio (CLI --spec) no se toca: quien lo manda ya eligió sus colores (tampoco en sus hijas).
+  if (o.spec === undefined) spec = aplicarBranding(spec as Record<string, unknown>, brandingDeLaMarca(o.db, o.marca_id));
   // H41 (reglas 46 y 48): con un spec PROPIO (CLI --spec), cada hueco de captura necesita su imagen (del estilo o de una
   // página del clip), como en POST /api/estilos; si no, el render fallaría tarde. Se mira antes de crear la carpeta y de
   // encolar. Con el spec del estilo validado no se mira: ya renderizó al validarse (y estilos validados antes de la
@@ -153,6 +153,8 @@ export function editarConEstilo(o: PedidoEditar): { en_curso: string } | { traba
     try {
       fs.writeFileSync(path.join(carpeta, "transcripcion.json"), JSON.stringify({ palabras: delClip }));
       fs.writeFileSync(path.join(carpeta, "spec.json"), JSON.stringify(spec));
+      // B3 (revisión 2026-12-18): las hijas leen `spec_propio` de estado.json y no tocan su brand.
+      if (o.spec !== undefined) fs.writeFileSync(path.join(carpeta, "estado.json"), JSON.stringify({ spec_propio: true }));
       const t = colaDeLaApp(o.db).encolar({
         marca_id: o.marca_id,
         persona_id: o.persona_id,

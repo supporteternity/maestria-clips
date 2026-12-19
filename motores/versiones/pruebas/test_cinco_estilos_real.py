@@ -4,7 +4,9 @@ Solo corre con MCLIPS_BRUTO_REAL=<carpeta de un bruto con original.* y transcrip
 Toma los primeros 35 s del bruto, los edita con los 5 estilos de serie medidos (reelkit + HyperFrames, sin escenas: 0
 llamadas a Claude) y saca las 5 versiones de cada reel (ganchos dibujados por HyperFrames): 25 vídeos. Comprueba que
 ninguna pareja de las 300 se parece con la huella amplia (8 fotogramas), que dentro de cada estilo tampoco con la de la
-app (2 fotogramas) y que cada versión de un estilo lleva otro tono. No sube nada ni gasta créditos. Tarda: ~5 renders.
+app (2 fotogramas) y que cada versión de un estilo lleva otro tono. Diseño 2026-12-18 §1: cada estilo recibe como
+`hermanas` las versiones de los estilos anteriores, igual que hará la app. D1/V3: ninguna pareja de versiones de estilos
+distintos suena igual (parecido_audio, más de UMBRAL_AUDIO_DB). No sube nada ni gasta créditos. Tarda: ~5 renders.
 """
 from __future__ import annotations
 
@@ -12,12 +14,16 @@ import itertools
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from comun import huella
 from conftest import ID_MARCA, ID_TRABAJO, MOTORES, ejecutar_motor, hace_falta
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from parecido_audio import UMBRAL_AUDIO_DB, distancia_audio, espectro  # noqa: E402
 
 BRUTO = os.environ.get("MCLIPS_BRUTO_REAL")
 ESTILOS = ["albert-explosivo", "animationviral", "minecraft", "viral2", "edicion-claude-v2"]
@@ -60,8 +66,12 @@ def test_cinco_estilos_por_cinco_versiones_con_un_bruto_real(tmp_path):
         proc, res = ejecutar_motor("reelkit", entrada)
         assert proc.returncode == 0 and res["estado"] == "ok", (slug, json.dumps(res.get("error"), ensure_ascii=False)[-1500:])
         reel = entrada.parent / next(a["ruta"] for a in res["archivos"] if a["tipo"] == "video")
+        # diseño 2026-12-18 §1: como la app (hermanasDelClip), cada estilo recibe las versiones de los anteriores
+        hermanas = [{"huella_dhash": v["huella_dhash"], "huella_amplia": v["huella_amplia"], "receta": v["cambios"]["receta"],
+                     "orden": v["cambios"]["orden_tramos"], "gancho": v["gancho"], "numero": v["numero"]} for _, v in todas]
         entrada_v = _trabajo(tmp_path / f"versiones-{slug}", "versiones", {"video": reel},
-                             {"titulo_texto": "Tres claves para vender más", "idioma": "es-ES"})
+                             {"titulo_texto": "Tres claves para vender más", "idioma": "es-ES",
+                              **({"hermanas": hermanas} if hermanas else {})})
         proc, res = ejecutar_motor("versiones", entrada_v)
         assert proc.returncode == 0 and res["estado"] == "ok", (slug, proc.stderr[-1500:], res.get("error"))
         vs = res["datos"]["versiones"]
@@ -70,7 +80,7 @@ def test_cinco_estilos_por_cinco_versiones_con_un_bruto_real(tmp_path):
         assert len({v["cambios"]["tono"] for v in vs}) == 5, slug
         for a, b in itertools.combinations(vs, 2):
             assert not huella.mismo_video(a["huella_dhash"], b["huella_dhash"]), (slug, a["numero"], b["numero"])
-        todas += [(slug, v) for v in vs]
+        todas += [(slug, dict(v, espectro=espectro(entrada_v.parent / v["archivo"]))) for v in vs]
 
     assert len(todas) == 25
     cerca = []
@@ -81,3 +91,8 @@ def test_cinco_estilos_por_cinco_versiones_con_un_bruto_real(tmp_path):
     distancias = sorted(huella.distancia(a["huella_amplia"], b["huella_amplia"]) for (_, a), (_, b) in itertools.combinations(todas, 2))
     print(f"\n300 parejas, huella amplia: mínima {distancias[0]:.1f}, mediana {distancias[150]:.1f}, máxima {distancias[-1]:.1f}")
     assert cerca == [], cerca
+    sonido = sorted((distancia_audio(a["espectro"], b["espectro"]), sa, a["numero"], sb, b["numero"])
+                    for (sa, a), (sb, b) in itertools.combinations(todas, 2) if sa != sb)
+    print(f"{len(sonido)} parejas de estilos distintos, sonido: mínima {sonido[0][0]:.2f} dB, mediana "
+          f"{sonido[len(sonido) // 2][0]:.2f} dB (umbral {UMBRAL_AUDIO_DB})")
+    assert [x for x in sonido if x[0] <= UMBRAL_AUDIO_DB] == []

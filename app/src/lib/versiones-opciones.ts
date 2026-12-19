@@ -4,6 +4,7 @@
 // encargo «crear_versiones» del central.
 import fs from "node:fs";
 import type Database from "better-sqlite3";
+import { leerBranding } from "./branding";
 import { rutaEnDatos, type ClipPublico } from "./brutos";
 import { palabrasDelClip, type PalabraBruto } from "./ediciones";
 import { palabrasEnReloj, relojClipAReelPegado, type Segmentos } from "./reloj-edicion";
@@ -140,10 +141,87 @@ export function transcripcionDelClip(db: Database.Database, marca_id: string, cl
   return palabras ? { palabras: palabrasDelClip(palabras, clip), cierreDesde: null } : null;
 }
 
+/** Diseño 2026-12-18 §1: como mucho, las que admite el motor (MAX_HERMANAS). */
+const MAX_HERMANAS = 40;
+const HUELLA = /^[0-9a-f]{16}$/;
+const huella = (v: unknown, partes: number): string[] | null =>
+  Array.isArray(v) && v.length === partes && v.every((x) => typeof x === "string" && HUELLA.test(x)) ? (v as string[]) : null;
+
+export interface Hermana {
+  huella_dhash: string[];
+  huella_amplia: string[] | null;
+  receta: string | null;
+  orden: number[] | null;
+  gancho: string | null;
+  /** El puesto (1–5) que tenía en su tanda: el motor no pone el mismo orden ni el mismo gancho en ese puesto (V2). */
+  numero: number | null;
+}
+
+/** V1: las tandas de antes del catálogo no guardaban `receta`, pero siempre usaron r01–r05 (la versión n, la n), y su
+ *  velocidad y recorte final no han cambiado desde el 8-dic (las reservas no los tocan): con eso se sabe cuál era. */
+const RECETAS_DE_SIEMPRE: Record<string, string> = { "1:0": "r01", "1.04:0.4": "r02", "1.08:0.8": "r03", "0.96:1.2": "r04", "1.12:1.6": "r05" };
+const recetaDe = (c: Record<string, unknown>): string | null =>
+  typeof c.receta === "string" ? c.receta : (RECETAS_DE_SIEMPRE[`${c.velocidad}:${c.recorte_final_s}`] ?? null);
+
+/**
+ * Diseño 2026-12-18 §1: las versiones ya hechas del mismo clip original (edicion.clip_origen_id) en las DEMÁS ediciones
+ * hechas de la misma marca, sea cual sea su estilo (el mismo, otro o NULL: la edición 2 que nace del chat sobre la 1
+ * también cuenta, D3), de la última tanda «versiones» hecha de cada una, para que el motor no las repita. Se leen de
+ * trabajo.resultado_json (la tabla version no guarda la huella amplia ni la receta: sin migración). Si pasan de 40
+ * (MAX_HERMANAS), se quedan las de las tandas más recientes; las que no tienen la huella de 2 fotogramas bien se saltan
+ * (el motor rechazaría toda la tanda).
+ */
+export function hermanasDelClip(db: Database.Database, marca_id: string, clip_id: string): Hermana[] {
+  const filas = db
+    .prepare(
+      `WITH o AS (
+         SELECT COALESCE((SELECT clip_origen_id FROM edicion WHERE clip_id = @clip AND marca_id = @marca AND eliminado_en IS NULL ORDER BY id LIMIT 1), @clip) AS origen
+       ), h AS (
+         SELECT DISTINCT e.clip_id FROM edicion e, o
+          WHERE e.clip_origen_id = o.origen AND e.marca_id = @marca AND e.eliminado_en IS NULL AND e.estado = 'hecha'
+            AND e.clip_id IS NOT NULL AND e.clip_id <> @clip
+       ), t AS (
+         SELECT resultado_json, creado_en, id,
+                ROW_NUMBER() OVER (PARTITION BY json_extract(entrada_json, '$.dominio.clip_id') ORDER BY creado_en DESC, id DESC) AS n
+           FROM trabajo
+          WHERE marca_id = @marca AND tipo = 'versiones' AND estado = 'hecho' AND eliminado_en IS NULL AND json_valid(resultado_json)
+            AND json_extract(entrada_json, '$.dominio.clip_id') IN (SELECT clip_id FROM h)
+       )
+       SELECT j.value AS v FROM t, json_each(t.resultado_json, '$.datos.versiones') j
+        WHERE t.n = 1 ORDER BY t.creado_en DESC, t.id DESC, j.key`,
+    )
+    .all({ marca: marca_id, clip: clip_id }) as { v: unknown }[];
+  const hermanas: Hermana[] = [];
+  for (const { v } of filas) {
+    let x: unknown;
+    try {
+      x = typeof v === "string" ? JSON.parse(v) : v;
+    } catch {
+      continue;
+    }
+    if (!objeto(x)) continue;
+    const dhash = huella(x.huella_dhash, 2);
+    if (!dhash) continue;
+    const cambios = objeto(x.cambios) ? x.cambios : {};
+    const orden = cambios.orden_tramos;
+    hermanas.push({
+      huella_dhash: dhash,
+      huella_amplia: huella(x.huella_amplia, 8),
+      receta: recetaDe(cambios),
+      orden: Array.isArray(orden) && orden.every((i) => Number.isInteger(i)) ? (orden as number[]) : null,
+      gancho: typeof x.gancho === "string" ? x.gancho : null,
+      numero: Number.isInteger(x.numero) && (x.numero as number) >= 1 && (x.numero as number) <= 5 ? (x.numero as number) : null,
+    });
+    if (hermanas.length === MAX_HERMANAS) break;
+  }
+  return hermanas;
+}
+
 /**
  * `opciones` del trabajo «versiones»: `titulo_texto` (el título o, sin él, la primera frase), `tramos` en los límites de
- * frase e `idioma` si la marca escribe en inglés (sin él el motor usa sus plantillas en español). Sin transcripción ni
- * título, {} (el motor hace sus cortes y no hay gancho).
+ * frase, `idioma` si la marca escribe en inglés (sin él el motor usa sus plantillas en español), `hermanas` si otros
+ * estilos ya hicieron versiones de este clip y `marca` ({accent, letra?}) si la marca tiene branding. Sin nada de eso,
+ * {} (el motor hace sus cortes y no hay gancho).
  */
 export function opcionesDeVersiones(db: Database.Database, marca_id: string, clip: ClipPublico, titulo: string | null): Record<string, unknown> {
   const opciones: Record<string, unknown> = {};
@@ -157,6 +235,11 @@ export function opcionesDeVersiones(db: Database.Database, marca_id: string, cli
   if (marca?.idioma_textos === "en") opciones.idioma = "en";
   // Decisión 3.6: el aspecto «Classic» solo se manda si la marca lo eligió (sin él, el motor usa el de siempre).
   if (marca?.gancho_aspecto === "classic") opciones.gancho_aspecto = "classic";
+  // Diseño 2026-12-18 §1 y §3.1: lo que ya hicieron otros estilos con este clip y el acento (y la letra) de la marca.
+  const hermanas = hermanasDelClip(db, marca_id, clip.id);
+  if (hermanas.length) opciones.hermanas = hermanas;
+  const branding = leerBranding(marca_id);
+  if (branding) opciones.marca = { accent: branding.accent, ...(branding.letra ? { letra: branding.letra } : {}) };
   return opciones;
 }
 

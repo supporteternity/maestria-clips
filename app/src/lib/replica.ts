@@ -22,6 +22,7 @@ const BOOL: Regla = { tipo: "bool" };
 const CAPTION: Record<string, Regla> = {
   size: num(40, 140, true), weight: uno(700, 800, 900), upper: BOOL, color: uno("ink", "white"), hl: uno("box", "text"),
   stroke: num(0, 12, true), shadow: uno("none", "soft", "hard"), y: num(300, 1650, true), lines: uno(1, 2), anim: uno("pop", "rise", "type", "none"),
+  activa: BOOL, // palabra activa por estilo (reelkit): encendida por defecto, false la apaga
 };
 const VIDEO: Record<string, Regla> = { contrast: num(0.8, 1.4), saturation: num(0, 1.6), brightness: num(0.8, 1.2), gradient: num(0, 1), vignette: num(0, 1), grain: num(0, 1) };
 const AUTO: Record<string, Regla> = { every: num(1, 6, true), zoom: num(1, 1.35) };

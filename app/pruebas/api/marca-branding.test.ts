@@ -6,7 +6,7 @@ import path from "node:path";
 import { prepararApp, peticion, cookieDe } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as branding from "@/app/api/marca/branding/route";
-import { aplicarBranding, leerBranding } from "@/lib/branding";
+import { aplicarBranding, brandingDeLaMarca, guardarBranding, leerBranding } from "@/lib/branding";
 import type Database from "better-sqlite3";
 
 let db: Database.Database;
@@ -29,10 +29,10 @@ describe("GET/PUT /api/marca/branding", () => {
     expect(await r.json()).toEqual({ branding: null });
   });
 
-  it("PUT guarda los cuatro colores y la letra en datos/marca/branding.json y GET los devuelve", async () => {
+  it("PUT guarda los cuatro colores y la letra en datos/marca/m_<marca_id>/branding.json y GET los devuelve", async () => {
     const r = await poner({ branding: { ...COLORES, letra: "Poppins" } });
     expect(r.status, await r.clone().text()).toBe(200);
-    const j = JSON.parse(fs.readFileSync(path.join(datos, "marca", "branding.json"), "utf8"));
+    const j = JSON.parse(fs.readFileSync(path.join(datos, "marca", `m_${marca().toLowerCase()}`, "branding.json"), "utf8"));
     expect(j).toMatchObject({ marca_id: marca(), ...COLORES, letra: "Poppins" });
     const g = await (await branding.GET(peticion("GET", "/api/marca/branding", { cookie }))).json();
     expect(g.branding).toMatchObject({ ...COLORES, letra: "Poppins" });
@@ -42,7 +42,7 @@ describe("GET/PUT /api/marca/branding", () => {
     await poner({ branding: COLORES });
     const r = await poner({ branding: null });
     expect(r.status).toBe(200);
-    expect(fs.existsSync(path.join(datos, "marca", "branding.json"))).toBe(false);
+    expect(fs.existsSync(path.join(datos, "marca", `m_${marca().toLowerCase()}`, "branding.json"))).toBe(false);
     expect(leerBranding(marca())).toBeNull();
   });
 
@@ -80,16 +80,95 @@ describe("aplicarBranding", () => {
 
   it("cambia spec.brand por los colores de la marca y no toca lo demás", () => {
     const r = aplicarBranding(spec, { ...COLORES, letra: "Poppins" });
-    expect(r.brand).toEqual({ ...COLORES, font: "Poppins" }); // la letra de la marca manda en el render (estilo-replica)
+    expect(r.brand).toEqual({ ...COLORES, font: "Poppins", estilo_accent: "#1F7AF5" }); // la letra de la marca manda en los titulares
     expect(r.captions).toEqual({ max_words: 3 });
     expect(spec.brand.accent).toBe("#1F7AF5"); // no cambia el original
   });
 
   it("sin letra, brand no lleva font", () => {
-    expect(aplicarBranding(spec, { ...COLORES, letra: null }).brand).toEqual(COLORES);
+    expect(aplicarBranding(spec, { ...COLORES, letra: null }).brand).toEqual({ ...COLORES, estilo_accent: "#1F7AF5" });
   });
 
   it("sin branding, el spec queda igual", () => {
     expect(aplicarBranding(spec, null)).toEqual(spec);
+  });
+});
+
+// Diseño 2026-12-18 marca-y-versiones §2: un branding por marca, el @usuario y el acento original del estilo.
+describe("branding por marca (§2)", () => {
+  const viejo = () => path.join(datos, "marca", "branding.json");
+
+  it("dos marcas no se pisan", () => {
+    guardarBranding("01MARCAAAAAAAAAAAAAAAAAAAA", COLORES);
+    guardarBranding("01MARCABBBBBBBBBBBBBBBBBBB", { ...COLORES, accent: "#00FF00" });
+    expect(leerBranding("01MARCAAAAAAAAAAAAAAAAAAAA")?.accent).toBe("#FF0066");
+    expect(leerBranding("01MARCABBBBBBBBBBBBBBBBBBB")?.accent).toBe("#00FF00");
+  });
+
+  it("sin el archivo nuevo, se lee el viejo si es de esa marca; al guardar se escribe en el nuevo; al quitar se van los dos", async () => {
+    fs.mkdirSync(path.join(datos, "marca"), { recursive: true });
+    fs.writeFileSync(viejo(), JSON.stringify({ marca_id: marca(), ...COLORES }));
+    expect(leerBranding(marca())).toMatchObject(COLORES);
+    expect(leerBranding("OTRA")).toBeNull();
+    await poner({ branding: { ...COLORES, accent: "#ABCDEF" } });
+    expect(JSON.parse(fs.readFileSync(path.join(datos, "marca", `m_${marca().toLowerCase()}`, "branding.json"), "utf8")).accent).toBe("#ABCDEF");
+    expect(leerBranding(marca())?.accent).toBe("#ABCDEF");
+    await poner({ branding: null });
+    expect(fs.existsSync(viejo())).toBe(false);
+    expect(leerBranding(marca())).toBeNull();
+  });
+
+  it("quitar el de una marca no borra el archivo viejo de otra", () => {
+    fs.mkdirSync(path.join(datos, "marca"), { recursive: true });
+    fs.writeFileSync(viejo(), JSON.stringify({ marca_id: "OTRA", ...COLORES }));
+    guardarBranding(marca(), null);
+    expect(fs.existsSync(viejo())).toBe(true);
+  });
+
+  it("handle opcional: se guarda y se devuelve; con otra forma, 400 en el campo handle (en los dos idiomas)", async () => {
+    const r = await poner({ branding: { ...COLORES, handle: "@mi.marca_1" } });
+    expect(r.status, await r.clone().text()).toBe(200);
+    expect((await r.json()).branding.handle).toBe("@mi.marca_1");
+    for (const handle of ["mimarca", "@con espacio", "@" + "x".repeat(31), 5]) {
+      const m = await poner({ branding: { ...COLORES, handle } });
+      expect(m.status).toBe(400);
+      const e = (await m.json()).error;
+      expect(e.campo).toBe("handle");
+      expect(e.mensaje_en).toBeTruthy();
+    }
+    expect((await (await poner({ branding: { ...COLORES, handle: "" } })).json()).branding.handle).toBeNull();
+  });
+
+  it("brandingDeLaMarca: sin handle guardado usa el de marca_carrusel; con él, el suyo", () => {
+    guardarBranding(marca(), COLORES);
+    expect(brandingDeLaMarca(db, marca())?.handle ?? null).toBeNull();
+    const T = "2026-12-01T00:00:00Z";
+    const persona = (db.prepare("SELECT id FROM persona LIMIT 1").get() as { id: string }).id;
+    db.prepare("INSERT INTO marca_carrusel (id, marca_id, persona_id, handle, creado_en, actualizado_en) VALUES ('mc1', ?, ?, '@delcarrusel', ?, ?)").run(marca(), persona, T, T);
+    expect(brandingDeLaMarca(db, marca())?.handle).toBe("@delcarrusel");
+    guardarBranding(marca(), { ...COLORES, handle: "@propio" });
+    expect(brandingDeLaMarca(db, marca())?.handle).toBe("@propio");
+    expect(brandingDeLaMarca(db, "OTRA")).toBeNull();
+  });
+
+  it("brandingDeLaMarca sin colores guardados: el @usuario del carrusel llega solo, sobre los colores del estilo", () => {
+    expect(brandingDeLaMarca(db, marca())).toBeNull();
+    const T = "2026-12-01T00:00:00Z";
+    const persona = (db.prepare("SELECT id FROM persona LIMIT 1").get() as { id: string }).id;
+    db.prepare("INSERT INTO marca_carrusel (id, marca_id, persona_id, handle, creado_en, actualizado_en) VALUES ('mc2', ?, ?, '@solo', ?, ?)").run(marca(), persona, T, T);
+    const b = brandingDeLaMarca(db, marca());
+    expect(b).toEqual({ handle: "@solo" });
+    const delEstilo = { accent: "#1F7AF5", good: "#16A34A", bad: "#E5322D", ink: "#111111" };
+    expect(aplicarBranding({ brand: delEstilo }, b).brand).toEqual({ ...delEstilo, handle: "@solo" });
+    expect(aplicarBranding({}, b).brand).toEqual({ handle: "@solo" });
+  });
+
+  it("aplicarBranding: handle en brand; estilo_accent se conserva al volver a aplicar (ediciones hijas)", () => {
+    const spec = { brand: { accent: "#1F7AF5", good: "#16A34A", bad: "#E5322D", ink: "#111111" } };
+    const una = aplicarBranding(spec, { ...COLORES, handle: "@marca" });
+    expect(una.brand).toEqual({ ...COLORES, handle: "@marca", estilo_accent: "#1F7AF5" });
+    const dos = aplicarBranding(una, { ...COLORES, accent: "#00FF00" });
+    expect(dos.brand).toEqual({ ...COLORES, accent: "#00FF00", estilo_accent: "#1F7AF5" });
+    expect(aplicarBranding({}, COLORES).brand).toEqual(COLORES); // sin acento del estilo, sin estilo_accent
   });
 });

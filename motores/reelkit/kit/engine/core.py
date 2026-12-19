@@ -29,22 +29,50 @@ def html_limitado(v):
 
 W, H = 1080, 1920
 _LOGO = re.compile(r"assets/brand/logo\.(?:png|jpg|jpeg|webp)")
+# PARCHE Maestria Clips (marca, 2026-12-18): colores #rrggbb (van tal cual al CSS y al JS) y @usuario como el del carrusel.
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+_HANDLE = re.compile(r"@[A-Za-z0-9._]{1,30}")
 
 
-def logo_cierre(ctx, top, at):
+def _color(b, clave, defecto):
+    v = b.get(clave)
+    return v if isinstance(v, str) and _HEX.fullmatch(v) else defecto
+
+
+def luminancia(hexa):
+    """Luminancia relativa (WCAG) de un #rrggbb."""
+    v = [int(hexa[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+
+
+def logo_cierre(ctx, top, at, familia="Inter, sans-serif"):
     """PARCHE Maestria Clips: el logo de la marca en el cierre, solo (sin tarjeta), centrado a `top` px y entrando en
-    `at` (reloj de la escena). Sin logo, ("", "", "")."""
-    if not ctx.LOGO:
+    `at` (reloj de la escena). A su lado, el @usuario de la marca (18-dic) con la letra de los titulares. Sin logo ni
+    @usuario, ("", "", "")."""
+    if not ctx.LOGO and not ctx.HANDLE:
         return "", "", ""
-    body = (f'<div id="cta-logo-fila" style="position:absolute;left:0;top:{top}px;width:{W}px;text-align:center">'
-            f'<div id="cta-logo"><img src="{ctx.LOGO}" alt=""></div></div>')
-    # Sin recuadro: contorno fino claro + oscuro y halo claro + sombra oscura suaves; así se lee un logo blanco sobre
-    # fondo claro y uno oscuro sobre fondo oscuro (probado sobre gris claro, gris medio y casi negro).
-    css = ("\n  #cta-logo { display:inline-block; opacity:0; }"
-           "\n  #cta-logo img { display:block; height:96px; max-width:420px; object-fit:contain;"
-           " filter:drop-shadow(0 0 1.5px rgba(255,255,255,.9)) drop-shadow(0 0 1.5px rgba(0,0,0,.75))"
-           " drop-shadow(0 0 12px rgba(255,255,255,.35)) drop-shadow(0 6px 16px rgba(0,0,0,.45)); }")
-    js = f'tl.fromTo("#cta-logo",{{y:-40,opacity:0}},{{y:0,opacity:1,duration:.35,ease:"back.out(1.6)"}},{max(at, 0):.3f});'
+    logo = f'<div id="cta-logo"><img src="{ctx.LOGO}" alt=""></div>' if ctx.LOGO else ""
+    handle = f'<div id="cta-handle">{html.escape(ctx.HANDLE)}</div>' if ctx.HANDLE else ""
+    body = (f'<div id="cta-logo-fila" style="position:absolute;left:0;top:{top}px;width:{W}px;text-align:center;white-space:nowrap">'
+            f'{logo}{handle}</div>')
+    css, js = "", ""
+    if ctx.LOGO:
+        # Sin recuadro: contorno fino claro + oscuro y halo claro + sombra oscura suaves; así se lee un logo blanco sobre
+        # fondo claro y uno oscuro sobre fondo oscuro (probado sobre gris claro, gris medio y casi negro).
+        css += ("\n  #cta-logo { display:inline-block; opacity:0; vertical-align:middle; }"
+                "\n  #cta-logo img { display:block; height:96px; max-width:420px; object-fit:contain;"
+                " filter:drop-shadow(0 0 1.5px rgba(255,255,255,.9)) drop-shadow(0 0 1.5px rgba(0,0,0,.75))"
+                " drop-shadow(0 0 12px rgba(255,255,255,.35)) drop-shadow(0 6px 16px rgba(0,0,0,.45)); }")
+        js += f'tl.fromTo("#cta-logo",{{y:-40,opacity:0}},{{y:0,opacity:1,duration:.35,ease:"back.out(1.6)"}},{max(at, 0):.3f});'
+    if ctx.HANDLE:
+        # K9: un renglón siempre; la letra baja con el largo (~0,62 em por letra a 900) para caber al lado del logo (≤ 420 px).
+        cabe = W - 80 - (420 + 18 if ctx.LOGO else 0)
+        size = min(46, int(cabe / (len(ctx.HANDLE) * 0.62)))
+        css += (f"\n  #cta-handle {{ display:inline-block; vertical-align:middle; margin-left:{18 if ctx.LOGO else 0}px;"
+                f" font-family:{familia}; font-size:{size}px; font-weight:900; color:#fff; opacity:0;"
+                " text-shadow:0 4px 0 #000, 0 0 18px rgba(0,0,0,.6); }")
+        js += f'tl.fromTo("#cta-handle",{{y:-40,opacity:0}},{{y:0,opacity:1,duration:.35,ease:"back.out(1.6)"}},{max(at, 0) + 0.1:.3f});'
     return body, js, css
 
 
@@ -53,11 +81,17 @@ class Ctx:
         self.spec_path = os.path.abspath(spec_path)
         self.proj = os.path.dirname(self.spec_path)
         self.spec = json.load(open(self.spec_path))
-        b = self.spec.get("brand", {})
-        self.BLUE = b.get("accent", "#1F7AF5")
-        self.GREEN = b.get("good", "#16A34A")
-        self.RED = b.get("bad", "#E5322D")
-        self.INK = b.get("ink", "#111111")
+        b = self.spec.get("brand")
+        b = b if isinstance(b, dict) else {}
+        self.BLUE = _color(b, "accent", "#1F7AF5")
+        self.GREEN = _color(b, "good", "#16A34A")
+        self.RED = _color(b, "bad", "#E5322D")
+        self.INK = _color(b, "ink", "#111111")
+        # Texto encima del acento: blanco si el blanco da ≥ 3:1 (luminancia ≤ 0,30); si no, oscuro (amarillo, cian).
+        self.ON = "#fff" if luminancia(self.BLUE) <= 0.30 else "#111"
+        self.ON_G = "#fff" if luminancia(self.GREEN) <= 0.30 else "#111"  # lo mismo encima del verde (K3)
+        h = b.get("handle")
+        self.HANDLE = h if isinstance(h, str) and _HANDLE.fullmatch(h) else None
         # PARCHE Maestria Clips (logo en el cierre, 2026-12-14): solo el archivo que copia el motor; nada de rutas del spec.
         logo = b.get("logo")
         self.LOGO = logo if isinstance(logo, str) and _LOGO.fullmatch(logo) else None
@@ -87,6 +121,10 @@ class Ctx:
         self._seed[0] = (self._seed[0] * 1103515245 + 12345) % 2147483648
         return self._seed[0] / 2147483648
 
+    def rgba(self, alfa):
+        """El acento con transparencia (sombras y halos): sale de la marca, no del azul de Maestria."""
+        return f"rgba({int(self.BLUE[1:3], 16)},{int(self.BLUE[3:5], 16)},{int(self.BLUE[5:7], 16)},{alfa})"
+
     def sfx(self, kind, t, **kw):
         self.sfx_events.append((kind, t, kw))
 
@@ -105,8 +143,8 @@ class Ctx:
   .h.bl {{ left:-10px; bottom:-10px; }} .h.br {{ right:-10px; bottom:-10px; }}
   .kicker {{ font-size:34px; font-weight:700; color:#6B6F76; }}
   .title {{ font-size:74px; font-weight:900; letter-spacing:-.02em; margin-top:8px; line-height:1.05; }}
-  .chip {{ display:inline-block; background:{B}; color:#fff; font-weight:900; border-radius:10px; padding:4px 16px; }}
-  .chip.g {{ background:{G}; }}
+  .chip {{ display:inline-block; background:{B}; color:{self.ON}; font-weight:900; border-radius:10px; padding:4px 16px; }}
+  .chip.g {{ background:{G}; color:{self.ON_G}; }}
   .chip.dark {{ background:#111; }}
   .chip.line {{ background:#fff; color:#111; border:3px solid #111; }}
   .row {{ display:flex; justify-content:space-between; align-items:center; font-size:46px; font-weight:700;
@@ -115,8 +153,8 @@ class Ctx:
   .hl2 i, .hl i {{ position:absolute; width:14px; height:14px; background:#fff; border:3px solid {B}; border-radius:3px; }}
   .hdr {{ position:absolute; left:0; top:296px; width:{W}px; text-align:center; font-size:50px; font-weight:900;
           letter-spacing:-.02em; color:{INK}; }}
-  .hdr .k {{ display:inline-block; background:{B}; color:#fff; border-radius:10px; padding:0 14px 4px; }}
-  .hdr .k.g {{ background:{G}; }}
+  .hdr .k {{ display:inline-block; background:{B}; color:{self.ON}; border-radius:10px; padding:0 14px 4px; }}
+  .hdr .k.g {{ background:{G}; color:{self.ON_G}; }}
   .hdr img {{ height:64px; vertical-align:middle; border-radius:12px; margin-top:-8px; }}
   .win {{ position:absolute; left:40px; top:370px; width:1000px; background:#fff; border-radius:18px; overflow:hidden;
           box-shadow:0 24px 60px rgba(0,0,0,.2); border:1px solid #DADADA; }}

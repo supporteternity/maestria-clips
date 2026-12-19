@@ -172,6 +172,19 @@ describe("sanearReplica", () => {
     expect(r.quitado.sort()).toEqual(["hook", "presenter.auto.zoom"]);
   });
 
+  it("look.caption.activa (palabra activa por estilo, reelkit): booleana opcional; se valida y se sanea como las demás", () => {
+    for (const activa of [true, false]) {
+      const s = base();
+      s.look = { caption: { activa } };
+      expect(errores(s).filter((x) => x.includes("activa"))).toEqual([]);
+      expect(sanearReplica({ look: { caption: { activa } } })).toEqual({ spec: { look: { caption: { activa } } }, quitado: [] });
+    }
+    const s = base();
+    s.look = { caption: { activa: "no" } };
+    expect(errores(s)).toContain("«look.caption.activa» tiene que ser true o false.");
+    expect(sanearReplica({ look: { caption: { activa: 1 } } })).toEqual({ spec: { look: { caption: {} } }, quitado: ["look.caption.activa"] });
+  });
+
   it("los errores de réplica se reconocen por su clave", () => {
     expect(esErrorDeReplica("«look.caption.hl» tiene que ser uno de: \"box\", \"text\".")).toBe(true);
     expect(esErrorDeReplica("«audio.sfx» solo puede ser \"propios\" (nuestros efectos de sonido).")).toBe(true);
@@ -230,4 +243,13 @@ it("B-roll: el estilo guarda la gramática (broll) y nunca los planos de un clip
   expect(errores({ ...base(), broll: { cada_s: 1, fuentes: ["tiktok"] } }).join(" ")).toMatch(/broll\.cada_s/);
   expect(esErrorDeReplica("«broll.fuentes» tiene que ser una lista de: bruto")).toBe(true);
   expect(sanearReplica({ broll: { cada_s: 1 } })).toEqual({ spec: {}, quitado: ["broll"] });
+});
+
+it("loop (cierre en bucle, diseño 2026-12-18 §2): booleano opcional que se guarda tal cual", () => {
+  for (const loop of [true, false]) {
+    const r = validarSpecCopiado({ ...base(), loop });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (r.ok) expect(r.spec.loop).toBe(loop);
+  }
+  expect(errores({ ...base(), loop: "sí" }).join(" ")).toMatch(/loop/);
 });

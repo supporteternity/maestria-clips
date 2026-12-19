@@ -196,5 +196,5 @@ Dos pasos, como lo demás que gasta: sin token, la vista previa del gasto (llama
 
 | Herramienta MCP | Comando CLI | Efecto | Argumentos | Pide confirmación |
 |---|---|---|---|---|
-| `sacar_jugo` | `mclips jugo <clip> [--confirmar <token>]` | Sin token, `POST /api/jugo` `{ clip_id }` → vista previa `{ partes, llamadas_claude, token_confirmacion }`; con él, `POST /api/jugo` `{ clip_id, confirmar: true, token_confirmacion }` → 202 `{ jugo_id, trabajo_id }` (textos por red, 3 guiones y la ficha de un carrusel) | `clip_id`, `token_confirmacion?` | Sí (gasta llamadas de Claude) |
+| `sacar_jugo` | `mclips jugo <clip> [--confirmar <token>]` | Sin token, `POST /api/jugo` `{ clip_id }` → vista previa `{ partes, redes, gasto: { llamadas_claude, llamadas_claude_max, creditos, codex, codex_codigo }, aviso, aviso_codigo, que_pasara, que_pasara_en, token_confirmacion, caduca_en }` (`llamadas_claude_max` = 2 × N: cada parte puede reintentar una vez); con él, `POST /api/jugo` `{ clip_id, confirmar: true, token_confirmacion }` → 202 `{ jugo_id, trabajo_id }` (textos por red, 3 guiones y la ficha de un carrusel) | `clip_id`, `token_confirmacion?` | Sí (gasta llamadas de Claude) |
 | `ver_jugo` | `mclips jugo ver <id>` | `GET /api/jugo/:id`: estado de cada parte, textos y guiones. Solo lee | `jugo_id` | No |

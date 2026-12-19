@@ -2,7 +2,7 @@
 // de verdad. Sin confirmar → 0 llamadas y el gasto; con las 3 partes → 3 llamadas; sin guiones → 2; una parte mala → 1
 // reintento y las otras quedan bien; tope → 429 sin llamar; sin sesión de Claude → la parte falla con su código; sin
 // transcripción → 409; el carrusel queda en ficha y no se encola «generar».
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { prepararApp, peticion, cookieDe, params } from "../ayuda";
@@ -13,8 +13,9 @@ import * as jugoId from "@/app/api/jugo/[id]/route";
 import * as reintentar from "@/app/api/jugo/[id]/reintentar/route";
 import * as guardar from "@/app/api/jugo/[id]/guiones/[n]/guardar/route";
 import { fijarEjecutorIA } from "@/lib/ia";
+import { pedirGanchos, llamadasClaudeHoy } from "@/lib/ganchos-aprenden";
 import { colaDeLaApp } from "@/lib/trabajos";
-import { textoDelJugoParaVersion } from "@/lib/jugo";
+import { crearJugo, exigirSinJugoEnMarcha, listarJugos, prepararJugo, textoDelJugoParaVersion } from "@/lib/jugo";
 import { prepararPublicacion } from "@/lib/publicaciones";
 import { crearVersion } from "../central-fixtura";
 import type { Ejecutor } from "@/integraciones/comun/ejecutor";
@@ -42,6 +43,9 @@ function claudeFalso(respuestas: { textos?: unknown[]; guiones?: unknown[]; carr
     const parte = prompt.includes("en cada red") ? "textos" : prompt.includes("3 guiones") ? "guiones" : "carrusel";
     llamadas.push(parte);
     const r = cola[parte].length > 1 ? cola[parte].shift() : cola[parte][0];
+    // Una cadena es la salida tal cual (no JSON); `{ __res }`, el resultado entero del ejecutor (cuota, sin red, tiempo…).
+    if (typeof r === "string") return { codigo: 0, salida: r };
+    if (r && typeof r === "object" && "__res" in r) return (r as { __res: Awaited<ReturnType<Ejecutor>> }).__res;
     return { codigo: 0, salida: JSON.stringify(r) };
   };
   fijarEjecutorIA(ejecutor);
@@ -212,6 +216,7 @@ describe("POST /api/jugo", () => {
     expect(textoDelJugoParaVersion(db, ids.marca_id, version, "tiktok")).toBeNull();
     const lista = (await (await jugoRuta.GET(peticion("GET", `/api/jugo?clip_id=${clip}`, { cookie }))).json()).jugos;
     expect(lista.map((x: { id: string }) => x.id)).toEqual([j.id]);
+    expect(lista[0]).toMatchObject({ clip_inicio_s: 0, clip_fin_s: 20 }); // F3: el tramo del clip, para distinguir paquetes del mismo bruto
     expect((await (await jugoRuta.GET(peticion("GET", "/api/jugo?clip_id=OTRO", { cookie }))).json()).jugos).toEqual([]);
   });
 
@@ -241,5 +246,294 @@ describe("POST /api/jugo", () => {
     expect(db.prepare("SELECT texto, jugo_id FROM guion WHERE id = ?").get(guion_id)).toEqual({ texto: "Guion dos.", jugo_id: j.id });
     const lista = (await (await jugoRuta.GET(peticion("GET", "/api/jugo", { cookie }))).json()).jugos;
     expect(lista.map((x: { id: string }) => x.id)).toEqual([j.id]);
+  });
+
+  it("JD1: una salida que no es JSON se reintenta 1 vez; dos seguidas dejan la parte fallida con código respuesta_invalida_2", async () => {
+    let llamadas = claudeFalso({ textos: ["no es json", TEXTOS] });
+    let j = await sacar({ bruto_id: bruto(), partes: ["textos"] });
+    expect(llamadas).toEqual(["textos", "textos"]);
+    expect(j.partes.textos).toMatchObject({ estado: "hecha", codigo: null });
+    llamadas = claudeFalso({ textos: ["no es json", "tampoco"] });
+    j = await sacar({ bruto_id: bruto(), partes: ["textos"] });
+    expect(llamadas).toEqual(["textos", "textos"]);
+    expect(j.partes.textos).toMatchObject({ estado: "fallida", codigo: "respuesta_invalida_2", motivo: expect.any(String) });
+    expect(j.llamadas).toBe(2); // las dos salidas sin JSON también gastaron (revisión: M1)
+  });
+
+  it("JD1/JD2: con la cuota agotada no se reintenta y para: todas las partes fallidas con cuota_claude, 1 llamada contada", async () => {
+    const llamadas = claudeFalso({ textos: [{ __res: { codigo: 1, salida: "You've hit your usage limit · resets 5pm" } }] });
+    const j = await sacar({ bruto_id: bruto() });
+    expect(llamadas).toEqual(["textos"]);
+    for (const p of ["textos", "guiones", "carrusel"]) expect(j.partes[p], p).toMatchObject({ estado: "fallida", codigo: "cuota_claude", motivo: j.partes.textos.motivo });
+    expect(j.estado).toBe("con_fallos");
+    expect((db.prepare("SELECT COUNT(*) n FROM credito_gasto WHERE servicio = 'claude_jugo'").get() as { n: number }).n).toBe(1);
+  });
+
+  it("JD2: sin red para y no cuenta en el tope", async () => {
+    const llamadas = claudeFalso({ textos: [{ __res: { codigo: 1, salida: "API Error: Connection error." } }] });
+    const j = await sacar({ bruto_id: bruto(), partes: ["textos", "guiones"] });
+    expect(llamadas).toEqual(["textos"]);
+    expect(j.partes.textos).toMatchObject({ estado: "fallida", codigo: "sin_conexion" });
+    expect(j.partes.guiones).toMatchObject({ estado: "fallida", codigo: "sin_conexion" });
+    expect((db.prepare("SELECT COUNT(*) n FROM credito_gasto WHERE servicio = 'claude_jugo'").get() as { n: number }).n).toBe(0);
+  });
+
+  it("JD1: tiempo agotado no se reintenta (código tiempo_agotado) y las demás partes siguen", async () => {
+    const llamadas = claudeFalso({ textos: [{ __res: { codigo: null, salida: "", fallo: "tiempo" } }] });
+    const j = await sacar({ bruto_id: bruto(), partes: ["textos", "guiones"] });
+    expect(llamadas).toEqual(["textos", "guiones"]);
+    expect(j.partes.textos).toMatchObject({ estado: "fallida", codigo: "tiempo_agotado" });
+    expect(j.partes.guiones.estado).toBe("hecha");
+  });
+
+  it("JD3: con un paquete del mismo contenido en marcha, confirmar otro da 409 jugo_en_curso sin gastar el token; acabado o muerto, no bloquea", async () => {
+    claudeFalso();
+    const b = bruto();
+    const tokens = await Promise.all([previa({ bruto_id: b }), previa({ bruto_id: b })].map(async (p) => (await (await p).json()).token_confirmacion));
+    const confirmar = (t: string) => jugoRuta.POST(peticion("POST", "/api/jugo", { cookie, cuerpo: { bruto_id: b, confirmar: true, token_confirmacion: t } }));
+    const r1 = await confirmar(tokens[0]);
+    expect(r1.status).toBe(202);
+    const { jugo_id } = await r1.json();
+    await colaDeLaApp(db).esperarVacia();
+    const enMarcha = (estado: string) => {
+      db.prepare("UPDATE jugo SET estado = 'en_curso' WHERE id = ?").run(jugo_id);
+      db.prepare("UPDATE trabajo SET estado = ? WHERE id = (SELECT trabajo_id FROM jugo WHERE id = ?)").run(estado, jugo_id);
+    };
+    enMarcha("en_curso"); // como si siguiera haciéndose
+    const r2 = await confirmar(tokens[1]);
+    expect(r2.status).toBe(409);
+    expect((await r2.json()).error).toMatchObject({ codigo: "jugo_en_curso", mensaje_en: expect.any(String) });
+    // El primero acaba: el mismo token sigue valiendo (el 409 no lo gastó) y el mismo contenido se puede sacar otra vez.
+    db.prepare("UPDATE jugo SET estado = 'hecho' WHERE id = ?").run(jugo_id);
+    const r3 = await confirmar(tokens[1]);
+    expect(r3.status, await r3.clone().text()).toBe(202);
+    const segundo = (await r3.json()).jugo_id;
+    await colaDeLaApp(db).esperarVacia();
+    // Un paquete muerto (su trabajo falló) no bloquea.
+    db.prepare("UPDATE jugo SET estado = 'en_curso' WHERE id = ?").run(segundo);
+    db.prepare("UPDATE trabajo SET estado = 'fallido' WHERE id = (SELECT trabajo_id FROM jugo WHERE id = ?)").run(segundo);
+    const t = (await (await previa({ bruto_id: b })).json()).token_confirmacion;
+    expect((await confirmar(t)).status).toBe(202);
+    await colaDeLaApp(db).esperarVacia();
+  });
+
+  it("B2: «Reintentar» da 409 jugo_en_curso si otro paquete del mismo contenido está en marcha", async () => {
+    claudeFalso({ textos: [{ textos: {} }, { textos: {} }] });
+    const b = bruto();
+    const j = await sacar({ bruto_id: b, partes: ["textos"] });
+    claudeFalso();
+    const otro = await sacar({ bruto_id: b, partes: ["guiones"] });
+    db.prepare("UPDATE jugo SET estado = 'en_curso' WHERE id = ?").run(otro.id);
+    db.prepare("UPDATE trabajo SET estado = 'en_curso' WHERE id = ?").run(otro.trabajo_id);
+    const r = await reintentar.POST(peticion("POST", `/api/jugo/${j.id}/reintentar`, { cookie, cuerpo: { parte: "textos" } }), params({ id: j.id }));
+    expect(r.status).toBe(409);
+    expect((await r.json()).error).toMatchObject({ codigo: "jugo_en_curso", mensaje_en: expect.any(String) });
+  });
+
+  it("JD4: sin Claude conectado, la vista previa da 409 claude_no_conectado", async () => {
+    fijarEjecutorIA(async (_p, args) => (args.includes("--version") ? { codigo: 0, salida: "2.1.337 (Claude Code)" } : { codigo: 0, salida: JSON.stringify({ loggedIn: false }) }));
+    const r = await previa({ bruto_id: bruto() });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error).toMatchObject({ codigo: "claude_no_conectado", mensaje_en: expect.any(String) });
+  });
+
+  it("JD6: la lista sanea el paquete cuyo trabajo murió (y la parte lleva el código interrumpido)", async () => {
+    claudeFalso();
+    const j = await sacar({ bruto_id: bruto(), partes: ["textos"] });
+    db.prepare("UPDATE jugo SET estado = 'en_curso', partes_json = ? WHERE id = ?").run(JSON.stringify({ ...j.partes, textos: { estado: "pendiente", motivo: null, codigo: null } }), j.id);
+    db.prepare("UPDATE trabajo SET estado = 'fallido' WHERE id = ?").run(j.trabajo_id);
+    const [fila] = (await (await jugoRuta.GET(peticion("GET", "/api/jugo", { cookie }))).json()).jugos;
+    expect(fila.estado).toBe("con_fallos");
+    expect(fila.partes.textos).toMatchObject({ estado: "fallida", codigo: "interrumpido" });
+  });
+
+  it("JD6 en contra: con el trabajo en cola o en curso, la lista no lo marca como fallido", async () => {
+    claudeFalso();
+    const j = await sacar({ bruto_id: bruto(), partes: ["textos"] });
+    for (const vivo of ["en_cola", "en_curso"]) {
+      db.prepare("UPDATE jugo SET estado = 'en_curso', partes_json = ? WHERE id = ?").run(JSON.stringify({ ...j.partes, textos: { estado: "pendiente", motivo: null, codigo: null } }), j.id);
+      db.prepare("UPDATE trabajo SET estado = ? WHERE id = ?").run(vivo, j.trabajo_id);
+      const [fila] = (await (await jugoRuta.GET(peticion("GET", "/api/jugo", { cookie }))).json()).jugos;
+      expect(fila.estado, vivo).toBe("en_curso");
+      expect(fila.partes.textos.estado, vivo).toBe("pendiente");
+    }
+    db.prepare("UPDATE trabajo SET estado = 'hecho' WHERE id = ?").run(j.trabajo_id);
+  });
+
+  it("JD7/JD8/JF1/JF9: la vista previa y el paquete llevan códigos, el gasto con su máximo, qué pasará y el nombre del contenido", async () => {
+    claudeFalso();
+    const b = bruto(true, Array.from({ length: 3000 }, () => "palabra").join(" "));
+    db.prepare("UPDATE bruto SET nombre = 'charla.mp4' WHERE id = ?").run(b);
+    const d = await (await previa({ bruto_id: b })).json();
+    expect(d.gasto).toMatchObject({ llamadas_claude: 3, llamadas_claude_max: 6, creditos: 0, codex_codigo: "slides_despues", codex: expect.any(String) });
+    expect(d.aviso_codigo).toBe("transcripcion_recortada");
+    expect(d.que_pasara).toBe("Saca textos, guiones y carrusel de este contenido: 3 llamadas a tu Claude (hasta 6 si hay que reintentar).");
+    expect(d.que_pasara_en).toBe("Gets texts, scripts and carousel from this content: 3 calls to your Claude (up to 6 if a retry is needed).");
+    const una = await (await previa({ bruto_id: b, partes: ["guiones"] })).json();
+    expect(una.gasto).toMatchObject({ llamadas_claude_max: 2, codex_codigo: "nada" });
+    expect(una.que_pasara).toBe("Saca guiones de este contenido: 1 llamada a tu Claude (hasta 2 si hay que reintentar).");
+    expect(una.que_pasara_en).toBe("Gets scripts from this content: 1 call to your Claude (up to 2 if a retry is needed).");
+    expect((await (await previa({ bruto_id: bruto() })).json()).aviso_codigo).toBeNull();
+    const j = await sacar({ bruto_id: b, partes: ["textos"] });
+    expect(j).toMatchObject({ aviso_codigo: "transcripcion_recortada", contenido_nombre: "charla.mp4", clip_inicio_s: null, clip_fin_s: null });
+    expect(j.partes.guiones).toEqual({ estado: "no_pedida", motivo: null, codigo: null });
+    const [fila] = (await (await jugoRuta.GET(peticion("GET", "/api/jugo", { cookie }))).json()).jugos;
+    expect(fila).toMatchObject({ aviso_codigo: "transcripcion_recortada", contenido_nombre: "charla.mp4" });
+  });
+
+  it("JD8: el tope reserva el máximo (2 por parte): 3 partes con tope 5 → 429", async () => {
+    const llamadas = claudeFalso();
+    db.prepare("UPDATE marca SET claude_tope_dia = 5").run();
+    const r = await previa({ bruto_id: bruto() });
+    expect(r.status).toBe(429);
+    expect((await r.json()).error).toMatchObject({ codigo: "tope_claude", mensaje_en: expect.any(String) });
+    expect((await previa({ bruto_id: bruto(), partes: ["textos", "guiones"] })).status).toBe(200);
+    expect(llamadas).toEqual([]);
+  });
+
+  it("JD7: los 404 y el 409 sin_transcripcion llevan mensaje_en", async () => {
+    claudeFalso();
+    for (const r of [await previa({ bruto_id: bruto(false) }), await previa({ bruto_id: "NO" }), await previa({ clip_id: "NO" }), await jugoId.GET(peticion("GET", "/api/jugo/NO", { cookie }), params({ id: "NO" }))]) {
+      expect((await r.json()).error.mensaje_en).toEqual(expect.any(String));
+    }
+  });
+
+  it("JF10: la vista previa se apunta en Logs como jugo.vista_previa; la confirmación, como jugo.sacar", async () => {
+    claudeFalso();
+    await sacar({ bruto_id: bruto(), partes: ["textos"] });
+    const tipos = (db.prepare("SELECT tipo FROM actividad WHERE tipo LIKE 'jugo.%' ORDER BY creado_en, rowid").all() as { tipo: string }[]).map((f) => f.tipo);
+    expect(tipos).toEqual(["jugo.vista_previa", "jugo.sacar"]);
+  });
+
+  it("revisión de B: «Reintentar» reserva el peor caso (2 llamadas): si no caben, 429 tope_claude con mensaje_en y no se encola", async () => {
+    claudeFalso({ textos: [{ textos: {} }, { textos: {} }] });
+    const j = await sacar({ bruto_id: bruto(), partes: ["textos"] }); // 2 llamadas gastadas
+    db.prepare("UPDATE marca SET claude_tope_dia = 3").run(); // cabe 1 más, no 2
+    const trabajos = () => (db.prepare("SELECT COUNT(*) n FROM trabajo WHERE tipo = 'jugo'").get() as { n: number }).n;
+    const antes = trabajos();
+    const mala = await reintentar.POST(peticion("POST", `/api/jugo/${j.id}/reintentar`, { cookie, cuerpo: { parte: "videos" } }), params({ id: j.id }));
+    expect((await mala.json()).error).toMatchObject({ codigo: "datos_invalidos", mensaje_en: "The part is textos, guiones or carrusel." });
+    const r = await reintentar.POST(peticion("POST", `/api/jugo/${j.id}/reintentar`, { cookie, cuerpo: { parte: "textos" } }), params({ id: j.id }));
+    expect(r.status).toBe(429);
+    expect((await r.json()).error).toMatchObject({ codigo: "tope_claude", mensaje_en: expect.any(String) });
+    expect((db.prepare("SELECT estado FROM jugo WHERE id = ?").get(j.id) as { estado: string }).estado).toBe("con_fallos");
+    expect(trabajos()).toBe(antes); // no se encoló nada
+  });
+});
+
+
+describe("revisión de los arreglos de la tanda 3 (J1, J2, JD9, J4)", () => {
+  const gastos = () => (db.prepare("SELECT COUNT(*) n FROM credito_gasto WHERE servicio = 'claude_jugo'").get() as { n: number }).n;
+  const confirmar = async (bruto_id: string, partes: string[]) => {
+    const { token_confirmacion } = await (await previa({ bruto_id, partes })).json();
+    return jugoRuta.POST(peticion("POST", "/api/jugo", { cookie, cuerpo: { bruto_id, partes, confirmar: true, token_confirmacion } }));
+  };
+
+  /** Claude que tarda (las llamadas de dos paquetes se solapan) y nunca devuelve JSON: cada parte gasta su reintento. */
+  function claudeLento(ms = 20): string[] {
+    const llamadas: string[] = [];
+    fijarEjecutorIA(async (_p, args) => {
+      if (args.includes("--version")) return { codigo: 0, salida: "2.1.337 (Claude Code)" };
+      if (args[0] === "auth") return { codigo: 0, salida: JSON.stringify({ loggedIn: true }) };
+      llamadas.push("x");
+      await new Promise((r) => setTimeout(r, ms));
+      return { codigo: 0, salida: "no es json" };
+    });
+    return llamadas;
+  }
+
+  it("J1: dos paquetes de contenidos distintos a la vez, tope 6 y cada parte con su reintento: nunca más de 6 llamadas", async () => {
+    const llamadas = claudeLento();
+    db.prepare("UPDATE marca SET claude_tope_dia = 6").run();
+    const [a, b] = [bruto(), bruto()];
+    const ra = await confirmar(a, ["textos", "guiones"]);
+    const rb = await confirmar(b, ["textos", "carrusel"]);
+    expect(ra.status).toBe(202);
+    // A tiene apartadas 4 (2 partes × 2): las 4 de B no caben.
+    expect(rb.status).toBe(429);
+    expect((await rb.json()).error.codigo).toBe("tope_claude");
+    await colaDeLaApp(db).esperarVacia();
+    expect(llamadas.length).toBeLessThanOrEqual(6);
+    expect(gastos()).toBe(llamadas.length);
+  });
+
+  it("J1: la llamada se apunta antes de esperar a Claude: dos paquetes que corren a la vez no pasan del tope", async () => {
+    const llamadas = claudeLento();
+    const [a, b] = [bruto(), bruto()];
+    expect((await confirmar(a, ["textos"])).status).toBe(202);
+    expect((await confirmar(b, ["textos"])).status).toBe(202);
+    db.prepare("UPDATE marca SET claude_tope_dia = 3").run(); // el tope baja con los dos en marcha
+    await colaDeLaApp(db).esperarVacia();
+    expect(llamadas.length).toBeLessThanOrEqual(3);
+    expect(gastos()).toBe(llamadas.length);
+  });
+
+  it("revisión J1·1: dos confirmaciones en paralelo (brutos distintos, tope 6, 2 partes cada una): una 202 y otra 429", async () => {
+    const llamadas = claudeLento();
+    db.prepare("UPDATE marca SET claude_tope_dia = 6").run();
+    const partes = ["textos", "guiones"];
+    const brutos = [bruto(), bruto()];
+    const tokens = await Promise.all(brutos.map(async (bruto_id) => (await (await previa({ bruto_id, partes })).json()).token_confirmacion));
+    const rs = await Promise.all(brutos.map((bruto_id, i) => jugoRuta.POST(peticion("POST", "/api/jugo", { cookie, cuerpo: { bruto_id, partes, confirmar: true, token_confirmacion: tokens[i] } }))));
+    expect(rs.map((r) => r.status).sort()).toEqual([202, 429]);
+    await colaDeLaApp(db).esperarVacia();
+    expect(llamadas.length).toBeLessThanOrEqual(6);
+  });
+
+  it("revisión J1·2: la parte en curso no se aparta dos veces (tope 8, A de 3 partes en su primera llamada, B de 1 parte cabe)", async () => {
+    const llamadas = claudeLento(60);
+    db.prepare("UPDATE marca SET claude_tope_dia = 8").run();
+    expect((await confirmar(bruto(), ["textos", "guiones", "carrusel"])).status).toBe(202);
+    await new Promise((r) => setTimeout(r, 10)); // A ya apuntó su primera llamada y espera a Claude
+    expect(gastos()).toBe(1);
+    const rb = await confirmar(bruto(), ["textos"]); // 1 gastada + 5 apartadas de A + 2 de B = 8
+    expect(rb.status, await rb.clone().text()).toBe(202);
+    await colaDeLaApp(db).esperarVacia();
+    expect(llamadas.length).toBeLessThanOrEqual(8);
+  });
+
+  it("revisión J1·3: ganchos y jugo a la vez no pasan del tope (los ganchos también apuntan antes de esperar)", async () => {
+    const llamadas = claudeLento(50);
+    db.prepare("UPDATE marca SET claude_tope_dia = 3, ganchos_ia = 1").run();
+    const ganchos = pedirGanchos(db, ids, { clip_id: "C", transcripcion: "Hola", medidos: { medidos: 0, mejores: [], peores: [] } });
+    await new Promise((r) => setTimeout(r, 5));
+    expect((await confirmar(bruto(), ["textos"])).status).toBe(202);
+    await ganchos;
+    await colaDeLaApp(db).esperarVacia();
+    expect(llamadas.length).toBeLessThanOrEqual(3);
+    expect(llamadasClaudeHoy(db, ids.marca_id)).toBe(llamadas.length);
+  });
+
+  it("J1: sin red, la fila apuntada antes de la llamada se borra (no cuenta en el tope)", async () => {
+    claudeFalso({ textos: [{ __res: { codigo: 1, salida: "API Error: Connection error." } }] });
+    await sacar({ bruto_id: bruto(), partes: ["textos"] });
+    expect(gastos()).toBe(0);
+  });
+
+  it("J2: si encolar falla, no queda ningún paquete pendiente que bloquee ese contenido", async () => {
+    claudeFalso();
+    const b = bruto();
+    const p = await prepararJugo(db, ids.marca_id, { bruto_id: b });
+    expect(() => crearJugo(db, ids, p, () => { throw new Error("la cola no está"); })).toThrow("la cola no está");
+    expect((db.prepare("SELECT COUNT(*) n FROM jugo WHERE estado IN ('pendiente','en_curso')").get() as { n: number }).n).toBe(0);
+    expect(() => exigirSinJugoEnMarcha(db, ids.marca_id, p.contenido)).not.toThrow();
+  });
+
+  it("JD9: listarJugos con clip_id usa el índice jugo_clip", () => {
+    const sqls: string[] = [];
+    const original = db.prepare.bind(db);
+    const espia = vi.spyOn(db, "prepare").mockImplementation((sql: string) => (sqls.push(sql), original(sql)));
+    listarJugos(db, ids.marca_id, "CLIP");
+    espia.mockRestore();
+    const sql = sqls.find((x) => x.includes("LIMIT 200"))!;
+    const plan = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(ids.marca_id, "CLIP") as { detail: string }[]).map((f) => f.detail).join("\n");
+    expect(plan).toContain("jugo_clip");
+  });
+
+  it("J4: la ruta lee el cuerpo una sola vez (sin clonar la petición)", async () => {
+    claudeFalso();
+    const req = peticion("POST", "/api/jugo", { cookie, cuerpo: { bruto_id: bruto() } });
+    req.clone = () => { throw new Error("clonada"); };
+    expect((await jugoRuta.POST(req)).status).toBe(200);
   });
 });

@@ -17,10 +17,10 @@ import { useCarga } from "./useCarga";
 import { useIdioma } from "./Idioma";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 
-interface Cuenta { id: string; usuario: string; estado: string; zernio_cuenta_id: string | null }
+interface Cuenta { id: string; red?: string; usuario: string; estado: string; zernio_cuenta_id: string | null }
 interface Reciente { id: string; estado: string; tipo: string; version_id: string | null; carrusel_id?: string | null; cuenta_social_id: string; publicada_en: string | null; retirada_en?: string | null; creado_en: string; error: string | null; error_en?: string | null; reintentable: boolean }
 interface ClipOpcion { id: string; bruto_id: string; inicio_s: number; fin_s: number; puntuacion?: number | null }
-interface VersionOpcion { id: string; formato: string; limpio: boolean }
+interface VersionOpcion { id: string; formato: string; limpio: boolean; descripcion?: string | null }
 interface Hecha { id: string; estado: "pendiente" | "publicada"; zernio_post_id: string | null; url: string | null; avisos?: string[] }
 
 /** Etiqueta de campo como `label.et` de la maqueta (12 px, seminegrita, texto-2). */
@@ -94,20 +94,33 @@ export function CPublicar() {
     return () => { vigente = false; };
   }, [buscandoClip, clips, inicial.versionId]);
   const [texto, setTexto] = useState("");
-  // Tanda 3 §16: si el clip tiene un jugo con los textos listos, se ofrece usarlos (marcado por defecto).
-  const [hayJugo, setHayJugo] = useState(false);
+  // Tanda 3 §16: si algún jugo del clip tiene texto para una red, se ofrece usarlo (las redes con texto, de sus fichas).
+  // JF4 (decisión del dueño, 18-dic): marcada solo si la versión no tiene descripción; si la tiene, manda la descripción.
+  const [redesJugo, setRedesJugo] = useState<string[]>([]);
   const [usarJugo, setUsarJugo] = useState(true);
   useEffect(() => {
-    setHayJugo(false);
+    setRedesJugo([]);
     if (!clipId) return;
     let vigente = true;
-    void llamar<{ jugos: { partes: { textos: { estado: string } } }[] }>(`/api/jugo?clip_id=${encodeURIComponent(clipId)}`).then((r) => {
-      if (vigente && !r.error) setHayJugo(r.datos.jugos.some((j) => j.partes.textos.estado === "hecha"));
+    void llamar<{ jugos: { id: string; partes: { textos: { estado: string } } }[] }>(`/api/jugo?clip_id=${encodeURIComponent(clipId)}`).then(async (r) => {
+      if (!vigente || r.error) return;
+      const fichas = await Promise.all(r.datos.jugos.filter((j) => j.partes.textos.estado === "hecha").map((j) => llamar<{ jugo: { textos?: { red: string }[] } }>(`/api/jugo/${encodeURIComponent(j.id)}`)));
+      if (vigente) setRedesJugo(fichas.flatMap((f) => (f.error ? [] : (f.datos.jugo.textos ?? []).map((x) => x.red))));
     });
     return () => {
       vigente = false;
     };
   }, [clipId]);
+  // Marcada solo si se sabe que no hay descripción (versiones cargadas y la elegida está en la lista).
+  const versionElegida = Array.isArray(versiones) ? versiones.find((x) => x.id === versionId) : undefined;
+  const sinDescripcion = !!versionElegida && !versionElegida.descripcion?.trim();
+  // F1: si la persona la tocó en esta versión (p. ej. antes de que carguen las versiones), se respeta; al cambiar de versión, se recalcula.
+  const jugoAMano = useRef<string | null>(null);
+  useEffect(() => {
+    if (jugoAMano.current === versionId) return;
+    jugoAMano.current = null;
+    setUsarJugo(sinDescripcion);
+  }, [versionId, sinDescripcion]);
   const [tipo, setTipo] = useState<"trial" | "normal">("trial");
   const [programada, setProgramada] = useState("");
   const [vista, setVista] = useState<VistaPrevia | null>(null);
@@ -164,6 +177,8 @@ export function CPublicar() {
   const todas: Cuenta[] = cuentas.carga.cargando ? [] : (cuentas.carga.datos?.cuentas ?? []);
   const activas = todas.filter((c) => c.estado === "activa");
   const cuenta = cuentaElegida(cuentaId, activas);
+  const redCuenta = activas.find((c) => c.id === cuenta)?.red;
+  const hayJugo = !!redCuenta && redesJugo.includes(redCuenta);
   const pedido = useMemo(
     () => ({ version_id: carruselId ? "" : versionId, carrusel_id: carruselId, cuenta_social_id: cuenta, tipo: carruselId ? "normal" : tipo, texto, programada_para: programada ? new Date(programada).toISOString() : "", usar_jugo: hayJugo && usarJugo }),
     [versionId, carruselId, cuenta, tipo, texto, programada, hayJugo, usarJugo],
@@ -407,7 +422,7 @@ export function CPublicar() {
             </label>
             {hayJugo && !carruselId && (
               <label className="fila md:col-span-2">
-                <input type="checkbox" checked={usarJugo} onChange={(e) => setUsarJugo(e.target.checked)} />
+                <input type="checkbox" checked={usarJugo} onChange={(e) => ((jugoAMano.current = versionId), setUsarJugo(e.target.checked))} />
                 <span>{t("jugo.usar_en_publicar")}</span>
               </label>
             )}

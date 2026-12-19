@@ -77,7 +77,8 @@
             1,
             2
           ],
-          "tono": 1.0
+          "tono": 1.0,
+          "receta": "r01"
         },
         "gancho": null,
         "gancho_aspecto": null,

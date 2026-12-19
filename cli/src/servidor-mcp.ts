@@ -50,7 +50,8 @@ export function crearServidorMcp(api: Api): Server {
         'Los restos (ediciones huérfanas, trabajos fallidos) igual: vista_previa_restos y, con su sí, limpiar_restos con el token. ' +
         'editar_con_chat gasta una llamada a Claude y tiene un tope diario: si sabes qué cambiar, usa cambiar_edicion. ' +
         'Carruseles: crear_carrusel desde Instagram, generar_carrusel, corregir_slide, describir_carrusel y rehacer_ficha_carrusel gastan (ScrapeCreators, Codex o Claude): ' +
-        'sin token devuelven la vista previa con el gasto; enséñasela a la persona y, solo si dice que sí, repite con su token_confirmacion.',
+        'sin token devuelven la vista previa con el gasto; enséñasela a la persona y, solo si dice que sí, repite con su token_confirmacion. ' +
+        'sacar_jugo gasta llamadas a Claude (hasta el doble si hay que reintentar): igual, vista previa y, con su sí, el token.',
     },
   );
 

@@ -25,6 +25,7 @@ NUMEROS = {"dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "
            "veinte", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa", "cien", "ciento",
            "doscientos", "trescientos", "quinientos", "mil", "millon", "millones", "porciento", "mitad", "doble",
            "triple"}
+MINIMO_POR_TIPO = 3  # medidas (mejores + peores) que necesita un tipo de gancho para llevar nota
 GANCHO_FUERTE = re.compile(
     r"\b(nadie|error(es)?|secreto|deja de|nunca|la verdad|el problema|la razon|por que|como (hacer|lograr|conseguir)"
     r"|si (tu )?(quieres|tienes|eres|estas)|te voy a (contar|mostrar|explicar)|lo que (nadie|nunca)|aprendi"
@@ -57,22 +58,33 @@ def es_numero(texto: str) -> bool:
 
 
 def tipo_gancho(texto: str) -> str:
+    """Tipo del gancho, en español o en inglés."""
     t = _plegar(texto)
     if re.search(r"\b(\d+|dos|tres|cuatro|cinco|seis|siete|diez)\s+(cosas|pasos|errores|formas|maneras|claves|razones"
-                 r"|reglas|trucos|tips)\b", t):
+                 r"|reglas|trucos|tips)\b", t) or re.search(
+            r"\b(\d+|two|three|four|five|six|seven|eight|nine|ten)\s+(things|steps|mistakes|ways|tips|reasons|rules"
+            r"|tricks|secrets)\b", t) or re.search(r"^\W*one\s+(thing|secret|mistake|tip|rule|trick)\b", t):
         return "lista"
     if re.search(r"[¿?]", t):
         return "pregunta"
-    if re.search(r"(\d|mil|millones|doble|triple)", t) and re.search(
-            r"\b(pas[eo]|gan[eo]|logr[eo]|sub[i]|factur|duplic|tripl|de \S+ a \S+|vend[i])", t):
+    if re.search(r"(\d|mil|millones|doble|triple|thousand|million|hundred|half|double|triple)", t) and (re.search(
+            r"\b(pas[eo]|gan[eo]|logr[eo]|sub[i]|factur|duplic|tripl|de \S+ a \S+|vend[i])", t) or re.search(
+            r"\b(went from|from \S+ to \S+|earned|grew|doubled|tripled|sold)\b"
+            # «made» + cantidad, salvo «when I made…» (historia) y cantidades de tiempo o de errores.
+            r"|(?<!when i )\bmade\s+(\S+\s+){0,2}(\$|(\d\S*|half|hundred|thousand|million)\b"
+            r"(?!\s+(years?|months?|weeks?|days?|hours?|minutes?|times|ago|mistakes?)\b))", t)):
         return "resultado"
-    if re.search(r"\b(cuando (yo|tenia|empece)|hace \S+ anos|mi (primer|historia)|me paso|un dia)\b", t):
+    if re.search(r"\b(cuando (yo|tenia|empece)|hace \S+ anos|mi (primer|historia)|me paso|un dia"
+                 r"|when i|\S+ years ago|my (first|story)|one day)\b", t):
         return "historia"
-    if re.search(r"\b(no es|en realidad|deja de|todos (creen|piensan|dicen)|mito|la verdad es)\b", t):
+    if re.search(r"\b(no es|en realidad|deja de|todos (creen|piensan|dicen)|mito|la verdad es"
+                 r"|the truth is|stop (doing|making|using|posting|scrolling)|everyone (thinks|says)|myths?)\b", t):
         return "contraste"
-    if re.search(r"\b(si (tu )?(estas|tienes|sientes|te)|te (cuesta|frustra)|problema|cansad)", t):
+    if re.search(r"\b(si (tu )?(estas|tienes|sientes|te)|te (cuesta|frustra)|problema|cansad)", t) or re.search(
+            r"\b(if you('|’)?re|if you (are|have|feel)|struggl(e|es|ed|ing)|tired of|frustrat(ed|ing))\b", t):
         return "dolor"
-    if re.search(r"\b(secreto|nadie|descubr|esto cambi|lo que (nadie|pocos))", t):
+    if re.search(r"\b(secreto|nadie|descubr|esto cambi|lo que (nadie|pocos))", t) or re.search(
+            r"\b(secrets?|nobody|no one (tells|talks)|this changed)\b", t):
         return "curiosidad"
     return "otro"
 
@@ -152,12 +164,15 @@ def notas_por_tipo(medidos: dict | None) -> dict[str, float]:
     if not mejores:
         return {}
     notas: dict[str, float] = {}
+    cuantos: dict[str, int] = {}
     for lista, signo in ((mejores, 1), (peores, -1)):
         for g in lista:
             t = tipo_gancho(g)
             if t != "otro":
                 notas[t] = notas.get(t, 0.0) + signo / len(lista)
-    return notas
+                cuantos[t] = cuantos.get(t, 0) + 1
+    # Con menos de 3 medidas de un tipo, la nota saldría de 1 o 2 datos sueltos (revisión R2).
+    return {t: n for t, n in notas.items() if cuantos[t] >= MINIMO_POR_TIPO}
 
 
 def partes(f: dict, stats: dict, notas: dict[str, float] | None = None) -> dict:
@@ -185,7 +200,7 @@ def partes(f: dict, stats: dict, notas: dict[str, float] | None = None) -> dict:
         gancho -= 0.35
     if f["gancho_s"] > 14:
         gancho -= 0.15
-    gancho = _c01(gancho) * (1 + 0.5 * (notas or {}).get(f["tipo_gancho"], 0.0))
+    gancho = _c01(gancho) + 0.15 * (notas or {}).get(f["tipo_gancho"], 0.0)
     return {
         "hook": _r2(_c01(gancho)),
         "duration": _r2(_c01(duracion)),

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import type Database from "better-sqlite3";
 import type { IdiomaTextos } from "@/contratos/tipos";
 import { ErrorApiLocal } from "./api";
-import { pedirJsonAClaude } from "./ia";
+import { exigirClaude, pedirJsonAClaude } from "./ia";
 import { IDIOMA_EN_PROMPT, avisoIdioma, marcaEnPrompt, normalizarAI } from "./guiones";
 import { LIMITES_RED, motivoDescripcionRed, palabraDelCierre, type RedSocial } from "./descripciones";
 import { crearDesdeGuion, GUION_MAXIMO } from "./carruseles";
@@ -30,7 +30,20 @@ const SLIDES = { min: 5, max: 10 } as const;
 
 type Ids = { marca_id: string; persona_id: string };
 export type EstadoParte = "pendiente" | "hecha" | "fallida" | "no_pedida";
-export type Partes = Record<Parte, { estado: EstadoParte; motivo: string | null }>;
+/** Código estable del fallo de una parte (contrato con la pantalla y la CLI: traducen por código; si no lo conocen, `motivo`, en es). */
+export type CodigoParte = "respuesta_invalida_2" | "interrumpido" | "tope_claude" | "claude_no_conectado" | "sin_conexion" | "cuota_claude" | "tiempo_agotado" | "error";
+const CODIGOS_PARTE: readonly string[] = ["respuesta_invalida_2", "interrumpido", "tope_claude", "claude_no_conectado", "sin_conexion", "cuota_claude", "tiempo_agotado", "error"];
+/** Fallos que no son de esta parte sino de Claude o de la red: paran el paquete (diseño §4). */
+const PARAN: readonly string[] = ["claude_no_conectado", "sin_conexion", "cuota_claude"];
+type Fallo = { codigo: CodigoParte; motivo: string };
+export type Partes = Record<Parte, { estado: EstadoParte; motivo: string | null; codigo: CodigoParte | null }>;
+
+/** partes_json; los paquetes de antes de los códigos leen `codigo: null`. */
+function partesDe(json: string): Partes {
+  const partes = JSON.parse(json) as Partes;
+  for (const p of PARTES) if (partes[p]) partes[p].codigo ??= null;
+  return partes;
+}
 
 // ───────────────────────────── validadores (puros) ─────────────────────────────
 
@@ -114,7 +127,7 @@ export function contenidoDe(db: Database.Database, marca_id: string, cuerpo: { c
   let tramo: { inicio_s: number; fin_s: number } | null = null;
   if (typeof cuerpo.clip_id === "string" && cuerpo.clip_id) {
     const clip = leerClip(db, marca_id, cuerpo.clip_id);
-    if (!clip) throw new ErrorApiLocal("no_encontrado", "No existe ese clip.", 404);
+    if (!clip) throw new ErrorApiLocal("no_encontrado", "No existe ese clip.", 404, { mensaje_en: "That clip does not exist." });
     clip_id = clip.id;
     bruto_id = clip.bruto_id;
     tramo = { inicio_s: clip.inicio_s, fin_s: clip.fin_s };
@@ -124,12 +137,12 @@ export function contenidoDe(db: Database.Database, marca_id: string, cuerpo: { c
     throw new ErrorApiLocal("datos_invalidos", "Di de qué contenido: clip_id o bruto_id.", 400, { mensaje_en: "Say which content: clip_id or bruto_id.", campo: "clip_id" });
   }
   const bruto = leerBruto(db, marca_id, bruto_id);
-  if (!bruto) throw new ErrorApiLocal("no_encontrado", "No existe ese vídeo.", 404);
+  if (!bruto) throw new ErrorApiLocal("no_encontrado", "No existe ese vídeo.", 404, { mensaje_en: "That video does not exist." });
   const ruta = rutaEnDatos(bruto.transcripcion_ruta);
-  if (!ruta || !fs.existsSync(ruta)) throw new ErrorApiLocal("sin_transcripcion", "Este vídeo todavía no está transcrito. Transcríbelo antes.", 409);
+  if (!ruta || !fs.existsSync(ruta)) throw new ErrorApiLocal("sin_transcripcion", "Este vídeo todavía no está transcrito. Transcríbelo antes.", 409, { mensaje_en: "This video is not transcribed yet. Transcribe it first." });
   const palabras = (JSON.parse(fs.readFileSync(ruta, "utf8")).palabras ?? []) as { texto: string; inicio: number; fin: number }[];
   const texto = palabras.filter((p) => !tramo || (p.inicio >= tramo.inicio_s && p.fin <= tramo.fin_s)).map((p) => p.texto).join(" ").trim();
-  if (!texto) throw new ErrorApiLocal("sin_transcripcion", "La transcripción de este contenido está vacía.", 409);
+  if (!texto) throw new ErrorApiLocal("sin_transcripcion", "La transcripción de este contenido está vacía.", 409, { mensaje_en: "The transcript of this content is empty." });
   const largo = texto.length > TOPE_TRANSCRIPCION;
   return {
     bruto_id,
@@ -150,42 +163,108 @@ export function leerPartes(valor: unknown): Parte[] {
 export interface VistaPreviaJugo {
   partes: Parte[];
   redes: RedSocial[];
-  gasto: { llamadas_claude: number; creditos: 0; codex: string };
+  gasto: { llamadas_claude: number; llamadas_claude_max: number; creditos: 0; codex: string; codex_codigo: "slides_despues" | "nada" };
   aviso: string | null;
+  aviso_codigo: "transcripcion_recortada" | null;
+  que_pasara: string;
+  que_pasara_en: string;
 }
 
-/** Sin llamar a nada: qué se hará y cuánto gasta. 429 `tope_claude` si las llamadas no caben en el tope de hoy. */
-export function prepararJugo(db: Database.Database, marca_id: string, cuerpo: Record<string, unknown>): VistaPreviaJugo & { contenido: Contenido } {
+const PARTE_EN: Record<Parte, string> = { textos: "texts", guiones: "scripts", carrusel: "carousel" };
+const enLista = (xs: string[], y: string) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} ${y} ${xs[xs.length - 1]}` : xs[0]);
+/** El único aviso que hay: la transcripción recortada. */
+const avisoCodigo = (aviso: string | null) => (aviso ? ("transcripcion_recortada" as const) : null);
+
+/** Sin llamar al modelo: qué se hará y cuánto gasta. 429 `tope_claude` si no cabe el máximo (cada parte puede reintentar 1 vez:
+ *  decisión del dueño del 18-dic); 409 `claude_no_conectado` si Claude no está listo. */
+export async function prepararJugo(db: Database.Database, marca_id: string, cuerpo: Record<string, unknown>): Promise<VistaPreviaJugo & { contenido: Contenido }> {
   const partes = leerPartes(cuerpo.partes);
   const contenido = contenidoDe(db, marca_id, cuerpo);
   const llamadas = partes.length;
-  const { claude_tope_dia } = ajustesGanchos(db, marca_id);
-  const hoy = llamadasClaudeHoy(db, marca_id);
-  if (hoy + llamadas > claude_tope_dia) {
-    throw new ErrorApiLocal("tope_claude", `No caben ${llamadas} llamadas a Claude: hoy llevas ${hoy} de ${claude_tope_dia}. Quita partes o espera a mañana.`, 429, {
-      mensaje_en: `${llamadas} Claude calls don't fit: today you have used ${hoy} of ${claude_tope_dia}. Remove parts or wait until tomorrow.`,
-    });
-  }
+  const max = llamadas * INTENTOS;
+  exigirTopeJugo(db, marca_id, llamadas);
+  await exigirClaude();
+  const s = llamadas > 1 ? "s" : "";
   return {
     partes,
     redes: partes.includes("textos") ? redesDeLaMarca(db, marca_id) : [],
-    gasto: { llamadas_claude: llamadas, creditos: 0, codex: partes.includes("carrusel") ? "los slides se generan después, con su propia confirmación" : "nada" },
+    gasto: {
+      llamadas_claude: llamadas,
+      llamadas_claude_max: max,
+      creditos: 0,
+      codex: partes.includes("carrusel") ? "los slides se generan después, con su propia confirmación" : "nada",
+      codex_codigo: partes.includes("carrusel") ? "slides_despues" : "nada",
+    },
     aviso: contenido.aviso,
+    aviso_codigo: avisoCodigo(contenido.aviso),
+    que_pasara: `Saca ${enLista(partes, "y")} de este contenido: ${llamadas} llamada${s} a tu Claude (hasta ${max} si hay que reintentar).`,
+    que_pasara_en: `Gets ${enLista(partes.map((p) => PARTE_EN[p]), "and")} from this content: ${llamadas} call${s} to your Claude (up to ${max} if a retry is needed).`,
     contenido,
   };
 }
 
-/** Crea el paquete y encola el trabajo «jugo». */
+/** 429 `tope_claude` si no caben `llamadas` partes con su reintento sobre lo gastado hoy y lo apartado (JD8, J1). */
+function exigirTopeJugo(db: Database.Database, marca_id: string, llamadas: number): void {
+  const max = llamadas * INTENTOS;
+  const { claude_tope_dia } = ajustesGanchos(db, marca_id);
+  const hoy = llamadasClaudeHoy(db, marca_id) + llamadasApartadas(db, marca_id);
+  if (hoy + max > claude_tope_dia) {
+    throw new ErrorApiLocal("tope_claude", `No caben hasta ${max} llamadas a Claude (${llamadas} y un reintento por parte): hoy llevas ${hoy} de ${claude_tope_dia}. Quita partes o espera a mañana.`, 429, {
+      mensaje_en: `Up to ${max} Claude calls (${llamadas} and one retry per part) don't fit: today you have used ${hoy} of ${claude_tope_dia}. Remove parts or wait until tomorrow.`,
+    });
+  }
+}
+
+/** Lo que tienen apartado los paquetes en marcha de la marca: por cada parte pendiente, 2 menos las llamadas que ya apuntó
+ *  en esta ejecución (las de después del último guardado del paquete), que ya cuentan en lo gastado hoy (revisión: J1). */
+function llamadasApartadas(db: Database.Database, marca_id: string): number {
+  sanearEnMarcha(db, marca_id);
+  const filas = db.prepare("SELECT id, partes_json, actualizado_en FROM jugo WHERE marca_id = ? AND eliminado_en IS NULL AND estado IN ('pendiente','en_curso')").all(marca_id) as { id: string; partes_json: string; actualizado_en: string }[];
+  const apuntadas = db.prepare("SELECT COUNT(*) n FROM credito_gasto WHERE marca_id = ? AND referencia = ? AND creado_en >= ? AND eliminado_en IS NULL");
+  let n = 0;
+  for (const f of filas) {
+    const p = partesDe(f.partes_json);
+    for (const x of PARTES) if (p[x]?.estado === "pendiente") n += Math.max(0, INTENTOS - (apuntadas.get(marca_id, `jugo ${f.id} ${x}`, f.actualizado_en) as { n: number }).n);
+  }
+  return n;
+}
+
+/** Saca de «en marcha» los paquetes cuyo trabajo ya no vive (con el filtro dado; sin filtro, todos los de la marca). */
+function sanearEnMarcha(db: Database.Database, marca_id: string, contenido?: { bruto_id: string; clip_id: string | null }): void {
+  const filas = (
+    contenido
+      ? db.prepare("SELECT id FROM jugo WHERE marca_id = ? AND eliminado_en IS NULL AND estado IN ('pendiente','en_curso') AND bruto_id = ? AND clip_id IS ?").all(marca_id, contenido.bruto_id, contenido.clip_id)
+      : db.prepare("SELECT id FROM jugo WHERE marca_id = ? AND eliminado_en IS NULL AND estado IN ('pendiente','en_curso')").all(marca_id)
+  ) as { id: string }[];
+  for (const f of filas) sanearInterrumpido(db, marca_id, f.id);
+}
+
+/** 409 `jugo_en_curso` si otro paquete del mismo contenido sigue en marcha (antes sanea los que murieron). Dos pestañas no
+ *  sacan dos paquetes del mismo contenido a la vez (revisión tanda 3, JD3); `salvo`, el propio paquete al reintentar. */
+export function exigirSinJugoEnMarcha(db: Database.Database, marca_id: string, contenido: { bruto_id: string; clip_id: string | null }, salvo: string | null = null): void {
+  sanearEnMarcha(db, marca_id, contenido);
+  if (db.prepare("SELECT 1 FROM jugo WHERE marca_id = ? AND eliminado_en IS NULL AND estado IN ('pendiente','en_curso') AND bruto_id = ? AND clip_id IS ? AND id IS NOT ?").get(marca_id, contenido.bruto_id, contenido.clip_id, salvo)) {
+    throw new ErrorApiLocal("jugo_en_curso", "Ya se está sacando el jugo de este contenido. Espera a que acabe.", 409, { mensaje_en: "The juice of this content is already being made. Wait until it finishes." });
+  }
+}
+
+/** Crea el paquete y encola el trabajo «jugo», todo o nada: si encolar falla, no queda un paquete sin trabajo que bloquee
+ *  el contenido para siempre (revisión: J2). */
 export function crearJugo(db: Database.Database, ids: Ids, p: VistaPreviaJugo & { contenido: Contenido }, encolar: (entrada: { jugo_id: string }) => string): { jugo_id: string; trabajo_id: string } {
-  const id = nuevoId();
-  const ahora = ahoraIso();
-  const partes = Object.fromEntries(PARTES.map((x) => [x, { estado: p.partes.includes(x) ? "pendiente" : "no_pedida", motivo: null }])) as Partes;
-  db.prepare(
-    "INSERT INTO jugo (id, marca_id, persona_id, clip_id, bruto_id, partes_json, estado, aviso, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?)",
-  ).run(id, ids.marca_id, ids.persona_id, p.contenido.clip_id, p.contenido.bruto_id, JSON.stringify(partes), p.aviso, ahora, ahora);
-  const trabajo_id = encolar({ jugo_id: id });
-  db.prepare("UPDATE jugo SET trabajo_id = ? WHERE id = ?").run(trabajo_id, id);
-  return { jugo_id: id, trabajo_id };
+  return db.transaction(() => {
+    exigirSinJugoEnMarcha(db, ids.marca_id, p.contenido);
+    // Otra vez aquí, en el tramo síncrono: entre la vista previa y esto hay un await y otra confirmación pudo apartar antes.
+    exigirTopeJugo(db, ids.marca_id, p.partes.length);
+    const id = nuevoId();
+    const ahora = ahoraIso();
+    const partes = Object.fromEntries(PARTES.map((x) => [x, { estado: p.partes.includes(x) ? "pendiente" : "no_pedida", motivo: null, codigo: null }])) as Partes;
+    db.prepare(
+      "INSERT INTO jugo (id, marca_id, persona_id, clip_id, bruto_id, partes_json, estado, aviso, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?)",
+    ).run(id, ids.marca_id, ids.persona_id, p.contenido.clip_id, p.contenido.bruto_id, JSON.stringify(partes), p.aviso, ahora, ahora);
+    const trabajo_id = encolar({ jugo_id: id });
+    db.prepare("UPDATE jugo SET trabajo_id = ? WHERE id = ?").run(trabajo_id, id);
+    return { jugo_id: id, trabajo_id };
+  })();
 }
 
 // ───────────────────────────── prompts ─────────────────────────────
@@ -242,11 +321,17 @@ export function promptCarrusel(db: Database.Database, marca_id: string, transcri
 
 // ───────────────────────────── el trabajo ─────────────────────────────
 
-function contarLlamada(db: Database.Database, ids: Ids, referencia: string): void {
+/** Una llamada a Claude del paquete: al tope diario (credito_gasto) y a jugo.llamadas, siempre las dos (revisión: M1).
+ *  Devuelve el id de la fila de gasto, para quitarla si la llamada no llega a Claude. */
+function contarLlamada(db: Database.Database, ids: Ids, jugo_id: string, parte: Parte): string {
   const t = ahoraIso();
+  const referencia = `jugo ${jugo_id} ${parte}`;
+  const id = nuevoId();
+  db.prepare("UPDATE jugo SET llamadas = llamadas + 1 WHERE id = ?").run(jugo_id);
   db.prepare("INSERT INTO credito_gasto (id, marca_id, persona_id, servicio, creditos, mes, referencia, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)").run(
-    nuevoId(), ids.marca_id, ids.persona_id, SERVICIO_JUGO, mesLocal(new Date()), referencia, t, t,
+    id, ids.marca_id, ids.persona_id, SERVICIO_JUGO, mesLocal(new Date()), referencia, t, t,
   );
+  return id;
 }
 
 interface FilaJugo {
@@ -258,8 +343,8 @@ interface FilaJugo {
   partes_json: string;
 }
 
-/** Una parte: 1 llamada y 1 reintento si la respuesta no vale. Devuelve el motivo si falla (y lo deja en Logs). */
-async function hacerParte(db: Database.Database, j: FilaJugo, parte: Parte, ids: Ids): Promise<string | null> {
+/** Una parte: 1 llamada y 1 reintento si la respuesta no vale (no JSON o forma mala). Devuelve el fallo (código y motivo) o null. */
+async function hacerParte(db: Database.Database, j: FilaJugo, parte: Parte, ids: Ids): Promise<Fallo | null> {
   const contenido = contenidoDe(db, j.marca_id, j.clip_id ? { clip_id: j.clip_id } : { bruto_id: j.bruto_id });
   const redes = redesDeLaMarca(db, j.marca_id);
   const palabra = j.clip_id ? palabraDelCierre(db, j.marca_id, j.clip_id) : null;
@@ -270,17 +355,24 @@ async function hacerParte(db: Database.Database, j: FilaJugo, parte: Parte, ids:
   let motivo = "";
   for (let intento = 0; intento < INTENTOS; intento++) {
     const { claude_tope_dia } = ajustesGanchos(db, j.marca_id);
-    if (llamadasClaudeHoy(db, j.marca_id) >= claude_tope_dia) return `tope de Claude de hoy alcanzado (${claude_tope_dia} llamadas)`;
+    if (llamadasClaudeHoy(db, j.marca_id) >= claude_tope_dia) return { codigo: "tope_claude", motivo: `tope de Claude de hoy alcanzado (${claude_tope_dia} llamadas)` };
+    // Se apunta en el mismo tramo síncrono que la comprobación, antes del await: dos paquetes a la vez no pasan del tope (J1).
+    const gasto = contarLlamada(db, ids, j.id, parte);
     let r: Record<string, unknown>;
     try {
       r = await pedirJsonAClaude(db, ids, SITIO_JUGO[parte], prompt);
     } catch (e) {
-      const codigo = e instanceof ErrorApiLocal ? e.codigo : "error";
-      if (codigo !== "claude_no_conectado") contarLlamada(db, ids, `jugo ${j.id} ${parte}`);
-      return `${codigo}: ${(e as Error).message}`;
+      // `causa` (ia.ts): la cuota y el tiempo agotado llegan como respuesta_invalida, pero no se reintentan.
+      const codigo = e instanceof ErrorApiLocal ? ((e as { causa?: string }).causa ?? e.codigo) : "error";
+      // Sin Claude conectado o sin red, la llamada no llegó a Claude: no cuenta en el tope.
+      if (codigo === "claude_no_conectado" || codigo === "sin_conexion") {
+        db.prepare("DELETE FROM credito_gasto WHERE id = ?").run(gasto);
+        db.prepare("UPDATE jugo SET llamadas = llamadas - 1 WHERE id = ?").run(j.id);
+      }
+      const texto = `${e instanceof ErrorApiLocal ? e.codigo : "error"}: ${(e as Error).message}`;
+      if (codigo === "respuesta_invalida") { motivo = texto; continue; }
+      return { codigo: (CODIGOS_PARTE.includes(codigo) ? codigo : "error") as CodigoParte, motivo: texto };
     }
-    contarLlamada(db, ids, `jugo ${j.id} ${parte}`);
-    db.prepare("UPDATE jugo SET llamadas = llamadas + 1 WHERE id = ?").run(j.id);
     const idioma = leerMarca(db, j.marca_id).idioma_textos as IdiomaTextos;
     const ahora = ahoraIso();
     if (parte === "textos") {
@@ -311,27 +403,33 @@ async function hacerParte(db: Database.Database, j: FilaJugo, parte: Parte, ids:
       db.prepare("UPDATE jugo SET carrusel_id = ? WHERE id = ?").run(carrusel.id, j.id);
       return null;
     } catch (e) {
-      return `${e instanceof ErrorApiLocal ? e.codigo : "error"}: ${(e as Error).message}`;
+      return { codigo: "error", motivo: `${e instanceof ErrorApiLocal ? e.codigo : "error"}: ${(e as Error).message}` };
     }
   }
-  return `la respuesta de Claude no valía dos veces (${motivo})`;
+  return { codigo: "respuesta_invalida_2", motivo: `la respuesta de Claude no valía dos veces (${motivo})` };
 }
 
 /** Trabajo «jugo» (cola, no pesado): hace las partes pendientes en orden y guarda cada una al llegar. Nunca lanza por una parte. */
 export async function ejecutarJugo(db: Database.Database, ctx: ContextoTrabajo, entrada: { jugo_id: string }): Promise<{ jugo_id: string; estado: string }> {
   const j = db.prepare("SELECT id, marca_id, persona_id, clip_id, bruto_id, partes_json FROM jugo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(entrada.jugo_id, ctx.marca_id) as FilaJugo | undefined;
-  if (!j) throw new ErrorApiLocal("no_encontrado", "No existe ese paquete.", 404);
+  if (!j) throw new ErrorApiLocal("no_encontrado", "No existe ese paquete.", 404, { mensaje_en: "That package does not exist." });
   const ids = { marca_id: j.marca_id, persona_id: j.persona_id };
-  const partes = JSON.parse(j.partes_json) as Partes;
+  const partes = partesDe(j.partes_json);
   const guardar = (estado: string) => db.prepare("UPDATE jugo SET partes_json = ?, estado = ?, actualizado_en = ? WHERE id = ?").run(JSON.stringify(partes), estado, ahoraIso(), j.id);
   guardar("en_curso");
   const pendientes = PARTES.filter((p) => partes[p].estado === "pendiente");
   for (const [i, parte] of pendientes.entries()) {
     ctx.avisar(i / pendientes.length, parte);
     // Un fallo fuera de la llamada (contenido borrado, sin transcripción…) deja la parte fallida, no el paquete colgado.
-    const motivo = await hacerParte(db, j, parte, ids).catch((e: unknown) => `${e instanceof ErrorApiLocal ? e.codigo : "error"}: ${(e as Error).message}`);
-    partes[parte] = { estado: motivo ? "fallida" : "hecha", motivo };
-    if (motivo) registrarError(db, { ...ids, sitio: SITIO_JUGO[parte], texto: `jugo ${j.id}: ${motivo}`.slice(0, 2000) });
+    const fallo = await hacerParte(db, j, parte, ids).catch((e: unknown): Fallo => ({ codigo: "error", motivo: `${e instanceof ErrorApiLocal ? e.codigo : "error"}: ${(e as Error).message}` }));
+    partes[parte] = fallo ? { estado: "fallida", ...fallo } : { estado: "hecha", motivo: null, codigo: null };
+    if (fallo) registrarError(db, { ...ids, sitio: SITIO_JUGO[parte], texto: `jugo ${j.id}: ${fallo.motivo}`.slice(0, 2000) });
+    // Sin Claude, sin red o sin cuota: las demás partes fallarían igual (y gastarían tope); quedan fallidas con el mismo código.
+    if (fallo && PARAN.includes(fallo.codigo)) {
+      for (const p of pendientes) if (partes[p].estado === "pendiente") partes[p] = { estado: "fallida", ...fallo };
+      guardar("en_curso");
+      break;
+    }
     guardar("en_curso");
   }
   const estado = PARTES.some((p) => partes[p].estado === "fallida") ? "con_fallos" : "hecho";
@@ -346,8 +444,8 @@ function sanearInterrumpido(db: Database.Database, marca_id: string, id: string)
     | { estado: string; partes_json: string; trabajo_id: string | null; trabajo: string | null }
     | undefined;
   if (!j || (j.estado !== "pendiente" && j.estado !== "en_curso") || !j.trabajo_id || j.trabajo === "en_cola" || j.trabajo === "en_curso") return;
-  const partes = JSON.parse(j.partes_json) as Partes;
-  for (const p of PARTES) if (partes[p].estado === "pendiente") partes[p] = { estado: "fallida", motivo: "se interrumpió (la app se cerró o el trabajo falló)" };
+  const partes = partesDe(j.partes_json);
+  for (const p of PARTES) if (partes[p].estado === "pendiente") partes[p] = { estado: "fallida", motivo: "se interrumpió (la app se cerró o el trabajo falló)", codigo: "interrumpido" };
   const estado = PARTES.some((p) => partes[p].estado === "fallida") ? "con_fallos" : "hecho";
   db.prepare("UPDATE jugo SET partes_json = ?, estado = ?, actualizado_en = ? WHERE id = ?").run(JSON.stringify(partes), estado, ahoraIso(), id);
 }
@@ -355,17 +453,26 @@ function sanearInterrumpido(db: Database.Database, marca_id: string, id: string)
 /** «Reintentar» una parte fallida: vuelve a pendiente y encola el trabajo otra vez. Nunca con el paquete en marcha. */
 export function reintentarParte(db: Database.Database, marca_id: string, id: string, parte: unknown, encolar: (entrada: { jugo_id: string }) => string): { trabajo_id: string } {
   sanearInterrumpido(db, marca_id, id);
-  const j = db.prepare("SELECT estado, partes_json FROM jugo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(id, marca_id) as { estado: string; partes_json: string } | undefined;
-  if (!j) throw new ErrorApiLocal("no_encontrado", "No existe ese paquete.", 404);
+  const j = db.prepare("SELECT estado, partes_json, bruto_id, clip_id FROM jugo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(id, marca_id) as
+    | { estado: string; partes_json: string; bruto_id: string; clip_id: string | null }
+    | undefined;
+  if (!j) throw new ErrorApiLocal("no_encontrado", "No existe ese paquete.", 404, { mensaje_en: "That package does not exist." });
   if (j.estado === "pendiente" || j.estado === "en_curso") {
     throw new ErrorApiLocal("jugo_en_curso", "El paquete aún se está haciendo. Espera a que acabe para reintentar.", 409, { mensaje_en: "The package is still being made. Wait until it finishes to retry." });
   }
-  if (!PARTES.includes(parte as Parte)) throw new ErrorApiLocal("datos_invalidos", "La parte es textos, guiones o carrusel.", 400, { campo: "parte" });
-  const partes = JSON.parse(j.partes_json) as Partes;
+  if (!PARTES.includes(parte as Parte)) throw new ErrorApiLocal("datos_invalidos", "La parte es textos, guiones o carrusel.", 400, { campo: "parte", mensaje_en: "The part is textos, guiones or carrusel." });
+  const partes = partesDe(j.partes_json);
+  exigirSinJugoEnMarcha(db, marca_id, { bruto_id: j.bruto_id, clip_id: j.clip_id }, id);
   if (partes[parte as Parte].estado !== "fallida") throw new ErrorApiLocal("parte_no_fallida", "Solo se reintenta una parte que ha fallado.", 409, { mensaje_en: "Only a failed part can be retried." });
   const { claude_tope_dia } = ajustesGanchos(db, marca_id);
-  if (llamadasClaudeHoy(db, marca_id) + 1 > claude_tope_dia) throw new ErrorApiLocal("tope_claude", `Hoy ya llevas ${claude_tope_dia} llamadas a Claude. Espera a mañana.`, 429, { mensaje_en: `You have already used ${claude_tope_dia} Claude calls today. Wait until tomorrow.` });
-  partes[parte as Parte] = { estado: "pendiente", motivo: null };
+  // Reserva el peor caso: la llamada y su reintento (decisión del dueño del 18-dic).
+  const hoy = llamadasClaudeHoy(db, marca_id) + llamadasApartadas(db, marca_id);
+  if (hoy + INTENTOS > claude_tope_dia) {
+    throw new ErrorApiLocal("tope_claude", `No caben hasta ${INTENTOS} llamadas a Claude (1 y su reintento): hoy llevas ${hoy} de ${claude_tope_dia}. Espera a mañana.`, 429, {
+      mensaje_en: `Up to ${INTENTOS} Claude calls (1 and its retry) don't fit: today you have used ${hoy} of ${claude_tope_dia}. Wait until tomorrow.`,
+    });
+  }
+  partes[parte as Parte] = { estado: "pendiente", motivo: null, codigo: null };
   db.prepare("UPDATE jugo SET partes_json = ?, estado = 'pendiente', actualizado_en = ? WHERE id = ?").run(JSON.stringify(partes), ahoraIso(), id);
   const trabajo_id = encolar({ jugo_id: id });
   db.prepare("UPDATE jugo SET trabajo_id = ? WHERE id = ?").run(trabajo_id, id);
@@ -384,36 +491,48 @@ export interface JugoPublico {
   carrusel_id: string | null;
   llamadas: number;
   aviso: string | null;
+  aviso_codigo: "transcripcion_recortada" | null;
+  /** Nombre del bruto (los clips no tienen nombre propio); null si no lo tiene. */
+  contenido_nombre: string | null;
+  /** F3: el tramo del clip (para distinguir paquetes del mismo bruto); null sin clip o si el clip ya no existe. */
+  clip_inicio_s: number | null;
+  clip_fin_s: number | null;
   creado_en: string;
   textos: TextoRed[];
   guiones: { n: number; angulo: string; texto: string; guion_id: string | null }[];
 }
 
+const COLUMNAS_JUGO = "j.id, j.clip_id, j.bruto_id, j.estado, j.partes_json, j.trabajo_id, j.carrusel_id, j.llamadas, j.aviso, b.nombre AS contenido_nombre, c.inicio_s AS clip_inicio_s, c.fin_s AS clip_fin_s, j.creado_en";
+const DESDE_JUGO = "jugo j LEFT JOIN bruto b ON b.id = j.bruto_id LEFT JOIN clip c ON c.id = j.clip_id";
+type FilaPublica = Omit<JugoPublico, "partes" | "textos" | "guiones" | "aviso_codigo"> & { partes_json: string };
+const publica = ({ partes_json, ...f }: FilaPublica) => ({ ...f, aviso_codigo: avisoCodigo(f.aviso), partes: partesDe(partes_json) });
+
 export function leerJugo(db: Database.Database, marca_id: string, id: string): JugoPublico {
   sanearInterrumpido(db, marca_id, id);
-  const j = db.prepare("SELECT id, clip_id, bruto_id, estado, partes_json, trabajo_id, carrusel_id, llamadas, aviso, creado_en FROM jugo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(id, marca_id) as
-    | (Omit<JugoPublico, "partes" | "textos" | "guiones"> & { partes_json: string })
-    | undefined;
-  if (!j) throw new ErrorApiLocal("no_encontrado", "No existe ese paquete.", 404);
-  const { partes_json, ...resto } = j;
+  const j = db.prepare(`SELECT ${COLUMNAS_JUGO} FROM ${DESDE_JUGO} WHERE j.id = ? AND j.marca_id = ? AND j.eliminado_en IS NULL`).get(id, marca_id) as FilaPublica | undefined;
+  if (!j) throw new ErrorApiLocal("no_encontrado", "No existe ese paquete.", 404, { mensaje_en: "That package does not exist." });
   return {
-    ...resto,
-    partes: JSON.parse(partes_json) as Partes,
+    ...publica(j),
     textos: db.prepare("SELECT red, titulo, texto FROM jugo_texto WHERE jugo_id = ? AND eliminado_en IS NULL").all(id) as TextoRed[],
     guiones: db.prepare("SELECT n, angulo, texto, guion_id FROM jugo_guion WHERE jugo_id = ? AND eliminado_en IS NULL ORDER BY n").all(id) as JugoPublico["guiones"],
   };
 }
 
 export function listarJugos(db: Database.Database, marca_id: string, clip_id: string | null = null): Omit<JugoPublico, "textos" | "guiones">[] {
-  const filas = db.prepare("SELECT id, clip_id, bruto_id, estado, partes_json, trabajo_id, carrusel_id, llamadas, aviso, creado_en FROM jugo WHERE marca_id = ? AND eliminado_en IS NULL AND (? IS NULL OR clip_id = ?) ORDER BY creado_en DESC, id DESC LIMIT 200").all(marca_id, clip_id, clip_id) as (Omit<JugoPublico, "partes" | "textos" | "guiones"> & { partes_json: string })[];
-  return filas.map(({ partes_json, ...f }) => ({ ...f, partes: JSON.parse(partes_json) as Partes }));
+  sanearEnMarcha(db, marca_id); // tras un cierre de la app, la lista no se queda en «Preparándose» (JD6)
+  // El filtro por clip solo si lo hay: con «(? IS NULL OR j.clip_id = ?)» SQLite no usa el índice jugo_clip (JD9).
+  const porClip = clip_id === null ? "" : " AND j.clip_id = ?";
+  const filas = db
+    .prepare(`SELECT ${COLUMNAS_JUGO} FROM ${DESDE_JUGO} WHERE j.marca_id = ? AND j.eliminado_en IS NULL${porClip} ORDER BY j.creado_en DESC, j.id DESC LIMIT 200`)
+    .all(marca_id, ...(clip_id === null ? [] : [clip_id])) as FilaPublica[];
+  return filas.map(publica);
 }
 
 /** «Guardar en Guiones»: el guion n del paquete pasa a la tabla guion (desde ahí, «Rehacer»). Idempotente. */
 export function guardarGuion(db: Database.Database, ids: Ids, id: string, n: number): { guion_id: string } {
   leerJugo(db, ids.marca_id, id);
   const g = db.prepare("SELECT id, angulo, texto, guion_id FROM jugo_guion WHERE jugo_id = ? AND n = ? AND eliminado_en IS NULL").get(id, n) as { id: string; angulo: string; texto: string; guion_id: string | null } | undefined;
-  if (!g) throw new ErrorApiLocal("no_encontrado", "No existe ese guion del paquete.", 404);
+  if (!g) throw new ErrorApiLocal("no_encontrado", "No existe ese guion del paquete.", 404, { mensaje_en: "That script of the package does not exist." });
   if (g.guion_id) return { guion_id: g.guion_id };
   const guion_id = nuevoId();
   const ahora = ahoraIso();

@@ -247,10 +247,16 @@ describe("recortar y versiones", () => {
     return b;
   }
 
-  it("tanda 3 §15: con al menos 5 ganchos medidos, recortar los recibe (mejores y peores); con menos, no", async () => {
+  it("tanda 3 §15: con al menos 10 ganchos medidos dichos (primera_frase), recortar los recibe y el motor saca la nota de cada tipo; con menos, no", async () => {
     const hace = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
-    const medidas = (n: number) => Array.from({ length: n }, (_, i) => ({ gancho: `¿Gancho ${i}?`, tipo: null, publicada_en: hace(72), vistas_24h: (i + 1) * 100 }));
-    const opciones = async (n: number) => {
+    // Los 6 con más vistas son preguntas, los 4 con menos son historias, el resto «otro»; la plantilla, la de Claude y la
+    // manual (las que más vistas sacaron) no cuentan: son texto en pantalla (revisión R1, R-N1, R2 y R7).
+    const gancho = (i: number, n: number) => (i >= n - 6 ? `¿Gancho ${i}?` : i < 4 ? `Cuando empecé hace ${i + 2} años` : `Hoy toca ${i}`);
+    const medidas = (n: number) => [
+      ...Array.from({ length: n }, (_, i) => ({ gancho: gancho(i, n), tipo: null, origen: "primera_frase", publicada_en: hace(72), vistas_24h: (i + 1) * 100 })),
+      ...["plantilla", "ia", "manual"].map((origen) => ({ gancho: "Nadie te cuenta esto", tipo: null, origen, publicada_en: hace(72), vistas_24h: 99_999 })),
+    ];
+    const recortarCon = async (n: number) => {
       fijarLectorCentralGanchos(async () => medidas(n));
       try {
         const b = await brutoConTranscripcion();
@@ -258,15 +264,23 @@ describe("recortar y versiones", () => {
         const { trabajo_id } = await r.clone().json();
         const t = await hecho(r);
         expect(t.estado, t.resultado_json).toBe("hecho");
-        return JSON.parse((db.prepare("SELECT entrada_json FROM trabajo WHERE id = ?").get(trabajo_id) as { entrada_json: string }).entrada_json).opciones;
+        const { opciones } = JSON.parse((db.prepare("SELECT entrada_json FROM trabajo WHERE id = ?").get(trabajo_id) as { entrada_json: string }).entrada_json);
+        return { opciones, datos: JSON.parse(t.resultado_json).datos };
       } finally {
         fijarLectorCentralGanchos(null);
       }
     };
-    const con = await opciones(8);
-    expect(con.ganchos_medidos.mejores).toEqual(["¿Gancho 7?", "¿Gancho 6?", "¿Gancho 5?", "¿Gancho 4?", "¿Gancho 3?", "¿Gancho 2?"]);
-    expect(con.ganchos_medidos.peores).toEqual(["¿Gancho 0?", "¿Gancho 1?"]);
-    expect((await opciones(4)).ganchos_medidos).toBeUndefined();
+    const con = await recortarCon(12);
+    expect(con.opciones.ganchos_medidos.mejores).toEqual([11, 10, 9, 8, 7, 6].map((i) => `¿Gancho ${i}?`));
+    expect(con.opciones.ganchos_medidos.peores).toEqual([0, 1, 2, 3].map((i) => `Cuando empecé hace ${i + 2} años`));
+    // De punta a punta: el motor de verdad (python) lee la opción y saca las notas.
+    const gm = con.datos.ganchos_medidos;
+    expect({ mejores: gm.mejores, peores: gm.peores, tipos: Object.keys(gm.notas).sort() }).toEqual({ mejores: 6, peores: 4, tipos: ["historia", "pregunta"] });
+    expect(gm.notas.pregunta).toBeCloseTo(1);
+    expect(gm.notas.historia).toBeCloseTo(-1);
+    const sin = await recortarCon(9); // 9 válidas + plantilla, ia y manual: no llega a 10
+    expect(sin.opciones.ganchos_medidos).toBeUndefined();
+    expect(sin.datos.ganchos_medidos).toBeUndefined();
   }, 120_000);
 
   it("no deja recortar sin transcripción", async () => {

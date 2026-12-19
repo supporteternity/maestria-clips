@@ -129,10 +129,88 @@ MEDIDOS = {
 def test_notas_por_tipo_de_los_ganchos_medidos():
     notas = p.notas_por_tipo(MEDIDOS)
     assert notas["pregunta"] == pytest.approx(4 / 6)
-    assert notas["lista"] == pytest.approx(1 / 6)
+    assert "lista" not in notas  # R2: 1 sola medida de lista no llega a 3
     assert notas["historia"] == pytest.approx(-3 / 4)
     assert "otro" not in notas
     assert p.notas_por_tipo(None) == {} and p.notas_por_tipo({"mejores": [], "peores": []}) == {}
+
+
+def test_r2_un_tipo_solo_lleva_nota_con_al_menos_3_medidas():
+    dos = {"mejores": ["¿Uno?", "¿Dos?"] + ["Hoy toca luz"] * 4, "peores": ["Hoy toca sonido"] * 4}
+    assert p.notas_por_tipo(dos) == {}
+    tres = {"mejores": ["¿Uno?", "¿Dos?"] + ["Hoy toca luz"] * 4, "peores": ["¿Tres?"] + ["Hoy toca sonido"] * 3}
+    assert p.notas_por_tipo(tres) == pytest.approx({"pregunta": 2 / 6 - 1 / 4})
+
+
+def test_r5_la_nota_se_suma_y_es_simetrica():
+    stats = {"palabras_s": 2.5, "duracion": 100}
+    historia = p.analizar(palabras_de("Cuando empecé hace cinco años grababa mal. " * 8), 0, 55)
+    base = p.partes(historia, stats)["hook"]
+    assert 0.15 <= base <= 0.85
+    assert p.partes(historia, stats, {"historia": 1.0})["hook"] == pytest.approx(base + 0.15, abs=0.011)
+    assert p.partes(historia, stats, {"historia": -1.0})["hook"] == pytest.approx(base - 0.15, abs=0.011)
+
+
+@pytest.mark.parametrize("texto,tipo", [
+    ("5 mistakes you make when filming", "lista"),
+    ("Three steps to grow", "lista"),
+    ("7 ways to edit faster", "lista"),
+    ("10 things nobody tells you", "lista"),
+    ("I went from 0 to 10k followers", "resultado"),
+    ("When I started I had no camera", "historia"),
+    ("Two years ago I quit my job", "historia"),
+    ("The truth is nobody watches", "contraste"),
+    ("Stop doing this with your videos", "contraste"),
+    ("If you're struggling to grow", "dolor"),
+    ("Nobody tells you this about editing", "curiosidad"),
+    ("No one talks about this", "curiosidad"),
+    ("The secret behind viral reels", "curiosidad"),
+    ("Is this why you fail?", "pregunta"),
+    ("Hello everyone", "otro"),
+    # R-N2: «made» solo con un número o «$» cerca.
+    ("I made 3 videos in a week", "resultado"),
+    ("I made $10k with one reel", "resultado"),
+    ("I made this video in 2020", "otro"),
+    # R-N4: palabras que faltaban.
+    ("Eight mistakes beginners make", "lista"),
+    ("Nine tips for better audio", "lista"),
+    ("One thing nobody tells you", "lista"),
+    ("The biggest myth about reels", "contraste"),
+    ("Three myths about the algorithm", "contraste"),
+    ("Stop scrolling, this is for you", "contraste"),
+    # Revisión de R-N2: «made» con números de varias cifras y palabras de cantidad.
+    ("I made 100 sales", "resultado"),
+    ("I made 10k", "resultado"),
+    ("I made a million dollars", "resultado"),
+    ("I made two thousand dollars", "resultado"),
+    ("I made half a million", "resultado"),
+    ("I made my first 1000", "resultado"),
+    # Segunda revisión: «hundred» y «half» solos; un número de tiempo o de errores no es un resultado.
+    ("I made a hundred dollars", "resultado"),
+    ("I made half the money back", "resultado"),
+    ("I made this video 2 years ago", "historia"),
+    ("When I made my first 10 videos", "historia"),
+    ("I made this for 2 weeks", "otro"),
+    ("I made a thousand mistakes", "otro"),
+    # Revisión de R-N4: «one» solo al empezar y con thing/secret/mistake/tip/rule/trick; los números, en plural.
+    ("One step at a time", "otro"),
+    ("one way or another", "otro"),
+    ("This is one way to grow", "otro"),
+    ("Do this one thing", "otro"),
+    ("2 step verification is a must", "otro"),
+    ("What is the one thing you need?", "pregunta"),
+])
+def test_r6_tipo_gancho_en_ingles(texto, tipo):
+    assert p.tipo_gancho(texto) == tipo
+
+
+@pytest.mark.parametrize("texto", [
+    "Mi secretaria me lo dijo", "The secretary said hi", "Fue la secretaria quien ganó", "El soldado volvió en 2020",
+    "Compré madera por 20 euros", "Hice 3 mesas de madera", "Una historia de 2 soldados",
+    "Lo frustrativo de grabar", "Me oneday",
+])
+def test_r6_las_palabras_inglesas_no_dan_falsos_positivos(texto):
+    assert p.tipo_gancho(texto) == "otro"
 
 
 def test_el_gancho_sube_si_su_tipo_funciona_y_baja_si_no():

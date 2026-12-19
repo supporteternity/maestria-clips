@@ -17,6 +17,7 @@ import { colaDeLaApp } from "@/lib/trabajos";
 import { crearEdicion } from "@/lib/ediciones";
 import { nuevoId } from "@/lib/ulid";
 import { fijarLogo } from "@/lib/marca";
+import { guardarBranding } from "@/lib/branding";
 import type Database from "better-sqlite3";
 
 vi.setConfig({ testTimeout: 90_000 }); // cola real con el kit falso: con el Mac cargado pasaba de 30 s
@@ -400,6 +401,72 @@ describe("POST /api/ediciones/:id/cambios", () => {
     expect(entradaDe(n.cuerpo.trabajo_id).entradas.logo).toBe(segundo);
     // El spec de la edición no guarda el logo: solo la entrada del trabajo.
     expect(JSON.stringify(leerJsonDatos(`ediciones/${n.cuerpo.edicion_id}/spec.json`))).not.toContain("logo-");
+  });
+
+  it("branding de Mi marca (diseño 2026-12-18 §2): cada hija lleva los colores y el @usuario que hay en ese momento, con el acento del estilo aparte", async () => {
+    const { clip } = brutoYClip();
+    const base = edicionHecha(clip);
+    const acentoEstilo = SERIE.brand.accent;
+    const colores = { accent: "#FF0066", good: "#00AA55", bad: "#CC0000", ink: "#101010" };
+    guardarBranding(ids.marca_id, { ...colores, handle: "@primera" });
+    const r = await cambiar(base.id, { cambios: [{ op: "poner", clave: "captions.max_words", valor: 2 }] });
+    expect(r.status).toBe(202);
+    expect(leerJsonDatos(`ediciones/${r.cuerpo.edicion_id}/spec.json`).brand).toEqual({ ...colores, handle: "@primera", estilo_accent: acentoEstilo });
+    db.prepare("UPDATE edicion SET estado = 'hecha' WHERE id = ?").run(r.cuerpo.edicion_id);
+    db.prepare("UPDATE trabajo SET estado = 'hecho' WHERE id = ?").run(r.cuerpo.trabajo_id);
+    escribirJson(`trabajos/${r.cuerpo.trabajo_id}/salida/proyecto/segments.json`, SEGMENTOS);
+    guardarBranding(ids.marca_id, { ...colores, accent: "#00FF00" });
+    const n = await cambiar(r.cuerpo.edicion_id, { cambios: [{ op: "poner", clave: "captions.max_words", valor: 3 }] });
+    expect(n.status).toBe(202);
+    // La hija de la hija: los colores nuevos y el acento del estilo de siempre (no el de la marca de la primera hija).
+    expect(leerJsonDatos(`ediciones/${n.cuerpo.edicion_id}/spec.json`).brand).toEqual({ ...colores, accent: "#00FF00", estilo_accent: acentoEstilo });
+  });
+
+  it("branding en hijas con estilo conocido: el acento del estilo sale del ESTILO (también en specs de antes), sin branding vuelven sus colores y el @ del carrusel llega solo", async () => {
+    const { clip } = brutoYClip();
+    const e = estilo();
+    const base = edicionHecha(clip, { estilo_id: e });
+    // Edición hecha antes de §2 con colores de marca: su brand no trae estilo_accent.
+    const deMarca = { accent: "#FF0000", good: "#00AA55", bad: "#CC0000", ink: "#101010" };
+    escribirJson(`ediciones/${base.id}/spec.json`, { ...specBase(), brand: { ...deMarca, font: "Poppins", handle: "@vieja" } });
+    const hija = async () => {
+      const r = await cambiar(base.id, { cambios: [{ op: "poner", clave: "captions.max_words", valor: 2 }] });
+      expect(r.status).toBe(202);
+      db.prepare("UPDATE edicion SET estado = 'hecha' WHERE id = ?").run(r.cuerpo.edicion_id);
+      db.prepare("UPDATE trabajo SET estado = 'hecho' WHERE id = ?").run(r.cuerpo.trabajo_id);
+      return leerJsonDatos(`ediciones/${r.cuerpo.edicion_id}/spec.json`).brand;
+    };
+    guardarBranding(ids.marca_id, deMarca);
+    expect(await hija()).toEqual({ ...deMarca, estilo_accent: SERIE.brand.accent });
+    guardarBranding(ids.marca_id, null);
+    expect(await hija()).toEqual(SERIE.brand);
+    db.prepare("INSERT INTO marca_carrusel (id, marca_id, persona_id, handle, creado_en, actualizado_en) VALUES ('mc1', ?, ?, '@carrusel', ?, ?)").run(ids.marca_id, ids.persona_id, T, T);
+    expect(await hija()).toEqual({ ...SERIE.brand, handle: "@carrusel" });
+  });
+
+  it("B3 (revisión 2026-12-18): las hijas de una edición con spec propio (CLI --spec) conservan sus colores, con y sin branding de marca", async () => {
+    const { clip } = brutoYClip();
+    const e = estilo();
+    const propio = { ...SERIE.brand, accent: "#00FFAA" };
+    const r = await editar.POST(peticion("POST", `/api/clips/${clip}/editar`, { cookie, cuerpo: { estilo_id: e, spec: { ...specBase(), brand: propio } } }), params({ id: clip }));
+    expect(r.status).toBe(202);
+    const { edicion_id } = await r.json();
+    await colaDeLaApp(db).esperarVacia();
+    expect(fila(edicion_id).estado).toBe("hecha");
+    const hija = async (de: string, valor = 2) => {
+      const c = await cambiar(de, { cambios: [{ op: "poner", clave: "captions.max_words", valor }] });
+      expect(c.status).toBe(202);
+      db.prepare("UPDATE edicion SET estado = 'hecha' WHERE id = ?").run(c.cuerpo.edicion_id);
+      db.prepare("UPDATE trabajo SET estado = 'hecho' WHERE id = ?").run(c.cuerpo.trabajo_id);
+      escribirJson(`trabajos/${c.cuerpo.trabajo_id}/salida/proyecto/segments.json`, SEGMENTOS);
+      return { id: c.cuerpo.edicion_id as string, brand: leerJsonDatos(`ediciones/${c.cuerpo.edicion_id}/spec.json`).brand };
+    };
+    const sinMarca = await hija(edicion_id);
+    expect(sinMarca.brand).toEqual(propio);
+    guardarBranding(ids.marca_id, { accent: "#FF0066", good: "#00AA55", bad: "#CC0000", ink: "#101010" });
+    expect((await hija(edicion_id)).brand).toEqual(propio);
+    // La nieta también: la marca de spec propio pasa de hija en hija.
+    expect((await hija(sinMarca.id, 3)).brand).toEqual(propio);
   });
 
   it("revisión F11: alargar el gancho aparta el gráfico que quedaría tapado; sin tocar el gancho no se mueve nada", async () => {

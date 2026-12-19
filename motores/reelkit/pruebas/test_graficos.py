@@ -16,6 +16,7 @@ MARCA = {"accent": "#1F7AF5", "good": "#16A34A", "bad": "#E5322D", "ink": "#1111
 
 class Ctx:
     BLUE, GREEN, RED, INK, DUR = "#1F7AF5", "#16A34A", "#E5322D", "#111111", 40.0
+    ON = "#fff"  # texto encima del acento (Ctx real, 18-dic)
 
     def m(self, t):
         return t
@@ -123,8 +124,8 @@ def test_objeto3d_del_gancho_entra_y_sale_con_el_gancho_encima_del_texto(tmp_pat
                       r'data-duration="([\d.]+)"', index)
     assert len(comp) == 1
     cid, st, dur = comp[0]
-    # Primera palabra en 0 → el gancho empieza en 0,05 y dura 2 s de Reel.
-    assert float(st) == 0.05 and float(dur) == 2.0
+    # K8 (18-dic): el 3D entra en el fotograma 0, como el gancho; acaba donde el gancho (0,05 + 2 s de Reel).
+    assert float(st) == 0.0 and float(dur) == 2.05
     g = (tmp_path / "compositions" / f"{cid}.html").read_text(encoding="utf-8")
     assert 'src="assets/3d/obj3d_99.webm"' in g
     top = int(re.search(r"#ob \{[^}]*top:(\d+)px", g).group(1))

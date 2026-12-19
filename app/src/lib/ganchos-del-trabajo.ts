@@ -26,7 +26,7 @@ import { crearClienteCentral } from "./central/cliente";
 import { tokenCentralDeAlguna } from "./central/sesion-central";
 
 /** Lee del central las medidas de los ganchos del cliente (gancho, tipo, publicada_en, vistas_24h). */
-export type LectorCentralGanchos = (cliente: string) => Promise<MedidaGancho[]>;
+export type LectorCentralGanchos = (cliente: string, senal?: AbortSignal) => Promise<MedidaGancho[]>;
 
 let lectorInyectado: LectorCentralGanchos | null = null;
 /** Solo para pruebas: un lector del central falso (vale también sin modo central). `null` vuelve al de verdad. */
@@ -52,21 +52,22 @@ export function leerMedidasCentral(datos: unknown): MedidaGancho[] {
 function lectorCentral(db: Database.Database): LectorCentralGanchos | null {
   if (lectorInyectado) return lectorInyectado;
   if (!hayCentral()) return null;
-  return async (cliente) => {
+  return async (cliente, senal) => {
     const sesion = await tokenCentralDeAlguna(db);
     if (!sesion) throw new Error("sin sesión del central");
-    const r = await crearClienteCentral(sesion.token).rpc("ganchos_medidos", { cliente });
+    const q = crearClienteCentral(sesion.token).rpc("ganchos_medidos", { cliente });
+    const r = await (senal ? q.abortSignal(senal) : q);
     if (r.error) throw new Error(r.error.message);
     return leerMedidasCentral(r.data);
   };
 }
 
 /** Las medidas de los ganchos de la marca (local) o del cliente entero (central; si falla, las locales). */
-export async function medidasDeLaMarca(db: Database.Database, marca_id: string): Promise<MedidaGancho[]> {
+export async function medidasDeLaMarca(db: Database.Database, marca_id: string, senal?: AbortSignal): Promise<MedidaGancho[]> {
   const leer = lectorCentral(db);
   if (leer) {
     try {
-      return await leer(marca_id);
+      return await leer(marca_id, senal);
     } catch {
       /* sin central: se aprende de lo que hay en este equipo */
     }
@@ -77,6 +78,28 @@ export async function medidasDeLaMarca(db: Database.Database, marca_id: string):
 /** Los 6 mejores y 4 peores de la marca o del cliente entero (diseño §3). */
 export async function medidosDeLaMarca(db: Database.Database, marca_id: string, ahora: Date = new Date()): Promise<Medidos> {
   return elegirMedidos(await medidasDeLaMarca(db, marca_id), ahora);
+}
+
+/** Recortar (tanda 3 §15): solo lo que se dice al empezar el clip (primera_frase; decisión del dueño 18-dic: ia y manual
+ * son texto en pantalla), al menos 10 y sin esperar al central más de 3 s (si se agota, la base local). */
+const ORIGENES_RECORTAR = new Set(["primera_frase"]);
+export const MINIMO_RECORTAR = 10;
+export const ESPERA_CENTRAL_MS = 3000;
+
+export async function ganchosParaRecortar(
+  db: Database.Database,
+  marca_id: string,
+  espera_ms = ESPERA_CENTRAL_MS,
+): Promise<{ mejores: string[]; peores: string[] } | undefined> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const corte = new AbortController();
+  const agotado = new Promise<null>((r) => (reloj = setTimeout(() => (corte.abort(), r(null)), espera_ms)));
+  const medidas =
+    (await Promise.race([medidasDeLaMarca(db, marca_id, corte.signal), agotado]).finally(() => clearTimeout(reloj))) ??
+    medidasDePublicaciones(publicacionesMedibles(db, marca_id)); // el central se agotó: las de este equipo
+  const m = elegirMedidos(medidas.filter((x) => ORIGENES_RECORTAR.has(x.origen ?? "")), new Date());
+  if (m.medidos < MINIMO_RECORTAR) return undefined;
+  return { mejores: m.mejores.map((g) => g.gancho), peores: m.peores.map((g) => g.gancho) };
 }
 
 export interface EntradaGanchos {

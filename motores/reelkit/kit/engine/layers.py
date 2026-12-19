@@ -126,10 +126,10 @@ def layer_window(ctx, lid, L, st):
         js.append(f'tl.fromTo("#{lid}-badge",{{scale:0,rotation:-8,opacity:0}},{{scale:1,rotation:-4,opacity:1,duration:.3,ease:"back.out(2.4)"}},{bt:.3f});')
         ctx.sfx("pop", st + bt)
         css += f"""
-  .badge {{ position:absolute; left:640px; background:{ctx.BLUE}; color:#fff; border-radius:24px; padding:10px 30px 16px;
-           box-shadow:0 18px 40px rgba(31,122,245,.45); border:5px solid #fff; opacity:0; text-align:center; }}
+  .badge {{ position:absolute; left:640px; background:{ctx.BLUE}; color:{ctx.ON}; border-radius:24px; padding:10px 30px 16px;
+           box-shadow:0 18px 40px {ctx.rgba(".45")}; border:5px solid #fff; opacity:0; text-align:center; }}
   .badge span {{ display:block; font-size:120px; font-weight:900; letter-spacing:-.04em; line-height:1.05; }}
-  .badge small {{ font-size:34px; font-weight:800; }}"""
+  .badge small {{ font-size:34px; font-weight:900; }}"""
     if L.get("cursor") == "auto" and len(centers) >= 1:
         pts = [[None, 900, 1150, False]]
         for t, cx, cy in centers[1:] or centers:
@@ -234,7 +234,7 @@ def layer_counter(ctx, lid, L, st):
         <div id="{lid}-n" style="font-size:{_n(L.get("size", 120), "size")}px;font-weight:900;letter-spacing:-.04em">0</div>
         <div class="hl2" id="{lid}-sel" style="left:-18px;top:-6px;right:-18px;bottom:-6px">{HANDLES}</div>
       </div>
-      <div style="font-size:56px;font-weight:800;margin-top:4px">{html_limitado(L.get("unit_html", ""))}</div>
+      <div style="font-size:56px;font-weight:900;margin-top:4px">{html_limitado(L.get("unit_html", ""))}</div>
       <div style="height:46px;border-radius:23px;background:#EEF0F3;margin-top:64px;overflow:hidden">
         <div id="{lid}-bar" style="height:100%;width:100%;background:{ctx.GREEN};border-radius:23px;transform-origin:0 50%"></div>
       </div>
@@ -289,7 +289,7 @@ def layer_signup(ctx, lid, L, st):
         <div style="font-size:46px;font-weight:700">{_t(L.get("step2", "2 · Copias tu API key"))}</div>
         <div style="margin-top:14px;background:#F4F6F9;border:2px solid #DDE2EA;border-radius:14px;padding:18px 22px;display:flex;
              font-family:'JetBrains Mono', monospace;font-size:40px">{_t(L.get("key_text", "sk-••••••"))}<span id="{lid}-copy" style="margin-left:auto;font-family:Inter;font-size:30px;
-             font-weight:900;color:#fff;background:{ctx.BLUE};border-radius:10px;padding:4px 14px">{_t(L.get("copy_label", "Copiar"))}</span></div>
+             font-weight:900;color:{ctx.ON};background:{ctx.BLUE};border-radius:10px;padding:4px 14px">{_t(L.get("copy_label", "Copiar"))}</span></div>
         <div id="{lid}-ok" style="margin-top:16px;font-size:36px;font-weight:900;color:{ctx.GREEN};opacity:0">{_t(L.get("copied_text", "✓ Copiada"))}</div>
       </div>
     </div>{key3d}"""
@@ -369,7 +369,7 @@ def layer_compare(ctx, lid, L, st):
   .side {{ position:absolute; top:0; height:100%; width:430px; display:flex; flex-direction:column; align-items:center; justify-content:center; }}
   .side.l {{ left:0; background:#FFF1F0; }}
   .side.r {{ left:430px; background:#ECFDF3; }}
-  .lab {{ font-size:36px; font-weight:800; color:#555; }}
+  .lab {{ font-size:36px; font-weight:900; color:#555; }}
   .big {{ font-size:92px; font-weight:900; letter-spacing:-.04em; }}
   .sub {{ font-size:32px; font-weight:700; color:#666; }}
   .handle {{ position:absolute; left:0; top:0; width:6px; height:100%; background:{ctx.BLUE}; margin-left:-3px; }}

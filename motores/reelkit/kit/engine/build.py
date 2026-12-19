@@ -2,7 +2,7 @@
 import html, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from core import Ctx, W, H, scene_html, pop, shake, html_limitado, logo_cierre
+from core import Ctx, W, H, scene_html, pop, shake, html_limitado, logo_cierre, luminancia
 from layers import LAYERS, CARD_TYPES, cursor_path
 import bg as bgmod
 import estilo  # PARCHE Maestria Clips: vocabulario de réplica (2026-12-14)
@@ -86,6 +86,7 @@ def caption_scene(ctx, groups, t_cta):
     HL, GR = set(cap.get("highlight", [])), set(w.lower() for w in cap.get("green", []))
     E = estilo.leer(ctx.spec)  # PARCHE Maestria Clips: aspecto y entrada del subtítulo (None = como siempre)
     anim = estilo.anim_subtitulo(E)
+    activa = estilo.activa(E, ctx.spec)  # PARCHE Maestria Clips (18-dic): palabra activa en el acento de la marca
     items, js = [], []
     # PARCHE Maestria Clips: las palabras que Whisper oye antes del primer tramo de voz caen todas en el segundo 0 al
     # cortar los silencios. Con el mínimo de 0,1 s, un grupo acababa antes de empezar (data-duration negativa) y se
@@ -109,6 +110,20 @@ def caption_scene(ctx, groups, t_cta):
         solo = getattr(ctx, "solo", False) and not cta
         full = any(a - 0.05 <= start and end <= b + 0.12 for a, b in ctx.fulls) or solo
         spans = []
+        # Color de la palabra cuando deja de estar activa: el que le da el CSS de abajo a este grupo.
+        base = "#fff" if cta else (("#fff" if E["caption"]["color"] == "white" else ctx.INK) if E["caption"]
+                                   else "#fff" if solo else ctx.INK)
+        inicios = [max(start, w[1]) for w in g]
+        # K2: el acento como color de letra solo si contrasta ≥ 3:1 con lo que hay detrás: el #ECECEA de las escenas (también
+        # bajo una ventana a pantalla completa, .full con escenas), o el vídeo (cierre y sin escenas; oscuro bajo texto
+        # blanco con sombra). Texto oscuro sobre el vídeo no tiene fondo fiable: caja del acento.
+        fondo = "#ECECEA" if not (cta or solo) else "#000000" if base == "#fff" else None
+        la, lb = sorted((luminancia(ctx.BLUE), luminancia(fondo or ctx.BLUE)))
+        if fondo and (lb + 0.05) / (la + 0.05) >= 3:
+            encender, apagar = f'color:"{ctx.BLUE}"', f'color:"{base}"'
+        else:
+            encender = f'color:"{ctx.ON}",backgroundColor:"{ctx.BLUE}",borderRadius:"10px"'
+            apagar = f'color:"{base}",backgroundColor:"transparent"'
         for wi, w in enumerate(g):
             word = clean(w[0])
             cls = "w" + (" hl" if word in HL else "") + (" g" if word.lower() in GR else "")
@@ -121,6 +136,12 @@ def caption_scene(ctx, groups, t_cta):
                 js.append(f'tl.fromTo("#{wid}",{{opacity:0,y:14}},{{opacity:1,y:0,duration:.08,ease:"power2.out"}},{ws:.3f});')
             if "hl" in cls:
                 js.append(f'tl.fromTo("#{wid}",{{scale:.7}},{{scale:1,duration:.18,ease:"back.out(3)"}},{ws:.3f});')
+            # la resaltada ya va en el acento; las demás se encienden al decirse y se apagan con la siguiente. K6: de varias
+            # con el mismo inicio solo se enciende la última (si no, ninguna se apagaba).
+            elif activa and not (wi + 1 < len(g) and inicios[wi + 1] <= ws):
+                js.append(f'tl.set("#{wid}",{{{encender}}},{ws:.3f});')
+                if wi + 1 < len(g):
+                    js.append(f'tl.set("#{wid}",{{{apagar}}},{inicios[wi + 1]:.3f});')
         gid = f"cap-{gi}"
         items.append(f'<div id="{gid}" class="clip cap{" cta" if cta else ""}{" full" if full else ""}{" solo" if solo else ""}" data-start="{start:.3f}" '
                      f'data-duration="{end - start:.3f}" data-track-index="1"><div class="in">{estilo.juntar_palabras(E, spans)}</div></div>')
@@ -137,10 +158,10 @@ def caption_scene(ctx, groups, t_cta):
   .cap .in {{ display:inline-block; font-family:Inter, sans-serif; font-weight:900; font-size:86px; letter-spacing:-.02em;
              color:{ctx.INK}; line-height:1.1; padding:0 40px; }}
   .cap .w {{ display:inline-block; }}
-  .cap .hl {{ background:{ctx.BLUE}; color:#fff; border-radius:12px; padding:0 14px 6px; }}
-  .cap .hl.g {{ background:{ctx.GREEN}; }}
-  .cap.cta {{ top:1170px; }}
-  .cap.full {{ top:1330px; }}
+  .cap .hl {{ background:{ctx.BLUE}; color:{ctx.ON}; border-radius:12px; padding:0 14px 6px; }}
+  .cap .hl.g {{ background:{ctx.GREEN}; color:{ctx.ON_G}; }}
+  .cap.cta {{ {estilo.abajo(1170, 96)} }}
+  .cap.full {{ {estilo.abajo(estilo.ZONA_SEGURA - estilo.alto_subtitulo(86), 86)} }}
   .cap.cta .in {{ color:#fff; font-size:96px; text-shadow:0 4px 0 #000, 0 0 24px rgba(0,0,0,.75); }}
   .cap.cta .hl {{ text-shadow:none; }}
   .cap.solo .in {{ color:#fff; text-shadow:0 4px 0 #000, 0 0 24px rgba(0,0,0,.75); }}
@@ -208,16 +229,18 @@ def cta_scene(ctx, C):
     loc = lambda t: round(ctx.m(t) - st, 3)
     B = ctx.BLUE
     box, typ, dm = loc(C["box_at"]), loc(C["type_at"]), loc(C["dm_at"])
+    E = estilo.leer(ctx.spec)
+    titular = estilo.familia_titular(E)
     if C.get("style") == "texto":  # PARCHE Maestria Clips: cierre en texto, con el aspecto del estilo copiado
-        body, js, css = estilo.cta_texto(estilo.leer(ctx.spec), ctx, C, box, typ, dm)
-        lb, lj, lc = logo_cierre(ctx, 540, box)  # PARCHE Maestria Clips: logo de la marca encima del texto
+        body, js, css = estilo.cta_texto(E, ctx, C, box, typ, dm)
+        lb, lj, lc = logo_cierre(ctx, 540, box, titular)  # PARCHE Maestria Clips: logo y @usuario encima del texto
         body, js, css = body + lb, js + lj, css + lc
         ctx.sfx("cut", st)
         ctx.sfx("ding", st + typ)
         return st, ctx.DUR - st, scene_html(ctx, "cta", body, js, css)
     body = f"""
     <div id="cta-box" style="position:absolute;left:90px;top:300px;width:900px;height:124px;background:#fff;border-radius:62px;
-         box-shadow:0 18px 40px rgba(0,0,0,.28);display:flex;align-items:center;padding:0 36px;font-size:44px;font-weight:800;opacity:0">
+         box-shadow:0 18px 40px rgba(0,0,0,.28);display:flex;align-items:center;padding:0 36px;font-size:44px;font-weight:900;opacity:0">
       <span style="color:#6B6F76">{html.escape(str(C.get("label", "Comenta:")))}&nbsp;</span>
       <span id="cta-type" style="display:inline-block;white-space:nowrap;clip-path:inset(0 100% 0 0)"><span class="chip">{html.escape(str(C["keyword"]))}</span></span>
       <span style="margin-left:auto;color:{B};font-size:48px">➤</span>
@@ -240,11 +263,13 @@ def cta_scene(ctx, C):
           f'tl.fromTo("#cta-arrow",{{scale:0,opacity:0}},{{scale:1,opacity:1,duration:.25,ease:"back.out(2)"}},{typ:.3f});'
           f'tl.to("#cta-arrow",{{x:16,y:16,duration:.22,yoyo:true,repeat:5,ease:"sine.inOut"}},{typ + 0.3:.3f});')
     css = f"""
-  #dm-pill {{ position:relative; display:inline-block; overflow:hidden; background:{B}; color:#fff; border-radius:18px;
-             padding:10px 28px; box-shadow:0 0 0 4px #fff, 0 12px 30px rgba(31,122,245,.55); }}
+  #dm-pill {{ position:relative; display:inline-block; overflow:hidden; background:{B}; color:{ctx.ON}; border-radius:18px;
+             padding:10px 28px; box-shadow:0 0 0 4px #fff, 0 12px 30px {ctx.rgba(".55")}; }}
   #dm-shine {{ position:absolute; left:0; top:-20px; width:70px; height:140px; transform:skewX(-20deg);
               background:linear-gradient(90deg, transparent, rgba(255,255,255,.75), transparent); }}"""
-    lb, lj, lc = logo_cierre(ctx, 150, box)  # PARCHE Maestria Clips: logo de la marca encima de la caja
+    if E["titular"]:  # PARCHE Maestria Clips (18-dic, K5): la letra de la marca (o la del estilo) en el cierre con caja
+        css += f"\n  #cta-box, #cta-dm {{ font-family:{titular}; }}"
+    lb, lj, lc = logo_cierre(ctx, 150, box, titular)  # PARCHE Maestria Clips: logo y @usuario encima de la caja
     body, js, css = body + lb, js + lj, css + lc
     ctx.sfx("cut", st)
     ctx.sfx("ding", st + typ)
@@ -316,7 +341,8 @@ def build_audio(ctx):
         rt = getattr(ctx, "reveal_t", None)
         if M.get("dip_before_reveal", True) and rt:
             pts += [(rt - 0.32, bed), (rt - 0.22, 0.03), (rt + 0.02, 0.03), (rt + 0.14, bed * 1.1), (rt + 0.6, bed)]
-        pts += [(ctx.DUR - M.get("fade_out", 1.2), bed), (ctx.DUR, 0.0)]
+        # PARCHE Maestria Clips (18-dic, bucle): con loop la música acaba en el fondo y corta en seco, sin hueco mudo al repetir.
+        pts += [(ctx.DUR, bed)] if ctx.spec.get("loop", True) is not False else [(ctx.DUR - M.get("fade_out", 1.2), bed), (ctx.DUR, 0.0)]
         pts = sorted(pts)
         lane = {"version": 1, "lanes": [{"target": "volume", "points": [{"t": round(t, 3), "v": round(v, 3)} for t, v in pts]}]}
         fx = {"version": 1, "nodes": [
@@ -378,11 +404,21 @@ def build(spec_path):
         cuts = [(ctx.m(c[0]) if c[0] is not None else c[2], c[1]) for c in cuts]
     else:
         cuts = [(ctx.m(t), z) for t, z in cuts]
-    pres = [f'tl.set("#pres-move",{tf_split(z)}}},{t:.3f});' for t, z in sorted(cuts)]
+    # PARCHE Maestria Clips (18-dic, retención): punch-in corto (×1,10 sobre el encuadre de ese momento) en cada palabra
+    # resaltada, y vuelta al encuadre a los 0,5 s. Va aparte de `cuts`: no son cortes y no llevan transición.
+    resaltadas, punches, ultimo = set(S.get("captions", {}).get("highlight", [])), [], -1.0
+    zoom_en = lambda t: max([(tc, zc) for tc, zc in cuts if tc <= t] or [(0, 1.0)])[1]
+    for w in (w for g in groups for w in g):
+        if clean(w[0]) in resaltadas and w[1] < t_cta - 0.3 and w[1] - ultimo >= 0.6:
+            ultimo = w[1]
+            vuelta = round(w[1] + 0.5, 3)
+            punches += [(w[1], round(zoom_en(w[1]) * 1.10, 4)), (vuelta, zoom_en(vuelta))]
+    pres = [f'tl.set("#pres-move",{tf_split(z)}}},{t:.3f});' for t, z in sorted(cuts + punches)]
     if E["audio"] and E["audio"]["pop"]:  # pop en las palabras clave
         HL = set(S.get("captions", {}).get("highlight", [])) | {w.lower() for w in S.get("captions", {}).get("green", [])}
         # PARCHE Maestria Clips (14-dic, el dueño): la palabra resaltada que entra con el gancho no suena encima de su impact.
-        t_gancho = max(0.05, words[0][1]) if words and estilo.fin_del_gancho(E, words, t_cta) is not None else None
+        # K8: el gancho y su impact salen en el fotograma 0 (no con la primera palabra).
+        t_gancho = 0.0 if words and estilo.fin_del_gancho(E, words, t_cta) is not None else None
         for g in groups:
             for w in g:
                 if t_gancho is not None and abs(w[1] - t_gancho) < 0.3:
@@ -392,9 +428,9 @@ def build(spec_path):
     fx_css, fx_html, fx_js = estilo.index(E, ctx, [t for t, _ in cuts], t_cta, words)
     # PARCHE Maestria Clips: gráficos animados (graficos.py), cada uno su escena; tapan el subtítulo si dicen la frase.
     lista_g = graficos.leer(S, ctx, t_cta, estilo.fin_del_gancho(E, words, t_cta))
-    # PARCHE Maestria Clips (14-dic): el objeto 3D del gancho, de la primera palabra al fin del gancho.
+    # PARCHE Maestria Clips (14-dic): el objeto 3D del gancho, del fotograma 0 (K8, como el gancho) al fin del gancho.
     if words:
-        lista_g = graficos.del_gancho(S, ctx, max(0.05, words[0][1]), estilo.fin_del_gancho(E, words, t_cta)) + lista_g
+        lista_g = graficos.del_gancho(S, ctx, 0.0, estilo.fin_del_gancho(E, words, t_cta)) + lista_g
     ctx.sin_subtitulo = graficos.sin_subtitulo(lista_g)
     montados = graficos.montar(lista_g, ctx, E)
     for cid, st_g, dur_g, _ in montados:
@@ -421,9 +457,18 @@ def build(spec_path):
     pres += [f'tl.to("#pres-clip",{{clipPath:FULL,duration:.3,ease:"power3.inOut"}},{c0:.3f});',
              f'tl.to("#pres-move",{tf_full(1.0)},duration:.3,ease:"power3.inOut"}},{c0:.3f});',
              f'tl.to("#pres-frame",{{opacity:0,duration:.12}},{c0:.3f});',
-             f'tl.to("#pres-move",{tf_full(1.15)},duration:.16,ease:"power4.out"}},{punch:.3f});',
-             f'tl.set("#pres-move",{tf_full(1.04)}}},{punch + 0.9:.3f});',
-             shake("#pres-clip", punch + 0.02, 12, 5)]
+             f'tl.to("#pres-move",{tf_full(1.15)},duration:.16,ease:"power4.out"}},{punch:.3f});']
+    # PARCHE Maestria Clips (18-dic, bucle): en los últimos 0,4 s el encuadre vuelve al de t=0 para que la repetición no
+    # salte. Va lo último sobre #pres-move: el set de después del punch del cierre no puede caer dentro.
+    loop = S.get("loop", True) is not False
+    t_loop = ctx.DUR - 0.4
+    if not loop or punch + 0.9 < t_loop:
+        pres.append(f'tl.set("#pres-move",{tf_full(1.04)}}},{punch + 0.9:.3f});')
+    pres.append(shake("#pres-clip", punch + 0.02, 12, 5))
+    if loop:
+        en0 = [z for t, z in cuts if t <= 0]
+        pres.append(f'tl.to("#pres-move",{tf_split(en0[-1]) if en0 else "{x:0.0,y:0.0,scale:1.0000"},duration:.4,'
+                    f'ease:"power2.inOut"}},{t_loop:.3f});')
 
     paper = bgmod.paper_svg()
     arc_a, _ = bgmod.arc_svg("arc-a", 760, "R10")
@@ -472,8 +517,8 @@ def build(spec_path):
       #prog {{ position:absolute; left:110px; top:262px; width:860px; height:8px; border-radius:5px; background:rgba(0,0,0,.1); z-index:30; overflow:hidden; }}
       #prog-fill {{ width:100%; height:100%; background:{B}; border-radius:5px; transform-origin:0 50%; }}
       #teaser {{ position:absolute; left:132px; top:{BT + 22}px; z-index:30; }}
-      #teaser span {{ display:inline-block; background:{B}; color:#fff; font-size:32px; font-weight:900; padding:8px 22px; border-radius:24px; box-shadow:0 6px 18px rgba(31,122,245,.45); border:3px solid #fff; }}
-      #teaser b {{ color:#fff; text-decoration:underline; }}{fx_css}
+      #teaser span {{ display:inline-block; background:{B}; color:{ctx.ON}; font-size:32px; font-weight:900; padding:8px 22px; border-radius:24px; box-shadow:0 6px 18px {ctx.rgba(".45")}; border:3px solid #fff; }}
+      #teaser b {{ color:{ctx.ON}; text-decoration:underline; }}{fx_css}
     </style>
   </head>
   <body>

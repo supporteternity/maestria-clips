@@ -16,6 +16,10 @@ ESCAPADO = "&lt;i&gt;x&lt;/i&gt;&amp;"
 
 class Ctx:
     BLUE, GREEN, RED, INK = "#1", "#2", "#3", "#4"
+    ON = "#fff"  # texto encima del acento (Ctx real, 18-dic)
+
+    def rgba(self, alfa):
+        return f"rgba(1,2,3,{alfa})"
 
     def m(self, t):
         return t

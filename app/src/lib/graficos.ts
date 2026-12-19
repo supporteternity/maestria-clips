@@ -12,7 +12,9 @@ import { hayBlender, objeto3d as objeto3dDeBlender } from "./blender";
 
 import { CAMPOS, OBJETOS_3D, OBLIGATORIOS, QUE_ES, TIPOS_GRAFICO, validarGraficosEstilo, type TipoGrafico } from "./graficos-reglas";
 
-export { TIPOS_GRAFICO, validarGraficosEstilo, type TipoGrafico };
+import { graficosPorReglas } from "./graficos-por-reglas";
+
+export { TIPOS_GRAFICO, validarGraficosEstilo, graficosPorReglas, type TipoGrafico };
 
 type Obj = Record<string, unknown>;
 const objeto = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -169,6 +171,13 @@ export async function planificarGraficos(
     if (!final.length) return { aviso: "No se pudieron hacer los gráficos de este clip: el reel sale sin ellos.", entradas: {} };
     fs.writeFileSync(rutaSpec, JSON.stringify({ ...spec, graficos_clip: final }, null, 2));
     return { aviso: null, entradas };
+  }
+  // Diseño 2026-12-18 §1: sin gráficos de Claude, los de las reglas (nunca objeto3d: no hace falta Blender).
+  const cta = objeto(spec.cta) && typeof spec.cta.keyword === "string" && spec.cta.keyword !== "PALABRA" ? spec.cta.keyword : undefined;
+  const porReglas = limpiarGraficosClip(graficosPorReglas(palabras, tipos, g.cada_s, desde, duracion, cta), tipos, duracion).lista;
+  if (porReglas.length) {
+    fs.writeFileSync(rutaSpec, JSON.stringify({ ...spec, graficos_clip: porReglas }, null, 2));
+    return { aviso: "Los gráficos de este clip los puso Maestria sin Claude.", entradas: {} };
   }
   return { aviso: "No se pudieron elegir los gráficos de este clip: el reel sale sin ellos.", entradas: {} };
 }

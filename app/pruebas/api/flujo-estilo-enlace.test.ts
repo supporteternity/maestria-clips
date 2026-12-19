@@ -121,9 +121,10 @@ describe("Estilo desde un enlace, de punta a punta", () => {
     expect(t?.estado, JSON.stringify(t?.resultado)).toBe("hecho");
     const entrada = JSON.parse((db.prepare("SELECT entrada_json FROM trabajo WHERE id = ?").get(ed.trabajo_id) as { entrada_json: string }).entrada_json);
     const spec = JSON.parse(fs.readFileSync(entrada.entradas.spec, "utf8"));
-    expect(spec.brand).toEqual({ ...MARCA, font: "Poppins" }); // los colores y la letra de la marca, no los del Reel
     expect(spec.cta.keyword).toBe("GUIA");
     const delEstilo = JSON.parse(fs.readFileSync(path.join(datos, "estilos", estilo_id, "spec.json"), "utf8"));
+    // Los colores y la letra de la marca, no los del Reel; el acento del estilo queda aparte (diseño 2026-12-18 §2).
+    expect(spec.brand).toEqual({ ...MARCA, font: "Poppins", estilo_accent: delEstilo.brand.accent });
     expect(delEstilo.brand.accent).not.toBe(MARCA.accent); // el estilo guarda su gramática y sus colores; la marca manda al editar
     expect(spec.captions).toEqual(delEstilo.captions);
   });

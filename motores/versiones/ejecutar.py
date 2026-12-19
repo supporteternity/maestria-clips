@@ -38,6 +38,15 @@ V2-FR-061 (método de MaesTrials): cada versión cambia también el gancho y el 
     de siempre) o «classic» (el texto «Classic» de Instagram de MaesTrials: cajas negras unidas, MAYÚSCULAS, a la izquierda).
     Con Classic los ganchos van de 1 a 44 caracteres en 2 líneas de 22 y van a la izquierda también en «franjas_titulo».
     datos.versiones[].gancho_aspecto (null sin gancho).
+
+Diseño 2026-12-18 (marca y versiones entre estilos):
+  - opciones.hermanas (hasta 40): versiones ya hechas del mismo clip original en otras ediciones, cada una {huella_dhash,
+    huella_amplia | null, receta | null, orden | null, gancho | null, numero? (1–5, su puesto)}. Con ellas, cada versión
+    toma una receta del CATALOGO, un orden y un gancho que no hayan usado, sin repetir en el puesto que tenían, y se
+    compara también con ellas. datos.versiones[].cambios.receta. Un orden solo cuenta si tiene el mismo número de tramos
+    (los índices no señalan el mismo contenido de un reel a otro: la defensa de verdad es la huella).
+  - opciones.marca = {accent: "#rrggbb", letra?}: el título (comun/titulo.py) y el subrayado usan el acento.
+  Sin ninguna de las dos, la salida es la de siempre (más cambios.receta).
 """
 from __future__ import annotations
 
@@ -56,13 +65,52 @@ from comun import huella, motor, titulo as dibujo_titulo  # noqa: E402
 # escala del cuadro entero (<= 1) y dónde va (arriba, centro, abajo), color, velocidad, segundos recortados al final,
 # filtro de audio. Medido con el reel real de R3-11: las 10 parejas quedan entre 18 y 24,5 de distancia (umbral 8).
 # Tanda 3 §14: «tono» sube o baja el tono de la voz (como mucho un 4 %) sin cambiar la duración; la base no lo toca.
-RECETAS = [
-    {"escala": 1.00, "posicion": "centro", "color": "", "velocidad": 1.00, "recorte_final_s": 0.0, "audio": "volume=1.0,highpass=f=80", "tono": 1.0},
-    {"escala": 0.90, "posicion": "arriba", "color": "", "velocidad": 1.04, "recorte_final_s": 0.4, "audio": "volume=1.1,equalizer=f=3000:t=q:w=1:g=3", "tono": 1.03},
-    {"escala": 0.76, "posicion": "centro", "color": "", "velocidad": 1.08, "recorte_final_s": 0.8, "audio": "volume=0.9,equalizer=f=200:t=q:w=1:g=-3", "tono": 0.97},
-    {"escala": 0.84, "posicion": "arriba", "color": "", "velocidad": 0.96, "recorte_final_s": 1.2, "audio": "volume=1.2,lowpass=f=12000", "tono": 1.04},
-    {"escala": 0.88, "posicion": "abajo", "color": "eq=saturation=1.25:contrast=1.06", "velocidad": 1.12, "recorte_final_s": 1.6, "audio": "volume=1.05,highpass=f=120,lowpass=f=10000", "tono": 0.96},
+# Diseño 2026-12-18 §1: catálogo de recetas con nombre. Las 5 primeras son las de siempre (sin hermanas, la versión n
+# lleva la n). Con hermanas (versiones del mismo clip con otros estilos), cada versión toma una que no hayan usado. Mismos
+# límites: escala 0,74–1, velocidad 0,96–1,12, tono 0,96–1,04 y recorte final de 1,6 s como mucho (duración mínima igual).
+# D1/V3 (revisión 18-dic): 10 filtros (los 5 de siempre y 5 más para r06–r10 y r16–r20); con el mismo filtro, el tono
+# se separa 0,03 o más (test_hermanas) y cada tanda de 5 lleva tonos distintos.
+_AUDIOS = ["volume=1.0,highpass=f=80", "volume=1.1,equalizer=f=3000:t=q:w=1:g=3", "volume=0.9,equalizer=f=200:t=q:w=1:g=-3",
+           "volume=1.2,lowpass=f=12000", "volume=1.05,highpass=f=120,lowpass=f=10000",
+           "volume=1.0,bass=g=4", "volume=0.95,treble=g=4", "volume=1.1,highpass=f=200",
+           "volume=1.0,equalizer=f=1000:t=q:w=1:g=4", "volume=1.05,lowpass=f=6000"]
+_COLORES = ["", "eq=saturation=1.25:contrast=1.06", "eq=saturation=0.8:contrast=1.1", "eq=brightness=0.04:contrast=1.04",
+            "eq=gamma=1.1:saturation=1.15"]
+
+
+def _receta(n: int, escala: float, posicion: str, velocidad: float, recorte: float, tono: float, color: int = 0) -> dict:
+    return {"id": f"r{n:02d}", "escala": escala, "posicion": posicion, "color": _COLORES[color], "velocidad": velocidad,
+            "recorte_final_s": recorte, "audio": _AUDIOS[(n - 1) % len(_AUDIOS)], "tono": tono}
+
+
+CATALOGO = [
+    _receta(1, 1.00, "centro", 1.00, 0.0, 1.0),
+    _receta(2, 0.90, "arriba", 1.04, 0.4, 1.03),
+    _receta(3, 0.76, "centro", 1.08, 0.8, 0.97),
+    _receta(4, 0.84, "arriba", 0.96, 1.2, 1.04),
+    _receta(5, 0.88, "abajo", 1.12, 1.6, 0.96, 1),
+    _receta(6, 0.80, "abajo", 1.00, 0.6, 1.02),
+    _receta(7, 0.92, "centro", 1.10, 1.0, 0.98, 2),
+    _receta(8, 0.78, "arriba", 1.02, 1.4, 1.01),
+    _receta(9, 0.86, "centro", 0.98, 0.2, 0.99, 3),
+    _receta(10, 0.74, "abajo", 1.06, 1.6, 1.03),
+    _receta(11, 0.96, "arriba", 1.08, 0.4, 0.97, 4),
+    _receta(12, 0.82, "centro", 1.12, 1.2, 0.99),
+    _receta(13, 0.90, "abajo", 0.96, 0.8, 1.00, 2),
+    _receta(14, 0.74, "arriba", 1.04, 0.0, 1.01, 1),
+    _receta(15, 0.86, "abajo", 1.10, 1.4, 1.03),
+    _receta(16, 0.94, "centro", 1.00, 1.6, 0.98, 3),
+    _receta(17, 0.78, "centro", 0.98, 0.6, 1.02, 4),
+    _receta(18, 0.84, "abajo", 1.06, 0.2, 1.04),
+    _receta(19, 0.92, "arriba", 1.12, 1.0, 1.03, 2),
+    _receta(20, 0.80, "arriba", 1.00, 1.2, 0.97, 1),
+    _receta(21, 0.76, "abajo", 1.02, 0.4, 1.04, 3),
+    _receta(22, 0.88, "centro", 0.96, 1.4, 0.96),
+    _receta(23, 0.82, "arriba", 1.10, 0.8, 1.03, 4),
+    _receta(24, 0.96, "abajo", 1.04, 0.6, 0.98),
+    _receta(25, 0.74, "centro", 1.08, 1.0, 1.00, 2),
 ]
+RECETAS = CATALOGO[:5]
 MUESTREO = 48000
 FOTOGRAMAS_AMPLIOS = 8
 
@@ -82,9 +130,77 @@ def segundos_amplios(duracion: float) -> list[float]:
     return [round(duracion * (0.1 + 0.8 * i / (FOTOGRAMAS_AMPLIOS - 1)), 3) for i in range(FOTOGRAMAS_AMPLIOS)]
 
 
-def huellas_dobles_iguales(a: tuple[list[str], list[str]], b: tuple[list[str], list[str]]) -> bool:
-    """Dos versiones se parecen si se parecen con la huella de la app (2 fotogramas) o con la amplia (8)."""
-    return huella.mismo_video(a[0], b[0]) or huella.mismo_video(a[1], b[1])
+def huellas_dobles_iguales(a: tuple[list[str], list[str] | None], b: tuple[list[str], list[str] | None]) -> bool:
+    """Dos versiones se parecen si se parecen con la huella de la app (2 fotogramas) o con la amplia (8). Una hermana
+    sin huella amplia (de antes de la tanda 3) se compara solo con la de 2: huellas de largos distintos no se comparan."""
+    return huella.mismo_video(a[0], b[0]) or bool(a[1] and b[1] and huella.mismo_video(a[1], b[1]))
+
+
+def distancia_minima(a: tuple[list[str], list[str] | None], b: tuple[list[str], list[str] | None]) -> float:
+    """La menor de las dos distancias (la amplia solo si las dos la tienen)."""
+    return min([huella.distancia(a[0], b[0])] + ([huella.distancia(a[1], b[1])] if a[1] and b[1] else []))
+
+
+MAX_HERMANAS = 40
+_HEX16 = re.compile(r"^[0-9a-f]{16}$")
+
+
+def _huella_valida(h, partes: int) -> bool:
+    return isinstance(h, list) and len(h) == partes and all(isinstance(x, str) and _HEX16.match(x) for x in h)
+
+
+def hermanas_de_opciones(opciones: dict) -> list[dict]:
+    """opciones.hermanas (diseño 2026-12-18 §1): hasta 40 versiones del mismo clip original hechas en sus otras ediciones
+    (sea cual sea su estilo), cada una {huella_dhash: [2 hex], huella_amplia: [8 hex] | null, receta, orden, gancho}
+    (los tres últimos, o null) y, opcional, numero (1–5, el puesto que tenía en su tanda). Sin ellas, []."""
+    dadas = opciones.get("hermanas")
+    if dadas is None:
+        return []
+    def mal(detalle: str) -> motor.ErrorMotor:
+        return motor.ErrorMotor("opciones_invalidas", "Las versiones de otros estilos (hermanas) no son válidas.", detalle[:500])
+    if not isinstance(dadas, list) or len(dadas) > MAX_HERMANAS:
+        raise mal(f"hermanas: lista de {MAX_HERMANAS} como mucho; llegó {type(dadas).__name__}")
+    for h in dadas:
+        if (not isinstance(h, dict) or not _huella_valida(h.get("huella_dhash"), len(huella.SEGUNDOS))
+                or not (h.get("huella_amplia") is None or _huella_valida(h["huella_amplia"], FOTOGRAMAS_AMPLIOS))
+                or not (h.get("receta") is None or isinstance(h["receta"], str))
+                or not (h.get("orden") is None or (isinstance(h["orden"], list)
+                                                   and all(isinstance(i, int) and not isinstance(i, bool) for i in h["orden"])))
+                or not (h.get("gancho") is None or isinstance(h["gancho"], str))
+                or not (h.get("numero") is None or (type(h["numero"]) is int and 1 <= h["numero"] <= len(FORMATOS)))):
+            raise mal(f"hermana={h!r}")
+    return dadas
+
+
+RECETAS_A_PROBAR = 3  # con hermanas, cuántas recetas libres se prueban por versión antes de las reservas
+
+
+def recetas_de_version(i: int, hermanas: list[dict], tomadas=()) -> list[dict]:
+    """Las recetas que prueba la versión i (desde 0), en orden. Sin hermanas, la de siempre (la i). Con hermanas, las
+    del catálogo que ni ellas ni las compañeras de tanda (`tomadas`) hayan usado, hasta RECETAS_A_PROBAR (las menos
+    usadas, solo si no queda ninguna libre); la base también, porque el dueño quiere las 25 de 5 estilos distintas."""
+    if not hermanas:
+        return [RECETAS[i]]
+    usos = {r["id"]: 0 for r in CATALOGO}
+    for h in hermanas:
+        if h.get("receta") in usos:
+            usos[h["receta"]] += 1
+    candidatas = sorted((r for r in CATALOGO if r["id"] not in tomadas), key=lambda r: usos[r["id"]])  # estable
+    libres = [r for r in candidatas if not usos[r["id"]]]
+    # mientras quede alguna libre, solo libres (D1: una usada suena igual que la hermana que la usó); si no, las menos usadas
+    return (libres or candidatas)[:RECETAS_A_PROBAR]
+
+
+def avisos_de_hermanas(versiones: list[dict], hermanas: list[dict]) -> list[str]:
+    """Un aviso por versión que, tras las reservas, sigue a 8 o menos de una hermana (otro estilo)."""
+    avisos = []
+    for v in versiones:
+        propia = (v["huella_dhash"], v["huella_amplia"])
+        cerca = [distancia_minima(propia, (h["huella_dhash"], h.get("huella_amplia"))) for h in hermanas
+                 if huellas_dobles_iguales(propia, (h["huella_dhash"], h.get("huella_amplia")))]
+        if cerca:
+            avisos.append(f"La versión {v['numero']} se parece a una de otro estilo (huella a {min(cerca):.1f} de 8 o menos).")
+    return avisos
 
 
 def _medida_vista(pista: dict) -> tuple[int, int]:
@@ -143,15 +259,17 @@ RESERVAS = [
 def aplicar_reserva(receta: dict, extra: dict) -> dict:
     r = dict(receta, **extra)
     if "escala_extra" in r:
+        # «franjas_titulo» no usa la escala (siempre BANDA): su reserva encoge la banda lo mismo, o no cambiaría nada
+        r["encoge_banda"] = -r["escala_extra"]
         r["escala"] = round(r["escala"] + r.pop("escala_extra"), 3)
     return r
 
 
-def elegir_receta(receta: dict, previas: list, crear, mismo=huella.mismo_video) -> tuple[dict, list, int]:
-    """Crea la versión con su receta y, si se parece a una previa, con las reservas. Devuelve (receta, huella, intentos)."""
+def elegir_receta(receta: dict, previas: list, crear, mismo=huella.mismo_video, alternativas=()) -> tuple[dict, list, int]:
+    """Crea la versión con su receta y, si se parece a una previa, con las alternativas (otras recetas libres) y luego
+    con las reservas sobre la primera. Devuelve (receta, huella, intentos)."""
     intentos = 0
-    for extra in [{}] + RESERVAS:
-        r = aplicar_reserva(receta, extra)
+    for r in [receta, *alternativas] + [aplicar_reserva(receta, extra) for extra in RESERVAS]:
         h = crear(r)
         intentos += 1
         if not any(mismo(h, otra) for otra in previas):
@@ -171,12 +289,14 @@ def _par(n: float) -> int:
     return max(2, int(n) // 2 * 2)
 
 
-def filtro(formato: str, r: dict, ancho: int, alto: int, titulo: tuple[int, int] | None, aspecto: str = "maestria") -> str:
-    """filter_complex de una versión: [0:v] el clip, [1:v] el título (si hay). Sale [v]."""
+def filtro(formato: str, r: dict, ancho: int, alto: int, titulo: tuple[int, int] | None, aspecto: str = "maestria",
+           acento: str | None = None) -> str:
+    """filter_complex de una versión: [0:v] el clip, [1:v] el título (si hay). Sale [v]. Con `acento` (#rrggbb de la
+    marca), el subrayado de «titulo_subrayado» es de ese color; sin él, blanco como siempre."""
     ritmo = f"setsar=1,setpts=PTS/{r['velocidad']}" + (f",{r['color']}" if r.get("color") else "")
     if formato == "franjas_titulo":
         # FR-022: franjas negras. El cuadro entero encogido al centro (antes se recortaba a una banda).
-        banda = _par(alto * BANDA)
+        banda = _par(alto * (BANDA - r.get("encoge_banda", 0)))
         base = (f"[0:v]scale=-2:{banda}:flags=lanczos,pad={ancho}:{alto}:(ow-iw)/2:(oh-ih)/2:black,{ritmo}[b]")
     elif r["escala"] >= 1.0:
         base = f"[0:v]scale={ancho}:{alto}:flags=lanczos,{ritmo}[b]"
@@ -190,7 +310,7 @@ def filtro(formato: str, r: dict, ancho: int, alto: int, titulo: tuple[int, int]
     tw, th = titulo
     escala = f"[1:v]scale={tw}:{th}[t]"
     if formato == "franjas_titulo":
-        franja = (alto - _par(alto * BANDA)) // 2
+        franja = (alto - _par(alto * (BANDA - r.get("encoge_banda", 0)))) // 2
         x = int(ancho * ZONA_SEGURA_LADO) if aspecto == "classic" else (ancho - tw) // 2
         y = max(0, (franja - th) // 2)
         return f"{base};{escala};[b][t]overlay={x}:{y},format=yuv420p[v]"
@@ -198,7 +318,7 @@ def filtro(formato: str, r: dict, ancho: int, alto: int, titulo: tuple[int, int]
     if formato == "titulo_subrayado":
         raya = max(4, alto // 240)
         return (f"{base};{escala};[b][t]overlay={x}:{y},"
-                f"drawbox=x={x}:y={y + th + raya}:w={tw}:h={raya}:color=white:t=fill,format=yuv420p[v]")
+                f"drawbox=x={x}:y={y + th + raya}:w={tw}:h={raya}:color={"0x" + acento[1:] if acento else "white"}:t=fill,format=yuv420p[v]")
     hasta = SEGUNDOS_TITULO
     if formato == "vertical_completo":
         return f"{base};{escala};[b][t]overlay={x}:{y},format=yuv420p[v]"
@@ -225,11 +345,48 @@ VENTANA_SILENCIO_S = 1.5    # un corte se lleva a la mitad de un silencio que es
 SILENCIO_DB, SILENCIO_MIN_S = -35, 0.2
 
 
-def ordenes_con_cierre(n: int) -> list[list[int]]:
+def _clave(x):
+    return tuple(x) if isinstance(x, list) else x
+
+
+def por_turnos(todas: list, usadas, cuantas: int, giro: int, puestos: dict | None = None) -> list:
+    """`cuantas` de `todas`: primero las que no están en `usadas` (en su orden); luego las usadas, empezando por la que
+    toca según `giro` (cuántos estilos van antes), y se repite si no llegan. Sin usadas, las primeras, como siempre.
+    El giro suma las libres que van delante. Con `puestos` ({clave: {puestos desde 0 donde la puso una hermana}}), cada
+    puesto toma la primera de la lista que no estuvo en ese puesto (si todas estuvieron, la primera que quede)."""
+    libres = [x for x in todas if x not in usadas]
+    resto = [x for x in todas if x in usadas]
+    if resto:
+        g = (giro + len(libres)) % len(resto)
+        resto = resto[g:] + resto[:g]
+    lista = libres + resto
+    if not puestos:
+        return [lista[i % len(lista)] for i in range(cuantas)]
+    salida, quedan = [], []
+    for i in range(cuantas):
+        quedan = quedan or list(lista)
+        x = next((y for y in quedan if i not in puestos.get(_clave(y), ())), quedan[0])
+        quedan.remove(x)
+        salida.append(x)
+    return salida
+
+
+def puestos_de(hermanas: list[dict], clave: str) -> dict:
+    """{clave del valor: puestos (desde 0) donde lo pusieron las hermanas que traen `numero`}."""
+    puestos: dict = {}
+    for h in hermanas:
+        if h.get(clave) is not None and h.get("numero"):
+            puestos.setdefault(_clave(h[clave]), set()).add(h["numero"] - 1)
+    return puestos
+
+
+def ordenes_con_cierre(n: int, usados=(), giro: int = 0, puestos: dict | None = None) -> list[list[int]]:
     """5 órdenes de n tramos (n >= 3) con el último (el cierre) siempre al final: solo se reordenan los n - 1 de antes.
-    El primero es el original. Con 3 tramos solo hay 2 órdenes posibles y se repiten."""
-    previos = [list(o) + [n - 1] for o in itertools.islice(itertools.permutations(range(n - 1)), len(FORMATOS))]
-    return [previos[i % len(previos)] for i in range(len(FORMATOS))]
+    El primero es el original. Con 3 tramos solo hay 2 órdenes posibles y se repiten. Con `usados` (los de las
+    hermanas), primero los que no usaron, y con `puestos`, no en el puesto que tenían (por_turnos). Un orden usado con
+    otro número de tramos no está entre los posibles: no cuenta (D11)."""
+    todos = [list(o) + [n - 1] for o in itertools.permutations(range(n - 1))]
+    return por_turnos(todos, [list(o) for o in usados], len(FORMATOS), giro, puestos)
 
 
 def ordenes_distintos(ordenes: list[list[int]]) -> int:
@@ -292,6 +449,21 @@ def idioma_de_opciones(opciones: dict) -> str:
     return IDIOMAS[dado]
 
 
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+
+def marca_de_opciones(opciones: dict) -> dict | None:
+    """opciones.marca = {accent: "#rrggbb", letra?: str} (diseño 2026-12-18 §3.1 y §4). Sin ella, None: todo como hoy."""
+    dada = opciones.get("marca")
+    if dada is None:
+        return None
+    if (not isinstance(dada, dict) or not set(dada) <= {"accent", "letra"} or not isinstance(dada.get("accent"), str)
+            or not _HEX_COLOR.match(dada["accent"]) or not (dada.get("letra") is None or isinstance(dada["letra"], str))):
+        raise motor.ErrorMotor("opciones_invalidas", "La marca tiene que ser {accent: \"#rrggbb\", letra?: texto}.",
+                               f"marca={dada!r}"[:500])
+    return dada
+
+
 def aspecto_de_opciones(opciones: dict) -> str:
     """opciones.gancho_aspecto: «maestria» (por defecto) o «classic»."""
     dado = opciones.get("gancho_aspecto", "maestria")
@@ -299,6 +471,25 @@ def aspecto_de_opciones(opciones: dict) -> str:
         raise motor.ErrorMotor("aspecto_invalido", "El aspecto del gancho tiene que ser maestria o classic.",
                                f"gancho_aspecto={dado!r}")
     return dado
+
+
+def _base_gancho(g: str) -> str:
+    return g.strip().rstrip("…").rstrip(" ,;:.").lower()
+
+
+def mismo_gancho(a: str, b: str) -> bool:
+    """V4: el mismo gancho aunque uno venga acortado con «…» (Classic) o en otras mayúsculas: uno empieza por el otro."""
+    x, y = _base_gancho(a), _base_gancho(b)
+    return bool(x and y) and (x.startswith(y) or y.startswith(x))
+
+
+def ganchos_libres(ganchos: list[str], hermanas: list[dict], giro: int) -> list[str]:
+    """Los ganchos en el orden en que van: primero los que no usaron las hermanas (comparados con mismo_gancho) y sin
+    repetir el puesto que tenían (por_turnos)."""
+    usados = [h for h in hermanas if h.get("gancho")]
+    puestos = {g: {h["numero"] - 1 for h in usados if h.get("numero") and mismo_gancho(g, h["gancho"])} for g in ganchos}
+    return por_turnos(ganchos, [g for g in ganchos if any(mismo_gancho(g, h["gancho"]) for h in usados)], len(ganchos),
+                      giro, puestos)
 
 
 def _cabe(gancho: str, aspecto: str) -> bool:
@@ -443,13 +634,17 @@ def trabajo(ctx: motor.Contexto) -> None:
     aspecto = aspecto_de_opciones(ctx.opciones)
     ganchos = ganchos_de_opciones(ctx.opciones, aspecto)
     idioma = idioma_de_opciones(ctx.opciones)
+    hermanas = hermanas_de_opciones(ctx.opciones)
+    marca = marca_de_opciones(ctx.opciones)
+    giro = len(hermanas) // len(FORMATOS)  # más o menos, cuántos estilos van antes: reparte por turnos lo ya usado
     duracion, ancho, alto, con_audio = sondear(video)
-    minimo = max(huella.SEGUNDOS) + 1 + max(r["recorte_final_s"] for r in RECETAS)
+    minimo = max(huella.SEGUNDOS) + 1 + max(r["recorte_final_s"] for r in CATALOGO)
     if duracion < minimo:
         raise motor.ErrorMotor("video_corto", f"El clip dura {duracion:.1f} s y hacen falta al menos {minimo:.0f} s para crear 5 versiones.",
                                f"duracion_s={duracion}")
     tramos = tramos_para_versiones(ctx.opciones, duracion, lambda: silencios(video) if con_audio else [])
-    ordenes = ordenes_con_cierre(len(tramos))
+    ordenes = ordenes_con_cierre(len(tramos), [h["orden"] for h in hermanas if h.get("orden")], giro,
+                                 puestos_de(hermanas, "orden"))
     distintos = ordenes_distintos(ordenes)
     if distintos < len(FORMATOS):
         ctx.aviso(f"Con {len(tramos)} tramos y el cierre al final solo hay {distintos} órdenes distintos: algunas "
@@ -459,20 +654,23 @@ def trabajo(ctx: motor.Contexto) -> None:
     ancho, alto = ancho - ancho % 2, alto - alto % 2
     if ganchos is None and titulo_png is None and texto_titulo:
         ganchos = ganchos_de_titulo(texto_titulo, idioma, aspecto)
+    if ganchos and hermanas:  # primero los que no usaron las hermanas
+        ganchos = ganchos_libres(ganchos, hermanas, giro)
     pngs: list[Path | None] = [titulo_png] * len(FORMATOS)
     if ganchos:
         # V2-FR-061 y P3: un gancho por versión, cada uno dibujado por HyperFrames
         ctx.progreso(0.02, "dibujando los ganchos")
         inicio_t = time.monotonic()
         pngs = [dibujo_titulo.dibujar(g, int(ancho * ANCHO_MAX_TITULO), ctx.salida / "titulo" / f"gancho_{n}",
-                                      ctx.salida / "titulo" / f"gancho_{n}.png", aspecto)
+                                      ctx.salida / "titulo" / f"gancho_{n}.png", aspecto, marca)
                 for n, g in enumerate(ganchos, start=1)]
         ctx.medir("titulo", inicio_t)
     if pngs[0] is None:
         ctx.aviso("No llegó el título dibujado (entradas.titulo): las versiones con título salen sin él.")
     total = time.monotonic()
     versiones = []
-    for n, (formato, receta, orden, png) in enumerate(zip(FORMATOS, RECETAS, ordenes, pngs), start=1):
+    for n, (formato, orden, png) in enumerate(zip(FORMATOS, ordenes, pngs), start=1):
+        recetas = recetas_de_version(n - 1, hermanas, [v["cambios"]["receta"] for v in versiones])
         inicio = time.monotonic()
         ctx.progreso(0.05 + 0.9 * (n - 1) / len(RECETAS), f"versión {n} de {len(RECETAS)}")
         destino = ctx.salida / f"version_{n}.mp4"
@@ -489,7 +687,7 @@ def trabajo(ctx: motor.Contexto) -> None:
             if usa_titulo:
                 args += ["-i", str(png)]
             # los tramos se montan en el orden de esta versión ([src], [srca]) y encima va su receta, como antes
-            grafo = montaje(tramos, orden, fin, con_audio) + ";" + filtro(forma, r, ancho, alto, titulo, aspecto).replace("[0:v]", "[src]")
+            grafo = montaje(tramos, orden, fin, con_audio) + ";" + filtro(forma, r, ancho, alto, titulo, aspecto, marca and marca["accent"]).replace("[0:v]", "[src]")
             if con_audio:
                 grafo += f";[srca]{filtro_audio(r)}[a]"
             args += ["-filter_complex", grafo, "-map", "[v]"]
@@ -500,8 +698,9 @@ def trabajo(ctx: motor.Contexto) -> None:
             motor.correr(args, "version_fallida", f"No se pudo crear la versión {n} ({formato}).")
             return huella.huella_video(destino), huella.huella_video(destino, segundos_amplios(fin / r["velocidad"]))
 
-        r, (h, ha), intentos = elegir_receta(receta, [(v["huella_dhash"], v["huella_amplia"]) for v in versiones], crear,
-                                             huellas_dobles_iguales)
+        previas = [(v["huella_dhash"], v["huella_amplia"]) for v in versiones]
+        previas += [(x["huella_dhash"], x.get("huella_amplia")) for x in hermanas]
+        r, (h, ha), intentos = elegir_receta(recetas[0], previas, crear, huellas_dobles_iguales, recetas[1:])
         ctx.medir(f"version_{n}", inicio)
         ctx.anadir_archivo(destino, "video")
         versiones.append({"numero": n, "formato": formato, "archivo": ctx.archivos[-1]["ruta"], "huella_dhash": h,
@@ -509,7 +708,8 @@ def trabajo(ctx: motor.Contexto) -> None:
                           "gancho_aspecto": aspecto if ganchos else None,
                           "cambios": {"encuadre": [r["escala"], r.get("posicion", "centro")], "velocidad": r["velocidad"],
                                       "recorte_final_s": r["recorte_final_s"], "audio": r["audio"], "tono": r.get("tono", 1.0),
-                                      "color": r.get("color", ""), "orden_tramos": orden}})
+                                      "color": r.get("color", ""), "orden_tramos": orden,
+                                      "receta": r["id"]}})
     ctx.medir("total", total)
     for i, a in enumerate(versiones):
         for b in versiones[i + 1:]:
@@ -517,6 +717,8 @@ def trabajo(ctx: motor.Contexto) -> None:
                 cerca = min(huella.distancia(a["huella_dhash"], b["huella_dhash"]), huella.distancia(a["huella_amplia"], b["huella_amplia"]))
                 ctx.aviso(f"Las versiones {a['numero']} y {b['numero']} se parecen demasiado (huella a "
                           f"{cerca:.1f} de 8 o menos).")
+    for a in avisos_de_hermanas(versiones, hermanas):
+        ctx.aviso(a)
     ctx.datos.update({"duracion_s": duracion, "tramos": tramos, "ordenes_distintos": distintos,
                       "versiones": versiones})
 

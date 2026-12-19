@@ -238,6 +238,22 @@ def grupos(palabras: list[list], max_palabras: int) -> list[list[list]]:
     return out
 
 
+_GANCHO_DIV = re.compile(r'<div id="hook"[^>]*style="([^"]*)"')
+_GANCHO_ENTRA = re.compile(r'tl\.fromTo\("#hook",\{[^}]*\},\{[^}]*duration:([\d.]+)[^}]*\},([\d.]+)\)')
+
+
+def momento_del_gancho(index_html: str) -> float | None:
+    """Segundo en que el texto del gancho se ve entero en el index.html del proyecto (None si no se montó): 0 si está
+    opaco desde el principio; si no, cuando acaba su entrada (18-dic: antes cualquier spec con `hook` daba 0)."""
+    div = _GANCHO_DIV.search(index_html)
+    if not div:
+        return None
+    if not re.search(r"opacity:\s*0(?![.\d])", div.group(1)):
+        return 0.0
+    entra = _GANCHO_ENTRA.search(index_html)
+    return round(float(entra.group(1)) + float(entra.group(2)), 2) if entra else None
+
+
 def calcular(reel: Path, proyecto: Path) -> dict:
     """Todas las medidas de la tabla Q1. No lanza nunca."""
     medidas: list[dict] = []
@@ -325,10 +341,11 @@ def calcular(reel: Path, proyecto: Path) -> dict:
 
     def f_gancho():
         spec, _, m = datos()
-        t = None
-        if isinstance(spec.get("hook"), dict):
-            t = 0.0
-        elif isinstance(spec.get("teaser"), dict) and spec["teaser"].get("html"):
+        index = proyecto / "index.html"
+        if not index.is_file() and isinstance(spec.get("hook"), dict):
+            raise ValueError("sin index.html no se sabe cuándo se ve el gancho")
+        t = momento_del_gancho(index.read_text(encoding="utf-8")) if index.is_file() else None
+        if t is None and isinstance(spec.get("teaser"), dict) and spec["teaser"].get("html"):
             t = m(spec["teaser"].get("from") or 0.0)
         return t, estado_gancho(t)
     medir("gancho", f_gancho)

@@ -110,7 +110,8 @@ def sin_subtitulo(lista):
 
 
 def _familia(E):
-    return f"'{E['font']}', Inter, sans-serif" if E and E.get("font") else "Inter, sans-serif"
+    """Los gráficos son titulares: la letra de la marca si la hay, si no la del estilo (18-dic)."""
+    return f"'{E['titular']}', Inter, sans-serif" if E and E.get("titular") else "Inter, sans-serif"
 
 
 def _rebotes(D):
@@ -148,9 +149,9 @@ def escena(x, cid, ctx, E):
         css = f"""
   #card {{ position:absolute; left:90px; right:90px; top:1110px; background:#16181d; border-radius:22px;
           padding:30px 40px 34px; box-shadow:0 18px 50px rgba(0,0,0,.45); font-family:{F}; }}
-  #k {{ font-size:34px; font-weight:800; color:#aeb6c2; letter-spacing:.02em; text-transform:uppercase; }}
+  #k {{ font-size:34px; font-weight:900; color:#aeb6c2; letter-spacing:.02em; text-transform:uppercase; }}
   #u {{ height:6px; background:{ctx.BLUE}; border-radius:3px; margin:14px 0 16px; transform-origin:0 50%; }}
-  #tx {{ font-size:54px; font-weight:800; color:#fff; line-height:1.12; }}
+  #tx {{ font-size:54px; font-weight:900; color:#fff; line-height:1.12; }}
   #tx .hl {{ color:{ctx.BLUE}; }}"""
         body = f'<div id="card"><div id="k">{x["titulo"]}</div><div id="u"></div><div id="tx">{texto}</div></div>'
         js = ('tl.fromTo("#card",{y:80,opacity:0},{y:0,opacity:1,duration:.5,ease:"power3.out"},.05);'
@@ -165,7 +166,7 @@ def escena(x, cid, ctx, E):
   #g {{ position:absolute; left:0; right:0; top:220px; text-align:center; font-family:{F}; }}
   #n {{ font-size:200px; font-weight:900; line-height:1; letter-spacing:-.03em; color:#fff;
         text-shadow:0 6px 30px rgba(0,0,0,.55); font-variant-numeric:tabular-nums; }}
-  #l {{ margin-top:6px; font-size:54px; font-weight:800; color:#fff; text-shadow:0 4px 18px rgba(0,0,0,.6); }}
+  #l {{ margin-top:6px; font-size:54px; font-weight:900; color:#fff; text-shadow:0 4px 18px rgba(0,0,0,.6); }}
   #tr {{ margin:26px auto 0; width:520px; height:12px; border-radius:6px; background:rgba(255,255,255,.25); overflow:hidden; }}
   #fi {{ width:100%; height:100%; background:{ctx.BLUE}; border-radius:6px; transform-origin:0 50%; }}"""
         body = f'<div id="g"><div id="n">0</div><div id="l">{x["etiqueta"]}</div><div id="tr"><div id="fi"></div></div></div>'
@@ -183,10 +184,10 @@ def escena(x, cid, ctx, E):
   #vel {{ position:absolute; inset:0; background:rgba(8,9,12,.72); }}
   #col {{ position:absolute; left:90px; right:90px; top:520px; font-family:{F}; }}
   #ti {{ font-size:72px; font-weight:900; color:#fff; margin-bottom:34px; line-height:1.05; }}
-  .r {{ position:relative; display:flex; align-items:center; gap:24px; font-size:58px; font-weight:800; color:#fff;
+  .r {{ position:relative; display:flex; align-items:center; gap:24px; font-size:58px; font-weight:900; color:#fff;
         padding:22px 0 26px; }}
   .c {{ display:inline-flex; align-items:center; justify-content:center; width:72px; height:72px; border-radius:36px;
-        background:{ctx.BLUE}; font-size:42px; flex:none; }}
+        background:{ctx.BLUE}; color:{ctx.ON}; font-size:42px; flex:none; }}
   .b {{ position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(255,255,255,.18); transform-origin:0 50%; }}"""
         body = f'<div id="vel"></div><div id="col"><div id="ti">{x["titulo"]}</div>{filas}</div>'
         paso = min(0.45, (D - 1.2) / max(1, len(x["items"])))
@@ -201,7 +202,7 @@ def escena(x, cid, ctx, E):
         css = f"""
   #fo {{ position:absolute; inset:0; background:{ctx.BLUE}; }}
   #st {{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }}
-  #w {{ font-family:{F}; font-size:190px; font-weight:900; color:#fff; letter-spacing:-.03em; text-transform:uppercase;
+  #w {{ font-family:{F}; font-size:190px; font-weight:900; color:{ctx.ON}; letter-spacing:-.03em; text-transform:uppercase;
         text-align:center; line-height:.95; padding:0 50px; text-shadow:0 10px 0 rgba(0,0,0,.18); }}"""
         body = f'<div id="fo"></div><div id="st"><div id="w">{x["palabra"]}</div></div>'
         js = ('tl.fromTo("#fo",{opacity:0},{opacity:1,duration:.08},0);'
@@ -215,7 +216,7 @@ def escena(x, cid, ctx, E):
         css = f"""
   #ic {{ position:absolute; left:0; right:0; top:230px; text-align:center; font-family:{F}; }}
   #e {{ display:inline-block; font-size:170px; line-height:1; filter:drop-shadow(0 12px 24px rgba(0,0,0,.45)); }}
-  #it {{ margin-top:10px; display:inline-block; font-size:50px; font-weight:900; color:#fff; background:{ctx.BLUE};
+  #it {{ margin-top:10px; display:inline-block; font-size:50px; font-weight:900; color:{ctx.ON}; background:{ctx.BLUE};
          padding:8px 26px; border-radius:16px; }}"""
         texto = f'<br><div id="it">{x["texto"]}</div>' if x["texto"] else ""
         body = f'<div id="ic"><div id="e">{x["emoji"] or "✨"}</div>{texto}</div>'
@@ -230,7 +231,7 @@ def escena(x, cid, ctx, E):
   #ob {{ position:absolute; left:0; right:0; top:{top}px; text-align:center; font-family:{F}; }}
   #vw {{ display:inline-block; width:{lado}px; height:{lado}px; }}
   #v {{ width:{lado}px; height:{lado}px; }}
-  #ot {{ display:inline-block; margin-top:-20px; font-size:50px; font-weight:900; color:#fff; background:{ctx.BLUE};
+  #ot {{ display:inline-block; margin-top:-20px; font-size:50px; font-weight:900; color:{ctx.ON}; background:{ctx.BLUE};
          padding:8px 26px; border-radius:16px; }}"""
         texto = f'<br><div id="ot">{x["texto"]}</div>' if x["texto"] else ""
         body = (f'<div id="ob"><div id="vw"><video id="v" class="clip" data-start="0" data-duration="{min(D, 6):.3f}" '

@@ -240,8 +240,10 @@ def trabajo(ctx: motor.Contexto) -> None:
                       "gancho": c["rasgos"]["gancho"], "tipo_gancho": c["rasgos"]["tipo_gancho"],
                       "partes": c["partes"], "archivo": ctx.archivos[-1]["ruta"], "encuadre": encuadre})
     ctx.datos.update({"duracion_s": duracion, "clips": clips})
-    if notas:
-        ctx.datos["ganchos_medidos"] = {"notas": notas}
+    medidos = ctx.opciones.get("ganchos_medidos")
+    if medidos is not None:
+        ctx.datos["ganchos_medidos"] = {"mejores": len(medidos.get("mejores") or []),
+                                        "peores": len(medidos.get("peores") or []), "notas": notas}
 
 
 if __name__ == "__main__":

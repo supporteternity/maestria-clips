@@ -147,8 +147,20 @@ def test_tanda3_ganchos_medidos_se_validan_y_dan_notas():
     from recortar import ejecutar as rec  # noqa: PLC0415
     assert rec.leer_ganchos_medidos({}) == {}
     notas = rec.leer_ganchos_medidos({"ganchos_medidos": {"mejores": ["¿Sabes por qué?"] * 6, "peores": ["Cuando empecé"]}})
-    assert notas == pytest.approx({"pregunta": 1.0, "historia": -1.0})
+    assert notas == pytest.approx({"pregunta": 1.0})  # R2: 1 sola medida de historia no llega a 3
     for malo in ("x", {"mejores": "no"}, {"mejores": [1]}, {"mejores": ["a"] * 30}):
         with pytest.raises(motor.ErrorMotor) as e:
             rec.leer_ganchos_medidos({"ganchos_medidos": malo})
         assert e.value.codigo == "opciones_invalidas"
+
+
+def test_r4_datos_ganchos_medidos_siempre_que_llega_la_opcion(crear_trabajo, tmp_path):
+    """Con 6 mejores y 4 peores «otro», no hay notas, pero queda constancia de cuántos llegaron."""
+    v = video(tmp_path, "r4.mp4", imagen_s=24, audio_s=24)
+    tr = transcripcion(tmp_path, {"palabras": palabras_de(24)})
+    medidos = {"mejores": [f"Hoy toca {i}" for i in range(6)], "peores": [f"Hoy va {i}" for i in range(4)]}
+    entrada = crear_trabajo("recortar", {"video": v, "transcripcion": tr},
+                            {"min_s": 3, "max_s": 8, "max_clips": 1, "ganchos_medidos": medidos})
+    proc, res = ejecutar_motor("recortar", entrada, SIN_CARA)
+    assert res["estado"] == "ok", res["error"]
+    assert res["datos"]["ganchos_medidos"] == {"mejores": 6, "peores": 4, "notas": {}}

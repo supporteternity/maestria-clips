@@ -1,9 +1,9 @@
-// POST /api/brutos/:id/recortar: encola el recorte en clips puntuados (con los ganchos medidos, si hay 5). Pide antes la transcripción.
+// POST /api/brutos/:id/recortar: encola el recorte en clips puntuados (con los ganchos medidos, si hay 10). Pide antes la transcripción.
 import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { leerBruto, rutaEnDatos } from "@/lib/brutos";
 import { colaDeLaApp } from "@/lib/trabajos";
-import { medidosDeLaMarca } from "@/lib/ganchos-del-trabajo";
+import { ganchosParaRecortar } from "@/lib/ganchos-del-trabajo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,9 +20,8 @@ export const POST = conSesion<{ id: string }>("bruto.recortar", async (req, ctx,
   if (max_clips !== undefined && (!Number.isInteger(max_clips) || (max_clips as number) < 1 || (max_clips as number) > 20)) {
     throw new ErrorApiLocal("datos_invalidos", "«max_clips» debe ser un número entero de 1 a 20.", 400, { mensaje_en: "\"max_clips\" must be a whole number from 1 to 20.", campo: "max_clips" });
   }
-  // Tanda 3 §15: con al menos 5 ganchos medidos (6 mejores y 4 peores a 24 h), la puntuación del motor aprende de ellos.
-  const medidos = await medidosDeLaMarca(ctx.db, ctx.marca_id);
-  const ganchos_medidos = medidos.mejores.length ? { mejores: medidos.mejores.map((m) => m.gancho), peores: medidos.peores.map((m) => m.gancho) } : undefined;
+  // Tanda 3 §15: con al menos 10 ganchos medidos (6 mejores y 4 peores a 24 h), la puntuación del motor aprende de ellos.
+  const ganchos_medidos = await ganchosParaRecortar(ctx.db, ctx.marca_id);
   const t = colaDeLaApp(ctx.db).encolar({
     marca_id: ctx.marca_id,
     persona_id: ctx.persona_id,

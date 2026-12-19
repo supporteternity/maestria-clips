@@ -3,7 +3,8 @@
 -- Vive en el equipo de quien lo hace, como guiones y carruseles: el central no cambia.
 -- partes_json: {"textos": {"pedida", "estado", "motivo"}, "guiones": {…}, "carrusel": {…}}; estado de cada parte:
 -- pendiente | hecha | fallida | no_pedida.
--- Para deshacerla: DROP TABLE jugo_guion; DROP TABLE jugo_texto; DROP TABLE jugo; ALTER TABLE guion DROP COLUMN jugo_id.
+-- Para deshacerla (primero la columna de guion, que apunta a jugo): ALTER TABLE guion DROP COLUMN jugo_id; DROP TABLE jugo_guion;
+-- DROP TABLE jugo_texto; DROP TABLE jugo.
 
 CREATE TABLE jugo (
   id TEXT PRIMARY KEY,

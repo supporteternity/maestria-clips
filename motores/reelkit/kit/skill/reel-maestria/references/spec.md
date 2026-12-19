@@ -15,6 +15,7 @@ to the tightened footage. A full working example: `$REELKIT/examples/apinex/spec
 | `cta` | `{ t, keyword, label, box_at, type_at, punch_at, dm_at, dm_text }` |
 | `audio` | `{ "sfx_gain": 0.7, "extra": [[t, "file.mp3", vol]] }` |
 | `music` | `{ src, media_start, intro, bed, voice_start, fade_out, dip_before_reveal }` |
+| `loop` | bool, default true: in the last 0.4 s the presenter's framing goes back to the t=0 one and the music ends at `bed` with a hard cut (no fade, no silent gap), so the platform's replay is seamless. `false` = as before (`fade_out` to silence) |
 
 ## captions
 `max_words` (3) · `fix` {wrong: right} whole-word · `replace` [[a,b]] substring · `fix_after`
@@ -50,8 +51,8 @@ reel looks exactly as before. The brand (`brand.accent/good/bad/ink`, `brand.fon
 | Key | Fields |
 |---|---|
 | `look.progress` | bool, default false: with any `look` the top progress bar (a Maestria template thing) is hidden unless this is true |
-| `look.font` | one of: Inter, Montserrat, Outfit, Nunito, Oswald, League Gothic, Archivo Black, Poppins, Roboto, Open Sans, Lato, Playfair Display, EB Garamond |
-| `look.caption` | `size` 40–140 px · `weight` 700/800/900 · `upper` bool · `color` "ink"/"white" · `hl` "box" (keyword in an accent box) / "text" (keyword in accent colour) · `stroke` 0–12 px black outline · `shadow` "none"/"soft"/"hard" · `y` 300–1650 (top of the caption) · `lines` 1/2 (2 = first half small and white, second half big in the accent colour; groups of 1–2 words only show the small white line) · `anim` "pop"/"rise"/"type" (word by word)/"none" |
+| `look.font` | captions font (`brand.font`, if it is in this list, wins over it in captions and titles alike) — one of: Inter, Montserrat, Outfit, Nunito, Oswald, League Gothic, Archivo Black, Poppins, Roboto, Open Sans, Lato, Playfair Display, EB Garamond |
+| `look.caption` | `size` 40–140 px · `weight` 700/900 (800 renders as 900: HyperFrames ships no 800) · `upper` bool · `color` "ink"/"white" · `hl` "box" (keyword in an accent box) / "text" (keyword in accent colour) · `stroke` 0–12 px black outline · `shadow` "none"/"soft"/"hard" · `y` 300–1650 (top of the caption; the engine raises it so the caption ends above y=1330, the safe zone, and anchors it by its bottom edge: a group that wraps grows upwards) · `lines` 1/2 (2 = first half small and white, second half big in the accent colour; groups of 1–2 words only show the small white line) · `anim` "pop"/"rise"/"type" (word by word)/"none" · `activa` bool (default true: each word lights up in the accent while it is said; off with `lines` 2. If the accent is too light for the background (< 3:1) the word lights up in an accent box instead; set false to turn it off for this style) |
 | `look.video` | `contrast` 0.8–1.4 · `saturation` 0–1.6 · `brightness` 0.8–1.2 · `gradient` 0–1 (dark gradient at the bottom) · `vignette` 0–1 · `grain` 0–1 (film grain) |
 | `presenter.auto` | `every` 1–6 (a jump cut every N caption groups) · `zoom` 1.0–1.35 (punch-in; the next cut goes back to 1.0) |
 | `transitions` | `kinds` 1–4 of "zoom_blur", "flash" (warm film light leak: white, orange and pink, covering most of the frame for ~0.6 s), "whip" (fast pan with blur), "glitch", "shake", used in turn on the presenter's cuts · `intro` one of them on the first frame, or null · `every` 1–6 (only every Nth cut) |

@@ -11,7 +11,9 @@ import re
 FUENTES = ("Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins", "Roboto",
            "Open Sans", "Lato", "Playfair Display", "EB Garamond")
 TRANSICIONES = ("zoom_blur", "flash", "whip", "glitch", "shake")
-VACIO = {"font": None, "caption": None, "video": None, "auto": None, "trans": None, "hook": None, "audio": None,
+# Zona segura (HyperFrames, types/vertical.md): todo el texto por encima de 1330 px, debajo van los botones de la red.
+ZONA_SEGURA = 1330
+VACIO = {"font": None, "titular": None, "caption": None, "video": None, "auto": None, "trans": None, "hook": None, "audio": None,
          "sin_barra": False}
 
 
@@ -38,18 +40,23 @@ def leer(spec):
     spec = _dic(spec)
     look = _dic(spec.get("look"))
     E = dict(VACIO)
+    # D4 (el dueño, 18-dic): la letra de la marca, si es válida, manda en subtítulos y titulares (gancho, cierre y gráficos),
+    # como decidió estilo-replica el 14-dic; si no, la del estilo.
     marca = _dic(spec.get("brand")).get("font")
     E["font"] = marca if marca in FUENTES else _uno(look.get("font"), FUENTES, None)
+    E["titular"] = E["font"]
     # Con un aspecto copiado no hay barra de progreso (es de la plantilla de serie), salvo look.progress: true.
     E["sin_barra"] = bool(look) and look.get("progress") is not True
     if isinstance(look.get("caption"), dict):
         c = look["caption"]
         E["caption"] = {
-            "size": _num(c.get("size"), 40, 140, 86, True), "weight": _uno(c.get("weight"), (700, 800, 900), 900),
+            # 800 no viene en las letras de HyperFrames (pediría la letra a internet): sale en 900.
+            "size": _num(c.get("size"), 40, 140, 86, True), "weight": 900 if c.get("weight") == 800 else _uno(c.get("weight"), (700, 900), 900),
             "upper": _si(c.get("upper"), False), "color": _uno(c.get("color"), ("ink", "white"), "ink"),
             "hl": _uno(c.get("hl"), ("box", "text"), "box"), "stroke": _num(c.get("stroke"), 0, 12, 0, True),
             "shadow": _uno(c.get("shadow"), ("none", "soft", "hard"), "none"), "y": _num(c.get("y"), 300, 1650, 1012, True),
             "lines": _uno(c.get("lines"), (1, 2), 1), "anim": _uno(c.get("anim"), ("pop", "rise", "type", "none"), "pop")}
+        E["caption"]["y"] = min(E["caption"]["y"], ZONA_SEGURA - alto_subtitulo(E["caption"]["size"], E["caption"]["lines"]))
     if isinstance(look.get("video"), dict):
         v = look["video"]
         E["video"] = {"contrast": _num(v.get("contrast"), 0.8, 1.4, 1.0), "saturation": _num(v.get("saturation"), 0, 1.6, 1.0),
@@ -82,6 +89,30 @@ def _familia(E):
     return f"'{E['font']}', Inter, sans-serif"
 
 
+def familia_titular(E):
+    return f"'{E['titular']}', Inter, sans-serif" if E.get("titular") else "Inter, sans-serif"
+
+
+def alto_subtitulo(size, lineas=1):
+    """Alto de un renglón del subtítulo con margen (line-height 1,1 más lo que sobresalen la letra, el trazo y la caja:
+    con 1,1 hyperframes check medía 1333,8 px); con dos líneas, la pequeña (0,6 em) más la grande."""
+    return round(size * 1.2 * (1.6 if lineas == 2 else 1))
+
+
+def abajo(top, size, lineas=1):
+    """K4 (18-dic): el subtítulo se ancla por abajo donde acabaría un renglón puesto en `top`; si el grupo salta de renglón,
+    los de más crecen hacia arriba y el borde de abajo no baja de la zona segura."""
+    return f"top:auto; bottom:{1920 - top - alto_subtitulo(size, lineas)}px;"
+
+
+def activa(E, spec):
+    """Palabra activa (karaoke), por estilo: encendida salvo con el subtítulo de dos líneas, que ya pinta su línea grande en
+    el acento. `look.caption.activa: false` la apaga (diseño 18-dic §3.2)."""
+    if _dic(_dic(_dic(spec).get("look")).get("caption")).get("activa") is False:
+        return False
+    return not (E["caption"] and E["caption"]["lines"] == 2)
+
+
 # ------------------------------------------------------------------ subtítulos
 SOMBRAS = {"none": "none", "soft": "0 4px 18px rgba(0,0,0,.55)", "hard": "0 5px 0 #000, 0 0 14px rgba(0,0,0,.6)"}
 
@@ -103,7 +134,9 @@ def css_subtitulos(E, ctx):
         color = "#fff" if c["color"] == "white" else ctx.INK
         trazo = f"-webkit-text-stroke:{c['stroke']}px #000; paint-order:stroke fill;" if c["stroke"] else ""
         mayus = "text-transform:uppercase;" if c["upper"] else ""
-        out.append(f".cap {{ top:{c['y']}px; }}")
+        # Sin escenas todos los grupos llevan .full y .solo: la altura del estilo manda también ahí (antes ganaba .full).
+        out.append(f".cap.full {{ {abajo(ZONA_SEGURA - alto_subtitulo(c['size'], c['lines']), c['size'], c['lines'])} }}")
+        out.append(f".cap, .cap.solo {{ {abajo(c['y'], c['size'], c['lines'])} }}")
         out.append(f".cap .in, .cap.solo .in {{ font-size:{c['size']}px; font-weight:{c['weight']}; color:{color}; {mayus}"
                    f"{trazo} text-shadow:{SOMBRAS[c['shadow']]}; }}")
         if c["hl"] == "text":
@@ -272,9 +305,8 @@ def index(E, ctx, cortes, t_cta, words):
     H = E["hook"]
     fin = fin_del_gancho(E, words, t_cta)
     if fin is not None:
-        t0 = max(0.05, words[0][1])
         if True:
-            familia = _familia(E) if E["font"] else "Inter, sans-serif"
+            familia = familia_titular(E)
             if H["style"] == "caption":
                 # Como el subtítulo de dos líneas: las primeras palabras pequeñas y blancas, el resto grande en el acento.
                 n = min(H["words"], len(words))
@@ -288,15 +320,16 @@ def index(E, ctx, cortes, t_cta, words):
                 dentro = (f'<span class="hl1">{" ".join(todas[:k])}</span>' if k else "") + \
                          f'<span class="hl2">{" ".join(todas[k:])}</span>'
             else:
-                fondo = (f"background:{ctx.BLUE};color:#fff;border-radius:20px;padding:10px 30px;" if H["style"] == "box"
+                fondo = (f"background:{ctx.BLUE};color:{ctx.ON};border-radius:20px;padding:10px 30px;" if H["style"] == "box"
                          else f"color:#fff;text-shadow:{SOMBRAS['hard']};")
                 dentro = (f'<span style="display:inline-block;font-family:{familia};font-size:88px;font-weight:900;'
                           f'line-height:1.05;letter-spacing:-.01em;{fondo}">{palabras_del_gancho(E, words)}</span>')
             body.append(f'<div id="hook" data-layout-ignore style="position:absolute;left:60px;top:{H["y"]}px;width:960px;'
-                        f'text-align:center;z-index:22;opacity:0">{dentro}</div>')
-            js.append(f'tl.fromTo("#hook",{{scale:.4,opacity:0}},{{scale:1,opacity:1,duration:.3,ease:"back.out(2.2)"}},{t0:.3f});'
+                        f'text-align:center;z-index:22">{dentro}</div>')
+            # 18-dic (retención): entero y opaco desde el fotograma 0, con un golpe de escala y sin fundido.
+            js.append('tl.fromTo("#hook",{scale:1.12},{scale:1,duration:.25,ease:"power3.out"},0.000);'
                       f'tl.to("#hook",{{opacity:0,duration:.15}},{fin - 0.15:.3f});')
-            ctx.sfx("impact", t0)
+            ctx.sfx("impact", 0.0)
     A = E["audio"]
     if A and A["riser"] and t_cta > 1.5:
         ctx.sfx("riser", t_cta)
@@ -352,7 +385,7 @@ def audio_propio(E, ctx, add):
 def cta_texto(E, ctx, C, box, typ, dm):
     """Cierre sin caja blanca ni flecha: «Comenta» pequeño y blanco, la palabra grande en el acento y el texto del DM debajo,
     con la letra y la sombra del subtítulo copiado. Los textos los escribe la persona: van escapados."""
-    familia = _familia(E) if E["font"] else "Inter, sans-serif"
+    familia = familia_titular(E)
     peso = E["caption"]["weight"] if E["caption"] else 900
     body = (f'<div id="cta-txt" style="position:absolute;left:60px;top:700px;width:960px;text-align:center;opacity:0">'
             f'<div id="cta-l">{html.escape(str(C.get("label", "Comenta")))}</div>'

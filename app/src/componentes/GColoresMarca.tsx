@@ -1,6 +1,7 @@
 "use client";
 // «Colores de la marca» en Marca (diseño 2026-12-13 estilo-desde-enlace §7): los cuatro colores de reelkit y la letra, en
 // GET/PUT /api/marca/branding. Al editar se ponen encima de cualquier estilo; «Usar los de cada estilo» los quita.
+// Con el @usuario de la marca (diseño 2026-12-18 §2), que sale en el cierre; vacío, el del carrusel.
 // «Sacarlos del logo» (diseño 2026-12-18-colores-exactos-del-logo) abre el modo logo: cada color se elige solo entre los
 // del logo, y lo que el logo no da se queda como estaba guardado.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -8,6 +9,7 @@ import { Check, ImageIcon, Palette, Pencil, RotateCcw, Save, Sparkles, TriangleA
 import { llamar } from "@/lib/llamar";
 import { traducirError } from "@/lib/errores-ui";
 import { colorValido } from "@/lib/estilo-enlace-ui";
+import { handleValido } from "@/lib/carruseles-ui";
 import { FUENTES } from "@/lib/replica";
 import type { ClaveTexto } from "@/i18n/textos";
 import { AvisoFallo } from "./Estados";
@@ -23,6 +25,7 @@ interface Branding {
   bad: string;
   ink: string;
   letra?: string | null;
+  handle?: string | null;
 }
 const COLORES = ["accent", "good", "bad", "ink"] as const;
 /** Los del estilo de serie, para empezar a elegir. */
@@ -102,7 +105,7 @@ export function GColoresMarca() {
   /** Cambiar de marca fácil: rellena el formulario (no guarda) con los colores de Maestria. */
   function rellenar(b: Branding, aviso: ClaveTexto) {
     setLogo(null);
-    setF({ ...b, letra: b.letra ?? "" });
+    setF({ ...f, ...b, letra: b.letra ?? "" }); // el @usuario que ya hay se queda
     setFallo(null);
     setHecho(t(aviso));
   }
@@ -121,7 +124,7 @@ export function GColoresMarca() {
     if (r.datos.sin_logo) return setHecho(t("g.mar_col_sube"));
     if (!paleta.length) return setFallo(t("g.mar_col_sin"));
     const guardado = carga.carga.cargando || carga.carga.fallo ? null : carga.carga.datos.branding;
-    setF(ponerDelLogo(sugerido, { ...(guardado ?? DE_SERIE), letra: f.letra }));
+    setF(ponerDelLogo(sugerido, { ...(guardado ?? DE_SERIE), letra: f.letra, handle: f.handle }));
     setLogo({ paleta, ruta: r.datos.logo_ruta });
     setHecho(t("g.mar_col_hecho"));
   }
@@ -148,7 +151,7 @@ export function GColoresMarca() {
     if (carga.carga.cargando || carga.carga.fallo) return;
     const b = carga.carga.datos.branding;
     setTiene(!!b);
-    setF(b ? { ...b, letra: b.letra ?? "" } : DE_SERIE);
+    setF(b ? { ...b, letra: b.letra ?? "", handle: b.handle ?? "" } : DE_SERIE);
   }, [carga.carga]);
 
   async function enviar(branding: Branding | null, accion: "guardar" | "quitar") {
@@ -164,7 +167,8 @@ export function GColoresMarca() {
     window.dispatchEvent(new Event(EVENTO_MARCA_CAMBIADA));
   }
 
-  const validos = COLORES.every((c) => colorValido(f[c]));
+  const handleMal = !!f.handle?.trim() && !handleValido(f.handle);
+  const validos = COLORES.every((c) => colorValido(f[c])) && !handleMal;
   return (
     <div id="marca-colores" className="vidrio tarjeta scroll-mt-4" data-colores-marca>
       <h2 className="titulo-seccion flex items-center gap-2"><Palette aria-hidden="true" />{t("brand.titulo")}</h2>
@@ -174,7 +178,7 @@ export function GColoresMarca() {
       ) : carga.carga.fallo ? (
         <AvisoFallo tipo={carga.carga.fallo} reintentar={carga.recargar} />
       ) : (
-        <form className="mt-3 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void enviar({ ...f, letra: f.letra?.trim() || null }, "guardar"); }}>
+        <form className="mt-3 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void enviar({ ...f, letra: f.letra?.trim() || null, handle: f.handle?.trim() || null }, "guardar"); }}>
           {!tiene && <p className="sub">{t("brand.sin")}</p>}
           <div className="flex flex-wrap gap-2" data-branding-atajos>
             <button type="button" className="btn btn-borde" disabled={ocupado !== null || sacando} onClick={() => rellenar(MAESTRIA, "brand.maestria_hecho")}>
@@ -246,6 +250,11 @@ export function GColoresMarca() {
               ))}
             </select>
             <span id="brand-letra-ayuda" className="sub">{t("brand.letra_ayuda")}</span>
+          </label>
+          <label className="flex min-w-0 flex-col gap-1.5">
+            <span className={ET}>{t("brand.handle")}</span>
+            <input value={f.handle ?? ""} onChange={(e) => setF({ ...f, handle: e.target.value })} placeholder="@tumarca" autoComplete="off" spellCheck={false} maxLength={31} className="max-w-full" aria-invalid={handleMal || undefined} aria-describedby="brand-handle-ayuda" />
+            <span id="brand-handle-ayuda" className={handleMal ? "aviso-caja" : "sub"}>{t(handleMal ? "brand.handle_mal" : "brand.handle_ayuda")}</span>
           </label>
           <div className="flex flex-wrap gap-2">
             <button type="submit" className="btn btn-primario" disabled={!validos || ocupado !== null}>

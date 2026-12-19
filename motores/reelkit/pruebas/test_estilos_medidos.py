@@ -31,6 +31,10 @@ MEDIDOS = {
 }
 
 
+def y_segura(c: dict) -> int:
+    return min(c["y"], estilo.ZONA_SEGURA - estilo.alto_subtitulo(c["size"], c["lines"]))
+
+
 def leer(slug: str) -> dict:
     return json.loads((ESTILOS / slug / "spec.json").read_text(encoding="utf-8"))
 
@@ -56,7 +60,8 @@ def test_el_motor_lee_lo_medido_sin_acotar(slug):
     assert spec["look"]["font"] == letra and spec["brand"]["accent"] == acento
     E = estilo.leer(spec)
     assert E["font"] == letra
-    assert E["caption"] == spec["look"]["caption"]
+    # Única excepción (diseño 2026-12-18 §3.2): el motor sube el subtítulo a la zona segura (nada por debajo de 1330).
+    assert E["caption"] == {**spec["look"]["caption"], "y": y_segura(spec["look"]["caption"])}
     assert E["auto"] == spec["presenter"]["auto"]
     assert E["trans"] == {"intro": None, **spec["transitions"]}
     assert E["hook"] == spec["hook"]
@@ -87,7 +92,7 @@ def test_se_construye_con_su_aspecto(slug, tmp_path):
     caps = (tmp_path / "compositions" / "captions.html").read_text(encoding="utf-8")
     c = spec["look"]["caption"]
     assert f"font-family:'{spec['look']['font']}'" in caps
-    assert f"top:{c['y']}px" in caps and f"font-size:{c['size']}px" in caps
+    assert f"top:auto; bottom:{1920 - y_segura(c) - estilo.alto_subtitulo(c['size'], c['lines'])}px" in caps and f"font-size:{c['size']}px" in caps
     assert spec["brand"]["accent"] in caps
     assert 'id="hook"' in index
     todo = index + "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "compositions").glob("*.html"))

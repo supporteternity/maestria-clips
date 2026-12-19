@@ -13,7 +13,7 @@ export type ResultadoSpec = { ok: true; spec: Record<string, unknown> } | { ok: 
 export const ARCHIVOS_DE_PREP = { footage: "assets/talk_tight.mp4", segments: "segments.json", transcript: "transcript.json" } as const;
 
 // look, transitions y hook: vocabulario de réplica (diseño 2026-12-14 estilo-replica, lib/replica.ts).
-const ARRIBA = new Set(["_nota", "brand", "captions", "teaser", "presenter", "scenes", "cta", "audio", "look", "transitions", "hook", "graficos", "graficos_clip", "broll", "broll_clip", ...Object.keys(ARCHIVOS_DE_PREP)]);
+const ARRIBA = new Set(["_nota", "brand", "captions", "teaser", "presenter", "scenes", "cta", "audio", "look", "transitions", "hook", "graficos", "graficos_clip", "broll", "broll_clip", "loop", ...Object.keys(ARCHIVOS_DE_PREP)]);
 const LISTAS_CAPTIONS = ["highlight", "green", "join_next", "no_break_after", "break_before"];
 const CAPTIONS = new Set(["max_words", "fix", "replace", "fix_after", ...LISTAS_CAPTIONS]);
 const TIEMPOS_CTA = ["t", "box_at", "type_at", "punch_at", "dm_at"];
@@ -32,6 +32,7 @@ export function validarSpecCopiado(spec: unknown): ResultadoSpec {
 
   for (const k of Object.keys(spec)) if (!ARRIBA.has(k)) e.push(`La clave «${k}» no existe en reelkit (spec.md). Si el Reel lo hace, va a no_copiado.`);
   if (spec.music !== undefined) e.push("«music» no se admite: no hay archivo de música. Va a no_copiado.");
+  if (spec.loop !== undefined && typeof spec.loop !== "boolean") e.push("«loop» tiene que ser true o false (cierre en bucle).");
 
   // brand
   if (!objeto(spec.brand)) e.push("Falta «brand» con accent, good, bad e ink (#rrggbb).");

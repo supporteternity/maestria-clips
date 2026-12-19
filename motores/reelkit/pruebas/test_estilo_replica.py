@@ -19,7 +19,11 @@ KIT = MOTORES / "reelkit" / "kit"
 sys.path.insert(0, str(KIT / "engine"))
 import estilo  # noqa: E402
 
-HUELLAS = {"plantilla": "b590c7c5f7c3bfe7ef12013883e5ce6ddd4ee25d", "solo": "be5868a4cd2550522e3df2a04dce175653ba7173"}
+# Rehechas el 18-dic (diseño 2026-12-18-marca-y-versiones-entre-estilos §3.2): la plantilla cambia solo por la zona
+# segura de .cap.full, la palabra activa y el peso 800 → 900 del cierre (comprobado con un diff contra f94a11d2).
+# Rehechas otra vez el 18-dic (revisión K3/K4): solo cambian .cap.full y .cap.cta, ahora anclados por abajo al mismo
+# borde (1330 y 1285), y el color:#fff explícito sobre el verde (ON_G); diff comprobado contra 1759002b.
+HUELLAS = {"plantilla": "2f2e6303114eaef7608623b7c103c9cc7ad9bcbc", "solo": "126da6558f90557b21352aacaee84537a2cd47b0"}
 
 
 def construir(tmp_path, cambios=None, solo=True, palabras=None, con_sfx=False):
@@ -48,7 +52,7 @@ def construir(tmp_path, cambios=None, solo=True, palabras=None, con_sfx=False):
 
 @pytest.mark.parametrize("caso", ["plantilla", "solo"])
 def test_sin_claves_nuevas_sale_igual_que_antes(tmp_path, caso):
-    construir(tmp_path, solo=caso == "solo")
+    construir(tmp_path, {"loop": False}, solo=caso == "solo")  # con loop:false, todo como antes
     todo = (tmp_path / "index.html").read_bytes() + b"".join(
         p.read_bytes() for p in sorted((tmp_path / "compositions").glob("*.html")))
     assert hashlib.sha1(todo).hexdigest() == HUELLAS[caso]
@@ -80,9 +84,10 @@ def test_leer_acota_numeros_y_cierra_listas():
     assert E["audio"] == {"whoosh": True, "pop": True, "riser": False, "impact": True}
 
 
-def test_la_letra_de_la_marca_manda():
+def test_la_letra_de_la_marca_manda_en_subtitulos_y_titulares():
+    # D4 (el dueño, 18-dic): como en estilo-replica (14-dic), la letra de la marca va también al subtítulo.
     E = estilo.leer({"brand": {"font": "Poppins"}, "look": {"font": "Oswald"}})
-    assert E["font"] == "Poppins"
+    assert E["titular"] == "Poppins" and E["font"] == "Poppins"
     assert estilo.leer({"brand": {"font": "x"}, "look": {"font": "Oswald"}})["font"] == "Oswald"
 
 
@@ -96,8 +101,10 @@ def test_subtitulo_con_su_aspecto(tmp_path):
     _, caps = construir(tmp_path, {"look": LOOK, "brand": {"accent": "#F2E21B", "good": "#22C55E", "bad": "#EF4444",
                                                            "ink": "#FFFFFF"}})
     assert "font-family:'Montserrat'" in caps
-    assert "font-size:72px" in caps and "font-weight:800" in caps and "text-transform:uppercase" in caps
-    assert "-webkit-text-stroke:6px #000" in caps and "top:900px" in caps
+    # 800 sale en 900 (diseño 2026-12-18 §3.2: HyperFrames no trae el 800 y el render no abre red).
+    assert "font-size:72px" in caps and "font-weight:900" in caps and "text-transform:uppercase" in caps
+    assert "-webkit-text-stroke:6px #000" in caps
+    assert f"bottom:{1920 - 900 - estilo.alto_subtitulo(72, 2)}px" in caps  # y=900, anclado por abajo (K4)
     assert ".cap .hl, .cap.solo .hl { background:none; color:#F2E21B;" in caps
     assert caps.count('class="l1"') > 5 and caps.count('class="l2"') > 5
     assert "y:40" in caps  # entrada «rise»
