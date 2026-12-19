@@ -12,8 +12,8 @@ import { ErrorApiLocal } from "./api";
 import { carpetaDatos } from "./base";
 import { ahoraIso } from "./fechas";
 import { leerBruto, leerClip, medirDuracion, rutaEnDatos, urlHttpValida } from "./brutos";
-import { MUESTRA_MAXIMA_S, NOMBRE_MAXIMO, type EstiloPublico } from "./estilos";
-import { ejecutarMotor, raizProyecto } from "./motores";
+import { MUESTRA_MAXIMA_S, NOMBRE_MAXIMO, encolarValidacion, type EstiloPublico } from "./estilos";
+import { carpetaTrabajo, ejecutarMotor, raizProyecto } from "./motores";
 import { pedirJsonAClaude } from "./ia";
 import { validarSpecCopiado } from "./spec-reelkit";
 import { EJEMPLO_REPLICA, esErrorDeReplica, sanearReplica } from "./replica";
@@ -21,6 +21,7 @@ import { leerSecreto, simulando } from "./conexiones";
 import { conIntegracion } from "./integraciones";
 import { mesDe } from "./competencia";
 import { nuevoId } from "./ulid";
+import { contarLlamada } from "./ganchos-aprenden";
 import { CARPETA_POR_DEFECTO, normalizarCarpeta } from "./estilos-carpetas";
 import { crearClienteScrapeCreators } from "@/integraciones/scrapecreators/cliente";
 
@@ -71,6 +72,14 @@ export function exigirNombreLibre(db: Database.Database, marca_id: string, nombr
   if (nombres.some((n) => n.nombre.toLocaleLowerCase("es") === clave)) {
     throw new ErrorApiLocal("nombre_repetido", `Ya tienes un estilo llamado «${nombre}». Elige otro nombre.`, 409, { mensaje_en: `You already have a style called "${nombre}". Choose another name.` });
   }
+}
+
+/** El nombre si está libre; si no, «nombre 2», «nombre 3»… (regla 26: sin distinguir mayúsculas, sin los borrados). */
+export function nombreLibre(db: Database.Database, marca_id: string, base: string): string {
+  const usados = new Set((db.prepare("SELECT nombre FROM estilo WHERE marca_id = ? AND eliminado_en IS NULL").all(marca_id) as { nombre: string }[]).map((n) => n.nombre.toLocaleLowerCase("es")));
+  let nombre = base;
+  for (let i = 2; usados.has(nombre.toLocaleLowerCase("es")); i++) nombre = `${base} ${i}`;
+  return nombre;
 }
 
 export function quePasaraEnlace(url: string): { que_pasara: string; que_pasara_en: string } {
@@ -282,10 +291,10 @@ export function promptEnlace(d: DatosReel): string {
     "   - El objetivo es REPLICAR la edición lo más fiel posible con «Replicating a copied style» de spec.md: mira bien los fotogramas.",
     "   - brand: accent, good, bad, ink (#rrggbb) con los colores que se ven en el Reel (la marca de cada persona los cambia al editar).",
     "   - captions: max_words (1–6) = cuántas palabras salen a la vez; highlight y green solo con palabras genéricas; sin force_times.",
-    "   - look: font (la de la lista más parecida a la del Reel), caption (tamaño, grosor, mayúsculas, color, cómo se marcan las palabras clave, contorno, sombra, altura y, si el subtítulo va en dos líneas de distinto tamaño, lines 2; anim según cómo entran las palabras) y video (contraste, saturación, degradado, viñeta, grano).",
-    "   - presenter: solo auto { every, zoom } con el ritmo de los cortes y zooms del Reel. Sin cuts ni face (son de otro vídeo).",
-    "   - transitions: las que se ven entre planos (zoom_blur = desenfoque con zoom, flash = fogonazo de luz, whip = barrido, glitch, shake), intro si el Reel empieza con una, y every.",
-    '   - hook: si el Reel abre con un título grande con sus primeras palabras, words, dur, style e y (style "caption" si el título tiene el mismo aspecto que el subtítulo de dos líneas). Si no, no pongas la clave hook.',
+    "   - look: font (la de la lista más parecida a la del Reel), caption (tamaño, grosor, mayúsculas, color, cómo se marcan las palabras clave, contorno, sombra, altura y, si el subtítulo va en dos líneas de distinto tamaño, lines 2; anim según cómo entran las palabras: pop, rise, type, none, barrido = cada palabra se descubre con un barrido de izquierda a derecha, golpe = cada palabra entra de golpe desde un lado distinto) y video (contraste, saturación, degradado, viñeta, grano).",
+    "   - presenter: solo auto { every, zoom } con el ritmo de los cortes y zooms del Reel y, si la cámara se mueve hasta el zoom en vez de saltar, camara: punch_in (movimiento rápido) o paneo (lento) en presenter.camara. Sin cuts ni face (son de otro vídeo).",
+    "   - transitions: las que se ven entre planos (zoom_blur = desenfoque con zoom, flash = fogonazo de luz, whip = barrido, glitch, shake, wipe = franja de color que barre el corte, whip_pan = paneo rápido muy desenfocado, zoom_through = zoom que atraviesa el plano), intro si el Reel empieza con una, y every.",
+    '   - hook: si el Reel abre con un título grande con sus primeras palabras, words, dur, style e y (style "caption" si el título tiene el mismo aspecto que el subtítulo de dos líneas; anim "desenfoque" si el título se va hacia arriba desenfocándose). Si no, no pongas la clave hook.',
     "   - look.progress: false salvo que el Reel tenga una barra de progreso arriba.",
     "   - graficos: si el Reel pone gráficos animados sobre la persona, { cada_s (cada cuántos segundos sale uno, 4–15), tipos } con los tipos más parecidos: nota (tarjeta con la frase clave), dato (número que cuenta), lista (puntos con check a pantalla completa), golpe (una palabra a pantalla completa), icono (icono o emoji que salta), versus (✗ una cosa / ✓ otra), objeto3d (objeto 3D que salta: carpeta, monedas, trofeo, cohete, bombilla, check, cruz, regalo, corazón, rayo, reloj, maletín, estrella, flecha, candado, megáfono, diana o casa; úsalo si el Reel tiene iconos u objetos en 3D). Sus textos NO van en el spec: al editar cada clip se escriben con lo que dice esa persona.",
     '   - broll: si el Reel corta a planos de recurso (sitios, objetos, acciones) mientras la persona habla, { cada_s (cada cuántos segundos, 3–20), fuentes: ["stock", "bruto", "captura"] } (captura = la página oficial de lo que se nombra, si el clip la tiene). Los planos concretos NO van en el spec: al editar cada clip se eligen con lo que dice esa persona.',
@@ -312,6 +321,10 @@ export interface EntradaEnlace {
   /** V2-FR-060: carpeta del menú elegida en la vista previa; sin ella, Viral. */
   carpeta_menu?: string;
   dominio?: { estilo_id: string };
+  /** Diseño 2026-12-18 competencia §7.4: «Clonar edición» de un reel de Competencia (TikTok o Instagram). */
+  video_competencia_id?: string;
+  /** Lo pone la ruta de clonar; la marca se aplica al validar y al editar, nunca dentro de spec.json. */
+  adaptar_marca?: boolean;
 }
 
 interface Contexto {
@@ -325,6 +338,11 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
   const relativa = `estilos/${e.estilo_id}`;
   const dir = path.join(carpetaDatos(), relativa);
   const referencia = path.join(dir, "referencia");
+  // Clonar desde Competencia: la red sale del reel guardado (de esta marca y vivo), antes de gastar nada.
+  const competencia = e.video_competencia_id
+    ? (db.prepare("SELECT c.red FROM video_competencia v JOIN cuenta_competencia c ON c.id = v.cuenta_competencia_id WHERE v.id = ? AND v.marca_id = ? AND v.eliminado_en IS NULL").get(e.video_competencia_id, ids.marca_id) as { red: string } | undefined)
+    : null;
+  if (competencia === undefined) throw new ErrorApiLocal("no_encontrado", "Ese vídeo de la competencia ya no existe.", 404, { mensaje_en: "That competitor video no longer exists." });
   try {
     fs.mkdirSync(referencia, { recursive: true });
 
@@ -342,7 +360,7 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
         );
       },
     });
-    const post = await conIntegracion(db, ids, "estilos.enlace", () => cliente.post({ url: e.url }));
+    const post = await conIntegracion<{ videoUrl: string | null }>(db, ids, "estilos.enlace", () => (competencia?.red === "tiktok" ? cliente.videoDeTikTok({ url: e.url }) : cliente.post({ url: e.url })));
     if (!post.videoUrl) throw new ErrorApiLocal("reel_sin_video", "Ese enlace no es un vídeo (puede ser una foto o un carrusel). Pega el enlace de un Reel.", 409, { mensaje_en: "That link is not a video (it may be a photo or a carousel). Paste the link of a Reel." });
 
     // 2. Bajar el vídeo (motor descargar, dentro de este trabajo).
@@ -391,7 +409,11 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     // 5. Claude mira los fotogramas (Read solo en referencia/) y devuelve spec + análisis. 6. Un reintento si no vale.
     ctx.avisar(0.6, "analizando con Claude");
     const prompt = promptEnlace({ url: e.url, duracion, cambios, silencios: huecos, golpes, palabras, fotogramas, carpetaFotogramas });
-    const pedir = (p: string) => pedirJsonAClaude(db, ids, "estilos.enlace", p, { herramientas: ["Read"], carpetas: [referencia], timeoutMs: TIEMPO_CLAUDE_MS });
+    const pedir = (p: string) => {
+      // Diseño §7.4: el clon de Competencia cuenta en el tope diario de Claude; «Estilo desde un enlace» sigue como hoy.
+      if (competencia) contarLlamada(db, ids, `estilo_enlace ${e.estilo_id}`, "claude_competencia");
+      return pedirJsonAClaude(db, ids, "estilos.enlace", p, { herramientas: ["Read"], carpetas: [referencia], timeoutMs: TIEMPO_CLAUDE_MS });
+    };
     const comprobar = (j: Record<string, unknown>) => {
       const s = validarSpecCopiado(j.spec);
       const a = validarAnalisis(j.analisis);
@@ -424,15 +446,51 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     ctx.avisar(0.9, "comprobando el estilo");
     fs.writeFileSync(path.join(dir, "spec.json"), JSON.stringify(r.spec, null, 2));
     fs.writeFileSync(path.join(dir, "analisis.json"), JSON.stringify({ version: 1, url: e.url, creado_en: ahoraIso(), duracion_s: +duracion.toFixed(2), ...r.analisis }, null, 2));
-    exigirNombreLibre(db, ids.marca_id, e.nombre);
+    // Desde Competencia, un nombre ocupado no tira el crédito gastado: se pone el siguiente libre.
+    let nombre = e.nombre;
+    if (competencia) nombre = nombreLibre(db, ids.marca_id, e.nombre);
+    else exigirNombreLibre(db, ids.marca_id, e.nombre);
     const ahora = ahoraIso();
-    db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en, carpeta_menu) VALUES (?, ?, ?, ?, ?, 'reelkit', 'borrador', ?, ?, ?)").run(
-      e.estilo_id, ids.marca_id, ids.persona_id, e.nombre, relativa, ahora, ahora, normalizarCarpeta(e.carpeta_menu) ?? CARPETA_POR_DEFECTO,
+    db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en, carpeta_menu, video_competencia_id) VALUES (?, ?, ?, ?, ?, 'reelkit', 'borrador', ?, ?, ?, ?)").run(
+      e.estilo_id, ids.marca_id, ids.persona_id, nombre, relativa, ahora, ahora, normalizarCarpeta(e.carpeta_menu) ?? CARPETA_POR_DEFECTO, e.video_competencia_id ?? null,
     );
-    return { datos: { estilo_id: e.estilo_id, nombre: e.nombre } };
+    if (competencia) await muestraAutomatica(db, ids, e.estilo_id);
+    return { datos: { estilo_id: e.estilo_id, nombre } };
   } catch (err) {
     if (!db.prepare("SELECT 1 FROM estilo WHERE id = ?").get(e.estilo_id)) fs.rmSync(dir, { recursive: true, force: true });
     throw err;
+  } finally {
+    // Derechos (diseño §9): el reel ajeno no se queda; sí los fotogramas, la transcripción y analisis.json.
+    // Las carpetas de los motores también: transcribir/entrada tiene un enlace duro (o copia) del reel y descargar/ la bajada.
+    if (competencia) {
+      for (const a of ["reel.mp4", "audio.wav"]) fs.rmSync(path.join(referencia, a), { force: true });
+      for (const m of ["descargar", "transcribir"]) fs.rmSync(path.join(carpetaTrabajo(ctx.trabajo_id), m), { recursive: true, force: true });
+    }
+  }
+}
+
+/**
+ * Diseño §7.4: muestra con el clip o bruto transcrito más reciente de la marca, solo de brutos propios (`archivo` o
+ * `grabacion`; para un clip, el de su bruto): un bruto `url`/`youtube` puede ser de otro creador. Nunca un clip ya
+ * editado (salida de una edición): saldría con doble subtítulo y su reloj no cuadra con la transcripción del bruto. Sin ninguno, o si la
+ * muestra falla, el estilo se queda en borrador (el crédito ya se gastó y el estilo vale).
+ */
+async function muestraAutomatica(db: Database.Database, ids: { marca_id: string; persona_id: string }, estilo_id: string): Promise<void> {
+  const propio = "b.origen IN ('archivo','grabacion') AND b.transcripcion_ruta IS NOT NULL AND b.eliminado_en IS NULL";
+  const elegido = db
+    .prepare(
+      `SELECT 'clip' tipo, c.id, c.creado_en FROM clip c JOIN bruto b ON b.id = c.bruto_id WHERE c.marca_id = ? AND c.eliminado_en IS NULL AND c.ruta IS NOT NULL AND ${propio}
+         AND NOT EXISTS (SELECT 1 FROM edicion e WHERE e.clip_id = c.id)
+       UNION ALL SELECT 'bruto', b.id, b.creado_en FROM bruto b WHERE b.marca_id = ? AND b.ruta IS NOT NULL AND ${propio}
+       ORDER BY creado_en DESC LIMIT 1`,
+    )
+    .get(ids.marca_id, ids.marca_id) as { tipo: "clip" | "bruto"; id: string } | undefined;
+  if (!elegido) return;
+  try {
+    await ponerMuestra(db, ids.marca_id, estilo_id, { [`${elegido.tipo}_id`]: elegido.id });
+    encolarValidacion(db, ids, estilo_id);
+  } catch {
+    // shortcut: sin aviso en el resultado; la persona elige otra muestra en Estilos como con «Estilo desde un enlace».
   }
 }
 

@@ -7,7 +7,7 @@
 // P8 (regla 29): «Borrar» con confirmación en la propia tarjeta (DELETE /api/estilos/:id) y, en los estilos en borrador,
 // «Transcribir la muestra» (POST /api/estilos/:id/transcribir) con SeguirTrabajo. GET /api/estilos no dice si falta la
 // transcripción: el botón sale en todo borrador y el 409 estilo_completo se explica con un texto claro.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { llamar } from "@/lib/llamar";
 import type { TrabajoVisto } from "@/lib/seguir-trabajo";
 import { errorDeResultado } from "@/lib/pantallas-b";
@@ -62,6 +62,20 @@ export function EEstilos() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+  // T10: /estilos?estilo=<id> (Competencia → «Usarlo en mis vídeos») abre la ficha de ese estilo, una vez leída la lista.
+  // Un id que no está en la lista (desconocido o de otra marca) deja la lista normal.
+  const [estiloUrl, setEstiloUrl] = useState<string | null>(null);
+  const estiloUrlVisto = useRef(false);
+  useEffect(() => {
+    if (estiloUrlVisto.current || !lista) return;
+    estiloUrlVisto.current = true;
+    const id = new URLSearchParams(window.location.search).get("estilo");
+    if (id && lista.some((e) => e.id === id)) setEstiloUrl(id);
+  }, [lista]);
+  const alAbrirFicha = useCallback((el: HTMLLIElement | null) => {
+    el?.scrollIntoView({ block: "center" });
+    el?.focus({ preventScroll: true });
+  }, []);
   // C5: null hasta que /api/estilos/carpetas conteste; un fallo cuenta como local.
   const [central, setCentral] = useState<boolean | null>(null);
   const [abierto, setAbierto] = useState(false);
@@ -182,7 +196,13 @@ export function EEstilos() {
                   const ocupado = !!p.enviando || (!!p.trabajo && !p.fin) || transcribiendo || !!a.borrando;
                   const linea = lineaValidacion(e.estado, e.validado_en, idioma);
                   return (
-                    <li key={e.id} className="vidrio tarjeta flex flex-col gap-2 !p-3.5">
+                    <li
+                      key={e.id}
+                      ref={estiloUrl === e.id ? alAbrirFicha : undefined}
+                      tabIndex={estiloUrl === e.id ? -1 : undefined}
+                      aria-current={estiloUrl === e.id ? "true" : undefined}
+                      className={`vidrio tarjeta flex flex-col gap-2 !p-3.5 ${estiloUrl === e.id ? "ring-2 ring-[var(--primario)]" : ""}`}
+                    >
                       {/* Ficha del estilo (16:10, como la .vid .foto de la maqueta) dibujada con lo que lleva (regla 50). */}
                       <EFichaEstilo apariencia={e.apariencia} />
                       <b className="[overflow-wrap:anywhere]">{e.nombre}</b>

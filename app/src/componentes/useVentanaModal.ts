@@ -4,14 +4,17 @@
 // El foco inicial lo sigue poniendo cada ventana (✕, el primer campo…).
 import { useEffect, useRef } from "react";
 
-const ENFOCABLES = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const ENFOCABLES = 'a[href], summary, button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** `activa`: para ventanas que viven montadas y se abren y cierran (OnboardingV2); por defecto, abierta al montarse. */
-export function useVentanaModal<T extends HTMLElement>(alCerrar?: () => void, activa = true) {
+/** `activa`: para ventanas que viven montadas y se abren y cierran (OnboardingV2); por defecto, abierta al montarse.
+ *  `volverA`: a dónde va el foco al cerrar si «donde estaba» ya no existe (una caja que enfoca su título al montarse). */
+export function useVentanaModal<T extends HTMLElement>(alCerrar?: () => void, activa = true, volverA?: () => HTMLElement | null | undefined) {
   const ref = useRef<T>(null);
   const cerrar = useRef(alCerrar);
+  const volver = useRef(volverA);
   useEffect(() => {
     cerrar.current = alCerrar;
+    volver.current = volverA;
   });
   useEffect(() => {
     if (!activa) return;
@@ -43,6 +46,7 @@ export function useVentanaModal<T extends HTMLElement>(alCerrar?: () => void, ac
     return () => {
       document.removeEventListener("keydown", tecla);
       if (antes?.isConnected) antes.focus();
+      else volver.current?.()?.focus();
     };
   }, [activa]);
   return ref;

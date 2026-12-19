@@ -1,4 +1,4 @@
-// GET/POST /api/competencia: cuentas de la competencia (Instagram).
+// GET/POST /api/competencia: cuentas de la competencia (Instagram o TikTok; `usuario` admite un enlace de perfil).
 import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, conSesion, leerJson } from "@/lib/api";
 import { listarCompetencia, crearCompetencia } from "@/lib/competencia";

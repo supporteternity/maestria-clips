@@ -1,11 +1,12 @@
 "use client";
 // Pantalla Vídeos y clips: brutos (subir, transcribir, recortar), clips con puntuación y, de la competencia, extraer estructura y escribir guion.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Camera, ChevronDown, ChevronUp, Clapperboard, File, FileAudio, FileText, FileVideo, Folder, Layers, Link2, PenLine, Radar, Scissors, Upload, X } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { seguirTrabajo, type TrabajoVisto } from "@/lib/seguir-trabajo";
-import { cuerpoSubirBruto, cuerpoRecortar, resumenSubida, claveMotivoSaltado, type TipoSubida, type Saltado, minutosSegundos, errorDeResultado, brutoDeVideo, reelTranscrito, tituloBruto, conAyudaDescarga, transcribirVideoCompetencia, pideAceptarGrande, conAceptarGrande, gbDeMensaje, lugarDelFallo, type AccionCompetencia, conGuion, escucharSubirBruto, type GuionDeSubida } from "@/lib/pantallas-b";
+import { avisosIdioma } from "@/lib/publicar-ui";
+import { cuerpoSubirBruto, cuerpoRecortar, resumenSubida, claveMotivoSaltado, type TipoSubida, type Saltado, minutosSegundos, errorDeResultado, brutoDeVideo, reelTranscrito, tituloBruto, conAyudaDescarga, transcribirVideoCompetencia, type VistaTexto, pideAceptarGrande, conAceptarGrande, gbDeMensaje, lugarDelFallo, type AccionCompetencia, conGuion, escucharSubirBruto, type GuionDeSubida } from "@/lib/pantallas-b";
 import { Pantalla } from "./Pantalla";
 import { AvisoFallo } from "./Estados";
 import { SeguirTrabajo } from "./SeguirTrabajo";
@@ -15,6 +16,7 @@ import { PBiblioteca, EsqueletoFilas, PasosEstructura, TextoGuion, irASubirBruto
 import { BotonReintentar, useFalloRed } from "./Conexion";
 import { useCarga } from "./useCarga";
 import { useIdioma } from "./Idioma";
+import { CConfirmarGasto } from "./CConfirmarGasto";
 
 /** F3 · Fila de una lista dentro de una tarjeta (separadas por una línea, como las filas de tabla de la maqueta). */
 const FILA = "border-t border-[var(--borde)] py-3.5 first:border-t-0 first:pt-0 last:pb-0";
@@ -109,14 +111,27 @@ function FilaCompetencia({ v, bruto, alTranscribir }: { v: VideoComp; bruto: { i
   const [fallo, setFallo] = useState<{ que: AccionCompetencia; texto: string } | null>(null);
   const falloRed = useFalloRed();
   const [reintento, setReintento] = useState<AccionCompetencia | null>(null);
-  const [paso, setPaso] = useState<"descarga" | "transcripcion">("descarga");
+  /** T16: la vista previa que espera el sí (CConfirmarGasto) y quién espera la respuesta. */
+  const [gasto, setGasto] = useState<VistaTexto | null>(null);
+  const responderGasto = useRef<((si: { confirmarTope: boolean } | null) => void) | null>(null);
+  const [soloPie, setSoloPie] = useState(false);
+  /** ui-3: tras «Sí» el botón queda desactivado; el foco va al estado de la fila. */
+  const botonTranscribir = useRef<HTMLButtonElement>(null);
+  const estadoFila = useRef<HTMLParagraphElement>(null);
+  const trasSi = useRef(false);
   const [estructura, setEstructura] = useState<Estructura | null>(null);
   const [tema, setTema] = useState("");
   const [guion, setGuion] = useState<GuionVisto | null>(null);
   const [teleprompter, setTeleprompter] = useState(false);
   const transcrito = reelTranscrito(v, bruto);
+  const transcribiendo = ocupado === "transcribir" && !gasto;
   /** FR-016: «Subir el bruto» lleva el guion que se está viendo. */
   const subirBruto = () => guion && irASubirBruto({ id: guion.id, tema: guion.tema ?? tema.trim() });
+  // Va después de la limpieza de la caja (que devuelve el foco a quien la abrió) y la corrige si ese ya no sirve.
+  useEffect(() => {
+    if (transcribiendo && trasSi.current) estadoFila.current?.focus();
+    trasSi.current = false;
+  }, [transcribiendo]);
   useEffect(() => { if (estructura || guion) window.dispatchEvent(new Event("mclips:biblioteca")); }, [estructura, guion]); // N10: la Biblioteca se vuelve a leer
 
   async function extraer() {
@@ -129,26 +144,32 @@ function FilaCompetencia({ v, bruto, alTranscribir }: { v: VideoComp; bruto: { i
     setEstructura(r.datos.estructura);
     setGuion(null);
   }
-  /** FR-013: baja el reel por su enlace (si hace falta) y lo transcribe; el gancho de pipeline.ts copia la transcripción al vídeo. */
+  /** T16 (diseño 2026-12-18 §7.5): pide su texto a ScrapeCreators (1 crédito con confirmación), sin bajar el reel. */
   async function transcribir() {
     setFallo(null);
     setReintento(null);
+    setSoloPie(false);
     setOcupado("transcribir");
-    let ultimoPaso: "descarga" | "transcripcion" | null = null;
-    const r = await transcribirVideoCompetencia(v.url, bruto?.id ?? null, {
+    const r = await transcribirVideoCompetencia(v.id, {
       llamar,
-      seguir: (id) => seguirTrabajo(id, { leer: (i) => llamar<TrabajoVisto>(`/api/trabajos/${encodeURIComponent(i)}`) }),
-      alPaso: (p) => { ultimoPaso = p; setPaso(p); },
-      idioma,
+      confirmar: (vista) => new Promise((resolver) => { responderGasto.current = resolver; setGasto(vista); }),
     });
     setOcupado(null);
-    alTranscribir();
-    if (!r.ok) return fallar(r.error, "transcribir", ultimoPaso === "descarga");
+    if ("cancelado" in r) return;
+    if (!r.ok) return fallar(r.error, "transcribir");
+    if (r.de === "pie") setSoloPie(true);
+    else alTranscribir();
   }
-  /** Regla 22: sin red, el fallo ofrece Reintentar (una vez, al pulsarlo). N4: si falló la descarga, dice que se puede subir a mano. */
-  function fallar(e: { codigo: string; mensaje: string }, que: AccionCompetencia, enDescarga = false) {
+  function responder(si: { confirmarTope: boolean } | null) {
+    trasSi.current = !!si;
+    setGasto(null);
+    responderGasto.current?.(si);
+    responderGasto.current = null;
+  }
+  /** Regla 22: sin red, el fallo ofrece Reintentar (una vez, al pulsarlo). */
+  function fallar(e: { codigo: string; mensaje: string }, que: AccionCompetencia) {
     const f = falloRed(e, textoError(e) || t("cont5.transcribir_fallo"));
-    setFallo({ que, texto: enDescarga && !f.sinRed ? conAyudaDescarga(f.texto, t("n4.descarga_ayuda")) : f.texto });
+    setFallo({ que, texto: f.texto });
     setReintento(f.sinRed ? que : null);
   }
   async function escribir(ev?: React.FormEvent) {
@@ -178,14 +199,36 @@ function FilaCompetencia({ v, bruto, alTranscribir }: { v: VideoComp; bruto: { i
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <span className={`chip ${transcrito ? "ok" : "aviso"}`}>{transcrito ? t("b.vid.transcrito") : t("b.vid.sin_transcribir")}</span>
-        <button className="btn btn-borde btn-peq" disabled={ocupado !== null} onClick={() => void transcribir()}>
-          <FileAudio className="i14" />
-          {ocupado === "transcribir" ? t(paso === "descarga" ? "cont5.descargando" : "cont5.transcribiendo") : transcrito ? t("cont5.retranscribir") : t("b.vid.transcribir")}
-        </button>
+        {!transcrito && (
+          <button ref={botonTranscribir} className="btn btn-borde btn-peq" disabled={ocupado !== null} onClick={() => void transcribir()}>
+            <FileAudio className="i14" />
+            {transcribiendo ? t("cont5.transcribiendo") : t("b.vid.transcribir")}
+          </button>
+        )}
         <button className="btn btn-borde btn-peq" disabled={ocupado !== null || !transcrito} aria-describedby={transcrito ? undefined : `ayuda-ext-${v.id}`} onClick={() => void extraer()}><Layers className="i14" />{ocupado === "estructura" ? t("b.vid.extrayendo") : t("b.vid.extraer")}</button>
       </div>
-      {!transcrito && ocupado !== "transcribir" && <p id={`ayuda-ext-${v.id}`} className="sub mt-1">{t("b.vid.extraer_ayuda")}</p>}
-      {ocupado === "transcribir" && <p role="status" className="sub mt-1">{t("cont5.transcribir_espera")}</p>}
+      {!transcrito && ocupado !== "transcribir" && !soloPie && <p id={`ayuda-ext-${v.id}`} className="sub mt-1">{t("b.vid.extraer_ayuda")}</p>}
+      {gasto && (
+        <div className="mt-2">
+          <CConfirmarGasto
+            titulo={t("b.comp2.v_titulo")}
+            coste={gasto.coste_creditos}
+            queHara={idioma === "en" ? gasto.que_pasara_en ?? gasto.que_pasara : gasto.que_pasara}
+            avisos={avisosIdioma(gasto.avisos, gasto.avisos_en, idioma)}
+            requiereExtra={gasto.requiere_confirmacion_extra}
+            etiquetaConfirmar={t("b.comp2.v_si")}
+            alConfirmar={(confirmarTope) => responder({ confirmarTope })}
+            alCancelar={() => responder(null)}
+            volverA={() => (botonTranscribir.current && !botonTranscribir.current.disabled ? botonTranscribir.current : estadoFila.current)}
+          />
+        </div>
+      )}
+      {transcribiendo && <p ref={estadoFila} tabIndex={-1} role="status" className="sub mt-1">{t("b.comp2.v_espera")}</p>}
+      {soloPie && (
+        <p role="status" className="aviso-caja mt-2">
+          {t("b.comp2.v_pie")} <Link className="font-semibold underline underline-offset-2" href="/competencia">{t("b.comp2.v_ir_competencia")}</Link>
+        </p>
+      )}
       {fallo && lugarDelFallo(fallo.que) === "acciones" && cajaFallo}
       {estructura && (
         <div className="mt-3 rounded-2xl border border-[var(--borde)] bg-[var(--panel-2)] p-4">

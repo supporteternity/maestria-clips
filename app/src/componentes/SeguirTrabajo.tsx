@@ -47,6 +47,11 @@ const PASOS_EN: Record<string, string> = {
   // Fijados estilo YouTube (motor fijado_youtube).
   "preparando el fotograma": "preparing the frame",
   dibujando: "drawing",
+  // Competencia (diseño 2026-12-18 §1.4 y §1.7).
+  "ordenando por viralidad": "sorting by virality",
+  "leyendo el vídeo": "reading the video",
+  "sacando la estructura": "getting the structure",
+  "escribiendo tu guion": "writing your script",
 };
 const PASOS_EN_CON_NUMERO: [RegExp, string][] = [
   [/^cortando clip (\d+) de (\d+)$/, "cutting clip $1 of $2"],
@@ -59,6 +64,9 @@ const PASOS_EN_CON_NUMERO: [RegExp, string][] = [
   [/^etiquetando gancho (\d+) de (\d+)$/, "labelling hook $1 of $2"],
   // Fijados estilo YouTube (motor fijado_youtube).
   [/^imagen (\d+) de (\d+)$/, "image $1 of $2"],
+  // Competencia (diseño 2026-12-18 §1.4).
+  [/^leyendo vídeos \((\d+) de (\d+)\)$/, "reading videos ($1 of $2)"],
+  [/^sacando las fotos de los ganchos \((\d+) de (\d+)\)$/, "getting the hook pictures ($1 of $2)"],
 ];
 
 /** El paso en el idioma de la interfaz. Uno que no se conoce se enseña tal cual. */

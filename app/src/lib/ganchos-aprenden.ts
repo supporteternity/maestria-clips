@@ -269,12 +269,12 @@ export function ajustesGanchos(db: Database.Database, marca_id: string): Ajustes
   return { ganchos_ia: f?.ganchos_ia === 1, claude_tope_dia: f?.claude_tope_dia ?? 20, gancho_aspecto: f?.gancho_aspecto ?? "maestria" };
 }
 
-/** Apunta la llamada y devuelve el id de la fila, para quitarla si no llega a Claude. */
-function contarLlamada(db: Database.Database, ids: { marca_id: string; persona_id: string }, referencia: string): string {
+/** Anota 1 llamada a Claude en credito_gasto y devuelve el id de la fila, para quitarla si no llega a Claude. `servicio` debe empezar por «claude_» para contar en el tope diario. */
+export function contarLlamada(db: Database.Database, ids: { marca_id: string; persona_id: string }, referencia: string, servicio: `claude_${string}` = SERVICIO_GANCHOS): string {
   const t = new Date().toISOString();
   const id = nuevoId();
   db.prepare("INSERT INTO credito_gasto (id, marca_id, persona_id, servicio, creditos, mes, referencia, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)").run(
-    id, ids.marca_id, ids.persona_id, SERVICIO_GANCHOS, mesLocal(new Date()), referencia, t, t,
+    id, ids.marca_id, ids.persona_id, servicio, mesLocal(new Date()), referencia, t, t,
   );
   return id;
 }

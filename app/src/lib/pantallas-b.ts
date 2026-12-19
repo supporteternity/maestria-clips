@@ -1,18 +1,30 @@
 // Lógica pura de las pantallas B (competencia, vídeos y clips, versiones). Sin navegador: se prueba en pruebas/lib/pantallas-b.test.ts.
 import type { Resultado } from "./llamar";
-import type { TrabajoVisto } from "./seguir-trabajo";
 import { TEXTOS, type ClaveTexto, type IdiomaInterfaz } from "@/i18n/textos";
 import { localDe } from "./formato-graficos";
 
 export const MAX_TITULO = 120;
 
-/** «@Usuario » → «usuario» (como lo guarda la API). */
+// Enlace de perfil: instagram.com/<u> o tiktok.com/@<u>, con o sin https://, www., m., ?…, #… o barra final.
+// shortcut: solo las rutas de Instagram que no son perfiles más comunes; si aparece otra, añadirla aquí.
+const ENLACE_PERFIL = /^(?:https?:\/\/)?(?:(?:www|m)\.)?(?:instagram\.com\/(?!(?:p|reels?|explore|stories|tv|accounts|direct)(?:[/?#]|$))([^/?#@]+)|tiktok\.com\/@([^/?#]+))\/?(?:[?#].*)?$/i;
+
+/** «@Usuario », «instagram.com/Usuario/» o «tiktok.com/@Usuario» → «usuario» (como lo guarda la API). Otro enlace queda tal cual (inválido). */
 export function normalizarUsuario(texto: string): string {
-  return texto.trim().replace(/^@/, "").toLowerCase();
+  const t = texto.trim();
+  const m = ENLACE_PERFIL.exec(t);
+  return (m ? (m[1] ?? m[2]) : t.replace(/^@/, "")).toLowerCase();
 }
 
-export function usuarioValido(texto: string): boolean {
-  return /^[a-z0-9._]{1,30}$/.test(normalizarUsuario(texto));
+// TikTok 2–24 (diseño 2026-12-18 §5, a confirmar con su documentación).
+const USUARIO_VALIDO = { instagram: /^[a-z0-9._]{1,30}$/, tiktok: /^[a-z0-9._]{2,24}$/ } as const;
+
+export function usuarioValido(texto: string, red: "instagram" | "tiktok" = "instagram"): boolean {
+  const m = ENLACE_PERFIL.exec(texto.trim());
+  if (m && (m[1] !== undefined) !== (red === "instagram")) return false; // enlace de la otra red
+  const u = normalizarUsuario(texto);
+  if (/^(?:https?:\/\/)?(?:(?:www|m)\.)?(?:instagram|tiktok)\.com\/?$/.test(u)) return false; // el dominio pegado sin perfil
+  return USUARIO_VALIDO[red].test(u);
 }
 
 const vecesEs = new Intl.NumberFormat(localDe("es"), { maximumFractionDigits: 2, useGrouping: "always" } as Intl.NumberFormatOptions);
@@ -26,6 +38,19 @@ export function vecesSobreMedia(n: number | null, idioma: "es" | "en"): string {
 
 export function superaMedia(n: number | null): boolean {
   return n !== null && n > 1;
+}
+
+/** Diseño 2026-12-18 §3.3: Viral ≥ 3×, Bueno ≥ 1,5×, Normal por debajo; sin dato, sin etiqueta. */
+export function etiquetaViralidad(veces: number | null): "viral" | "bueno" | "normal" | null {
+  if (veces === null || !Number.isFinite(veces)) return null;
+  return veces >= 3 ? "viral" : veces >= 1.5 ? "bueno" : "normal";
+}
+
+/** 4 → «4× su media», 2.5 → «2,5× su media» (1 decimal como mucho); sin dato → «—». */
+export function vecesCorto(veces: number | null, idioma: IdiomaInterfaz): string {
+  if (veces === null || !Number.isFinite(veces)) return "—";
+  const n = new Intl.NumberFormat(localDe(idioma), { maximumFractionDigits: 1 }).format(veces);
+  return TEXTOS[idioma]["b.comp2.veces_corto"].replace("{n}", n);
 }
 
 /** Título opcional de las versiones: vacío = sin título; si no, 1 a 120 caracteres sin espacios en los extremos. */
@@ -109,11 +134,13 @@ export function versionesDeResultado(resultado: unknown): VersionVista[] {
   return salida;
 }
 
-/** Mensaje de un trabajo fallido ({ error: { mensaje } } o texto), o null. Regla 45: con la interfaz en inglés, el texto
+/** Mensaje de un trabajo fallido ({ error: { mensaje } } o texto), o null. Regla 45: con la interfaz en inglés, su `mensaje_en` o el texto
  *  de su `codigo` (`trab_err.<codigo>`); sin código o con uno desconocido, el mensaje tal cual. */
 export function errorDeResultado(resultado: unknown, idioma: IdiomaInterfaz = "es"): string | null {
   const e = (resultado as { error?: unknown } | null)?.error;
   const codigo = (resultado as { codigo?: unknown } | null)?.codigo;
+  const mensajeEn = (resultado as { mensaje_en?: unknown } | null)?.mensaje_en;
+  if (idioma === "en" && typeof mensajeEn === "string" && mensajeEn) return mensajeEn;
   if (idioma === "en" && typeof e === "string" && typeof codigo === "string") {
     const clave = `trab_err.${codigo}` as ClaveTexto;
     if (clave in TEXTOS.en) return TEXTOS.en[clave];
@@ -230,54 +257,45 @@ export function conAyudaDescarga(texto: string, ayuda: string): string {
   return `${/[.!?…]$/.test(t) ? t : `${t}.`} ${ayuda}`;
 }
 
-export interface DepsTranscribir {
-  llamar: <T>(ruta: string, opciones?: { metodo?: string; cuerpo?: unknown }) => Promise<Resultado<T>>;
-  /** Sigue el trabajo hasta que termina (hecho o fallido). */
-  seguir: (trabajoId: string) => Promise<TrabajoVisto>;
-  alPaso?: (paso: "descarga" | "transcripcion") => void;
-  /** Idioma del mensaje de un trabajo fallido (regla 45). */
-  idioma?: IdiomaInterfaz;
+/** T16: la vista previa de POST /api/videos-competencia/:id/contenido/vista-previa { accion: "texto" }. */
+export interface VistaTexto {
+  coste_creditos: number;
+  que_pasara: string;
+  que_pasara_en?: string;
+  avisos: string[];
+  avisos_en?: string[];
+  token_confirmacion?: string;
+  requiere_confirmacion_extra: boolean;
 }
 
-type FinTranscribir = { ok: true; bruto_id: string } | { ok: false; error: { codigo: string; mensaje: string } };
+export interface DepsTranscribir {
+  llamar: <T>(ruta: string, opciones?: { metodo?: string; cuerpo?: unknown }) => Promise<Resultado<T>>;
+  /** Pide el sí antes de gastar (CConfirmarGasto); null = «Cancelar». */
+  confirmar: (vista: VistaTexto) => Promise<{ confirmarTope: boolean } | null>;
+}
+
+type FinTranscribir =
+  | { ok: true; de: "transcripcion" | "pie" }
+  | { ok: false; error: { codigo: string; mensaje: string } }
+  | { ok: false; cancelado: true };
 
 /**
- * «Transcribir» en un vídeo de la competencia (FR-013): si aún no hay bruto con su enlace, lo descarga
- * (POST /api/brutos { url } → trabajo «descargar» → resultado.datos.bruto_id) y después lo transcribe
- * (POST /api/transcripciones { video }). Para en el primer fallo.
+ * «Transcribir» en un vídeo de la competencia (diseño 2026-12-18 §7.5): vista previa con `accion: "texto"`; si gasta,
+ * pide el sí y confirma con su token. El texto lo trae ScrapeCreators: nunca baja el reel como bruto (ni llama a
+ * /api/brutos ni a /api/transcripciones). `de: "pie"` = reel de más de 2 minutos, sin transcripción guardada.
  */
-export async function transcribirVideoCompetencia(url: string, brutoId: string | null, deps: DepsTranscribir): Promise<FinTranscribir> {
-  const esperar = async (trabajoId: string): Promise<{ ok: true; resultado: unknown } | { ok: false; error: { codigo: string; mensaje: string } }> => {
-    try {
-      const fin = await deps.seguir(trabajoId);
-      if (fin.estado === "fallido") {
-        // Regla 45: se conserva el código del resultado (sin_conexion → Reintentar) y el mensaje va en el idioma de la interfaz.
-        const codigo = (fin.resultado as { codigo?: unknown } | null)?.codigo;
-        return { ok: false, error: { codigo: typeof codigo === "string" && codigo ? codigo : "trabajo_fallido", mensaje: errorDeResultado(fin.resultado, deps.idioma) ?? "" } };
-      }
-      return { ok: true, resultado: fin.resultado };
-    } catch (e) {
-      const x = e as { codigo?: unknown; message?: unknown };
-      return { ok: false, error: { codigo: typeof x.codigo === "string" ? x.codigo : "error_red", mensaje: typeof x.message === "string" ? x.message : "" } };
-    }
-  };
-
-  let bruto = brutoId;
-  if (!bruto) {
-    deps.alPaso?.("descarga");
-    const r = await deps.llamar<{ trabajo_id: string }>("/api/brutos", { metodo: "POST", cuerpo: { url } });
-    if (r.error) return { ok: false, error: r.error };
-    const fin = await esperar(r.datos.trabajo_id);
-    if (!fin.ok) return fin;
-    const id = (fin.resultado as { datos?: { bruto_id?: unknown } } | null)?.datos?.bruto_id;
-    if (typeof id !== "string" || !id) return { ok: false, error: { codigo: "resultado_invalido", mensaje: "" } };
-    bruto = id;
+export async function transcribirVideoCompetencia(videoId: string, deps: DepsTranscribir): Promise<FinTranscribir> {
+  const base = `/api/videos-competencia/${encodeURIComponent(videoId)}/contenido`;
+  const vista = await deps.llamar<VistaTexto>(`${base}/vista-previa`, { metodo: "POST", cuerpo: { accion: "texto" } });
+  if (vista.error) return { ok: false, error: vista.error };
+  let cuerpo: Record<string, unknown> = { accion: "texto" };
+  if (vista.datos.coste_creditos > 0) {
+    const si = await deps.confirmar(vista.datos);
+    if (!si) return { ok: false, cancelado: true };
+    cuerpo = { ...cuerpo, confirmar: true, token_confirmacion: vista.datos.token_confirmacion, ...(si.confirmarTope ? { confirmar_tope: true } : {}) };
   }
-  deps.alPaso?.("transcripcion");
-  const r = await deps.llamar<{ trabajo_id: string }>("/api/transcripciones", { metodo: "POST", cuerpo: { video: bruto } });
-  if (r.error) return { ok: false, error: r.error };
-  const fin = await esperar(r.datos.trabajo_id);
-  return fin.ok ? { ok: true, bruto_id: bruto } : fin;
+  const r = await deps.llamar<{ de: "transcripcion" | "pie" }>(base, { metodo: "POST", cuerpo });
+  return r.error ? { ok: false, error: r.error } : { ok: true, de: r.datos.de };
 }
 
 /** FR-046: el 409 `archivo_grande` (más de 5 GB) no es un fallo: pide confirmar y reenviar con `aceptar_grande`. */

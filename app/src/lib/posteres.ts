@@ -8,7 +8,7 @@ import { ejecutorReal, type Ejecutor } from "@/integraciones/comun/ejecutor";
 import { rutaEnDatos } from "./brutos";
 import { nuevoId } from "./ulid";
 
-export type TipoPoster = "clip" | "version";
+export type TipoPoster = "clip" | "version" | "competencia";
 
 const ANCHO = 360;
 const TIEMPO_MAXIMO_MS = 60_000;

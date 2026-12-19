@@ -10,16 +10,17 @@ import { BCompetencia } from "@/componentes/BCompetencia";
 import { formatoMetrica } from "@/lib/publicar-ui";
 import { guardarMetas } from "@/lib/metas";
 import { traducir } from "@/i18n/textos";
+import { conteoCompacto } from "@/lib/formato-graficos";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
-const CUENTAS = [{ id: "K1", usuario: "rival", media_vistas: 9477.4 }];
+const CUENTAS = [{ id: "K1", red: "instagram", usuario: "rival", media_vistas: 9477.4, ultima_busqueda_en: null, virales: 0 }];
 const VIDEOS = [
-  { id: "V1", cuenta_competencia_id: "K1", url: "https://www.instagram.com/reel/a/", vistas: 9477, veces_sobre_media: 1, duracion_s: 30 },
-  { id: "V2", cuenta_competencia_id: "K1", url: "https://www.instagram.com/reel/b/", vistas: 4586, veces_sobre_media: 0.5, duracion_s: 20 },
-  { id: "V3", cuenta_competencia_id: "K1", url: "https://www.instagram.com/reel/c/", vistas: 10564, veces_sobre_media: 1.1, duracion_s: 25 },
-  { id: "V4", cuenta_competencia_id: "K1", url: "https://www.instagram.com/reel/d/", vistas: null, veces_sobre_media: null, duracion_s: null },
+  { id: "V1", cuenta_competencia_id: "K1", red: "instagram", usuario: "rival", fotograma_url: null, fotograma_origen: null, estilo_id: null, url: "https://www.instagram.com/reel/a/", vistas: 9477, veces_sobre_media: 1, duracion_s: 30 },
+  { id: "V2", cuenta_competencia_id: "K1", red: "instagram", usuario: "rival", fotograma_url: null, fotograma_origen: null, estilo_id: null, url: "https://www.instagram.com/reel/b/", vistas: 4586, veces_sobre_media: 0.5, duracion_s: 20 },
+  { id: "V3", cuenta_competencia_id: "K1", red: "instagram", usuario: "rival", fotograma_url: null, fotograma_origen: null, estilo_id: null, url: "https://www.instagram.com/reel/c/", vistas: 10564, veces_sobre_media: 1.1, duracion_s: 25 },
+  { id: "V4", cuenta_competencia_id: "K1", red: "instagram", usuario: "rival", fotograma_url: null, fotograma_origen: null, estilo_id: null, url: "https://www.instagram.com/reel/d/", vistas: null, veces_sobre_media: null, duracion_s: null },
 ];
 const fetchFalso = vi.fn(async (entrada: RequestInfo | URL) => {
   const url = String(entrada);
@@ -53,13 +54,12 @@ afterEach(() => {
 });
 
 describe("Competencia · miles también en 4 cifras", () => {
-  it("las vistas de la tabla y la media de la cuenta llevan separador; null → «—»", async () => {
+  // Sin tabla (T12): las vistas van en la tarjeta en formato corto y los KPI con separador; nunca «9477» a pelo.
+  it("las tarjetas dan las vistas en formato corto y ningún recuento de 4 cifras sale sin separador", async () => {
     raiz.render(createElement(ProveedorIdioma, null, createElement(BCompetencia)));
-    await esperar(() => caja.querySelector("tbody tr"), "la tabla de vídeos");
-    const vistas = [...caja.querySelectorAll("tbody tr")].map((tr) => tr.querySelectorAll("td")[2].textContent);
-    expect(vistas.sort()).toEqual(["10.564", "4.586", "9.477", "—"]);
-    expect(caja.textContent).toContain(traducir("es", "b.comp.media", { n: "9.477" }));
-    expect(caja.textContent).not.toMatch(/\b9477\b|\b4586\b/);
+    await esperar(() => caja.querySelector('[data-reel="V3"]') && caja.querySelector(".kpi"), "las tarjetas y los KPI");
+    expect(caja.querySelector('[data-reel="V3"]')!.textContent).toContain(traducir("es", "b.comp2.vistas", { n: conteoCompacto(10564, "es") }));
+    expect(caja.textContent).not.toMatch(/\b9477\b|\b4586\b|\b10564\b/);
   });
 });
 

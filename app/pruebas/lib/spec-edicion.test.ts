@@ -260,3 +260,30 @@ describe("validarSpecEdicion: música de la marca (diseño 2026-12-14, parte B)"
     }
   });
 });
+
+// T7d (plan Competencia 18-dic): un estilo con piezas de hyperframes-registry se puede editar con el chat.
+describe("validarSpecEdicion: T7d · piezas de hyperframes-registry", () => {
+  const conPiezas = (s: Record<string, any>) => {
+    s.transitions = { kinds: ["wipe", "whip_pan", "zoom_through"], intro: "zoom_through" };
+    s.look = { caption: { anim: "golpe" } };
+    s.hook = { words: 4, anim: "desenfoque" };
+    s.presenter = { ...s.presenter, auto: { every: 2, zoom: 1.2 }, camara: "punch_in" };
+    return s;
+  };
+  it("sin y con escenas, las claves nuevas valen y presenter.camara se puede cambiar", () => {
+    const b = conPiezas(serie());
+    const s = conPiezas(serie());
+    s.presenter.camara = "paneo";
+    expect(errores(s, { ...SIN, specBase: b })).toEqual([]);
+    const bc = conPiezas(conEscenas());
+    const c = conPiezas(conEscenas());
+    c.presenter.camara = "paneo";
+    expect(errores(c, { ...CON, specBase: bc })).toEqual([]);
+  });
+  it("una cámara desconocida da error también en un estilo con escenas", () => {
+    for (const [s, o] of [[conPiezas(serie()), SIN], [conPiezas(conEscenas()), CON]] as const) {
+      s.presenter.camara = "dron";
+      expect(errores(s, o).join(" ")).toMatch(/presenter\.camara/);
+    }
+  });
+});

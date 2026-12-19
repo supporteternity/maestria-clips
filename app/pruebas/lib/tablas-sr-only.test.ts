@@ -33,9 +33,12 @@ describe("Repaso 22 · tablas con texto solo para lectores de pantalla dentro de
 });
 
 describe("Repaso 22 · Competencia: el título del diálogo de búsqueda parte un usuario largo", () => {
-  it("el <p> del título «Confirmar la búsqueda de @usuario» lleva overflow-wrap:anywhere y min-w-0", () => {
-    const codigo = readFileSync(join(DIR, "BCompetencia.tsx"), "utf8");
-    const m = codigo.match(/<p [^>\n]*className="([^"]*)"[^>\n]*>[^\n]*t\("b\.comp\.confirmar_titulo"/); // U6-2: lleva también ref y tabIndex
+  // T12: la confirmación de la búsqueda es ahora CConfirmarGasto (la usan CCuentas y la ficha).
+  it("el <p> del título de la caja de gasto («Buscar los virales de @usuario») lleva overflow-wrap:anywhere y min-w-0", () => {
+    expect(readFileSync(join(DIR, "CCuentas.tsx"), "utf8")).toContain("<CConfirmarGasto");
+    expect(readFileSync(join(DIR, "BCompetencia.tsx"), "utf8")).not.toContain("b.comp.confirmar_titulo");
+    const codigo = readFileSync(join(DIR, "CConfirmarGasto.tsx"), "utf8");
+    const m = codigo.match(/<p [^>\n]*className="([^"]*)"[^>\n]*>(?:(?!<\/p>)[\s\S])*\{p\.titulo\}/); // U6-2: lleva también ref y tabIndex
     expect(m, "no se encontró el título del diálogo").not.toBeNull();
     expect(m![1]).toMatch(/\[overflow-wrap:anywhere\]/);
     expect(m![1]).toMatch(/\bmin-w-0\b/);

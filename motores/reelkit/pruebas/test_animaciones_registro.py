@@ -1,0 +1,161 @@
+"""Animaciones de hyperframes-registry en el vocabulario de réplica (T7d del plan de Competencia, 18-dic; diseño
+2026-12-18 competencia §7.4).
+
+Cada pieza elegida del catálogo está copiada en `kit/assets/hyperframes/<pieza>/` (su fuente y su licencia) y el motor la
+pinta con el GSAP que ya va en línea: el render no abre red. Sus colores y su letra salen de `brand` (la marca)."""
+from __future__ import annotations
+
+import os
+import re
+import sys
+
+import pytest
+
+from test_estilo_replica import KIT, construir
+
+sys.path.insert(0, str(KIT / "engine"))
+import estilo  # noqa: E402
+
+PIEZAS = KIT / "assets" / "hyperframes"
+# clave del spec → pieza del catálogo
+CASOS = {
+    "wipe": ({"transitions": {"kinds": ["wipe"]}}, "directional-wipe"),
+    "whip_pan": ({"transitions": {"kinds": ["whip_pan"]}}, "whip-pan-cut"),
+    "zoom_through": ({"transitions": {"kinds": ["zoom_through"]}}, "zoom-through-transition"),
+    "barrido": ({"look": {"caption": {"anim": "barrido"}}}, "caption-clip-wipe"),
+    "golpe": ({"look": {"caption": {"anim": "golpe"}}}, "caption-kinetic-slam"),
+    "desenfoque": ({"hook": {"words": 3, "anim": "desenfoque"}}, "blur-out-up"),
+    "punch_in": ({"presenter": {"camara": "punch_in"}}, "yt-camera-move"),
+    "paneo": ({"presenter": {"camara": "paneo"}}, "yt-camera-move"),
+}
+MARCA = {"accent": "#F2E21B", "good": "#22C55E", "bad": "#EF4444", "ink": "#FFFFFF", "font": "Poppins"}
+
+
+def test_leer_acepta_las_claves_nuevas():
+    E = estilo.leer({"transitions": {"kinds": ["wipe", "whip_pan", "zoom_through"], "intro": "whip_pan"},
+                     "look": {"caption": {"anim": "barrido"}}, "hook": {"anim": "desenfoque"},
+                     "presenter": {"camara": "paneo"}})
+    assert E["trans"]["kinds"] == ["wipe", "whip_pan", "zoom_through"] and E["trans"]["intro"] == "whip_pan"
+    assert E["caption"]["anim"] == "barrido"
+    assert E["hook"]["anim"] == "desenfoque"
+    assert E["camara"] == "paneo"
+    assert estilo.leer({"look": {"caption": {"anim": "golpe"}}})["caption"]["anim"] == "golpe"
+
+
+def test_leer_quita_lo_desconocido():
+    E = estilo.leer({"transitions": {"kinds": ["wipe", "<b>"]}, "hook": {"anim": "letras3d"},
+                     "presenter": {"camara": "dron"}, "look": {"caption": {"anim": "</script>"}}})
+    assert E["trans"]["kinds"] == ["wipe"]
+    assert "anim" not in E["hook"]
+    assert E["camara"] is None
+    assert E["caption"]["anim"] == "pop"
+
+
+def test_cada_pieza_esta_copiada_con_su_fuente_y_su_licencia():
+    for _, pieza in CASOS.values():
+        carpeta = PIEZAS / pieza
+        assert (carpeta / "fuente.html").is_file(), pieza
+        licencia = (carpeta / "LICENCIA.md").read_text(encoding="utf-8")
+        assert "Apache-2.0" in licencia and "../LICENSE-APACHE-2.0.txt" in licencia, pieza
+    # Apache-2.0 §4(a): al redistribuir va una copia del texto de la licencia, no solo el enlace.
+    texto = (PIEZAS / "LICENSE-APACHE-2.0.txt").read_text(encoding="utf-8")
+    assert "Version 2.0, January 2004" in texto and "END OF TERMS AND CONDITIONS" in texto
+
+
+def _sin_red(tmp_path):
+    """sitecustomize que rompe cualquier socket del proceso de build: si algo abre red, la prueba falla."""
+    d = tmp_path / "_sin_red"
+    d.mkdir()
+    (d / "sitecustomize.py").write_text(
+        "import socket\n"
+        "def _no(*a, **k):\n    raise OSError('red bloqueada en la prueba')\n"
+        "socket.socket = _no\nsocket.create_connection = _no\nsocket.getaddrinfo = _no\n", encoding="utf-8")
+    return {**os.environ, "PYTHONPATH": str(d)}
+
+
+@pytest.mark.parametrize("clave", list(CASOS))
+def test_cada_pieza_se_pinta_sin_red_y_solo_con_archivos_del_repo(tmp_path, clave):
+    cambios, pieza = CASOS[clave]
+    proyecto = tmp_path / "p"
+    proyecto.mkdir()
+    index, caps = construir(proyecto, {**cambios, "brand": MARCA}, env=_sin_red(tmp_path))
+    todo = index + caps
+    assert f"hyperframes-registry: {pieza}" in todo
+    for nombre in re.findall(r"hyperframes-registry: ([a-z0-9-]+)", todo):
+        assert (PIEZAS / nombre / "fuente.html").is_file(), nombre
+    # Nada de fuera: ni CDN ni fuentes de Google (las piezas del catálogo las traen; aquí no entran).
+    assert not re.search(r'(?:src|href)="https?://|url\(["\']?https?://|@import', todo)
+    assert "fonts.googleapis" not in todo and "cdn.jsdelivr" not in todo
+    assert "font-weight:800" not in todo.replace(" ", "")  # 800 no viene con HyperFrames (pediría la letra a la red)
+
+
+def test_el_barrido_toma_el_color_de_la_marca(tmp_path):
+    index, _ = construir(tmp_path, {"transitions": {"kinds": ["wipe"]}, "brand": MARCA})
+    franja = re.search(r'<div id="fx-wipe"[^>]*>', index).group(0)
+    assert "#F2E21B" in franja
+
+
+def test_subtitulos_con_pieza_en_la_letra_de_la_marca(tmp_path):
+    for anim in ("barrido", "golpe"):
+        d = tmp_path / anim
+        d.mkdir()
+        _, caps = construir(d, {"look": {"font": "Oswald", "caption": {"anim": anim}}, "brand": MARCA})
+        assert "font-family:'Poppins'" in caps
+    assert 'clipPath:"inset(0 100% 0 0)"' in (tmp_path / "barrido" / "compositions" / "captions.html").read_text()
+
+
+def test_paneo_y_punch_in_mueven_la_camara_sin_salirse(tmp_path):
+    for camara in ("punch_in", "paneo"):
+        d = tmp_path / camara
+        d.mkdir()
+        index, _ = construir(d, {"presenter": {"face": [540, 600], "auto": {"every": 2, "zoom": 1.2}, "camara": camara}})
+        movs = re.findall(r'tl\.to\("#pres-move",\{x:(-?[\d.]+),y:(-?[\d.]+),scale:([\d.]+),duration:([\d.]+)', index)
+        assert len(movs) >= 3, camara
+        for x, y, z, d_ in movs:
+            x, y, z = float(x), float(y), float(z)
+            assert 1080 - z * 1080 - 0.05 <= x <= 0 and 1920 - z * 1920 - 0.05 <= y <= 0
+        cortes = [float(m[3]) for m in movs[:-2]]  # los 2 últimos son del cierre, como siempre
+        if camara == "punch_in":
+            assert max(cortes) <= 0.35
+        else:
+            assert max(cortes) > 0.35
+
+
+def test_el_gancho_con_desenfoque_sale_hacia_arriba_y_borroso(tmp_path):
+    index, _ = construir(tmp_path, {"hook": {"words": 3, "anim": "desenfoque"}})
+    assert re.search(r'tl\.to\("#hook",\{opacity:0,y:-40,filter:"blur\(10px\)"', index)
+
+
+def test_cada_transicion_de_pieza_tiene_su_movimiento(tmp_path):
+    """Que el comentario de la pieza no baste: cada transición deja su gesto propio en la línea de tiempo."""
+    gestos = {"wipe": r'tl\.to\("#fx-wipe",\{clipPath:"inset\(0% 0% 0% 0%\)"',
+              "whip_pan": r'tl\.to\("#talk",\{x:-420,.*tl\.to\("#pres-clip",\{filter:"blur\(28px\)"',
+              "zoom_through": r'tl\.to\("#talk",\{scale:1\.5,.*tl\.to\("#pres-clip",\{filter:"blur\(14px\)"'}
+    for kind, gesto in gestos.items():
+        d = tmp_path / kind
+        d.mkdir()
+        index, _ = construir(d, {"transitions": {"kinds": [kind]}})
+        assert re.search(gesto, index), kind
+        for otro, g in gestos.items():
+            if otro != kind:
+                assert not re.search(g, index), (kind, otro)
+
+
+def test_el_golpe_entra_por_turnos_desde_lados_distintos(tmp_path):
+    _, caps = construir(tmp_path, {"look": {"caption": {"anim": "golpe"}}})
+    lados = set(re.findall(r'tl\.fromTo\("#[\w-]+",\{(y:-60|x:-120|x:120|scale:\.4),opacity:0\}', caps))
+    assert len(lados) >= 3, lados
+
+
+def test_la_camara_nunca_pasa_del_corte_siguiente_ni_del_cierre():
+    cortes = [(0.0, 1.0), (1.0, 1.2), (1.3, 1.0), (4.0, 1.2), (5.4, 1.1)]
+    fin = 5.5
+    for camara_ in ("punch_in", "paneo"):
+        lineas = estilo.camara({"camara": camara_}, cortes, lambda z: "{scale:%s" % z, fin)
+        movs = [(float(d), float(t)) for d, t in
+                (re.search(r'duration:([\d.]+),ease:"[^"]+"\},([\d.]+)\);', l).groups() for l in lineas if "tl.to(" in l)]
+        assert movs, camara_
+        siguientes = [c[0] for c in cortes[1:]] + [fin]
+        for dur, t in movs:
+            hasta = min(next(s for s in siguientes if s > t), fin)
+            assert t + dur <= hasta + 1e-6, (camara_, t, dur, hasta)

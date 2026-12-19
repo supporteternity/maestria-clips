@@ -181,6 +181,34 @@ describe("cola de trabajos", () => {
     expect(JSON.parse(fila.resultado_json).codigo).toBe("cierre_inesperado");
   });
 
+  it("derechos: un clon de Competencia cortado por el cierre no deja el reel ajeno en datos/", () => {
+    const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), "mclips-cierre-clon-"));
+    const antes = process.env.MCLIPS_DATOS;
+    process.env.MCLIPS_DATOS = carpeta;
+    try {
+      const ahora = "2026-12-08T00:00:00Z";
+      const meter = db.prepare("INSERT INTO trabajo (id, marca_id, persona_id, tipo, pesado, estado, entrada_json, creado_en, actualizado_en) VALUES (?,?,?,'estilo_enlace',1,'en_curso',?,?,?)");
+      const ESTILO = "01JZZZZZZZZZZZZZZZZZZZZZZZ";
+      const PROPIO = "01JYYYYYYYYYYYYYYYYYYYYYYY";
+      meter.run("TC", ids.marca_id, ids.persona_id, JSON.stringify({ estilo_id: ESTILO, url: "u", nombre: "n", video_competencia_id: "V1" }), ahora, ahora);
+      meter.run("TP", ids.marca_id, ids.persona_id, JSON.stringify({ estilo_id: PROPIO, url: "u", nombre: "n" }), ahora, ahora);
+      for (const [t, e] of [["TC", ESTILO], ["TP", PROPIO]]) {
+        fs.mkdirSync(path.join(carpeta, "estilos", e, "referencia"), { recursive: true });
+        fs.writeFileSync(path.join(carpeta, "estilos", e, "referencia", "reel.mp4"), "x");
+        fs.mkdirSync(path.join(carpeta, "trabajos", t, "transcribir", "entrada"), { recursive: true });
+        fs.writeFileSync(path.join(carpeta, "trabajos", t, "transcribir", "entrada", "video.mp4"), "x");
+      }
+      expect(recuperarTrasCierre(db)).toBe(2);
+      // Sin fila de estilo, la carpeta entera del clon fuera; la del «Estilo desde un enlace» de siempre se queda.
+      expect(fs.existsSync(path.join(carpeta, "estilos", ESTILO))).toBe(false);
+      expect(fs.existsSync(path.join(carpeta, "trabajos", "TC", "transcribir"))).toBe(false);
+      expect(fs.existsSync(path.join(carpeta, "estilos", PROPIO, "referencia", "reel.mp4"))).toBe(true);
+    } finally {
+      process.env.MCLIPS_DATOS = antes;
+      fs.rmSync(carpeta, { recursive: true, force: true });
+    }
+  });
+
   it("H4 (FR-041): al abrir la app, lo que quedó en cola arranca sin esperar a que se encole otro", async () => {
     // Una base en disco con un trabajo «en_cola» de la sesión anterior (la app se cerró antes de que empezara).
     const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), "mclips-cola-"));

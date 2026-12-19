@@ -21,7 +21,7 @@ export const TOPE_TEXTO_GANCHO = 1500;
 const DIAS_TUYOS = 90;
 export const SITIO_GANCHOS = "ganchos.etiquetar";
 
-const DESCRIPCION_TIPO: Record<TipoGancho, string> = {
+export const DESCRIPCION_TIPO: Record<TipoGancho, string> = {
   pregunta: "abre con una pregunta directa al espectador",
   dato: "abre con un dato, una cifra o un hecho sorprendente",
   polemica: "abre con una opinión polémica o contraria a lo que se suele decir",

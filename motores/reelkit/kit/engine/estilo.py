@@ -10,11 +10,23 @@ import re
 
 FUENTES = ("Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins", "Roboto",
            "Open Sans", "Lato", "Playfair Display", "EB Garamond")
-TRANSICIONES = ("zoom_blur", "flash", "whip", "glitch", "shake")
+# PARCHE T7d (18-dic): wipe, whip_pan y zoom_through, más «barrido» y «golpe» en el subtítulo, hook.anim «desenfoque» y
+# presenter.camara copian piezas de hyperframes-registry (kit/assets/hyperframes/<pieza>/, con su fuente y licencia).
+TRANSICIONES = ("zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through")
+ANIM_SUBTITULO = ("pop", "rise", "type", "none", "barrido", "golpe")
+CAMARAS = ("punch_in", "paneo")
+PIEZAS = {"wipe": "directional-wipe", "whip_pan": "whip-pan-cut", "zoom_through": "zoom-through-transition",
+          "barrido": "caption-clip-wipe", "golpe": "caption-kinetic-slam", "desenfoque": "blur-out-up",
+          "camara": "yt-camera-move"}
 # Zona segura (HyperFrames, types/vertical.md): todo el texto por encima de 1330 px, debajo van los botones de la red.
 ZONA_SEGURA = 1330
 VACIO = {"font": None, "titular": None, "caption": None, "video": None, "auto": None, "trans": None, "hook": None, "audio": None,
-         "sin_barra": False}
+         "sin_barra": False, "camara": None}
+
+
+def pieza(clave):
+    """Comentario que dice de qué pieza copiada sale el movimiento («» si la clave no es de una pieza)."""
+    return f"/* hyperframes-registry: {PIEZAS[clave]} */" if clave in PIEZAS else ""
 
 
 def _dic(v):
@@ -55,7 +67,7 @@ def leer(spec):
             "upper": _si(c.get("upper"), False), "color": _uno(c.get("color"), ("ink", "white"), "ink"),
             "hl": _uno(c.get("hl"), ("box", "text"), "box"), "stroke": _num(c.get("stroke"), 0, 12, 0, True),
             "shadow": _uno(c.get("shadow"), ("none", "soft", "hard"), "none"), "y": _num(c.get("y"), 300, 1650, 1012, True),
-            "lines": _uno(c.get("lines"), (1, 2), 1), "anim": _uno(c.get("anim"), ("pop", "rise", "type", "none"), "pop")}
+            "lines": _uno(c.get("lines"), (1, 2), 1), "anim": _uno(c.get("anim"), ANIM_SUBTITULO, "pop")}
         E["caption"]["y"] = min(E["caption"]["y"], ZONA_SEGURA - alto_subtitulo(E["caption"]["size"], E["caption"]["lines"]))
     if isinstance(look.get("video"), dict):
         v = look["video"]
@@ -65,6 +77,7 @@ def leer(spec):
     auto = _dic(spec.get("presenter")).get("auto")
     if isinstance(auto, dict):
         E["auto"] = {"every": _num(auto.get("every"), 1, 6, 3, True), "zoom": _num(auto.get("zoom"), 1.0, 1.35, 1.15)}
+    E["camara"] = _uno(_dic(spec.get("presenter")).get("camara"), CAMARAS, None)
     if isinstance(spec.get("transitions"), dict):
         T = spec["transitions"]
         kinds = []
@@ -77,6 +90,8 @@ def leer(spec):
         h = spec["hook"]
         E["hook"] = {"words": _num(h.get("words"), 2, 8, 5, True), "dur": _num(h.get("dur"), 0.8, 4, 2.0),
                      "style": _uno(h.get("style"), ("box", "plain", "caption"), "box"), "y": _num(h.get("y"), 250, 900, 420, True)}
+        if h.get("anim") == "desenfoque":  # PARCHE T7d: solo si se pide, así lo leído de los estilos de serie no cambia
+            E["hook"]["anim"] = "desenfoque"
     a = _dic(spec.get("audio"))
     if a.get("sfx") == "propios":
         E["audio"] = {k: _si(a.get(k), True) for k in ("whoosh", "pop", "impact")}
@@ -206,7 +221,14 @@ def js_grupo(anim, gid, start):
     return f'tl.set("#{gid} .in",{{opacity:1}},{start:.3f});'
 
 
-def js_palabra(anim, wid, ws, primera):
+def js_palabra(anim, wid, ws, primera, n=0):
+    if anim == "barrido":  # caption-clip-wipe: cada palabra se descubre de izquierda a derecha
+        return f'tl.fromTo("#{wid}",{{clipPath:"inset(0 100% 0 0)"}},{{clipPath:"inset(0 0% 0 0)",duration:.3,ease:"power2.out"}},{ws:.3f});'
+    if anim == "golpe":  # caption-kinetic-slam: cada palabra golpea desde un lado distinto, por turnos
+        desde, dur, ease = (("y:-60", .22, "back.out(1.7)"), ("x:-120", .2, "expo.out"), ("x:120", .2, "expo.out"),
+                            ("scale:.4", .24, "back.out(2.2)"))[n % 4]
+        hacia = desde.split(":")[0] + (":1" if desde.startswith("scale") else ":0")
+        return f'tl.fromTo("#{wid}",{{{desde},opacity:0}},{{{hacia},opacity:1,duration:{dur},ease:"{ease}"}},{ws:.3f});'
     if anim == "type":
         return f'tl.fromTo("#{wid}",{{opacity:0}},{{opacity:1,duration:.01}},{ws:.3f});'
     if anim == "rise" and not primera:
@@ -230,6 +252,8 @@ def tiempos_de_transicion(E, cortes, t_cta):
 
 
 def _js_transicion(kind, t, ctx):
+    if kind in PIEZAS:
+        return pieza(kind) + _js_pieza(kind, t, ctx)
     if kind == "zoom_blur":
         ctx.sfx("trans", t)
         return (f'tl.set("#pres-clip",{{filter:"blur(16px)"}},{t:.3f});'
@@ -256,6 +280,49 @@ def _js_transicion(kind, t, ctx):
     ctx.sfx("trans", t)
     from core import shake
     return shake("#pres-clip", t, 14, 6)
+
+
+def _js_pieza(kind, t, ctx):
+    """Transiciones copiadas de hyperframes-registry (tiempos y curvas de cada pieza, más cortos: van en un corte)."""
+    ctx.sfx("trans", t)
+    if kind == "wipe":  # directional-wipe: una franja del acento de la marca barre el corte y el plano nuevo empuja
+        a = max(0.0, t - 0.22)
+        return (f'tl.set("#fx-wipe",{{clipPath:"inset(0% 100% 0% 0%)"}},{a:.3f});'
+                f'tl.to("#fx-wipe",{{clipPath:"inset(0% 0% 0% 0%)",duration:{t - a:.3f},ease:"power3.in"}},{a:.3f});'
+                f'tl.to("#fx-wipe",{{clipPath:"inset(0% 0% 0% 100%)",duration:.26,ease:"power3.out"}},{t:.3f});'
+                f'tl.set("#talk",{{x:60,scale:1.04}},{t:.3f});tl.to("#talk",{{x:0,scale:1,duration:.4,ease:"power3.out"}},{t:.3f});')
+    if kind == "whip_pan":  # whip-pan-cut: sale de lado acelerando, con el desenfoque en el pico, y entra por el otro
+        a = max(0.0, t - 0.12)
+        return (f'tl.set("#talk",{{x:0}},{a:.3f});tl.to("#talk",{{x:-420,duration:{t - a:.3f},ease:"power3.in"}},{a:.3f});'
+                f'tl.set("#pres-clip",{{filter:"blur(0px)"}},{a:.3f});'
+                f'tl.to("#pres-clip",{{filter:"blur(28px)",duration:{t - a:.3f},ease:"power3.in"}},{a:.3f});'
+                f'tl.set("#talk",{{x:420}},{t:.3f});tl.to("#talk",{{x:0,duration:.16,ease:"power3.out"}},{t:.3f});'
+                f'tl.to("#pres-clip",{{filter:"blur(0px)",duration:.16,ease:"power3.out"}},{t:.3f});')
+    # zoom_through (zoom-through-transition): entra en el plano hasta atravesarlo y el siguiente se asienta
+    a = max(0.0, t - 0.16)
+    return (f'tl.set("#talk",{{scale:1}},{a:.3f});tl.to("#talk",{{scale:1.5,duration:{t - a:.3f},ease:"power3.in"}},{a:.3f});'
+            f'tl.set("#pres-clip",{{filter:"blur(0px)"}},{a:.3f});'
+            f'tl.to("#pres-clip",{{filter:"blur(14px)",duration:{t - a:.3f},ease:"power3.in"}},{a:.3f});'
+            f'tl.set("#talk",{{scale:1.12}},{t:.3f});tl.to("#talk",{{scale:1,duration:.3,ease:"power3.out"}},{t:.3f});'
+            f'tl.to("#pres-clip",{{filter:"blur(0px)",duration:.3,ease:"power2.out"}},{t:.3f});')
+
+
+def camara(E, cortes, tf, fin):
+    """presenter.camara (yt-camera-move): el zoom de cada corte llega con un movimiento de cámara en vez de saltar.
+    punch_in, rápido (0,35 s, como la pieza con una cara); paneo, lento hasta el corte siguiente (2,5 s como mucho).
+    Nunca pasa del corte siguiente ni del cierre. None si el spec no la pide."""
+    if not E["camara"]:
+        return None
+    largo, ease = (0.35, "power2.inOut") if E["camara"] == "punch_in" else (2.5, "sine.inOut")
+    out = [pieza("camara")]
+    for i, (t, z) in enumerate(cortes):
+        hasta = min(cortes[i + 1][0] if i + 1 < len(cortes) else fin, fin)
+        dur = min(largo, hasta - t - 0.01)
+        if t < 0.05 or dur < 0.05:
+            out.append(f'tl.set("#pres-move",{tf(z)}}},{t:.3f});')
+        else:
+            out.append(f'tl.to("#pres-move",{tf(z)},duration:{dur:.2f},ease:"{ease}"}},{t:.3f});')
+    return out
 
 
 def palabras_del_gancho(E, words):
@@ -298,6 +365,9 @@ def index(E, ctx, cortes, t_cta, words):
         body.append(f'<div id="fx-glitch" data-layout-ignore aria-hidden="true" style="position:absolute;inset:0;z-index:18;'
                     f'pointer-events:none;opacity:0;mix-blend-mode:difference;background:repeating-linear-gradient(0deg, '
                     f'{ctx.BLUE} 0 18px, transparent 18px 74px)"></div>')
+        if "wipe" in T["kinds"] or T["intro"] == "wipe":
+            body.append(f'<div id="fx-wipe" data-layout-ignore aria-hidden="true" style="position:absolute;inset:0;z-index:18;'
+                        f'pointer-events:none;clip-path:inset(0% 100% 0% 0%);background:{ctx.BLUE}"></div>')
         if T["intro"]:
             js.append(_js_transicion(T["intro"], 0.05, ctx))
         for t, kind in tiempos_de_transicion(E, cortes, t_cta):
@@ -327,8 +397,13 @@ def index(E, ctx, cortes, t_cta, words):
             body.append(f'<div id="hook" data-layout-ignore style="position:absolute;left:60px;top:{H["y"]}px;width:960px;'
                         f'text-align:center;z-index:22">{dentro}</div>')
             # 18-dic (retención): entero y opaco desde el fotograma 0, con un golpe de escala y sin fundido.
-            js.append('tl.fromTo("#hook",{scale:1.12},{scale:1,duration:.25,ease:"power3.out"},0.000);'
-                      f'tl.to("#hook",{{opacity:0,duration:.15}},{fin - 0.15:.3f});')
+            js.append('tl.fromTo("#hook",{scale:1.12},{scale:1,duration:.25,ease:"power3.out"},0.000);')
+            if H.get("anim") == "desenfoque":  # blur-out-up: se va hacia arriba y desenfocándose
+                sale = max(0.3, fin - 0.3)
+                js.append(f'{pieza("desenfoque")}tl.to("#hook",{{opacity:0,y:-40,filter:"blur(10px)",duration:{fin - sale:.3f},'
+                          f'ease:"power2.in"}},{sale:.3f});')
+            else:
+                js[-1] += f'tl.to("#hook",{{opacity:0,duration:.15}},{fin - 0.15:.3f});'
             ctx.sfx("impact", 0.0)
     A = E["audio"]
     if A and A["riser"] and t_cta > 1.5:

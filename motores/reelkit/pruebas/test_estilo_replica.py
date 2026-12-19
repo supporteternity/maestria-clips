@@ -26,7 +26,7 @@ import estilo  # noqa: E402
 HUELLAS = {"plantilla": "2f2e6303114eaef7608623b7c103c9cc7ad9bcbc", "solo": "126da6558f90557b21352aacaee84537a2cd47b0"}
 
 
-def construir(tmp_path, cambios=None, solo=True, palabras=None, con_sfx=False):
+def construir(tmp_path, cambios=None, solo=True, palabras=None, con_sfx=False, env=None):
     hace_falta("ffmpeg")
     (tmp_path / "assets" / "shots").mkdir(parents=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=1920x2400", "-frames:v", "1",
@@ -43,7 +43,7 @@ def construir(tmp_path, cambios=None, solo=True, palabras=None, con_sfx=False):
     if con_sfx:
         sfx.generar(tmp_path / "assets" / "sfx")
     proc = subprocess.run([sys.executable, str(KIT / "reelkit.py"), "build"], cwd=tmp_path, capture_output=True,
-                          text=True)
+                          text=True, env=env)
     assert proc.returncode == 0, proc.stderr + proc.stdout
     index = (tmp_path / "index.html").read_text(encoding="utf-8")
     caps = (tmp_path / "compositions" / "captions.html").read_text(encoding="utf-8")

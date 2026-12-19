@@ -100,21 +100,15 @@ describe("P5 · FR-011: ordenar los vídeos de la competencia", () => {
 describe("P5 · FR-013: transcribir un vídeo de la competencia", () => {
   const URL_REEL = "https://www.instagram.com/reel/abc/";
   type Llamada = { ruta: string; cuerpo: unknown };
-  function falsos(respuestas: Record<string, unknown>, trabajos: Record<string, { estado: "hecho" | "fallido"; resultado: unknown }>) {
+  function falsos(respuestas: Record<string, unknown>) {
     const llamadas: Llamada[] = [];
-    const seguidos: string[] = [];
     return {
       llamadas,
-      seguidos,
       deps: {
         llamar: async (ruta: string, o: { metodo?: string; cuerpo?: unknown } = {}) => {
           llamadas.push({ ruta, cuerpo: o.cuerpo });
           const r = respuestas[ruta] as { error?: unknown } | undefined;
           return (r && "error" in r ? { error: r.error, estado: 409 } : { datos: r, estado: 202 }) as never;
-        },
-        seguir: async (id: string) => {
-          seguidos.push(id);
-          return { id, tipo: "x", ...trabajos[id] };
         },
       },
     };
@@ -133,63 +127,64 @@ describe("P5 · FR-013: transcribir un vídeo de la competencia", () => {
     expect(brutoDeVideo([...brutos, { id: "B3", url: URL_REEL, transcripcion_ruta: "x" }], URL_REEL)).toEqual({ id: "B3", transcrito: true });
   });
 
-  it("sin bruto: descarga por el enlace, espera el bruto_id y transcribe ese bruto", async () => {
+  // T16 (diseño 2026-12-18 §7.5): «Transcribir» pide el texto a ScrapeCreators por la ruta de contenido, sin bajar el reel.
+  const VISTA = "/api/videos-competencia/V1/contenido/vista-previa";
+  const CONTENIDO = "/api/videos-competencia/V1/contenido";
+  const PREVIA = { coste_creditos: 1, llamadas_claude: 0, que_pasara: "1 crédito", que_pasara_en: "1 credit", avisos: [], avisos_en: [], token_confirmacion: "TOK", requiere_confirmacion_extra: false };
+  const nuncaBaja = (llamadas: Llamada[]) => expect(llamadas.filter((l) => l.ruta === "/api/brutos" || l.ruta === "/api/transcripciones")).toEqual([]);
+
+  it("sin texto: vista previa con accion texto, pide el sí y confirma con el token; nunca baja el reel", async () => {
     const { transcribirVideoCompetencia } = await import("@/lib/pantallas-b");
-    const f = falsos(
-      { "/api/brutos": { trabajo_id: "T1" }, "/api/transcripciones": { trabajo_id: "T2" } },
-      { T1: { estado: "hecho", resultado: { datos: { bruto_id: "B9" } } }, T2: { estado: "hecho", resultado: { datos: {} } } },
-    );
-    const pasos: string[] = [];
-    const r = await transcribirVideoCompetencia(URL_REEL, null, { ...f.deps, alPaso: (p) => pasos.push(p) });
-    expect(r).toEqual({ ok: true, bruto_id: "B9" });
+    const f = falsos({ [VISTA]: PREVIA, [CONTENIDO]: { de: "transcripcion" } });
+    const vistas: unknown[] = [];
+    const r = await transcribirVideoCompetencia("V1", { ...f.deps, confirmar: async (v) => { vistas.push(v); return { confirmarTope: false }; } });
+    expect(r).toEqual({ ok: true, de: "transcripcion" });
+    expect(vistas).toEqual([PREVIA]);
     expect(f.llamadas).toEqual([
-      { ruta: "/api/brutos", cuerpo: { url: URL_REEL } },
-      { ruta: "/api/transcripciones", cuerpo: { video: "B9" } },
+      { ruta: VISTA, cuerpo: { accion: "texto" } },
+      { ruta: CONTENIDO, cuerpo: { accion: "texto", confirmar: true, token_confirmacion: "TOK" } },
     ]);
-    expect(f.seguidos).toEqual(["T1", "T2"]);
-    expect(pasos).toEqual(["descarga", "transcripcion"]);
+    nuncaBaja(f.llamadas);
   });
 
-  it("con el bruto ya bajado no vuelve a descargar", async () => {
+  it("«Cancelar» no llama a contenido", async () => {
     const { transcribirVideoCompetencia } = await import("@/lib/pantallas-b");
-    const f = falsos({ "/api/transcripciones": { trabajo_id: "T2" } }, { T2: { estado: "hecho", resultado: {} } });
-    expect(await transcribirVideoCompetencia(URL_REEL, "B2", f.deps)).toEqual({ ok: true, bruto_id: "B2" });
-    expect(f.llamadas.map((l) => l.ruta)).toEqual(["/api/transcripciones"]);
+    const f = falsos({ [VISTA]: PREVIA });
+    expect(await transcribirVideoCompetencia("V1", { ...f.deps, confirmar: async () => null })).toEqual({ ok: false, cancelado: true });
+    expect(f.llamadas.map((l) => l.ruta)).toEqual([VISTA]);
   });
 
-  it("si falla la descarga o la transcripción, devuelve el error y no sigue", async () => {
+  it("si se pasaría el tope y se confirma igual, manda confirmar_tope", async () => {
     const { transcribirVideoCompetencia } = await import("@/lib/pantallas-b");
-    const api = falsos({ "/api/brutos": { error: { codigo: "sin_espacio", mensaje: "No cabe." } } }, {});
-    expect(await transcribirVideoCompetencia(URL_REEL, null, api.deps)).toEqual({ ok: false, error: { codigo: "sin_espacio", mensaje: "No cabe." } });
-    expect(api.llamadas).toHaveLength(1);
-
-    const descarga = falsos({ "/api/brutos": { trabajo_id: "T1" } }, { T1: { estado: "fallido", resultado: { error: { mensaje: "Enlace caído." } } } });
-    expect(await transcribirVideoCompetencia(URL_REEL, null, descarga.deps)).toEqual({ ok: false, error: { codigo: "trabajo_fallido", mensaje: "Enlace caído." } });
-    expect(descarga.llamadas).toHaveLength(1);
-
-    const sinId = falsos({ "/api/brutos": { trabajo_id: "T1" } }, { T1: { estado: "hecho", resultado: { datos: {} } } });
-    expect((await transcribirVideoCompetencia(URL_REEL, null, sinId.deps)).ok).toBe(false);
-    expect(sinId.llamadas).toHaveLength(1);
-
-    const whisper = falsos({ "/api/transcripciones": { trabajo_id: "T2" } }, { T2: { estado: "fallido", resultado: { error: "Whisper falló." } } });
-    expect(await transcribirVideoCompetencia(URL_REEL, "B2", whisper.deps)).toEqual({ ok: false, error: { codigo: "trabajo_fallido", mensaje: "Whisper falló." } });
+    const f = falsos({ [VISTA]: { ...PREVIA, requiere_confirmacion_extra: true }, [CONTENIDO]: { de: "transcripcion" } });
+    await transcribirVideoCompetencia("V1", { ...f.deps, confirmar: async () => ({ confirmarTope: true }) });
+    expect(f.llamadas[1]!.cuerpo).toEqual({ accion: "texto", confirmar: true, token_confirmacion: "TOK", confirmar_tope: true });
   });
 
-  it("H10 · regla 45: un trabajo fallido conserva el código de su resultado y el mensaje sale en el idioma pedido", async () => {
+  it("sin coste (más de 2 minutos: el pie) no pide el sí y devuelve de: pie", async () => {
     const { transcribirVideoCompetencia } = await import("@/lib/pantallas-b");
-    const { traducir } = await import("@/i18n/textos");
-    const sinRed = falsos({ "/api/brutos": { trabajo_id: "T1" } }, { T1: { estado: "fallido", resultado: { error: "Sin conexión a internet.", codigo: "sin_conexion" } } });
-    const r = await transcribirVideoCompetencia(URL_REEL, null, sinRed.deps);
-    expect(r).toEqual({ ok: false, error: { codigo: "sin_conexion", mensaje: "Sin conexión a internet." } });
+    const f = falsos({ [VISTA]: { ...PREVIA, coste_creditos: 0, token_confirmacion: undefined }, [CONTENIDO]: { de: "pie" } });
+    let pedido = false;
+    expect(await transcribirVideoCompetencia("V1", { ...f.deps, confirmar: async () => { pedido = true; return { confirmarTope: false }; } })).toEqual({ ok: true, de: "pie" });
+    expect(pedido).toBe(false);
+    expect(f.llamadas[1]).toEqual({ ruta: CONTENIDO, cuerpo: { accion: "texto" } });
+  });
 
-    const descarga = falsos(
-      { "/api/brutos": { trabajo_id: "T1" } },
-      { T1: { estado: "fallido", resultado: { error: "No se pudo descargar el vídeo.", codigo: "descarga_fallida" } } },
-    );
-    expect(await transcribirVideoCompetencia(URL_REEL, null, { ...descarga.deps, idioma: "en" })).toEqual({
-      ok: false,
-      error: { codigo: "descarga_fallida", mensaje: traducir("en", "trab_err.descarga_fallida") },
-    });
+  it("devuelve el error de la vista previa o de contenido y no sigue", async () => {
+    const { transcribirVideoCompetencia } = await import("@/lib/pantallas-b");
+    const confirmar = async () => ({ confirmarTope: false });
+    const vista = falsos({ [VISTA]: { error: { codigo: "sin_clave", mensaje: "Falta la clave." } } });
+    expect(await transcribirVideoCompetencia("V1", { ...vista.deps, confirmar })).toEqual({ ok: false, error: { codigo: "sin_clave", mensaje: "Falta la clave." } });
+    expect(vista.llamadas).toHaveLength(1);
+    const red = falsos({ [VISTA]: PREVIA, [CONTENIDO]: { error: { codigo: "sin_conexion", mensaje: "Sin conexión." } } });
+    expect(await transcribirVideoCompetencia("V1", { ...red.deps, confirmar })).toEqual({ ok: false, error: { codigo: "sin_conexion", mensaje: "Sin conexión." } });
+  });
+
+  it("codifica el id del vídeo en la ruta", async () => {
+    const { transcribirVideoCompetencia } = await import("@/lib/pantallas-b");
+    const f = falsos({ "/api/videos-competencia/a%2Fb/contenido/vista-previa": PREVIA });
+    await transcribirVideoCompetencia("a/b", { ...f.deps, confirmar: async () => null });
+    expect(f.llamadas[0]!.ruta).toBe("/api/videos-competencia/a%2Fb/contenido/vista-previa");
   });
 
   it("regla 45 · códigos nuevos de los motores (sin_imagen, sin_conexion, opciones_invalidas) salen en inglés", async () => {
@@ -207,13 +202,6 @@ describe("P5 · FR-013: transcribir un vídeo de la competencia", () => {
     const { errorDeResultado } = await import("@/lib/pantallas-b");
     const motor = "El vídeo dura 2.0 s y la huella necesita más de 3 s.";
     expect(errorDeResultado({ error: motor, codigo: "video_corto" }, "es")).toBe(motor);
-  });
-
-  it("si el seguimiento se corta (tiempo agotado), lo devuelve como error", async () => {
-    const { transcribirVideoCompetencia } = await import("@/lib/pantallas-b");
-    const f = falsos({ "/api/transcripciones": { trabajo_id: "T2" } }, {});
-    const r = await transcribirVideoCompetencia(URL_REEL, "B2", { ...f.deps, seguir: async () => { throw Object.assign(new Error("El trabajo no terminó a tiempo."), { codigo: "tiempo_agotado" }); } });
-    expect(r).toEqual({ ok: false, error: { codigo: "tiempo_agotado", mensaje: "El trabajo no terminó a tiempo." } });
   });
 });
 

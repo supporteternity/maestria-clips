@@ -2,9 +2,11 @@
 // reelkit (spec.md) y solo lo que sirve para CUALQUIER clip: sin escenas, cortes ni música con tiempos de otro vídeo.
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { validarSpecCopiado } from "@/lib/spec-reelkit";
 import { EJEMPLO_REPLICA, esErrorDeReplica, sanearReplica } from "@/lib/replica";
+import { origenDeEstilo, promptEnlace } from "@/lib/estilo-enlace";
 
 const DE_SERIE = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../motores/reelkit/estilos/maestria/spec.json"), "utf8"));
 const base = () => JSON.parse(JSON.stringify(DE_SERIE)) as Record<string, any>;
@@ -252,4 +254,69 @@ it("loop (cierre en bucle, diseño 2026-12-18 §2): booleano opcional que se gua
     if (r.ok) expect(r.spec.loop).toBe(loop);
   }
   expect(errores({ ...base(), loop: "sí" }).join(" ")).toMatch(/loop/);
+});
+
+// T7d (plan Competencia 18-dic, diseño §7.4): piezas de hyperframes-registry en el vocabulario cerrado.
+describe("T7d: animaciones de hyperframes-registry", () => {
+  const PIEZAS = {
+    transitions: { kinds: ["wipe", "whip_pan", "zoom_through"], intro: "whip_pan", every: 1 },
+    look: { caption: { anim: "barrido" } },
+    hook: { words: 4, anim: "desenfoque" },
+    presenter: { face: [540, 600], auto: { every: 2, zoom: 1.2 }, camara: "paneo" },
+  };
+
+  it("validarSpecCopiado acepta cada clave nueva (y quita la cara, como siempre)", () => {
+    for (const anim of ["barrido", "golpe"]) for (const camara of ["punch_in", "paneo"]) {
+      const s = { ...base(), ...JSON.parse(JSON.stringify(PIEZAS)) };
+      s.look.caption.anim = anim;
+      s.presenter.camara = camara;
+      const r = validarSpecCopiado(s);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      if (r.ok) {
+        expect(r.spec.presenter).toEqual({ auto: { every: 2, zoom: 1.2 }, camara });
+        expect(r.spec.transitions).toEqual(PIEZAS.transitions);
+        expect(r.spec.hook).toEqual(PIEZAS.hook);
+      }
+    }
+  });
+
+  it("lo desconocido no vale, con el motivo", () => {
+    const s = { ...base(), ...JSON.parse(JSON.stringify(PIEZAS)) };
+    s.hook.anim = "letras3d";
+    s.presenter.camara = "dron";
+    s.look.caption.anim = "explosion";
+    s.transitions.kinds = ["wipe", "cortinilla"];
+    const e = errores(s).join(" ");
+    for (const x of ["hook.anim", "presenter.camara", "look.caption.anim", "transitions.kinds"]) expect(e).toContain(x);
+    expect(esErrorDeReplica("«presenter.camara» tiene que ser uno de: \"punch_in\", \"paneo\".")).toBe(true);
+  });
+
+  it("sanearReplica guarda las piezas buenas y quita las desconocidas", () => {
+    const r = sanearReplica({ transitions: { kinds: ["whip_pan", "cortinilla"] }, presenter: { camara: "dron", auto: { every: 2 } }, look: { caption: { anim: "golpe" } } });
+    expect(r.spec).toEqual({ transitions: { kinds: ["whip_pan"] }, presenter: { auto: { every: 2 } }, look: { caption: { anim: "golpe" } } });
+    expect(r.quitado.sort()).toEqual(["presenter.camara", "transitions.kinds"]);
+    const g = sanearReplica({ hook: { words: 3, anim: "letras3d" }, presenter: { camara: "punch_in" } });
+    expect(g.spec).toEqual({ presenter: { camara: "punch_in" } }); // un gancho con algo que no vale se quita entero
+  });
+
+  it("el prompt de análisis nombra las piezas nuevas", () => {
+    const p = promptEnlace({ url: "https://www.instagram.com/reel/X/", duracion: 10, cambios: [], silencios: null, palabras: [], fotogramas: [], carpetaFotogramas: "/tmp" });
+    const reglas = p.slice(p.indexOf("Reglas:")); // no basta con que salgan en spec.md (que también va en el prompt)
+    for (const x of ["wipe", "whip_pan", "zoom_through", "barrido", "golpe", "desenfoque", "presenter.camara", "punch_in", "paneo"]) expect(reglas).toContain(x);
+  });
+
+  it("una pieza nueva pedida por el análisis simulado pasa sin sanear y EOrigenEstilo la lista en copiado", () => {
+    // Lo que devolvería Claude (simulado): el spec con whip_pan y el punto en «copiado».
+    const respuesta = {
+      spec: { ...base(), ...JSON.parse(JSON.stringify(PIEZAS)) },
+      analisis: { copiado: [{ que: "Paneo rápido con desenfoque entre planos (whip_pan)", tiempo_s: 3 }], aproximado: [], no_copiado: [] },
+    };
+    expect(validarSpecCopiado(respuesta.spec).ok).toBe(true); // no hace falta sanearReplica: no va a «aproximado»
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t7d-"));
+    fs.writeFileSync(path.join(dir, "analisis.json"), JSON.stringify({ version: 1, url: "https://www.instagram.com/reel/DLDXI0fylTC/", ...respuesta.analisis }));
+    const origen = origenDeEstilo(dir); // lo que GET /api/estilos pasa a EOrigenEstilo
+    expect(origen?.copiado.map((p) => p.que)).toEqual(["Paneo rápido con desenfoque entre planos (whip_pan)"]);
+    expect(origen?.aproximado).toEqual([]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 });

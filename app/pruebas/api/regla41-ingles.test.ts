@@ -18,6 +18,9 @@ import { reiniciarLimites } from "@/lib/limite";
 import { nuevoId } from "@/lib/ulid";
 import { mesLocal } from "@/lib/fechas";
 import { recuperarTrasCierre } from "@/lib/cola";
+import { colaDeLaApp, leerTrabajo } from "@/lib/trabajos";
+import { guardarClave } from "@/lib/conexiones";
+import { errorDeResultado } from "@/lib/pantallas-b";
 import { registrarError } from "@/lib/registro";
 import { errorEnDePublicacion } from "@/lib/publicaciones";
 import { comprobarRequisitos, type Requisito } from "@/lib/requisitos";
@@ -153,7 +156,7 @@ describe("competencia: tope_alcanzado y avisos del tope en inglés", () => {
     expect(v.avisos).toHaveLength(1);
     expect(v.avisos_en).toHaveLength(1);
     expect(v.avisos_en[0]).toMatch(/0 of 1 credits/);
-    db.prepare("UPDATE marca SET tope_creditos_mes = 5").run();
+    db.prepare("UPDATE marca SET tope_creditos_mes = 50").run(); // T5: se mira el máximo de la búsqueda (3 + 36 = 39)
     for (let i = 0; i < 3; i++) {
       const t = new Date();
       db.prepare("INSERT INTO credito_gasto (id, marca_id, persona_id, servicio, creditos, mes, creado_en, actualizado_en) VALUES (?, ?, ?, 'scrapecreators', 1, ?, ?, ?)").run(nuevoId(), ids.marca_id, ids.persona_id, mesLocal(t), t.toISOString(), t.toISOString());
@@ -174,6 +177,70 @@ describe("competencia: tope_alcanzado y avisos del tope en inglés", () => {
     expect(error.codigo).toBe("tope_alcanzado");
     expect(error.mensaje_en).toMatch(/confirmar_tope/);
     expect(error.mensaje_en).not.toMatch(/[áéíóúñ¿¡]/i);
+  });
+
+  it("T5: sin_clave (síncrono, ya en la vista previa y antes de encolar) trae mensaje_en", async () => {
+    process.env.MCLIPS_SIMULAR = "0";
+    try {
+      const v = await pedirPrevia();
+      expect(v.status).toBe(400);
+      expect((await v.json()).error.mensaje_en).not.toMatch(SIN_ACENTOS);
+      const r = await buscar.POST(peticion("POST", `/api/competencia/${comp}/buscar`, { cookie, cuerpo: { confirmar: true, token_confirmacion: "x" } }), params({ id: comp }));
+      expect(r.status).toBe(400);
+      const { error } = await r.json();
+      expect(error.codigo).toBe("sin_clave");
+      expect(error.mensaje_en).not.toMatch(SIN_ACENTOS);
+    } finally {
+      process.env.MCLIPS_SIMULAR = "1";
+    }
+  });
+
+  it("T5: el error del trabajo de buscar lleva su código y se lee en inglés", async () => {
+    guardarClave(db, ids, "scrapecreators", "sc_clave_de_prueba_1234");
+    const { token_confirmacion } = await (await pedirPrevia()).json();
+    process.env.MCLIPS_SIMULAR = "0";
+    const fetchAntes = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    try {
+      const r = await buscar.POST(peticion("POST", `/api/competencia/${comp}/buscar`, { cookie, cuerpo: { confirmar: true, token_confirmacion } }), params({ id: comp }));
+      expect(r.status).toBe(202);
+      const { trabajo_id } = await r.json();
+      await colaDeLaApp(db).esperarVacia();
+      const t = leerTrabajo(db, ids.marca_id, trabajo_id)!;
+      expect(t.estado).toBe("fallido");
+      expect((t.resultado as { codigo: string }).codigo).toBe("sin_conexion");
+      const en = errorDeResultado(t.resultado, "en")!;
+      expect(en).toMatch(/Try again/);
+      expect(en).not.toMatch(SIN_ACENTOS);
+    } finally {
+      globalThis.fetch = fetchAntes;
+      process.env.MCLIPS_SIMULAR = "1";
+    }
+  });
+
+  it("T5: sin créditos (402) en el trabajo de buscar se lee en inglés con su mensaje_en", async () => {
+    guardarClave(db, ids, "scrapecreators", "sc_clave_de_prueba_1234");
+    const { token_confirmacion } = await (await pedirPrevia()).json();
+    process.env.MCLIPS_SIMULAR = "0";
+    const fetchAntes = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: "no credits" }), { status: 402 })) as typeof fetch;
+    try {
+      const r = await buscar.POST(peticion("POST", `/api/competencia/${comp}/buscar`, { cookie, cuerpo: { confirmar: true, token_confirmacion } }), params({ id: comp }));
+      expect(r.status).toBe(202);
+      const { trabajo_id } = await r.json();
+      await colaDeLaApp(db).esperarVacia();
+      const t = leerTrabajo(db, ids.marca_id, trabajo_id)!;
+      expect((t.resultado as { codigo: string }).codigo).toBe("sin_creditos");
+      expect((t.resultado as { mensaje_en?: string }).mensaje_en).toBeTruthy();
+      const en = errorDeResultado(t.resultado, "en")!;
+      expect(en).toBe((t.resultado as { mensaje_en: string }).mensaje_en);
+      expect(en).not.toMatch(SIN_ACENTOS);
+    } finally {
+      globalThis.fetch = fetchAntes;
+      process.env.MCLIPS_SIMULAR = "1";
+    }
   });
 });
 

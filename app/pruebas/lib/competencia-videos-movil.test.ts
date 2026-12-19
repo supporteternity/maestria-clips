@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-// T1 · «Vídeos de la competencia» en móvil (docs/superpowers/specs/2026-12-14-competencia-videos-movil-design.md).
-// La tabla pedía 648 px y se deslizaba de lado en cuanto su caja era más estrecha (390, 640 y 900–989 px con la barra
-// lateral): rendimiento y duración quedaban fuera. Ahora la caja es un contenedor: con ≥ 672 px (@2xl) la tabla; si no,
-// una lista con todo a la vista. El enlace dice a qué cuenta lleva.
+// Competencia visual (diseño 2026-12-18 §1, T12): la pantalla monta cuentas → «Lo más viral» → «Tú contra ellos».
+// Lo que protegía la prueba vieja de la tabla sigue en pie: el ancho lo decide la caja (@container, 2 columnas en móvil),
+// el orden es por veces sobre la media y nada se desliza de lado. La tabla y el selector veces/vistas ya no existen.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -13,19 +12,25 @@ import { BCompetencia } from "@/componentes/BCompetencia";
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
 const CUENTAS = [
-  { id: "K1", usuario: "rival", media_vistas: 9477 },
-  { id: "K2", usuario: "otra.cuenta", media_vistas: 1200 },
+  { id: "K1", red: "instagram", usuario: "rival", media_vistas: 9477, ultima_busqueda_en: null, virales: 1 },
+  { id: "K2", red: "tiktok", usuario: "otra.cuenta", media_vistas: 1200, ultima_busqueda_en: null, virales: 0 },
 ];
+const base = { url: "https://www.instagram.com/reel/x/", fotograma_url: null, fotograma_origen: null, estilo_id: null, texto: null, gancho_tipo: null };
 const VIDEOS = [
-  { id: "V1", cuenta_competencia_id: "K1", url: "https://www.instagram.com/reel/a/", vistas: 1, veces_sobre_media: 1, duracion_s: 30 },
-  { id: "V2", cuenta_competencia_id: "K2", url: "https://www.instagram.com/reel/b/", vistas: 9477, veces_sobre_media: 0.5, duracion_s: 70, gancho_tipo: "pregunta" },
-  { id: "V3", cuenta_competencia_id: "K1", url: "https://www.instagram.com/reel/c/", vistas: 120000, veces_sobre_media: 4.25, duracion_s: 25 },
-  { id: "V4", cuenta_competencia_id: "K9", url: "https://www.instagram.com/reel/d/", vistas: null, veces_sobre_media: null, duracion_s: null },
+  { ...base, id: "V1", cuenta_competencia_id: "K1", red: "instagram", usuario: "rival", vistas: 1, veces_sobre_media: 1.2, duracion_s: 30 },
+  { ...base, id: "V2", cuenta_competencia_id: "K2", red: "tiktok", usuario: "otra.cuenta", vistas: 9477, veces_sobre_media: 0.5, duracion_s: 70 },
+  { ...base, id: "V3", cuenta_competencia_id: "K1", red: "instagram", usuario: "rival", vistas: 120000, veces_sobre_media: 4.25, duracion_s: 25 },
 ];
-const fetchFalso = vi.fn(async (entrada: RequestInfo | URL) => {
+// Con `retener` puesto, las lecturas de vídeos esperan hasta soltarlo (para ver la pantalla a media recarga).
+let retener: Promise<void> | null = null;
+const fetchFalso = vi.fn(async (entrada: RequestInfo | URL, init?: RequestInit) => {
   const url = String(entrada);
+  if (url === "/api/competencia" && init?.method === "POST") return json({ id: "K3" }, 201);
   if (url === "/api/competencia") return json({ competencia: CUENTAS });
-  if (url === "/api/videos-competencia") return json({ videos: VIDEOS });
+  if (url === "/api/videos-competencia") {
+    if (retener) await retener;
+    return json({ videos: VIDEOS });
+  }
   if (url === "/api/reels") return json({ reels: [] });
   return json({ error: { codigo: "no_encontrado", mensaje: url } }, 404);
 });
@@ -33,7 +38,7 @@ const fetchFalso = vi.fn(async (entrada: RequestInfo | URL) => {
 let raiz: Root;
 let caja: HTMLDivElement;
 async function esperar(condicion: () => unknown, que: string) {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 200; i++) {
     if (condicion()) return;
     await new Promise((r) => setTimeout(r, 10));
   }
@@ -47,98 +52,87 @@ beforeEach(() => {
   raiz = createRoot(caja);
 });
 afterEach(() => {
+  retener = null;
   raiz.unmount();
   caja.remove();
   vi.unstubAllGlobals();
   localStorage.clear();
 });
 
-/** Pinta la pantalla y devuelve la tarjeta «Vídeos de la competencia» con su lista ya cargada. */
-async function tarjeta(idioma: "es" | "en" = "es"): Promise<HTMLElement> {
+async function pintar(idioma: "es" | "en" = "es") {
   localStorage.setItem("mclips_idioma", idioma);
   raiz.render(createElement(ProveedorIdioma, null, createElement(BCompetencia)));
-  const titulo = idioma === "es" ? "Vídeos de la competencia" : "Competitor videos";
-  let t: HTMLElement | null = null;
-  await esperar(() => {
-    t = ([...caja.querySelectorAll("h2")].find((h) => h.textContent === titulo)?.closest(".tarjeta") as HTMLElement) ?? null;
-    // Espera también a las cuentas: sin ellas, el nombre de la cuenta aún no se conoce.
-    return t?.querySelector("ul.videos-lista > li") && t.textContent?.includes("@otra.cuenta");
-  }, "la lista de vídeos");
-  return t!;
+  const tuVs = idioma === "es" ? "Tú contra ellos" : "You vs them";
+  await esperar(() => caja.querySelector("[data-reel]") && titulos().includes(tuVs) && caja.querySelector(".kpi"), "la galería, los KPI y Tú contra ellos");
 }
 
-const clases = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/);
+const titulos = () => [...caja.querySelectorAll("h2")].map((h) => h.textContent);
+const llamadasVideos = () => fetchFalso.mock.calls.filter(([u]) => String(u) === "/api/videos-competencia").length;
 
-describe("Competencia · vídeos en móvil", () => {
-  it("la caja es un contenedor: la tabla solo con ≥ 672 px de caja (@2xl) y la lista por debajo; nunca las dos a la vez", async () => {
-    const t = await tarjeta();
-    const tabla = t.querySelector("table")!;
-    const lista = t.querySelector("ul.videos-lista")!;
-    expect(clases(tabla)).toEqual(expect.arrayContaining(["hidden", "@2xl:table"]));
-    expect(clases(lista)).toContain("@2xl:hidden");
-    expect(clases(tabla.closest(".\\@container"))).toContain("@container");
-    expect(tabla.querySelectorAll('th[scope="col"]').length).toBe(5);
+describe("Competencia · pantalla integrada (T12)", () => {
+  it("orden de arriba abajo: cuentas, lo más viral, Tú contra ellos; sin tabla ni selector veces/vistas", async () => {
+    await pintar();
+    const t = titulos();
+    expect(t.indexOf("Lo más viral")).toBeGreaterThan(-1);
+    expect(t.indexOf("Tú contra ellos")).toBeGreaterThan(t.indexOf("Lo más viral"));
+    expect(caja.textContent).toContain("Mira qué les funciona a otros y conviértelo en tu contenido");
+    await esperar(() => caja.textContent?.includes("@otra.cuenta"), "las cuentas");
+    expect(caja.querySelector("table")).toBeNull();
+    expect([...caja.querySelectorAll("button")].some((b) => b.textContent === "Vistas")).toBe(false);
   });
 
-  it("la lista conserva el orden elegido y un elemento por vídeo", async () => {
-    const t = await tarjeta();
-    const urls = () => [...t.querySelectorAll("ul.videos-lista > li a[href]")].map((a) => a.getAttribute("href")!.slice(-2));
-    expect(urls()).toEqual(["c/", "a/", "b/", "d/"]);
-    const vistas = [...t.querySelectorAll('[role="group"] button')].find((b) => b.textContent === "Vistas") as HTMLButtonElement;
-    vistas.click();
-    // Por vistas: 120000, 9477, 1 y el null al final; coincide con la tabla.
-    await esperar(() => urls().join() === "c/,b/,a/,d/", "orden por vistas");
-    const tablaUrls = [...t.querySelectorAll("tbody tr a[href]")].map((a) => a.getAttribute("href")!.slice(-2));
-    expect(urls()).toEqual(tablaUrls);
+  it("la rejilla decide por el ancho de su caja (@container, 2 columnas en móvil) y ordena por veces sobre la media", async () => {
+    await pintar();
+    const rejilla = caja.querySelector("[data-reel]")!.parentElement!;
+    expect(rejilla.className).toContain("grid-cols-2");
+    expect(rejilla.closest(".\\@container")).not.toBeNull();
+    // Por defecto solo los que superan la media, de más a menos.
+    expect([...caja.querySelectorAll("[data-reel]")].map((b) => b.getAttribute("data-reel"))).toEqual(["V3", "V1"]);
   });
 
-  it("cada elemento lleva cuenta, rendimiento, chips, vistas, duración y el enlace al reel", async () => {
-    const t = await tarjeta();
-    const [c, a, b, d] = [...t.querySelectorAll("ul.videos-lista > li")] as HTMLElement[];
-    expect(c.textContent).toContain("@rival");
-    expect(c.querySelector(".chip.ok")?.textContent).toBe("4,25× sobre la media");
-    expect([...c.querySelectorAll(".chip")].map((x) => x.textContent)).toContain("Sobre la media");
-    expect(c.textContent).toContain("120.000 vistas");
-    expect(c.textContent).toContain("0:25");
-    expect(a.querySelector(".chip.gris")?.textContent).toBe("1× sobre la media");
-    expect(a.textContent).not.toContain("Sobre la media");
-    expect(a.textContent).toContain("1 vista");
-    expect(a.textContent).not.toContain("1 vistas");
-    // Chip del gancho.
-    expect(b.textContent).toContain("@otra.cuenta");
-    expect(b.textContent).toContain("9.477 vistas");
-    expect(b.querySelector(".chip.morado")).not.toBeNull();
-    expect(b.textContent).toContain("1:10");
+  it("los KPI siguen contando lo leído", async () => {
+    await pintar();
+    const kpi = (rotulo: string) => [...caja.querySelectorAll(".kpi")].find((k) => k.textContent?.includes(rotulo))?.querySelector("b")?.textContent;
+    expect(kpi("Cuentas que sigues")).toBe("2");
+    expect(kpi("Vídeos encontrados")).toBe("3");
+    expect(kpi("Sobre su media")).toBe("2");
   });
 
-  it("un null no se pinta como 0: sin vistas ni duración no sale nada en su sitio", async () => {
-    const t = await tarjeta();
-    const d = [...t.querySelectorAll("ul.videos-lista > li")].at(-1) as HTMLElement;
-    expect(d.textContent).not.toMatch(/vista|\b0\b|0:00/);
-    expect(d.querySelector(".chip.gris")?.textContent).toBe("— sobre la media");
+  it("tocar una tarjeta abre la ficha del reel; al cerrarla se va y la galería se recarga", async () => {
+    await pintar();
+    const antes = llamadasVideos();
+    (caja.querySelector('[data-reel="V3"]') as HTMLButtonElement).click();
+    await esperar(() => document.getElementById("ficha-reel-titulo"), "la ficha");
+    expect(document.getElementById("ficha-reel-titulo")!.textContent).toContain("rival");
+    (document.querySelector('#ficha-reel-titulo button') as HTMLButtonElement).click();
+    await esperar(() => !document.getElementById("ficha-reel-titulo"), "la ficha cerrada");
+    await esperar(() => llamadasVideos() > antes, "recarga de vídeos");
   });
 
-  it("el enlace se toca bien (40 px) y dice a qué cuenta lleva, en la lista y en la tabla", async () => {
-    const t = await tarjeta();
-    const enlaceLista = t.querySelector("ul.videos-lista > li a[href]")!;
-    expect(enlaceLista.getAttribute("aria-label")).toBe("Abrir el reel de @rival");
-    expect(enlaceLista.textContent).toBe("Abrir el reel");
-    expect(clases(enlaceLista)).toContain("!min-h-10");
-    expect(enlaceLista.getAttribute("target")).toBe("_blank");
-    const enlaceTabla = t.querySelector("tbody tr a[href]")!;
-    expect(enlaceTabla.getAttribute("aria-label")).toBe("Abrir el reel de @rival");
-    // Cuenta desconocida: el nombre accesible es el texto visible, sin «@» suelto.
-    const ultimo = [...t.querySelectorAll("ul.videos-lista > li a[href]")].at(-1)!;
-    expect(ultimo.getAttribute("aria-label")).toBeNull();
-    expect(ultimo.textContent).toBe("Abrir el reel");
+  it("si la pantalla se recarga (cambia una cuenta) con la ficha abierta, la ficha y «Tú contra ellos» no se desmontan", async () => {
+    await pintar();
+    (caja.querySelector('[data-reel="V3"]') as HTMLButtonElement).click();
+    await esperar(() => document.getElementById("ficha-reel-titulo"), "la ficha");
+    let soltar!: () => void;
+    retener = new Promise((r) => { soltar = r; });
+    const antes = llamadasVideos();
+    // Alta de una cuenta: CCuentas avisa del cambio y la pantalla vuelve a leer (lo mismo que al terminar una búsqueda).
+    (caja.querySelector("section button.w-56") as HTMLButtonElement).click();
+    await esperar(() => caja.querySelector("form input"), "el formulario de alta");
+    const entrada = caja.querySelector("form input") as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(entrada, "nueva.cuenta");
+    entrada.dispatchEvent(new Event("input", { bubbles: true }));
+    await esperar(() => !(entrada.form!.querySelector('button[type="submit"]') as HTMLButtonElement).disabled, "el botón de añadir");
+    entrada.form!.requestSubmit();
+    await esperar(() => llamadasVideos() > antes, "la recarga de vídeos");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(document.getElementById("ficha-reel-titulo")).not.toBeNull();
+    expect(titulos()).toContain("Tú contra ellos");
+    soltar();
   });
 
   it("en inglés", async () => {
-    const t = await tarjeta("en");
-    const [c, a] = [...t.querySelectorAll("ul.videos-lista > li")] as HTMLElement[];
-    expect(c.textContent).toContain("120,000 views");
-    expect(a.textContent).toContain("1 view");
-    expect(a.textContent).not.toContain("1 views");
-    expect(c.querySelector("a[href]")!.getAttribute("aria-label")).toBe("Open the reel by @rival");
+    await pintar("en");
+    expect(titulos()).toContain("Most viral");
   });
 });

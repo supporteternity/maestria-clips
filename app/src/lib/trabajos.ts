@@ -19,6 +19,8 @@ import { etiquetarGanchos, type EntradaGanchos } from "./ganchos";
 import { prepararGanchosDelTrabajo } from "./ganchos-del-trabajo";
 import { ajustesGanchos } from "./ganchos-aprenden";
 import { ejecutarJugo } from "./jugo";
+import { ejecutarBusqueda } from "./competencia";
+import { guionDesdeCompetencia, type EntradaGuionCompetencia } from "./competencia-contenido";
 
 /** Regla 38: por debajo de esto libre en la carpeta de datos, no se encola un trabajo pesado. */
 export const MINIMO_LIBRE_PESADO_BYTES = 2 * 1024 ** 3;
@@ -175,6 +177,13 @@ export function colaDeLaApp(db: Database.Database): Cola {
     });
     // «Sacar todo el jugo» (tanda 3 §16): espera a Claude (y al motor de carruseles, orden guion); no es pesado.
     cola.registrar("jugo", { pesado: false }, async (entrada, ctx) => ejecutarJugo(db, ctx, entrada as { jugo_id: string }));
+    // Competencia (diseño 2026-12-18 §3 y §6): búsqueda honda con fotos y fotogramas; espera a la red, no es pesada.
+    cola.registrar("competencia_buscar", { pesado: false }, async (entrada, ctx) => ejecutarBusqueda(db, ctx, entrada as Parameters<typeof ejecutarBusqueda>[2]));
+    // Competencia → guion (diseño 2026-12-18 §7.3): texto del reel, estructura y guion encadenados; espera a Claude, no es pesado.
+    cola.registrar("competencia_guion", { pesado: false }, async (entrada, ctx) => {
+      const persona = db.prepare("SELECT persona_id FROM trabajo WHERE id = ?").get(ctx.trabajo_id) as { persona_id: string };
+      return guionDesdeCompetencia(db, { marca_id: ctx.marca_id, persona_id: persona.persona_id }, entrada as EntradaGuionCompetencia, ctx.avisar);
+    });
   }
   return cola;
 }

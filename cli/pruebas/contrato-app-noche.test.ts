@@ -76,7 +76,11 @@ describe('Contrato CLI ↔ app: filas nuevas de la noche 11→12 dic (simulado)'
       // El 409 no gasta el token: con --confirmar-tope si y el mismo token, busca (ScrapeCreators simulado).
       const conTope = app.mclips(['competencia', 'buscar', 'rival_tope', '--confirmar', previa.token_confirmacion, '--confirmar-tope', 'si', '--json']);
       expect(conTope.codigo, conTope.errores).toBe(0);
-      expect(JSON.parse(conTope.salida).creditos).toBe(1);
+      // Desde el 2026-12-18 la búsqueda va por la cola: mclips sigue el trabajo y da lo gastado de verdad (páginas + fotos).
+      const hecho = JSON.parse(conTope.salida) as { trabajo_id: string; creditos: number; fotos_pagadas: number };
+      expect(hecho.trabajo_id).toBeTruthy();
+      expect(hecho.creditos).toBeGreaterThanOrEqual(1);
+      expect(typeof hecho.fotos_pagadas).toBe('number');
     },
   );
 

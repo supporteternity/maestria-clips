@@ -23,6 +23,7 @@ import { es as es_e4, en as en_e4 } from "./v2/e4";
 import { es as es_e2, en as en_e2 } from "./v2/e2";
 import { es as es_e3, en as en_e3 } from "./v2/e3";
 import { es as es_gan, en as en_gan } from "./v2/ganchos";
+import { es as es_comp2, en as en_comp2 } from "./v2/comp2";
 export type IdiomaInterfaz = "es" | "en";
 
 const es = {
@@ -985,6 +986,7 @@ const es = {
   "a5.act.clip_paginas_captura": "Ver la captura de una página oficial",
   "a5.act.competencia_buscar": "Buscar vídeos de la competencia",
   "a5.act.competencia_buscar_vista_previa": "Calcular el coste de buscar en la competencia",
+  "a5.act.competencia_borrar": "Dejar de vigilar una cuenta de la competencia",
   "a5.act.competencia_crear": "Añadir una cuenta de la competencia",
   "a5.act.competencia_listar": "Ver la competencia",
   "a5.act.conexion_guardar": "Guardar una conexión",
@@ -1083,6 +1085,10 @@ const es = {
   "a5.act.version_video": "Ver el vídeo de una versión",
   "a5.act.estilo_video": "Ver el vídeo de un estilo",
   "a5.act.video_competencia_listar": "Ver los vídeos de la competencia",
+  "a5.act.video_competencia_contenido_vista_previa": "Calcular el coste de pasar a contenido un vídeo de la competencia",
+  "a5.act.video_competencia_contenido": "Pasar a contenido un vídeo de la competencia",
+  "a5.act.video_competencia_clonar_vista_previa": "Calcular el coste de clonar la edición de un vídeo de la competencia",
+  "a5.act.video_competencia_clonar": "Clonar la edición de un vídeo de la competencia",
   // ── Fin zona a5 ──
   // ── Zona m1 (regla 40) ──
   "m1.demasiados_intentos": "Demasiados intentos. Vuelve a probar dentro de unos minutos.",
@@ -1954,6 +1960,7 @@ const es = {
   ...es_e2,
   ...es_e3,
   ...es_gan,
+  ...es_comp2,
 };
 
 type Claves = keyof typeof es;
@@ -2915,6 +2922,7 @@ const en: Record<Claves, string> = {
   "a5.act.clip_paginas_captura": "View an official page screenshot",
   "a5.act.competencia_buscar": "Search competitor videos",
   "a5.act.competencia_buscar_vista_previa": "Estimate the cost of a competitor search",
+  "a5.act.competencia_borrar": "Stop watching a competitor account",
   "a5.act.competencia_crear": "Add a competitor account",
   "a5.act.competencia_listar": "View competitors",
   "a5.act.conexion_guardar": "Save a connection",
@@ -3013,6 +3021,10 @@ const en: Record<Claves, string> = {
   "a5.act.version_video": "View a version's video",
   "a5.act.estilo_video": "View a style's video",
   "a5.act.video_competencia_listar": "View competitor videos",
+  "a5.act.video_competencia_contenido_vista_previa": "Estimate the cost of turning a competitor video into content",
+  "a5.act.video_competencia_contenido": "Turn a competitor video into content",
+  "a5.act.video_competencia_clonar_vista_previa": "Estimate the cost of cloning a competitor video's editing",
+  "a5.act.video_competencia_clonar": "Clone a competitor video's editing",
   // ── Fin zona a5 ──
   // ── Zona m1 (regla 40) ──
   "m1.demasiados_intentos": "Too many attempts. Try again in a few minutes.",
@@ -3882,6 +3894,7 @@ const en: Record<Claves, string> = {
   ...en_e2,
   ...en_e3,
   ...en_gan,
+  ...en_comp2,
 };
 
 export type ClaveTexto = Claves;

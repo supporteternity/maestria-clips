@@ -88,7 +88,7 @@ describe("P19 · FR-045: sin conexión en la competencia y en las páginas ofici
     else process.env.MCLIPS_SIMULAR = simularAntes;
   });
 
-  it("competencia: buscar sin red responde 503 sin_conexion con «Reintentar» (no 500) y queda en Logs", async () => {
+  it("competencia: buscar sin red acaba el trabajo con sin_conexion y «Reintentar» (no 500), queda en Logs y no guarda vídeos", async () => {
     const cuenta = (await (await competencia.POST(peticion("POST", "/api/competencia", { cookie, cuerpo: { red: "instagram", usuario: "rival" } }))).json()).cuenta.id as string;
     guardarClave(db, marca, "scrapecreators", "sc_clave_de_prueba_1234");
     const { token_confirmacion } = await (await previa.POST(peticion("POST", `/api/competencia/${cuenta}/buscar/vista-previa`, { cookie }), params({ id: cuenta }))).json();
@@ -99,15 +99,21 @@ describe("P19 · FR-045: sin conexión en la competencia y en las páginas ofici
       throw new TypeError("fetch failed");
     }) as typeof fetch;
 
+    // T5: la búsqueda va en la cola (202) y el fallo de la página 1 es el error del trabajo, con su código.
     const r = await buscar.POST(peticion("POST", `/api/competencia/${cuenta}/buscar`, { cookie, cuerpo: { confirmar: true, token_confirmacion } }), params({ id: cuenta }));
+    expect(r.status, await r.clone().text()).toBe(202);
+    const { trabajo_id } = await r.json();
+    await colaDeLaApp(db).esperarVacia();
+    const t = db.prepare("SELECT estado, resultado_json FROM trabajo WHERE id = ?").get(trabajo_id) as { estado: string; resultado_json: string };
     expect(llamadas).toBeGreaterThan(0);
-    expect(r.status).toBe(503);
-    const { error } = await r.json();
-    expect(error.codigo).toBe("sin_conexion");
-    expect(error.mensaje).toBe("Sin conexión a internet: no se pudo conectar con ScrapeCreators. Revisa la conexión y pulsa Reintentar.");
+    expect(t.estado).toBe("fallido");
+    const resultado = JSON.parse(t.resultado_json) as { error: string; codigo: string };
+    expect(resultado.codigo).toBe("sin_conexion");
+    expect(resultado.error).toBe("Sin conexión a internet: no se pudo conectar con ScrapeCreators. Revisa la conexión y pulsa Reintentar.");
     expect((db.prepare("SELECT COUNT(*) n FROM error_app").get() as { n: number }).n).toBeGreaterThan(0);
     expect((db.prepare("SELECT COUNT(*) n FROM video_competencia").get() as { n: number }).n).toBe(0);
   });
+
 
   /** Clip transcrito y un Claude que, como `claude -p` sin red, sale con código 1 y «Connection error». */
   async function paginasSinRed() {

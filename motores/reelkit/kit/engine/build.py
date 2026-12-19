@@ -88,6 +88,8 @@ def caption_scene(ctx, groups, t_cta):
     anim = estilo.anim_subtitulo(E)
     activa = estilo.activa(E, ctx.spec)  # PARCHE Maestria Clips (18-dic): palabra activa en el acento de la marca
     items, js = [], []
+    if estilo.pieza(anim):  # PARCHE T7d: barrido o golpe, de hyperframes-registry
+        js.append(estilo.pieza(anim))
     # PARCHE Maestria Clips: las palabras que Whisper oye antes del primer tramo de voz caen todas en el segundo 0 al
     # cortar los silencios. Con el mínimo de 0,1 s, un grupo acababa antes de empezar (data-duration negativa) y se
     # quedaba en pantalla. Los inicios no bajan del final mínimo del grupo anterior (0,3 s): duraciones > 0, sin encimarse.
@@ -131,10 +133,10 @@ def caption_scene(ctx, groups, t_cta):
             spans.append(f'<span class="{cls}" id="{wid}">{html.escape(word)}</span>')
             ws = max(start, w[1])
             if anim not in (None, "pop"):
-                js.append(estilo.js_palabra(anim, wid, ws, wi == 0))
+                js.append(estilo.js_palabra(anim, wid, ws, wi == 0, gi + wi))
             elif wi > 0:
                 js.append(f'tl.fromTo("#{wid}",{{opacity:0,y:14}},{{opacity:1,y:0,duration:.08,ease:"power2.out"}},{ws:.3f});')
-            if "hl" in cls:
+            if "hl" in cls and anim != "golpe":  # PARCHE T7d: con golpe, la palabra ya entra con su escala
                 js.append(f'tl.fromTo("#{wid}",{{scale:.7}},{{scale:1,duration:.18,ease:"back.out(3)"}},{ws:.3f});')
             # la resaltada ya va en el acento; las demás se encienden al decirse y se apagan con la siguiente. K6: de varias
             # con el mismo inicio solo se enciende la última (si no, ninguna se apagaba).
@@ -413,7 +415,9 @@ def build(spec_path):
             ultimo = w[1]
             vuelta = round(w[1] + 0.5, 3)
             punches += [(w[1], round(zoom_en(w[1]) * 1.10, 4)), (vuelta, zoom_en(vuelta))]
-    pres = [f'tl.set("#pres-move",{tf_split(z)}}},{t:.3f});' for t, z in sorted(cuts + punches)]
+    # PARCHE T7d: presenter.camara (yt-camera-move) mueve la cámara en cada corte en vez de saltar.
+    pres = estilo.camara(E, sorted(cuts + punches), tf_split, t_cta - 0.15) or \
+        [f'tl.set("#pres-move",{tf_split(z)}}},{t:.3f});' for t, z in sorted(cuts + punches)]
     if E["audio"] and E["audio"]["pop"]:  # pop en las palabras clave
         HL = set(S.get("captions", {}).get("highlight", [])) | {w.lower() for w in S.get("captions", {}).get("green", [])}
         # PARCHE Maestria Clips (14-dic, el dueño): la palabra resaltada que entra con el gancho no suena encima de su impact.

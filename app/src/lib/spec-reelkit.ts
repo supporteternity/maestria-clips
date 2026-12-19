@@ -55,7 +55,7 @@ export function validarSpecCopiado(spec: unknown): ResultadoSpec {
     if (!objeto(spec.presenter)) e.push("«presenter» tiene que ser un objeto.");
     else {
       const p = spec.presenter;
-      for (const k of Object.keys(p)) if (k !== "face" && k !== "auto") e.push(`«presenter.${k}» no se admite${k === "cuts" ? ": los cuts llevan tiempos de otro vídeo; sin cuts hay zooms automáticos" : ""}.`);
+      for (const k of Object.keys(p)) if (k !== "face" && k !== "auto" && k !== "camara") e.push(`«presenter.${k}» no se admite${k === "cuts" ? ": los cuts llevan tiempos de otro vídeo; sin cuts hay zooms automáticos" : ""}.`);
       const f = p.face;
       if (f !== undefined && !(Array.isArray(f) && f.length === 2 && numero(f[0]) && numero(f[1]) && f[0] >= 0 && f[0] <= 1080 && f[1] >= 0 && f[1] <= 1920)) e.push("«presenter.face» tiene que ser [x, y] dentro de 1080×1920.");
     }

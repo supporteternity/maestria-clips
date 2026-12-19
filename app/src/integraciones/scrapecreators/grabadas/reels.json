@@ -1,5 +1,5 @@
 {
-  "_origen": "Recortada del ejemplo de respuesta 200 del OpenAPI de docs.scrapecreators.com (descargado el 8 dic 2026). NO es una respuesta real. GET /v1/instagram/user/reels: items[] con code, created_at, caption.text, play_count, ig_play_count, like_count, comment_count, url; paginación con max_id. El ejemplo NO trae video_duration en la lista.",
+  "_origen": "Recortada del ejemplo de respuesta 200 del OpenAPI de docs.scrapecreators.com (descargado el 8 dic 2026). NO es una respuesta real. GET /v1/instagram/user/reels: items[] con code, created_at, caption.text, play_count, ig_play_count, like_count, comment_count, url; paginación con max_id. El ejemplo NO trae video_duration en la lista. Al primer reel se le han añadido pk, video_versions e image_versions2 (first_frame y candidates, como en el ejemplo del 18 dic 2026) para la foto del gancho; video_versions está a confirmar en T15.",
   "status": 200,
   "cuerpo": {
     "success": true,
@@ -16,7 +16,13 @@
         "ig_play_count": 1685367,
         "comment_count": 1096,
         "like_count": 71768,
-        "url": "https://www.instagram.com/reel/DKKtpqaxg0C/"
+        "url": "https://www.instagram.com/reel/DKKtpqaxg0C/",
+        "pk": "3641924023820356866",
+        "video_versions": [{ "type": 101, "url": "https://scontent.cdninstagram.com/o1/v/ejemplo/DKKtpqaxg0C.mp4" }],
+        "image_versions2": {
+          "additional_candidates": { "first_frame": { "url": "https://scontent.cdninstagram.com/v/ejemplo/DKKtpqaxg0C-primer.jpg" } },
+          "candidates": [{ "url": "https://scontent.cdninstagram.com/v/ejemplo/DKKtpqaxg0C-portada.jpg" }]
+        }
       },
       {
         "id": "3641000000000000000_21393171",

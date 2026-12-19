@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { HERRAMIENTAS, ejecutarHerramienta, ErrorMclips } from '../src/herramientas.ts';
+import { HERRAMIENTAS, ejecutarHerramienta, ErrorMclips, ESPERA_TRABAJO } from '../src/herramientas.ts';
 import { crearApi, urlPorDefecto } from '../src/api.ts';
 import { apiFalsa, CLAVE_PRUEBA } from './api-falsa.ts';
 
@@ -82,14 +82,18 @@ const EJEMPLO: Record<string, Record<string, unknown>> = {
   muestra_estilo: { estilo_id: 'S1', clip_id: 'C1' },
   sacar_jugo: { clip_id: 'C1' },
   ver_jugo: { jugo_id: 'J1' },
+  texto_desde_competencia: { video_competencia_id: 'VC1' },
+  gancho_desde_competencia: { video_competencia_id: 'VC1' },
+  guion_desde_competencia: { video_competencia_id: 'VC1' },
+  clonar_edicion_competencia: { video_competencia_id: 'VC1' },
 };
 const competencia = (l: { ruta: string }) => (l.ruta === '/api/competencia' ? { cuerpo: [{ id: 'CC1', usuario: 'rival' }] } : { cuerpo: { ok: true } });
 
 describe('Herramientas: exactamente las del contrato mcp-y-cli.md', () => {
-  it('el contrato trae 64 herramientas (17 de la v1, 17 añadidas el 2026-12-09, 2 de la noche, 2 de FR-043, 3 de H17, 1 de estilo desde enlace, 5 de Versiones v2, 10 de carruseles, 2 de H42, 1 de muestra, 2 de ganchos y 2 del jugo) y las filas que cambian', () => {
-    expect(filas).toHaveLength(64);
-    expect(filasQueCambian).toBe(12);
-    expect(filas.slice(-23).map((f) => f.nombre)).toEqual([
+  it('el contrato trae 68 herramientas (17 de la v1, 17 añadidas el 2026-12-09, 2 de la noche, 2 de FR-043, 3 de H17, 1 de estilo desde enlace, 5 de Versiones v2, 10 de carruseles, 2 de H42, 1 de muestra, 2 de ganchos, 2 del jugo y 4 de Competencia 18-dic) y las filas que cambian', () => {
+    expect(filas).toHaveLength(68);
+    expect(filasQueCambian).toBe(13);
+    expect(filas.slice(-27).map((f) => f.nombre)).toEqual([
       'crear_estilo_desde_enlace',
       'ver_galeria',
       'listar_ediciones',
@@ -113,7 +117,12 @@ describe('Herramientas: exactamente las del contrato mcp-y-cli.md', () => {
       'etiquetar_ganchos',
       'sacar_jugo',
       'ver_jugo',
+      'texto_desde_competencia',
+      'gancho_desde_competencia',
+      'guion_desde_competencia',
+      'clonar_edicion_competencia',
     ]);
+    expect(filas.find((f) => f.nombre === 'buscar_competencia')?.uso).toBe('mclips competencia buscar <usuario> [--red instagram|tiktok] [--confirmar <token>] [--confirmar-tope si]');
     expect(filas.find((f) => f.nombre === 'recortar_largo')?.uso).toBe('mclips recortar <bruto> [--max-clips <n>]');
     expect(filas.find((f) => f.nombre === 'editar_clip')?.uso).toBe('mclips editar <clip> --estilo <id> [--spec <archivo.json>] [--paginas <hueco>=<pagina>,…] [--palabra "…"]');
     expect(filas.find((f) => f.nombre === 'crear_carrusel')?.uso).toBe('mclips carrusel --guion <archivo|texto> --titulo "…" | --enlace <url> [--confirmar <token>] [--confirmar-tope si]');
@@ -884,5 +893,133 @@ describe('«Sacar todo el jugo» (tanda 3 §16)', () => {
     const { api: a, llamadas } = api();
     await ejecutarHerramienta('ver_jugo', { jugo_id: 'J1' }, a);
     expect(llamadas.map(ruta)).toEqual(['GET /api/jugo/J1']);
+  });
+});
+
+// Competencia visual (diseño 2026-12-18 §8): la búsqueda va por la cola y el CLI sigue el trabajo; pasar a contenido y clonar.
+describe('Competencia 18-dic (T11)', () => {
+  const ruta = (l: { metodo: string; ruta: string }) => `${l.metodo} ${l.ruta}`;
+  const h = (n: string) => HERRAMIENTAS.find((x) => x.nombre === n)!;
+  const CUENTAS = { competencia: [{ id: 'CI', usuario: 'rival', red: 'instagram' }, { id: 'CT', usuario: 'rival', red: 'tiktok' }] };
+  const RESULTADO = { cuenta: 'CI', nuevos: 4, creditos: 5, fotos_pagadas: 2, portadas: 1, fotos_paradas_por_tope: false, virales: 3 };
+
+  /** La búsqueda encola (202) y el trabajo pasa por en_curso antes de acabar como diga `final`. */
+  function busqueda(final: { estado: string; resultado: unknown }) {
+    let vueltas = 0;
+    return (l: { metodo: string; ruta: string }) => {
+      if (l.ruta === '/api/competencia') return { cuerpo: CUENTAS };
+      if (l.ruta.endsWith('/buscar')) return { status: 202, cuerpo: { trabajo_id: 'TB1' } };
+      if (l.ruta === '/api/trabajos/TB1') return { cuerpo: vueltas++ === 0 ? { id: 'TB1', estado: 'en_curso', resultado: null } : { id: 'TB1', ...final } };
+      return { cuerpo: { ok: true } };
+    };
+  }
+
+  it('buscar_competencia sigue el trabajo hasta el final y devuelve lo gastado de verdad', async () => {
+    ESPERA_TRABAJO.pausa_ms = 1;
+    const { api: a, llamadas } = api(busqueda({ estado: 'hecho', resultado: RESULTADO }));
+    const r = await ejecutarHerramienta('buscar_competencia', { usuario: 'rival', token_confirmacion: 'tok' }, a);
+    expect(llamadas.map(ruta)).toEqual(['GET /api/competencia', 'POST /api/competencia/CI/buscar', 'GET /api/trabajos/TB1', 'GET /api/trabajos/TB1']);
+    expect(r).toEqual({ trabajo_id: 'TB1', ...RESULTADO });
+  });
+
+  it('sin_conexion y sin_creditos del trabajo salen con el mismo código y mensaje que daba la ruta', async () => {
+    ESPERA_TRABAJO.pausa_ms = 1;
+    for (const codigo of ['sin_conexion', 'sin_creditos']) {
+      const { api: a } = api(busqueda({ estado: 'fallido', resultado: { error: `Fallo ${codigo}`, codigo, mensaje_en: 'x' } }));
+      await expect(ejecutarHerramienta('buscar_competencia', { usuario: 'rival', token_confirmacion: 'tok' }, a)).rejects.toMatchObject({ codigo, message: `Fallo ${codigo}` });
+    }
+  });
+
+  it('si el trabajo tarda más que la espera, devuelve el trabajo para seguirlo con ver_trabajo', async () => {
+    ESPERA_TRABAJO.pausa_ms = 1;
+    const antes = ESPERA_TRABAJO.max_ms;
+    ESPERA_TRABAJO.max_ms = 0;
+    try {
+      const { api: a } = api((l) => (l.ruta === '/api/competencia' ? { cuerpo: CUENTAS } : l.ruta.endsWith('/buscar') ? { status: 202, cuerpo: { trabajo_id: 'TB1' } } : { cuerpo: { estado: 'en_curso' } }));
+      const r = (await ejecutarHerramienta('buscar_competencia', { usuario: 'rival', token_confirmacion: 'tok' }, a)) as Record<string, unknown>;
+      expect(r).toMatchObject({ trabajo_id: 'TB1', estado: 'en_curso' });
+      expect(String(r.aviso)).toContain('mclips trabajo TB1');
+    } finally {
+      ESPERA_TRABAJO.max_ms = antes;
+    }
+  });
+
+  it('red: tiktok elige la cuenta de TikTok; sin red, la de Instagram; una red rara no llama', async () => {
+    const t = api((l) => (l.ruta === '/api/competencia' ? { cuerpo: CUENTAS } : { cuerpo: {} }));
+    await ejecutarHerramienta('buscar_competencia', { usuario: 'rival', red: 'tiktok' }, t.api);
+    await ejecutarHerramienta('buscar_competencia', { usuario: '@Rival' }, t.api);
+    expect(t.llamadas.filter((l) => l.metodo === 'POST').map((l) => l.ruta)).toEqual(['/api/competencia/CT/buscar/vista-previa', '/api/competencia/CI/buscar/vista-previa']);
+    const soloTiktok = api((l) => (l.ruta === '/api/competencia' ? { cuerpo: [{ id: 'CT', usuario: 'rival', red: 'tiktok' }] } : { cuerpo: {} }));
+    await ejecutarHerramienta('buscar_competencia', { usuario: 'rival' }, soloTiktok.api);
+    expect(soloTiktok.llamadas.at(-1)?.ruta).toBe('/api/competencia/CT/buscar/vista-previa');
+    await expect(ejecutarHerramienta('buscar_competencia', { usuario: 'rival', red: 'tiktok' }, api(() => ({ cuerpo: [{ id: 'CI', usuario: 'rival', red: 'instagram' }] })).api)).rejects.toMatchObject({ codigo: 'no_encontrado' });
+    const m = api();
+    await expect(ejecutarHerramienta('buscar_competencia', { usuario: 'rival', red: 'youtube' }, m.api)).rejects.toMatchObject({ codigo: 'dato_malo' });
+    expect(m.llamadas).toHaveLength(0);
+  });
+
+  it('la descripción de buscar_competencia dice el coste nuevo', () => {
+    expect(h('buscar_competencia').descripcion).toContain('hasta 3 + 36 créditos; lo normal, 3');
+    expect(h('buscar_competencia').esquema.properties.red).toMatchObject({ enum: ['instagram', 'tiktok'] });
+  });
+
+  const CONTENIDO: [string, string][] = [
+    ['texto_desde_competencia', 'texto'],
+    ['gancho_desde_competencia', 'gancho'],
+    ['guion_desde_competencia', 'guion'],
+  ];
+
+  it('texto, gancho y guion: si gasta, sin token solo dan la vista previa de la acción', async () => {
+    for (const [n, accion] of CONTENIDO) {
+      expect(h(n).confirmacion, n).toBe('si_gasta');
+      const { api: a, llamadas } = api(() => ({ cuerpo: { coste_creditos: 1, que_pasara: 'x', token_confirmacion: 'tk' } }));
+      const r = await ejecutarHerramienta(n, { video_competencia_id: 'VC1' }, a);
+      expect(llamadas.map(ruta), n).toEqual(['POST /api/videos-competencia/VC1/contenido/vista-previa']);
+      expect(llamadas[0].cuerpo, n).toEqual({ accion });
+      expect(r).toMatchObject({ token_confirmacion: 'tk' });
+    }
+  });
+
+  it('si no gasta créditos (ya tiene texto), sin token lo hace directo (sin caja de confirmación, como la app)', async () => {
+    for (const [n, accion] of CONTENIDO) {
+      const { api: a, llamadas } = api((l) => ({ cuerpo: l.ruta.endsWith('vista-previa') ? { coste_creditos: 0, llamadas_claude: 1, que_pasara: 'x' } : { hecho: accion } }));
+      const r = await ejecutarHerramienta(n, { video_competencia_id: 'VC1' }, a);
+      expect(llamadas.map(ruta), n).toEqual(['POST /api/videos-competencia/VC1/contenido/vista-previa', 'POST /api/videos-competencia/VC1/contenido']);
+      expect(llamadas[1].cuerpo, n).toEqual({ accion });
+      expect(r).toEqual({ hecho: accion });
+    }
+  });
+
+  it('con token confirma con la acción (y confirmar_tope si se da); el guion lleva el gancho si viene', async () => {
+    for (const [n, accion] of CONTENIDO) {
+      const { api: a, llamadas } = api();
+      await ejecutarHerramienta(n, { video_competencia_id: 'VC1', token_confirmacion: 'tk', confirmar_tope: 'si' }, a);
+      expect(llamadas.map(ruta), n).toEqual(['POST /api/videos-competencia/VC1/contenido']);
+      expect(llamadas[0].cuerpo, n).toEqual({ accion, confirmar: true, token_confirmacion: 'tk', confirmar_tope: true });
+    }
+    const { api: a, llamadas } = api();
+    await ejecutarHerramienta('guion_desde_competencia', { video_competencia_id: 'VC1', gancho: ' Mi gancho ', token_confirmacion: 'tk' }, a);
+    expect(llamadas[0].cuerpo).toEqual({ accion: 'guion', gancho: 'Mi gancho', confirmar: true, token_confirmacion: 'tk' });
+    expect(h('texto_desde_competencia').esquema.properties).not.toHaveProperty('gancho');
+  });
+
+  it('clonar_edicion_competencia: sin token la vista previa del clon; con token, clonar', async () => {
+    expect(h('clonar_edicion_competencia').confirmacion).toBe('si_gasta');
+    const { api: a, llamadas } = api();
+    await ejecutarHerramienta('clonar_edicion_competencia', { video_competencia_id: 'VC1' }, a);
+    await ejecutarHerramienta('clonar_edicion_competencia', { video_competencia_id: 'VC1', token_confirmacion: 'tk' }, a);
+    await ejecutarHerramienta('clonar_edicion_competencia', { video_competencia_id: 'VC1', token_confirmacion: 'tk', confirmar_tope: true }, a);
+    expect(llamadas.map(ruta)).toEqual(['POST /api/videos-competencia/VC1/clonar/vista-previa', 'POST /api/videos-competencia/VC1/clonar', 'POST /api/videos-competencia/VC1/clonar']);
+    expect(llamadas[1].cuerpo).toEqual({ confirmar: true, token_confirmacion: 'tk' });
+    expect(llamadas[2].cuerpo).toEqual({ confirmar: true, token_confirmacion: 'tk', confirmar_tope: true });
+  });
+
+  it('sin vídeo no llaman; un id «..» tampoco', async () => {
+    for (const n of ['texto_desde_competencia', 'gancho_desde_competencia', 'guion_desde_competencia', 'clonar_edicion_competencia']) {
+      const { api: a, llamadas } = api();
+      await expect(ejecutarHerramienta(n, {}, a)).rejects.toMatchObject({ codigo: 'falta_dato' });
+      await expect(ejecutarHerramienta(n, { video_competencia_id: '..' }, a)).rejects.toMatchObject({ codigo: 'dato_malo' });
+      expect(llamadas, n).toHaveLength(0);
+    }
   });
 });

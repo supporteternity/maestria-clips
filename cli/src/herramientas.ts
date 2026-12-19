@@ -265,6 +265,43 @@ const MAX_CAMBIO_SLIDE = 500;
 /** Ruta de un carrusel: /api/carruseles/:id. */
 const rutaCarrusel = (a: Args) => `/api/carruseles/${id(a, 'carrusel_id')}`;
 
+/** Espera de los trabajos que el CLI sigue hasta el final (buscar_competencia). Exportado para que las pruebas no esperen. */
+export const ESPERA_TRABAJO = { pausa_ms: 1000, max_ms: 15 * 60_000 };
+
+/** Sigue un trabajo de la cola hasta que acaba: hecho → su resultado; fallido → el error con el código del trabajo (el mismo
+ *  que daba la ruta cuando era síncrona). Si pasa de la espera máxima, devuelve el trabajo para seguirlo con ver_trabajo. */
+async function seguirTrabajo(api: Api, trabajo_id: string): Promise<unknown> {
+  const fin = Date.now() + ESPERA_TRABAJO.max_ms;
+  for (;;) {
+    const t = (await api.llamar('GET', `/api/trabajos/${encodeURIComponent(trabajo_id)}`)) as { estado?: string; resultado?: unknown } | null;
+    if (t?.estado === 'hecho') return { trabajo_id, ...(t.resultado && typeof t.resultado === 'object' ? (t.resultado as object) : {}) };
+    if (t?.estado === 'fallido') {
+      const e = (t.resultado ?? {}) as { error?: unknown; codigo?: unknown };
+      throw new ErrorMclips(typeof e.codigo === 'string' ? e.codigo : 'trabajo_fallido', typeof e.error === 'string' ? e.error : 'El trabajo falló. Los detalles están en Logs.');
+    }
+    if (Date.now() >= fin) return { trabajo_id, estado: t?.estado ?? 'en_curso', aviso: `Sigue en marcha: mira cómo va con «mclips trabajo ${trabajo_id}».` };
+    await new Promise((r) => setTimeout(r, ESPERA_TRABAJO.pausa_ms));
+  }
+}
+
+/** Cuerpo del paso 2 de lo que gasta: confirmar, el token y confirmar_tope solo si se da. */
+function cuerpoConfirmado(a: Args, confirmarTope: boolean, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return { ...extra, confirmar: true, token_confirmacion: token(a), ...(confirmarTope ? { confirmar_tope: true } : {}) };
+}
+
+/** Pasar un reel de la competencia a contenido (diseño 2026-12-18 §7): sin token, la vista previa; si esa no da token (no
+ *  gasta créditos, como en la app: sin caja de confirmación), lo hace ya; con token, confirma. */
+async function contenidoCompetencia(api: Api, a: Args, accion: 'texto' | 'gancho' | 'guion'): Promise<unknown> {
+  const confirmarTope = siNo(a, 'confirmar_tope');
+  const ruta = `/api/videos-competencia/${id(a, 'video_competencia_id')}/contenido`;
+  const gancho = accion === 'guion' ? opcional(a, 'gancho') : undefined;
+  const base = { accion, ...(gancho !== undefined ? { gancho } : {}) };
+  if (opcional(a, 'token_confirmacion') !== undefined) return api.llamar('POST', ruta, { cuerpo: cuerpoConfirmado(a, confirmarTope, base) });
+  const vista = (await api.llamar('POST', `${ruta}/vista-previa`, { cuerpo: { accion } })) as { token_confirmacion?: unknown } | null;
+  if (vista && typeof vista === 'object' && typeof vista.token_confirmacion === 'string') return vista;
+  return api.llamar('POST', ruta, { cuerpo: base });
+}
+
 /** Dos pasos de la regla 56: sin token, la vista previa (no gasta); con él, la ruta con { confirmar, token }. */
 function dosPasos(api: Api, a: Args, ruta: string, cuerpoVista: Record<string, unknown> = {}): Promise<unknown> {
   if (opcional(a, 'token_confirmacion') === undefined) return api.llamar('POST', `${ruta}/vista-previa`, { cuerpo: cuerpoVista });
@@ -294,6 +331,11 @@ const esquema = (properties: Record<string, Propiedad> = {}, required: string[] 
 });
 const CARRUSEL_ID = s('Id del carrusel (de listar_carruseles).');
 const TOKEN_CARRUSEL = s('Token de la vista previa, solo si la persona ya vio el gasto y dijo que sí.');
+const REDES_COMPETENCIA = ['instagram', 'tiktok'];
+const VIDEO_COMPETENCIA = s('Id del vídeo de la competencia (de listar_videos_competencia).');
+const TOKEN_GASTO = s('Token de la vista previa, solo si la persona ya vio el gasto y dijo que sí.');
+const CONFIRMAR_TOPE = { type: 'boolean' as const, description: 'true solo si la persona acepta alcanzar o pasar el tope de créditos del mes (con el token).' };
+const OPCIONES_GASTO = { '--confirmar': 'token_confirmacion', '--confirmar-tope': 'confirmar_tope' };
 
 export const HERRAMIENTAS: Herramienta[] = [
   {
@@ -316,33 +358,37 @@ export const HERRAMIENTAS: Herramienta[] = [
   },
   {
     nombre: 'buscar_competencia',
-    uso: 'mclips competencia buscar <usuario> [--confirmar <token>] [--confirmar-tope si]',
+    uso: 'mclips competencia buscar <usuario> [--red instagram|tiktok] [--confirmar <token>] [--confirmar-tope si]',
     descripcion:
-      'Trae los reels de una cuenta de la competencia y marca los que superan su media. Gasta créditos de ScrapeCreators: ' +
-      'sin token devuelve una vista previa con el coste; con el token_confirmacion de esa vista previa lo hace. Si la vista previa trae ' +
-      'requiere_confirmacion_extra (se alcanza el tope del mes), hace falta además confirmar_tope: true, solo si la persona acepta pasarse del tope.',
+      'Trae los reels más virales de una cuenta de la competencia (Instagram o TikTok) con la foto del gancho. Gasta créditos de ScrapeCreators ' +
+      '(hasta 3 + 36 créditos; lo normal, 3): sin token devuelve una vista previa con el coste; con el token_confirmacion de esa vista previa busca ' +
+      'y espera a que acabe (devuelve creditos, fotos_pagadas, portadas y virales). Si la vista previa trae requiere_confirmacion_extra ' +
+      '(se puede pasar el tope del mes), hace falta además confirmar_tope: true, solo si la persona acepta pasarse del tope.',
     confirmacion: 'si_gasta',
     esquema: esquema(
       {
-        usuario: s('Usuario de Instagram de la competencia (con o sin @).'),
+        usuario: s('Usuario de la cuenta de la competencia (con o sin @).'),
+        red: s('Red de la cuenta (opcional; sin ella, la de Instagram si hay dos con el mismo usuario).', { enum: REDES_COMPETENCIA }),
         token_confirmacion: s('Token de la vista previa, solo si la persona ya dijo que sí.'),
-        confirmar_tope: { type: 'boolean', description: 'true solo si la persona acepta alcanzar o pasar el tope de créditos del mes (con el token).' },
+        confirmar_tope: CONFIRMAR_TOPE,
       },
       ['usuario'],
     ),
-    cli: { posicionales: ['usuario'], opciones: { '--confirmar': 'token_confirmacion', '--confirmar-tope': 'confirmar_tope' } },
+    cli: { posicionales: ['usuario'], opciones: { '--red': 'red', ...OPCIONES_GASTO } },
     ejecutar: async (api, a) => {
       const usuario = dato(a, 'usuario').replace(/^@/, '').toLowerCase();
-      // Regla 7: un confirmar_tope mal escrito es un error de uso; se ve antes de llamar a la app.
+      // Regla 7: un confirmar_tope o una red mal escritos son errores de uso; se ven antes de llamar a la app.
       const confirmarTope = siNo(a, 'confirmar_tope');
-      const lista = listaDe(await api.llamar('GET', '/api/competencia'), 'competencia') as { id: string; usuario?: string }[];
-      const cuenta = lista.find((c) => (c.usuario ?? '').replace(/^@/, '').toLowerCase() === usuario);
-      if (!cuenta) throw new ErrorMclips('no_encontrado', `@${usuario} no está en tu competencia. Añádela antes en la app (Competencia).`);
+      const red = deLista(a, 'red', REDES_COMPETENCIA);
+      const lista = listaDe(await api.llamar('GET', '/api/competencia'), 'competencia') as { id: string; usuario?: string; red?: string }[];
+      const mismas = lista.filter((c) => (c.usuario ?? '').replace(/^@/, '').toLowerCase() === usuario && (!red || (c.red ?? 'instagram') === red));
+      const cuenta = mismas.find((c) => (c.red ?? 'instagram') === 'instagram') ?? mismas[0];
+      if (!cuenta) throw new ErrorMclips('no_encontrado', `@${usuario} no está en tu competencia${red ? ` de ${red === 'tiktok' ? 'TikTok' : 'Instagram'}` : ''}. Añádela antes en la app (Competencia).`);
       const ruta = `/api/competencia/${encodeURIComponent(cuenta.id)}/buscar`;
       if (opcional(a, 'token_confirmacion') === undefined) return api.llamar('POST', `${ruta}/vista-previa`);
-      const cuerpo: Record<string, unknown> = { confirmar: true, token_confirmacion: token(a) };
-      if (confirmarTope) cuerpo.confirmar_tope = true;
-      return api.llamar('POST', ruta, { cuerpo });
+      const r = (await api.llamar('POST', ruta, { cuerpo: cuerpoConfirmado(a, confirmarTope) })) as { trabajo_id?: unknown } | null;
+      // Desde el 2026-12-18 la búsqueda va por la cola (202 { trabajo_id }): se sigue hasta el final.
+      return typeof r?.trabajo_id === 'string' ? seguirTrabajo(api, r.trabajo_id) : r;
     },
   },
   {
@@ -1286,6 +1332,64 @@ export const HERRAMIENTAS: Herramienta[] = [
     esquema: esquema({ jugo_id: s('Id del paquete del jugo.') }, ['jugo_id']),
     cli: { posicionales: ['jugo_id'] },
     ejecutar: (api, a) => api.llamar('GET', `/api/jugo/${id(a, 'jugo_id')}`),
+  },
+  // Competencia 18-dic (docs/superpowers/specs/2026-12-18-competencia-visual-y-clonar-edicion-design.md §7, §8).
+  // Pasar un reel a contenido gasta 1 crédito solo si aún no tiene texto; clonar la edición, siempre 1.
+  {
+    nombre: 'texto_desde_competencia',
+    uso: 'mclips competencia texto <video_competencia> [--confirmar <token>] [--confirmar-tope si]',
+    descripcion:
+      'Saca el texto de un reel de la competencia con la transcripción de ScrapeCreators, sin bajar el vídeo (1 crédito si aún no lo tiene; ' +
+      'no usa Claude). Sin token devuelve la vista previa con el coste; con su token_confirmacion lo hace y dice de dónde salió el texto ' +
+      '(transcripcion, o pie si el reel dura más de 2 minutos). Si ya tiene texto no gasta y lo hace sin token.',
+    confirmacion: 'si_gasta',
+    esquema: esquema({ video_competencia_id: VIDEO_COMPETENCIA, token_confirmacion: TOKEN_GASTO, confirmar_tope: CONFIRMAR_TOPE }, ['video_competencia_id']),
+    cli: { posicionales: ['video_competencia_id'], opciones: OPCIONES_GASTO },
+    ejecutar: (api, a) => contenidoCompetencia(api, a, 'texto'),
+  },
+  {
+    nombre: 'gancho_desde_competencia',
+    uso: 'mclips competencia gancho <video_competencia> [--confirmar <token>] [--confirmar-tope si]',
+    descripcion:
+      'Escribe un gancho para tu marca con el mismo molde que el de un reel de la competencia (tu tono y tu oferta, nunca sus cifras ni historias). ' +
+      'Usa 1 llamada a Claude con tu sesión y, si el reel aún no tiene texto, 1 crédito de ScrapeCreators: entonces, sin token, devuelve la vista ' +
+      'previa con el coste y hace falta su token_confirmacion. Devuelve gancho y tipo; no se guarda.',
+    confirmacion: 'si_gasta',
+    esquema: esquema({ video_competencia_id: VIDEO_COMPETENCIA, token_confirmacion: TOKEN_GASTO, confirmar_tope: CONFIRMAR_TOPE }, ['video_competencia_id']),
+    cli: { posicionales: ['video_competencia_id'], opciones: OPCIONES_GASTO },
+    ejecutar: (api, a) => contenidoCompetencia(api, a, 'gancho'),
+  },
+  {
+    nombre: 'guion_desde_competencia',
+    uso: 'mclips competencia guion <video_competencia> [--gancho "…"] [--confirmar <token>] [--confirmar-tope si]',
+    descripcion:
+      'Escribe un guion completo para tu marca a partir de un reel de la competencia: saca su estructura y escribe tu versión (2 llamadas a Claude ' +
+      'con tu sesión y, si el reel aún no tiene texto, 1 crédito de ScrapeCreators: entonces, sin token, devuelve la vista previa con el coste). ' +
+      'Con gancho, el guion empieza por esa frase. Devuelve el trabajo (al acabar, guion_id y estructura_id).',
+    confirmacion: 'si_gasta',
+    esquema: esquema(
+      { video_competencia_id: VIDEO_COMPETENCIA, gancho: s('Primera frase del guion (opcional, 1 a 200 caracteres; p. ej. la de gancho_desde_competencia).'), token_confirmacion: TOKEN_GASTO, confirmar_tope: CONFIRMAR_TOPE },
+      ['video_competencia_id'],
+    ),
+    cli: { posicionales: ['video_competencia_id'], opciones: { '--gancho': 'gancho', ...OPCIONES_GASTO } },
+    ejecutar: (api, a) => contenidoCompetencia(api, a, 'guion'),
+  },
+  {
+    nombre: 'clonar_edicion_competencia',
+    uso: 'mclips competencia clonar <video_competencia> [--confirmar <token>] [--confirmar-tope si]',
+    descripcion:
+      'Crea un estilo de edición que copia cómo está editado un reel de la competencia, con los colores, la letra y el logo de tu marca ' +
+      '(«Edición de @usuario», carpeta Viral). Gasta 1 crédito de ScrapeCreators y hasta 2 llamadas a Claude: sin token devuelve la vista previa ' +
+      '(o ya_clonado con el estilo si ya se hizo); con su token_confirmacion encola el análisis y devuelve trabajo_id y estilo_id.',
+    confirmacion: 'si_gasta',
+    esquema: esquema({ video_competencia_id: VIDEO_COMPETENCIA, token_confirmacion: TOKEN_GASTO, confirmar_tope: CONFIRMAR_TOPE }, ['video_competencia_id']),
+    cli: { posicionales: ['video_competencia_id'], opciones: OPCIONES_GASTO },
+    ejecutar: async (api, a) => {
+      const confirmarTope = siNo(a, 'confirmar_tope');
+      const ruta = `/api/videos-competencia/${id(a, 'video_competencia_id')}/clonar`;
+      if (opcional(a, 'token_confirmacion') === undefined) return api.llamar('POST', `${ruta}/vista-previa`);
+      return api.llamar('POST', ruta, { cuerpo: cuerpoConfirmado(a, confirmarTope) });
+    },
   },
 ];
 

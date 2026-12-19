@@ -171,6 +171,7 @@ const RESPUESTAS_SIMULADAS: Record<string, (prompt: string) => Record<string, un
             { tipo: "desarrollo", resumen: "Explains the mistake with an example." },
             { tipo: "cta", resumen: "Asks viewers to comment a word." },
           ],
+          tema_sugerido: "The mistake your clients make (simulated)",
         }
       : {
           nombre: "Gancho de error común (simulada)",
@@ -179,11 +180,20 @@ const RESPUESTAS_SIMULADAS: Record<string, (prompt: string) => Record<string, un
             { tipo: "desarrollo", resumen: "Explica el error con un ejemplo." },
             { tipo: "cta", resumen: "Invita a comentar una palabra." },
           ],
+          tema_sugerido: "El error que cometen tus clientes (simulado)",
         },
-  "POST /api/guiones": (prompt) => ({
-    texto: pideIngles(prompt)
+  "POST /api/guiones": (prompt) => {
+    const texto = pideIngles(prompt)
       ? "Simulated script: most people film badly without noticing. Here are three tips to film better. Comment BETTER and I will send it to you."
-      : "Guion simulado: casi todos graban mal sin darse cuenta. Aquí tienes tres consejos para grabar mejor. Comenta «mejor» y te lo envío.",
+      : "Guion simulado: casi todos graban mal sin darse cuenta. Aquí tienes tres consejos para grabar mejor. Comenta «mejor» y te lo envío.";
+    // Competencia (diseño 2026-12-18 §7.3): con un gancho fijado, el guion empieza por él, como pide el prompt.
+    const gancho = /^Usa como primera frase del paso gancho, tal cual: «(.+)»$/m.exec(prompt)?.[1];
+    return { texto: gancho ? `${gancho} ${texto}` : texto };
+  },
+  // Gancho adaptado desde la competencia (diseño 2026-12-18 §7.2; SITIO_GANCHO_ADAPTADO): sin cifras, 4–9 palabras.
+  "competencia.gancho_adaptado": (prompt) => ({
+    gancho: pideIngles(prompt) ? "Nobody tells you this simple trick" : "Nadie te cuenta este truco tan simple",
+    tipo: tipoSimulado(prompt).tipo,
   }),
   "POST /api/guiones/:id/rehacer": rehacerSimulado,
   "POST /api/clips/:id/descripciones": descripcionesSimuladas,

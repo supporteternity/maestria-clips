@@ -27,8 +27,10 @@ describe("F3 · reglas de las pantallas", () => {
     expect(fuente("PBiblioteca.tsx")).toMatch(/<section id="guiones"/);
   });
 
-  it("la tabla de vídeos de la competencia se desplaza dentro de su caja (375 px sin scroll horizontal)", () => {
-    expect(fuente("BCompetencia.tsx")).toMatch(/<div className="overflow-x-auto">\s*<table/);
+  it("Competencia ya no tiene tabla: monta cuentas, galería y ficha (diseño 2026-12-18 §1, T12)", () => {
+    const s = fuente("BCompetencia.tsx");
+    expect(s).not.toMatch(/<table/);
+    for (const c of ["<CCuentas", "<CGaleria", "<CFichaReel", "<TuVsEllos", "<Ganchos"]) expect(s).toContain(c);
   });
 
   it("los iconos vienen de lucide-react y la carga usa el esqueleto con texto para lectores", () => {
@@ -38,10 +40,10 @@ describe("F3 · reglas de las pantallas", () => {
     expect(bib).toMatch(/<span className="sr-only">\{t\("app.cargando"\)\}<\/span>/);
   });
 
-  it("el orden de los vídeos sigue siendo «veces» o «vistas», ahora con botones aria-pressed", () => {
+  it("el selector veces/vistas desaparece: la galería ordena siempre por viralidad", () => {
     const s = fuente("BCompetencia.tsx");
-    expect(s).toMatch(/aria-pressed=\{orden === o\}/);
-    expect(s).toMatch(/ordenarVideos\(videos\.carga\.datos\.videos, orden\)/);
+    expect(s).not.toMatch(/OrdenVideos|setOrden|orden_vistas/);
+    expect(fuente("CGaleria.tsx")).toMatch(/ordenarVideos\([\s\S]*?, "veces"\)/);
   });
 
   it("el tipo de subida sigue siendo un grupo de radios (teclado y lector), con aspecto de pestañas", () => {

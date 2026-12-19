@@ -121,7 +121,15 @@ function comandoConfirmar(h: Herramienta, args: Record<string, string>, tokenCon
   const tope = extra ? ' --confirmar-tope si' : '';
   switch (h.nombre) {
     case 'buscar_competencia':
-      return `mclips competencia buscar ${args.usuario} --confirmar ${tokenConf}${tope}`;
+      return `mclips competencia buscar ${args.usuario}${args.red ? ` --red ${args.red}` : ''} --confirmar ${tokenConf}${tope}`;
+    case 'texto_desde_competencia':
+      return `mclips competencia texto ${args.video_competencia_id} --confirmar ${tokenConf}${tope}`;
+    case 'gancho_desde_competencia':
+      return `mclips competencia gancho ${args.video_competencia_id} --confirmar ${tokenConf}${tope}`;
+    case 'guion_desde_competencia':
+      return `mclips competencia guion ${args.video_competencia_id}${args.gancho ? ` --gancho ${JSON.stringify(args.gancho)}` : ''} --confirmar ${tokenConf}${tope}`;
+    case 'clonar_edicion_competencia':
+      return `mclips competencia clonar ${args.video_competencia_id} --confirmar ${tokenConf}${tope}`;
     case 'crear_estilo_desde_enlace':
       return `mclips estilos desde-enlace ${args.url} --nombre ${JSON.stringify(args.nombre ?? '')} --confirmar ${tokenConf}${tope}`;
     case 'vista_previa_limpieza':
@@ -167,6 +175,13 @@ function lineasGasto(g: Gasto): string[] {
   return lineas;
 }
 
+/** Coste de una vista previa; la búsqueda de competencia (diseño 2026-12-18 §3.4) dice «hasta 3 + 36» y lo normal o lo de la última vez. */
+function lineaCoste(v: { coste_creditos?: number | null; fotos_max?: number; coste_estimado?: number }): string {
+  if (typeof v.fotos_max !== 'number') return `Coste en créditos: ${v.coste_creditos ?? 'ninguno'}`;
+  const estimado = v.coste_estimado ?? v.coste_creditos;
+  return `Coste en créditos: hasta ${v.coste_creditos} + ${v.fotos_max}; ${estimado === v.coste_creditos ? 'lo normal' : 'la última vez'}, ${estimado}`;
+}
+
 const megas = (b: number) => `${(b / 1024 ** 2).toFixed(1)} MB`;
 
 function mostrar(h: Herramienta, args: Record<string, string>, r: unknown): string {
@@ -182,12 +197,16 @@ function mostrar(h: Herramienta, args: Record<string, string>, r: unknown): stri
     total_bytes?: number;
     requiere_confirmacion_extra?: boolean;
     gasto?: Gasto;
+    fotos_max?: number;
+    coste_estimado?: number;
+    llamadas_claude?: number;
   } | null;
   if (v && typeof v === 'object' && typeof v.token_confirmacion === 'string' && typeof v.que_pasara === 'string') {
     return [
       'VISTA PREVIA (no se ha hecho nada todavía)',
       `Qué pasará: ${v.que_pasara}`,
-      ...(v.gasto && typeof v.gasto === 'object' ? lineasGasto(v.gasto) : [`Coste en créditos: ${v.coste_creditos ?? 'ninguno'}`]),
+      ...(v.gasto && typeof v.gasto === 'object' ? lineasGasto(v.gasto) : [lineaCoste(v)]),
+      ...(typeof v.llamadas_claude === 'number' && v.llamadas_claude > 0 ? [`Llamadas a Claude: ${v.llamadas_claude}`] : []),
       ...(v.avisos?.length ? ['Avisos:', ...v.avisos.map((a) => `  - ${a}`)] : []),
       ...(typeof v.aviso === 'string' && v.aviso ? [`Aviso: ${v.aviso}`] : []),
       ...(Array.isArray(v.archivos)
@@ -207,7 +226,10 @@ const ERRORES_DE_USO = new Set(['uso', 'falta_dato', 'dato_malo']);
 /** Los 409 que piden una confirmación más: cómo se da en mclips (la app nombra el campo del cuerpo). */
 const CONFIRMACION_EXTRA: Record<string, { herramientas: string[]; opcion: string }> = {
   archivo_grande: { herramientas: ['subir_bruto'], opcion: '--aceptar-grande si' },
-  tope_alcanzado: { herramientas: ['buscar_competencia', 'crear_estilo_desde_enlace', 'crear_carrusel'], opcion: '--confirmar-tope si' },
+  tope_alcanzado: {
+    herramientas: ['buscar_competencia', 'crear_estilo_desde_enlace', 'crear_carrusel', 'texto_desde_competencia', 'gancho_desde_competencia', 'guion_desde_competencia', 'clonar_edicion_competencia'],
+    opcion: '--confirmar-tope si',
+  },
 };
 
 /**

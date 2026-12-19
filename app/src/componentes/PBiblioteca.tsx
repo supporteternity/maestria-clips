@@ -250,6 +250,19 @@ export function PBiblioteca() {
     return escucharBiblioteca(window, recargar);
   }, [recargar]);
 
+  // T10: /videos?guion=<id> («Abrir en Guiones» de Competencia) abre ese guion, una sola vez, al leer las dos listas.
+  const [guionDeUrl, setGuionDeUrl] = useState<string | null>(null);
+  useEffect(() => setGuionDeUrl(new URLSearchParams(window.location.search).get("guion")), []);
+  useEffect(() => {
+    if (!guionDeUrl || !estado.estructuras || !estado.guiones) return;
+    setGuionDeUrl(null);
+    const g = estado.guiones.find((x) => x.id === guionDeUrl);
+    if (!g) return;
+    setPedido(g.estructura_id !== null && estado.estructuras.some((e) => e.id === g.estructura_id) ? g.estructura_id : "sueltos");
+    setAbierto({ id: g.id, texto: g.texto, version: g.version });
+    document.getElementById("guiones")?.scrollIntoView({ block: "start" });
+  }, [guionDeUrl, estado.estructuras, estado.guiones]);
+
   /** Un guion nuevo (rehecho o escrito): se abre y se vuelve a leer la lista para que salga en su sitio. */
   const abrirNuevo = (g: GuionVisto) => {
     setAbierto(g);

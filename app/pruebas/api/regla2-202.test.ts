@@ -35,6 +35,13 @@ import * as carFichaIa from "@/app/api/carruseles/[id]/ficha-ia/route";
 import * as ganchos from "@/app/api/ganchos/etiquetar/route";
 import * as jugo from "@/app/api/jugo/route";
 import * as jugoReintentar from "@/app/api/jugo/[id]/reintentar/route";
+import * as contenido from "@/app/api/videos-competencia/[id]/contenido/route";
+import * as compPrevia from "@/app/api/competencia/[id]/buscar/vista-previa/route";
+import * as compBuscar from "@/app/api/competencia/[id]/buscar/route";
+import * as clonPrevia from "@/app/api/videos-competencia/[id]/clonar/vista-previa/route";
+import * as clonar from "@/app/api/videos-competencia/[id]/clonar/route";
+import { guardarBranding } from "@/lib/branding";
+import { guardarClave } from "@/lib/conexiones";
 import { colaDeLaApp } from "@/lib/trabajos";
 import { crearEdicion } from "@/lib/ediciones";
 import { fijarEjecutorIA } from "@/lib/ia";
@@ -268,6 +275,40 @@ const RUTAS: { ruta: string; tipo: string; pedir: () => Promise<Response> }[] = 
       return carCerrar.POST(peticion("POST", "/x", { cookie }), params({ id }));
     },
   },
+  {
+    ruta: "POST /api/videos-competencia/:id/contenido { accion: guion }",
+    tipo: "competencia_guion",
+    pedir: async () => {
+      const cuenta = nuevoId(), video = nuevoId();
+      db.prepare("INSERT INTO cuenta_competencia (id, marca_id, persona_id, red, usuario, creado_en, actualizado_en) VALUES (?, ?, ?, 'instagram', 'rival', ?, ?)").run(cuenta, ids.marca_id, ids.persona_id, T, T);
+      db.prepare("INSERT INTO video_competencia (id, marca_id, persona_id, cuenta_competencia_id, url, transcripcion, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 'https://instagram.com/reel/y', '¿Sabías esto?', ?, ?)").run(video, ids.marca_id, ids.persona_id, cuenta, T, T);
+      return contenido.POST(peticion("POST", "/x", { cookie, cuerpo: { accion: "guion" } }), params({ id: video }));
+    },
+  },
+  {
+    ruta: "POST /api/competencia/:id/buscar { confirmar, token_confirmacion }",
+    tipo: "competencia_buscar",
+    pedir: async () => {
+      const cuenta = nuevoId();
+      db.prepare("INSERT INTO cuenta_competencia (id, marca_id, persona_id, red, usuario, creado_en, actualizado_en) VALUES (?, ?, ?, 'instagram', 'rival', ?, ?)").run(cuenta, ids.marca_id, ids.persona_id, T, T);
+      guardarClave(db, ids, "scrapecreators", "sc_clave_de_prueba_regla2_1234");
+      const v = await (await compPrevia.POST(peticion("POST", "/x", { cookie }), params({ id: cuenta }))).json();
+      return compBuscar.POST(peticion("POST", "/x", { cookie, cuerpo: { confirmar: true, token_confirmacion: v.token_confirmacion } }), params({ id: cuenta }));
+    },
+  },
+  {
+    ruta: "POST /api/videos-competencia/:id/clonar { confirmar, token_confirmacion }",
+    tipo: "estilo_enlace",
+    pedir: async () => {
+      const cuenta = nuevoId(), video = nuevoId();
+      db.prepare("INSERT INTO cuenta_competencia (id, marca_id, persona_id, red, usuario, creado_en, actualizado_en) VALUES (?, ?, ?, 'instagram', 'rival', ?, ?)").run(cuenta, ids.marca_id, ids.persona_id, T, T);
+      db.prepare("INSERT INTO video_competencia (id, marca_id, persona_id, cuenta_competencia_id, url, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 'https://www.instagram.com/reel/z/', ?, ?)").run(video, ids.marca_id, ids.persona_id, cuenta, T, T);
+      guardarClave(db, ids, "scrapecreators", "sc_clave_de_prueba_regla2_1234");
+      guardarBranding(ids.marca_id, { accent: "#FF0066", good: "#00AA55", bad: "#CC0000", ink: "#101010" });
+      const v = await (await clonPrevia.POST(peticion("POST", "/x", { cookie }), params({ id: video }))).json();
+      return clonar.POST(peticion("POST", "/x", { cookie, cuerpo: { confirmar: true, token_confirmacion: v.token_confirmacion } }), params({ id: video }));
+    },
+  },
 ];
 
 /** Carrusel de 2 slides con el kit de marca completo y el estado del motor escrito a mano (lib/carruseles.ts lo lee de ahí). */
@@ -331,7 +372,8 @@ describe("regla 2: las rutas largas responden 202 con un trabajo_id que existe e
     // ediciones/[id]/chat responde 200 a propósito (diseño 2026-12-13 §9): espera a Claude y devuelve su respuesta; el render
     // que encola (trabajo_id) se sigue igual. Su 200 con trabajo_id se prueba en ediciones-chat.test.ts.
     const cubiertas = ["brutos", "transcripciones", "brutos/[id]/recortar", "clips/[id]/versiones", "clips/[id]/editar", "clips/[id]/paginas", "estilos", "estilos/[id]/transcribir", "estilos/[id]/validar", "estilos/enlace", "ediciones/[id]/cambios", "ediciones/[id]/chat",
-      "carruseles/[id]/generar", "carruseles/[id]/slides/[n]/corregir", "carruseles/[id]/elegir", "carruseles/[id]/descripcion", "carruseles/[id]/cerrar", "carruseles/[id]/ficha-ia", "ganchos/etiquetar", "jugo"];
+      "carruseles/[id]/generar", "carruseles/[id]/slides/[n]/corregir", "carruseles/[id]/elegir", "carruseles/[id]/descripcion", "carruseles/[id]/cerrar", "carruseles/[id]/ficha-ia", "ganchos/etiquetar", "jugo",
+      "videos-competencia/[id]/contenido", "competencia/[id]/buscar", "videos-competencia/[id]/clonar"];
     expect(conTrabajo.sort()).toEqual(cubiertas.sort());
   });
 });

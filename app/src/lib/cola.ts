@@ -1,11 +1,14 @@
 // Cola de trabajos. Las tareas pesadas (transcribir, renderizar) van de una en una con un único ejecutor (FR-041);
 // las ligeras se ejecutan en cuanto llegan.
 import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import path from "node:path";
 import type Database from "better-sqlite3";
 import type { EventoProgreso, Trabajo } from "@/contratos/tipos";
 import { nuevoId } from "./ulid";
 import { ahoraIso } from "./fechas";
 import { registrarError, registrarActividad } from "./registro";
+import { carpetaDatos } from "./base";
 
 /** Error que se anota al abrir la app si una publicación se estaba enviando (lib/publicaciones.ts lo reconoce para darlo en inglés, regla 41). */
 export const ERROR_CIERRE_PUBLICANDO = "La app se cerró mientras se enviaba una publicación: no sé si Zernio la recibió.";
@@ -161,7 +164,11 @@ export class Cola {
       const texto = (e as Error)?.message || String(e);
       // Regla 45: también el código (ErrorMotorApp, ErrorApiLocal), para que la interfaz lo enseñe en su idioma.
       const codigo = (e as { codigo?: unknown })?.codigo;
-      marcar.run("fallido", f.progreso ?? 0, JSON.stringify(typeof codigo === "string" && codigo ? { error: texto, codigo } : { error: texto }), ahoraIso(), id);
+      const mensajeEn = (e as { mensaje_en?: unknown })?.mensaje_en;
+      const fallo: Record<string, string> = { error: texto };
+      if (typeof codigo === "string" && codigo) fallo.codigo = codigo;
+      if (typeof mensajeEn === "string" && mensajeEn) fallo.mensaje_en = mensajeEn;
+      marcar.run("fallido", f.progreso ?? 0, JSON.stringify(fallo), ahoraIso(), id);
       registrarError(this.db, {
         marca_id: f.marca_id as string,
         persona_id: f.persona_id as string,
@@ -196,11 +203,27 @@ export class Cola {
   }
 }
 
+/** Derechos (diseño competencia §7.4): un clon cortado por el cierre no llegó a su `finally`; se borra aquí lo que dejó. */
+function borrarReelAjeno(db: Database.Database, trabajo_id: string, entrada_json: string | null): void {
+  let e: { estilo_id?: unknown; video_competencia_id?: unknown } = {};
+  try {
+    e = JSON.parse(entrada_json ?? "{}");
+  } catch {
+    return;
+  }
+  if (!e.video_competencia_id || typeof e.estilo_id !== "string" || !/^[0-9A-Z]{26}$/.test(e.estilo_id)) return;
+  const dir = path.join(carpetaDatos(), "estilos", e.estilo_id);
+  if (db.prepare("SELECT 1 FROM estilo WHERE id = ?").get(e.estilo_id)) {
+    for (const a of ["reel.mp4", "audio.wav"]) fs.rmSync(path.join(dir, "referencia", a), { force: true });
+  } else fs.rmSync(dir, { recursive: true, force: true });
+  for (const m of ["descargar", "transcribir"]) fs.rmSync(path.join(carpetaDatos(), "trabajos", trabajo_id, m), { recursive: true, force: true });
+}
+
 /** Al abrir la app, lo que quedó «en curso» no terminó: pasa a fallido con el motivo «cierre inesperado». */
 export function recuperarTrasCierre(db: Database.Database): number {
   const filas = db
-    .prepare("SELECT id, marca_id, persona_id, tipo FROM trabajo WHERE estado = 'en_curso' AND eliminado_en IS NULL")
-    .all() as { id: string; marca_id: string; persona_id: string; tipo: string }[];
+    .prepare("SELECT id, marca_id, persona_id, tipo, entrada_json FROM trabajo WHERE estado = 'en_curso' AND eliminado_en IS NULL")
+    .all() as { id: string; marca_id: string; persona_id: string; tipo: string; entrada_json: string | null }[];
   const ahora = ahoraIso();
   for (const f of filas) {
     db.prepare("UPDATE trabajo SET estado = 'fallido', resultado_json = ?, actualizado_en = ? WHERE id = ?").run(
@@ -208,6 +231,7 @@ export function recuperarTrasCierre(db: Database.Database): number {
       ahora,
       f.id,
     );
+    if (f.tipo === "estilo_enlace") borrarReelAjeno(db, f.id, f.entrada_json);
     registrarActividad(db, {
       marca_id: f.marca_id,
       persona_id: f.persona_id,

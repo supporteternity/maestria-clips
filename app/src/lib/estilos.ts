@@ -8,9 +8,13 @@ import { carpetaDatos } from "./base";
 import { nuevoId } from "./ulid";
 import { ahoraIso } from "./fechas";
 import { medirDuracion, rutaEnDatos } from "./brutos";
-import { huecosDeSpec } from "./capturas";
+import { capturasDeEstilo, huecosDeSpec } from "./capturas";
 import { raizProyecto } from "./motores";
 import { CARPETA_POR_DEFECTO } from "./estilos-carpetas";
+import { colaDeLaApp } from "./trabajos";
+import { aplicarBranding, leerBranding } from "./branding";
+import { rutaLogoDeLaMarca } from "./marca";
+import type { Trabajo } from "@/contratos/tipos";
 
 export const NOMBRE_MAXIMO = 60;
 export const SPEC_MAXIMO_BYTES = 1024 * 1024;
@@ -253,6 +257,39 @@ export const ARCHIVOS_PARA_VALIDAR = ["spec.json", "muestra.mp4", "transcripcion
 /** Lo que le falta a la carpeta (absoluta, ya dentro de datos) para validar; todo si no hay carpeta. */
 export function faltanParaValidar(carpeta: string | null): string[] {
   return ARCHIVOS_PARA_VALIDAR.filter((a) => !carpeta || !fs.existsSync(path.join(carpeta, a)));
+}
+
+/**
+ * Encola la validación (reelkit) de un estilo con su muestra (regla 15). Diseño 2026-12-18 competencia §7.4 paso 4: la
+ * prueba sale con la marca, como editar-con-estilo: el branding va en una copia temporal del spec y el logo de Mi marca
+ * en las entradas; el spec.json del estilo no cambia. Lanza 404 no_encontrado y 409 estilo_incompleto.
+ */
+export function encolarValidacion(db: Database.Database, ids: { marca_id: string; persona_id: string }, estilo_id: string): Trabajo {
+  const e = estiloVivo(db, ids.marca_id, estilo_id);
+  if (!e) throw noEncontrado();
+  const carpeta = rutaEnDatos(e.carpeta);
+  const faltan = faltanParaValidar(carpeta);
+  if (!carpeta || faltan.length) throw new ErrorApiLocal("estilo_incompleto", `A la carpeta del estilo le falta: ${faltan.join(", ")}.`, 409);
+  let spec = path.join(carpeta, "spec.json");
+  const branding = leerBranding(ids.marca_id);
+  if (branding) {
+    // Una por estilo (se pisa en cada validación), fuera de la carpeta del estilo para no publicarla con él al central.
+    const copia = path.join(carpetaDatos(), "validaciones", estilo_id, "spec.json");
+    fs.mkdirSync(path.dirname(copia), { recursive: true });
+    fs.writeFileSync(copia, JSON.stringify(aplicarBranding(JSON.parse(fs.readFileSync(spec, "utf8")), branding)));
+    spec = copia;
+  }
+  const logo = rutaLogoDeLaMarca(db, ids.marca_id);
+  return colaDeLaApp(db).encolar({
+    marca_id: ids.marca_id,
+    persona_id: ids.persona_id,
+    tipo: "reelkit",
+    entrada: {
+      entradas: { video: path.join(carpeta, "muestra.mp4"), transcripcion: path.join(carpeta, "transcripcion.json"), spec, ...capturasDeEstilo(carpeta), ...(logo ? { logo } : {}) },
+      opciones: {},
+      dominio: { validar_estilo_id: estilo_id },
+    },
+  });
 }
 
 /** `tiene_muestra` de GET /api/estilos: hay muestra.mp4 con la que volver a validar, con el mismo criterio que validar. */

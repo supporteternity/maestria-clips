@@ -20,6 +20,7 @@ import * as rehacer from "@/app/api/guiones/[id]/rehacer/route";
 import { olvidarTokens } from "@/lib/confirmacion";
 import { fijarEjecutorIA } from "@/lib/ia";
 import { gancho } from "@/lib/pipeline";
+import { colaDeLaApp } from "@/lib/trabajos";
 import { nuevoId } from "@/lib/ulid";
 import type { Ejecutor } from "@/integraciones/comun/ejecutor";
 import type Database from "better-sqlite3";
@@ -86,7 +87,8 @@ describe("flujo competencia → guion por la API (simulado)", () => {
     const v = await (await previa.POST(peticion("POST", `/api/competencia/${cuenta}/buscar/vista-previa`, { cookie }), params({ id: cuenta }))).json();
     expect(v.token_confirmacion).toEqual(expect.any(String));
     const rb = await buscar.POST(peticion("POST", `/api/competencia/${cuenta}/buscar`, { cookie, cuerpo: { confirmar: true, token_confirmacion: v.token_confirmacion } }), params({ id: cuenta }));
-    expect(rb.status, await rb.clone().text()).toBe(200);
+    expect(rb.status, await rb.clone().text()).toBe(202); // T5: la búsqueda va en la cola
+    await colaDeLaApp(db).esperarVacia();
 
     // 3. Vídeos de la competencia: el primero (el que más supera la media) aún sin transcribir.
     const lista = (await (await videos.GET(peticion("GET", `/api/videos-competencia?cuenta=${cuenta}`, { cookie }))).json()).videos as { id: string; url: string; transcripcion: string | null }[];
@@ -140,7 +142,8 @@ describe("flujo competencia → guion por la API (simulado)", () => {
     await marcaRuta.PUT(peticion("PUT", "/api/marca", { cookie, cuerpo: { idioma_textos: "es-ES" } }));
     const cuenta = (await (await competencia.POST(peticion("POST", "/api/competencia", { cookie, cuerpo: { red: "instagram", usuario: "rival_dos" } }))).json()).cuenta.id as string;
     const v = await (await previa.POST(peticion("POST", `/api/competencia/${cuenta}/buscar/vista-previa`, { cookie }), params({ id: cuenta }))).json();
-    expect((await buscar.POST(peticion("POST", `/api/competencia/${cuenta}/buscar`, { cookie, cuerpo: { confirmar: true, token_confirmacion: v.token_confirmacion } }), params({ id: cuenta }))).status).toBe(200);
+    expect((await buscar.POST(peticion("POST", `/api/competencia/${cuenta}/buscar`, { cookie, cuerpo: { confirmar: true, token_confirmacion: v.token_confirmacion } }), params({ id: cuenta }))).status).toBe(202);
+    await colaDeLaApp(db).esperarVacia();
     const reel = (await (await videos.GET(peticion("GET", `/api/videos-competencia?cuenta=${cuenta}`, { cookie }))).json()).videos[0] as { id: string; url: string };
     await transcribirConMotorFalso(reel.url);
     const claude = claudeFalso();

@@ -7,7 +7,11 @@ import { validarGraficosEstilo } from "./graficos-reglas";
 import { validarBrollEstilo } from "./broll-reglas";
 /** Letras que HyperFrames trae de serie (no hace falta red ni archivos). */
 export const FUENTES = ["Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins", "Roboto", "Open Sans", "Lato", "Playfair Display", "EB Garamond"] as const;
-export const TRANSICIONES = ["zoom_blur", "flash", "whip", "glitch", "shake"] as const;
+// T7d (18-dic): wipe, whip_pan, zoom_through, anim «barrido»/«golpe», hook.anim y presenter.camara son piezas de
+// hyperframes-registry copiadas en motores/reelkit/kit/assets/hyperframes/ (el render no abre red).
+export const TRANSICIONES = ["zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through"] as const;
+export const ANIM_SUBTITULO = ["pop", "rise", "type", "none", "barrido", "golpe"] as const;
+export const CAMARAS = ["punch_in", "paneo"] as const;
 export const AUDIO_REPLICA = ["sfx", "whoosh", "pop", "riser", "impact"] as const;
 
 type Obj = Record<string, unknown>;
@@ -21,12 +25,13 @@ const BOOL: Regla = { tipo: "bool" };
 
 const CAPTION: Record<string, Regla> = {
   size: num(40, 140, true), weight: uno(700, 800, 900), upper: BOOL, color: uno("ink", "white"), hl: uno("box", "text"),
-  stroke: num(0, 12, true), shadow: uno("none", "soft", "hard"), y: num(300, 1650, true), lines: uno(1, 2), anim: uno("pop", "rise", "type", "none"),
+  stroke: num(0, 12, true), shadow: uno("none", "soft", "hard"), y: num(300, 1650, true), lines: uno(1, 2), anim: uno(...ANIM_SUBTITULO),
   activa: BOOL, // palabra activa por estilo (reelkit): encendida por defecto, false la apaga
 };
 const VIDEO: Record<string, Regla> = { contrast: num(0.8, 1.4), saturation: num(0, 1.6), brightness: num(0.8, 1.2), gradient: num(0, 1), vignette: num(0, 1), grain: num(0, 1) };
 const AUTO: Record<string, Regla> = { every: num(1, 6, true), zoom: num(1, 1.35) };
-const HOOK: Record<string, Regla> = { words: num(2, 8, true), dur: num(0.8, 4), style: uno("caption", "box", "plain"), y: num(250, 900, true) };
+const HOOK: Record<string, Regla> = { words: num(2, 8, true), dur: num(0.8, 4), style: uno("caption", "box", "plain"), y: num(250, 900, true), anim: uno("desenfoque") };
+const CAMARA = uno(...CAMARAS);
 
 function texto(r: Regla): string {
   if (r.tipo === "num") return `${r.entero ? "un entero" : "un número"} de ${r.min} a ${r.max}`;
@@ -66,6 +71,7 @@ export function validarReplica(spec: Obj, e: string[]): void {
     }
   }
   if (objeto(spec.presenter) && spec.presenter.auto !== undefined) grupo(spec.presenter.auto, "presenter.auto", AUTO, e);
+  if (objeto(spec.presenter) && spec.presenter.camara !== undefined && !cumple(spec.presenter.camara, CAMARA)) e.push(`«presenter.camara» tiene que ser ${texto(CAMARA)}.`);
   if (spec.transitions !== undefined) {
     const t = spec.transitions;
     if (!objeto(t)) e.push("«transitions» tiene que ser un objeto.");
@@ -87,7 +93,7 @@ export function validarAudioReplica(a: Obj, e: string[]): void {
 }
 
 /** Las claves de réplica: un error que empieza por una de ellas se puede arreglar quitando esa clave. */
-const PREFIJOS_REPLICA = ["look", "transitions", "hook", "graficos", "broll", "presenter.auto", ...AUDIO_REPLICA.map((k) => `audio.${k}`)];
+const PREFIJOS_REPLICA = ["look", "transitions", "hook", "graficos", "broll", "presenter.auto", "presenter.camara", ...AUDIO_REPLICA.map((k) => `audio.${k}`)];
 
 export function esErrorDeReplica(error: string): boolean {
   const m = /^«([^»]+)»/.exec(error);
@@ -138,6 +144,10 @@ export function sanearReplica(entrada: Obj): { spec: Obj; quitado: string[] } {
     const g = sanearGrupo(spec.presenter.auto, "presenter.auto", AUTO, quitado);
     if (g && Object.keys(g).length) spec.presenter.auto = g;
     else delete spec.presenter.auto;
+  }
+  if (objeto(spec.presenter) && spec.presenter.camara !== undefined && !cumple(spec.presenter.camara, CAMARA)) {
+    quitado.push("presenter.camara");
+    delete spec.presenter.camara;
   }
   if (spec.transitions !== undefined) {
     const t = spec.transitions;

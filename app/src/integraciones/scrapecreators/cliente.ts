@@ -1,10 +1,16 @@
 // Cliente de ScrapeCreators: reels de un usuario de Instagram, post con video_url y transcripción v2.
 // Fuente: OpenAPI por endpoint de docs.scrapecreators.com (8 dic 2026); ver grabadas/*.json → _origen.
-// Solo Instagram en la v1: YouTube y otros sitios se bajan con yt-dlp (research.md §2).
+// Instagram y TikTok (Competencia); YouTube y otros sitios se bajan con yt-dlp (research.md §2).
+// A confirmar en T15 con respuestas reales: video_versions, first_frame, aweme_list[].video.play_addr,
+// download_no_watermark_addr, transcript de /v2/tiktok/video, has_more y que sort_by=popular pagina con max_cursor
+// (el OpenAPI público, leído sin clave el 18-dic, trae todos menos video_versions y has_more).
 import { crearTransporte, ErrorIntegracion, errorComun, simulandoPorEntorno, type Fetch, type Grabada } from '../comun/http';
 import reels from './grabadas/reels.json';
 import post from './grabadas/post.json';
 import transcripcion from './grabadas/transcripcion.json';
+import tiktokVideos from './grabadas/tiktok-videos.json';
+import tiktokVideosPopulares from './grabadas/tiktok-videos-populares.json';
+import tiktokVideo from './grabadas/tiktok-video.json';
 
 export const BASE_SCRAPECREATORS = 'https://api.scrapecreators.com';
 
@@ -15,6 +21,9 @@ const GRABADAS: Record<string, Grabada> = {
   'GET /v1/instagram/user/reels': reels,
   'GET /v1/instagram/post': post,
   'GET /v2/instagram/media/transcript': transcripcion,
+  'GET /v3/tiktok/profile/videos': tiktokVideos,
+  'GET /v3/tiktok/profile/videos?sort_by=popular': tiktokVideosPopulares,
+  'GET /v2/tiktok/video': tiktokVideo,
 };
 
 export interface Gasto {
@@ -46,10 +55,25 @@ export interface ReelCompetencia {
   texto: string | null;
   publicado_en: string | null;
   duracion_s: number | null;
+  /** Código del reel (IG, o su pk) o aweme_id (TikTok). */
+  id_externo: string | null;
+  /** Vídeo del listado (URL del CDN, caduca): para sacar la foto del gancho sin gastar. */
+  video_url: string | null;
+  /** Primer fotograma o portada del listado: reserva si el vídeo no se puede bajar. */
+  imagen_url: string | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const txt = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+const primeraUrl = (v: any): string | null => txt(v?.url_list?.[0]);
+const segundos = (ms: unknown): number | null => (num(ms) === null ? null : (ms as number) / 1000);
+
+/** WEBVTT → texto plano (sin cabecera, números ni marcas de tiempo). */
+function textoDeVtt(vtt: unknown): string | null {
+  if (typeof vtt !== 'string') return null;
+  const lineas = vtt.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && l !== 'WEBVTT' && !l.includes('-->') && !/^\d+$/.test(l));
+  return lineas.join(' ') || null;
+}
 
 const CAMPOS_CLAVE = ['code', 'url', 'play_count', 'ig_play_count', 'video_duration', 'taken_at'];
 
@@ -85,10 +109,10 @@ function traducirError(status: number) {
   return errorComun('ScrapeCreators', status);
 }
 
-function esInstagram(url: string): boolean {
+function esDe(url: string, dominio: string): boolean {
   try {
     const h = new URL(url).hostname.toLowerCase();
-    return h === 'instagram.com' || h.endsWith('.instagram.com');
+    return h === dominio || h.endsWith(`.${dominio}`);
   } catch {
     return false;
   }
@@ -108,14 +132,20 @@ export function crearClienteScrapeCreators(o: OpcionesScrapeCreators = {}) {
     traducirError,
   });
 
-  async function gastar(ruta: string, query: Record<string, string | undefined>, referencia: string) {
+  async function gastar(ruta: string, query: Record<string, string | undefined>, referencia: string, claveGrabada?: string) {
     await o.antesDeGastar?.({ servicio: 'scrapecreators', creditos: 1, referencia, simulado: simular });
-    return peticion({ metodo: 'GET', ruta, query });
+    return peticion({ metodo: 'GET', ruta, query, claveGrabada });
   }
 
   function exigirInstagram(url: string) {
-    if (!esInstagram(url)) {
+    if (!esDe(url, 'instagram.com')) {
       throw new ErrorIntegracion('scrapecreators', 'url_no_instagram', 'ScrapeCreators solo se usa con enlaces de Instagram. Para YouTube y otros sitios se usa la descarga local.');
+    }
+  }
+
+  function exigirTikTok(url: string) {
+    if (!esDe(url, 'tiktok.com')) {
+      throw new ErrorIntegracion('scrapecreators', 'url_no_tiktok', 'Este enlace no es de TikTok.');
     }
   }
 
@@ -132,6 +162,7 @@ export function crearClienteScrapeCreators(o: OpcionesScrapeCreators = {}) {
       // La respuesta real (R3-11) trae cada reel dentro de items[].media; el ejemplo de la documentación, directo.
       const i = reelDe(item);
       const ts = num(i.taken_at);
+      const img = i.image_versions2 as any;
       return {
         id: String(i.id ?? ''),
         codigo: txt(i.code),
@@ -142,6 +173,9 @@ export function crearClienteScrapeCreators(o: OpcionesScrapeCreators = {}) {
         texto: txt((i.caption as { text?: unknown } | null)?.text),
         publicado_en: txt(i.created_at) ?? (ts !== null ? new Date(ts * 1000).toISOString() : null),
         duracion_s: num(i.video_duration),
+        id_externo: txt(i.code) ?? (i.pk != null ? String(i.pk) : null),
+        video_url: txt((i.video_versions as { url?: unknown }[] | undefined)?.[0]?.url),
+        imagen_url: txt(img?.additional_candidates?.first_frame?.url) ?? txt(img?.candidates?.[0]?.url),
       };
     });
     // Sin ningún reel legible (forma distinta o lista vacía) se avisa en vez de seguir en silencio: el detalle
@@ -191,5 +225,62 @@ export function crearClienteScrapeCreators(o: OpcionesScrapeCreators = {}) {
     return { texto: txt(t.text), tramos };
   }
 
-  return { reelsDeUsuario, post, transcribir };
+  async function videosDeTikTok(a: { usuario: string; siguiente?: string; orden: 'latest' | 'popular' }) {
+    const usuario = a.usuario.trim().replace(/^@/, '').trim();
+    if (!usuario) throw new ErrorIntegracion('scrapecreators', 'falta_usuario', 'Falta el usuario de TikTok.');
+    const r = await gastar(
+      '/v3/tiktok/profile/videos',
+      { handle: usuario, max_cursor: a.siguiente, sort_by: a.orden },
+      `tiktok/profile/videos ${usuario} ${a.orden}`,
+      a.orden === 'popular' ? 'GET /v3/tiktok/profile/videos?sort_by=popular' : undefined,
+    );
+    const c = (r.cuerpo ?? {}) as { aweme_list?: Record<string, any>[]; max_cursor?: unknown; has_more?: unknown; credits_charged?: number };
+    // Sin aweme_id no hay url ni id: se descartan; si la lista traía vídeos y ninguno se lee, es un cambio de forma.
+    const legibles = Array.isArray(c.aweme_list) ? c.aweme_list.filter((v) => txt(v?.aweme_id)) : [];
+    if (!Array.isArray(c.aweme_list) || (c.aweme_list.length > 0 && legibles.length === 0)) {
+      throw new ErrorIntegracion(
+        'scrapecreators',
+        'respuesta_inesperada',
+        `ScrapeCreators no devolvió ningún vídeo que se pueda leer de @${usuario} en TikTok. Revisa que la cuenta exista y sea pública; el detalle queda en Logs.`,
+        null,
+        estructura(r.cuerpo),
+      );
+    }
+    const lista: ReelCompetencia[] = legibles.map((v) => {
+      const id = txt(v.aweme_id);
+      const ts = num(v.create_time);
+      return {
+        id: id ?? '',
+        codigo: null,
+        url: id ? `https://www.tiktok.com/@${usuario}/video/${id}` : null,
+        vistas: num(v.statistics?.play_count),
+        likes: num(v.statistics?.digg_count),
+        comentarios: num(v.statistics?.comment_count),
+        texto: txt(v.desc),
+        publicado_en: ts !== null ? new Date(ts * 1000).toISOString() : null,
+        duracion_s: segundos(v.video?.duration),
+        id_externo: id,
+        video_url: primeraUrl(v.video?.play_addr),
+        imagen_url: primeraUrl(v.video?.origin_cover),
+      };
+    });
+    // Cada página cuesta 1 crédito: solo se sigue con has_more verdadero (true o 1) y un max_cursor distinto de 0.
+    const cursor = num(c.max_cursor) ? String(c.max_cursor) : num(c.max_cursor) === 0 ? null : txt(c.max_cursor);
+    return { reels: lista, siguiente: c.has_more ? cursor : null, creditos: num(c.credits_charged) };
+  }
+
+  async function videoDeTikTok(a: { url: string }) {
+    exigirTikTok(a.url);
+    // Nunca download_media=true. La transcripción (get_transcript) va dentro del mismo crédito según el OpenAPI.
+    const r = await gastar('/v2/tiktok/video', { url: a.url, get_transcript: 'true' }, `tiktok/video ${a.url}`);
+    const c = (r.cuerpo ?? {}) as { aweme_detail?: Record<string, any>; transcript?: unknown };
+    const v = c.aweme_detail?.video;
+    return {
+      videoUrl: primeraUrl(v?.download_no_watermark_addr) ?? primeraUrl(v?.play_addr),
+      transcripcion: textoDeVtt(c.transcript),
+      duracion_s: segundos(v?.duration),
+    };
+  }
+
+  return { reelsDeUsuario, post, transcribir, videosDeTikTok, videoDeTikTok };
 }

@@ -1,0 +1,77 @@
+{
+  "_origen": "Construida a partir del ejemplo de respuesta 200 del OpenAPI de docs.scrapecreators.com (leído el 18 dic 2026). NO es una respuesta real. GET /v3/tiktok/profile/videos?sort_by=popular: misma forma que latest, con vistas mucho más altas para que la simulación enseñe virales. Que popular pagine con max_cursor está a confirmar en T15.",
+  "status": 200,
+  "cuerpo": {
+    "success": true,
+    "credits_remaining": 1000000,
+    "credits_charged": 1,
+    "aweme_list": [
+      {
+        "aweme_id": "7400000000000000001",
+        "desc": "El TikTok más visto de ejemplo",
+        "create_time": 1720000000,
+        "statistics": {
+          "aweme_id": "7400000000000000001",
+          "play_count": 12400000,
+          "digg_count": 980000,
+          "comment_count": 8200,
+          "share_count": 49000,
+          "collect_count": 24500
+        },
+        "video": {
+          "duration": 28000,
+          "has_watermark": true,
+          "play_addr": {
+            "url_list": [
+              "https://v16-webapp.tiktokcdn-us.com/ejemplo/7400000000000000001.mp4"
+            ]
+          },
+          "download_no_watermark_addr": {
+            "url_list": [
+              "https://v16-webapp.tiktokcdn-us.com/ejemplo/7400000000000000001-sin-marca.mp4"
+            ]
+          },
+          "origin_cover": {
+            "url_list": [
+              "https://p16-sign.tiktokcdn-us.com/ejemplo/7400000000000000001~tplv-360p.jpeg"
+            ]
+          }
+        }
+      },
+      {
+        "aweme_id": "7400000000000000002",
+        "desc": "Segundo más visto de ejemplo",
+        "create_time": 1715000000,
+        "statistics": {
+          "aweme_id": "7400000000000000002",
+          "play_count": 4300000,
+          "digg_count": 310000,
+          "comment_count": 2900,
+          "share_count": 15500,
+          "collect_count": 7750
+        },
+        "video": {
+          "duration": 45000,
+          "has_watermark": true,
+          "play_addr": {
+            "url_list": [
+              "https://v16-webapp.tiktokcdn-us.com/ejemplo/7400000000000000002.mp4"
+            ]
+          },
+          "download_no_watermark_addr": {
+            "url_list": [
+              "https://v16-webapp.tiktokcdn-us.com/ejemplo/7400000000000000002-sin-marca.mp4"
+            ]
+          },
+          "origin_cover": {
+            "url_list": [
+              "https://p16-sign.tiktokcdn-us.com/ejemplo/7400000000000000002~tplv-360p.jpeg"
+            ]
+          }
+        }
+      }
+    ],
+    "max_cursor": 1715000000000,
+    "has_more": false
+  }
+}

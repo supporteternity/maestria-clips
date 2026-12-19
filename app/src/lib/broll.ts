@@ -102,10 +102,11 @@ async function miniaturas(id: string, video: string, duracion: number): Promise<
   return out;
 }
 
-/** Otros brutos de la persona con vídeo (los más recientes), sin el del clip. */
+/** Otros brutos propios de la persona con vídeo (los más recientes), sin el del clip. Derechos: un bruto `url`/`youtube`
+ * puede ser de otro creador (p. ej. un reel de la competencia), así que no entra en un render (igual que la muestra). */
 async function brutosCandidatos(db: Database.Database, ids: { marca_id: string; persona_id: string }, excluir: string | null): Promise<(BrutoCandidato & { video: string })[]> {
   const filas = db
-    .prepare("SELECT id, ruta, duracion_s FROM bruto WHERE marca_id = ? AND persona_id = ? AND eliminado_en IS NULL AND ruta IS NOT NULL ORDER BY creado_en DESC LIMIT ?")
+    .prepare("SELECT id, ruta, duracion_s FROM bruto WHERE marca_id = ? AND persona_id = ? AND eliminado_en IS NULL AND ruta IS NOT NULL AND origen IN ('archivo','grabacion') ORDER BY creado_en DESC LIMIT ?")
     .all(ids.marca_id, ids.persona_id, MAX_BRUTOS + 1) as { id: string; ruta: string; duracion_s: number | null }[];
   const out: (BrutoCandidato & { video: string })[] = [];
   for (const f of filas) {

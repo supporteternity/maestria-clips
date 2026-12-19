@@ -398,3 +398,69 @@ describe('mclips · H17: competencia, vídeos y publicaciones', () => {
     }
   });
 });
+
+// Competencia 18-dic (diseño §3.4, §8): coste «hasta 3 + 36», la búsqueda por la cola y las cuatro acciones de un reel.
+describe('mclips · Competencia 18-dic (T11)', () => {
+  const CUENTAS = { competencia: [{ id: 'CI', usuario: 'rival', red: 'instagram' }, { id: 'CT', usuario: 'rival', red: 'tiktok' }] };
+  const VISTA = {
+    que_pasara: 'Se leerán hasta 3 páginas…',
+    coste_creditos: 3,
+    fotos_max: 36,
+    coste_max: 39,
+    coste_estimado: 3,
+    avisos: [],
+    token_confirmacion: 'tok-b',
+    caduca_en: 'x',
+    requiere_confirmacion_extra: false,
+  };
+
+  it('la vista previa de la búsqueda dice «hasta 3 + 36 créditos; lo normal, 3» y el comando con --red', async () => {
+    const r = await correr(['competencia', 'buscar', 'rival', '--red', 'tiktok'], (l) => (l.ruta === '/api/competencia' ? { cuerpo: CUENTAS } : { cuerpo: VISTA }));
+    expect(r.codigo, r.errores).toBe(0);
+    expect(r.llamadas.at(-1)?.ruta).toBe('/api/competencia/CT/buscar/vista-previa');
+    expect(r.salida).toContain('Coste en créditos: hasta 3 + 36; lo normal, 3');
+    expect(r.salida).toContain('mclips competencia buscar rival --red tiktok --confirmar tok-b');
+    const ig = await correr(['competencia', 'buscar', 'rival'], (l) => (l.ruta === '/api/competencia' ? { cuerpo: CUENTAS } : { cuerpo: { ...VISTA, coste_estimado: 7 } }));
+    expect(ig.salida).toContain('Coste en créditos: hasta 3 + 36; la última vez, 7');
+    expect(ig.salida).toContain('mclips competencia buscar rival --confirmar tok-b\n');
+  });
+
+  it('un sin_conexion del trabajo sale como antes: el mensaje, salida 1 y, con --json, su código', async () => {
+    const fallo = (l: { ruta: string }) =>
+      l.ruta === '/api/competencia'
+        ? { cuerpo: CUENTAS }
+        : l.ruta.endsWith('/buscar')
+          ? { status: 202, cuerpo: { trabajo_id: 'TB1' } }
+          : { cuerpo: { id: 'TB1', estado: 'fallido', resultado: { error: 'Sin conexión: no se pudo llegar a ScrapeCreators.', codigo: 'sin_conexion' } } };
+    const r = await correr(['competencia', 'buscar', 'rival', '--confirmar', 'tok'], fallo);
+    expect(r.codigo).toBe(1);
+    expect(r.errores).toBe('Sin conexión: no se pudo llegar a ScrapeCreators.\n');
+    const j = await correr(['competencia', 'buscar', 'rival', '--confirmar', 'tok', '--json'], fallo);
+    expect(JSON.parse(j.errores).error).toMatchObject({ codigo: 'sin_conexion' });
+  });
+
+  it('gancho, guion, texto y clonar: los comandos y el «Para hacerlo» de su vista previa', async () => {
+    const vista = { que_pasara: 'Se pedirá su transcripción (1 crédito).', coste_creditos: 1, llamadas_claude: 2, avisos: [], token_confirmacion: 'tk', caduca_en: 'x', requiere_confirmacion_extra: true };
+    const casos: [string[], string, string][] = [
+      [['competencia', 'gancho', 'VC1'], '/api/videos-competencia/VC1/contenido/vista-previa', 'mclips competencia gancho VC1 --confirmar tk --confirmar-tope si'],
+      [['competencia', 'guion', 'VC1', '--gancho', 'Mi gancho'], '/api/videos-competencia/VC1/contenido/vista-previa', 'mclips competencia guion VC1 --gancho "Mi gancho" --confirmar tk --confirmar-tope si'],
+      [['competencia', 'texto', 'VC1'], '/api/videos-competencia/VC1/contenido/vista-previa', 'mclips competencia texto VC1 --confirmar tk --confirmar-tope si'],
+      [['competencia', 'clonar', 'VC1'], '/api/videos-competencia/VC1/clonar/vista-previa', 'mclips competencia clonar VC1 --confirmar tk --confirmar-tope si'],
+    ];
+    for (const [argv, ruta, comando] of casos) {
+      const r = await correr(argv, () => ({ cuerpo: vista }));
+      expect(r.codigo, `${argv.join(' ')}: ${r.errores}`).toBe(0);
+      expect(r.llamadas.map((l) => l.ruta)).toEqual([ruta]);
+      expect(r.salida).toContain(comando);
+      expect(r.salida).toContain('Llamadas a Claude: 2');
+    }
+  });
+
+  it('tope_alcanzado en las acciones nuevas dice --confirmar-tope si', async () => {
+    for (const argv of [['competencia', 'clonar', 'VC1', '--confirmar', 'tk'], ['competencia', 'guion', 'VC1', '--confirmar', 'tk']]) {
+      const r = await correr(argv, () => ({ status: 409, cuerpo: { error: { codigo: 'tope_alcanzado', mensaje: 'Tope.' } } }));
+      expect(r.codigo).toBe(1);
+      expect(r.errores, argv.join(' ')).toContain('--confirmar-tope si');
+    }
+  });
+});

@@ -43,7 +43,7 @@ function claude(respuesta: unknown) {
   fijarEjecutorIA(ejecutor);
 }
 
-function bruto(conVideo: boolean): string {
+function bruto(conVideo: boolean, origen = "archivo"): string {
   const id = nuevoId();
   const dir = path.join(datos, "brutos", id);
   fs.mkdirSync(dir, { recursive: true });
@@ -55,7 +55,7 @@ function bruto(conVideo: boolean): string {
     ruta = `brutos/${id}/original.mp4`;
     execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=640x360:duration=8:rate=25", "-pix_fmt", "yuv420p", path.join(datos, ruta)]);
   }
-  db.prepare("INSERT INTO bruto (id, marca_id, persona_id, origen, ruta, duracion_s, transcripcion_ruta, creado_en, actualizado_en) VALUES (?, ?, ?, 'archivo', ?, 8, ?, ?, ?)").run(id, ids.marca_id, ids.persona_id, ruta, tr, T, T);
+  db.prepare("INSERT INTO bruto (id, marca_id, persona_id, origen, ruta, duracion_s, transcripcion_ruta, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 8, ?, ?, ?)").run(id, ids.marca_id, ids.persona_id, origen, ruta, tr, T, T);
   return id;
 }
 
@@ -95,6 +95,18 @@ describe("editar con un estilo que trae B-roll", () => {
     const prompt = llamadas[0][llamadas[0].indexOf("-p") + 1];
     expect(prompt).toContain(otro);
   }, 120_000);
+
+  it("derechos: un bruto bajado de un enlace (url o youtube) nunca es candidato de B-roll", async () => {
+    const { clip, estilo } = preparar({ cada_s: 3, fuentes: ["bruto"] });
+    const ajeno = bruto(true, "url");
+    const yt = bruto(true, "youtube");
+    claude({ broll: [{ t: 1, dur: 1.2, fuente: "bruto", bruto_id: ajeno, desde: 2 }, { t: 4, dur: 1.2, fuente: "bruto", bruto_id: yt, desde: 2 }] });
+    const { spec } = await specDeLaEdicion(clip, estilo);
+    expect(spec.broll_clip).toBeUndefined();
+    const prompt = llamadas.length ? llamadas[0][llamadas[0].indexOf("-p") + 1] : "";
+    expect(prompt).not.toContain(ajeno);
+    expect(prompt).not.toContain(yt);
+  }, 60_000);
 
   it("sin nada que valga, el reel sale sin B-roll", async () => {
     const { clip, estilo } = preparar({ cada_s: 3, fuentes: ["stock"] });

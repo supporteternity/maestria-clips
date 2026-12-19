@@ -26,6 +26,10 @@ function pasosDelCodigo(): string[] {
   for (const f of ["app/src/lib/pipeline.ts", "app/src/lib/paginas.ts"]) {
     for (const m of fs.readFileSync(path.join(RAIZ, f), "utf8").matchAll(/ctx\.avisar\([^`"]+[`"]([^`"]+)[`"]\)/g)) pasos.add(rellenar(m[1]));
   }
+  // Competencia (diseño 2026-12-18 §1.4 y §1.7): la búsqueda y el guion avisan con `avisar(…)`.
+  for (const f of ["app/src/lib/competencia.ts", "app/src/lib/competencia-contenido.ts"]) {
+    for (const m of fs.readFileSync(path.join(RAIZ, f), "utf8").matchAll(/\bavisar\([^`"]+[`"]([^`"]+)[`"]\)/g)) pasos.add(rellenar(m[1]));
+  }
   pasos.add("hecho");
   pasos.add("fallido");
   return [...pasos];
@@ -41,6 +45,9 @@ describe("FR-009 · paso de progreso en el idioma de la interfaz", () => {
     expect(pasos).toContain("cortando clip 2 de 5");
     expect(pasos).toContain("quitando metadatos de la versión 2");
     expect(pasos).toContain("capturando página 2 de 5");
+    expect(pasos).toContain("leyendo vídeos (2 de 5)");
+    expect(pasos).toContain("sacando las fotos de los ganchos (2 de 5)");
+    expect(pasos).toContain("escribiendo tu guion");
     expect(pasos.length).toBeGreaterThanOrEqual(15);
   });
 

@@ -38,7 +38,7 @@ function musicaValida(m: unknown): boolean {
   return Object.keys(m).every((k) => CLAVES_MUSIC.includes(k)) && typeof m.pista === "string" && m.pista.length > 0 && m.src === "assets/music.m4a" && vol(m.bed) && vol(m.intro) && m.media_start === 0;
 }
 /** De estos grupos, el chat solo toca unas claves (F11); el resto tiene que seguir como en la base. */
-const TOCABLES_EN: Record<"presenter" | "audio", readonly string[]> = { presenter: ["face", "auto"], audio: AUDIO_REPLICA };
+const TOCABLES_EN: Record<"presenter" | "audio", readonly string[]> = { presenter: ["face", "auto", "camara"], audio: AUDIO_REPLICA };
 const TIEMPOS_CTA = ["t", "box_at", "type_at", "punch_at", "dm_at"];
 const ENTIDADES = /&(?!(amp|lt|gt|quot|#39);)/;
 

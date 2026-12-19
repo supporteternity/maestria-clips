@@ -56,6 +56,31 @@ describe("useVentanaModal", () => {
   });
 });
 
+describe("useVentanaModal con un pliegue (CConfirmarGasto: «¿Qué hará?» va tras los botones)", () => {
+  it("Tab desde el último botón llega al <summary>, y Mayús+Tab desde el primero vuelve a él", async () => {
+    function ConPliegue() {
+      const ref = useVentanaModal<HTMLDivElement>(() => {});
+      return createElement(
+        "div",
+        { ref, role: "dialog" },
+        createElement("button", { id: "si" }, "Sí"),
+        createElement("button", { id: "no" }, "Cancelar"),
+        createElement("details", null, createElement("summary", { id: "pliegue" }, "¿Qué hará?"), "texto"),
+      );
+    }
+    caja = document.createElement("div");
+    document.body.appendChild(caja);
+    raiz = createRoot(caja);
+    await act(async () => raiz.render(createElement(ConPliegue)));
+    id("no").focus();
+    await act(async () => tecla("Tab"));
+    expect(document.activeElement?.id).not.toBe("si");
+    id("si").focus();
+    await act(async () => tecla("Tab", true));
+    expect(document.activeElement?.id).toBe("pliegue");
+  });
+});
+
 describe("enfocarAlMontar", () => {
   it("pone el foco en el título de la caja de gasto al aparecer y no lo roba al volver a pintar", async () => {
     function Caja() {
