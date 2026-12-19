@@ -8,7 +8,7 @@ import { leerSecreto, simulando } from "./conexiones";
 import { conIntegracion } from "./integraciones";
 import { nuevoId } from "./ulid";
 import { ahoraIso } from "./fechas";
-import { mesDe } from "./competencia";
+import { exigirClaveScrapeCreators, mesDe } from "./competencia";
 import { leerMarca } from "./marca";
 import { pedirJsonAClaude, respuestaInvalida } from "./ia";
 import { DESCRIPCION_TIPO, TOPE_TEXTO_GANCHO } from "./ganchos";
@@ -95,12 +95,6 @@ export function exigirTopeClaude(db: Database.Database, marca_id: string, accion
     throw new ErrorApiLocal("tope_claude", `Hoy ya has usado las ${claude_tope_dia} ideas con IA. Vuelve mañana.`, 429, {
       mensaje_en: `You have already used today's ${claude_tope_dia} AI ideas. Come back tomorrow.`,
     });
-  }
-}
-
-export function exigirClaveScrapeCreators(db: Database.Database, marca_id: string): void {
-  if (!simulando() && !leerSecreto(db, marca_id, "scrapecreators")) {
-    throw new ErrorApiLocal("sin_clave", "Falta la clave de ScrapeCreators. Añádela en Ajustes → Conexiones.", 400, { mensaje_en: "The ScrapeCreators key is missing. Add it in Settings → Connections." });
   }
 }
 

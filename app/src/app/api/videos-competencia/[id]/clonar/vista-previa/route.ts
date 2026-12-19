@@ -5,9 +5,9 @@
 import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
 import { emitirToken } from "@/lib/confirmacion";
-import { estadoTope } from "@/lib/competencia";
+import { estadoTope, exigirClaveScrapeCreators } from "@/lib/competencia";
 import { leerBranding } from "@/lib/branding";
-import { exigirClaveScrapeCreators, leerVideoContenido, llamadasClaudeReservadas } from "@/lib/competencia-contenido";
+import { leerVideoContenido, llamadasClaudeReservadas } from "@/lib/competencia-contenido";
 import { CREDITOS_ESTILO_ENLACE, nombreLibre } from "@/lib/estilo-enlace";
 import { CARPETA_POR_DEFECTO } from "@/lib/estilos-carpetas";
 import { ajustesGanchos, llamadasClaudeHoy } from "@/lib/ganchos-aprenden";
@@ -47,6 +47,7 @@ export const POST = conSesion<{ id: string }>("video_competencia.clonar_vista_pr
     que_pasara: `Se pedirá el vídeo a ScrapeCreators (1 crédito) y Claude copiará cómo está editado (hasta 2 ideas con IA de hoy). Nace «${nombre}» en ${carpeta}, con los colores, la letra y el logo de tu marca.`,
     que_pasara_en: `The video will be fetched with ScrapeCreators (1 credit) and Claude will copy how it is edited (up to 2 of today's AI ideas). "${nombre}" is created in ${carpeta}, with your brand's colours, font and logo.`,
     avisos: tope.avisos,
+    quedan: tope.quedan,
     avisos_en: tope.avisos_en,
     token_confirmacion: token,
     caduca_en,

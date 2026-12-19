@@ -170,6 +170,8 @@ export function creditosDelMes(db: Database.Database, marca_id: string, ahora: D
 export interface EstadoTope {
   usados: number;
   tope: number | null;
+  /** Créditos que quedan este mes (tope − usados, nunca negativo); null sin tope. */
+  quedan: number | null;
   avisos: string[];
   /** Regla 41: los mismos avisos, en el mismo orden y con los mismos datos, en inglés. */
   avisos_en: string[];
@@ -193,7 +195,7 @@ export function estadoTope(db: Database.Database, marca_id: string, coste: numbe
       avisos_en.push(`You have used ${usados} of ${tope} credits this month: this search takes you past 80 % of your limit.`);
     }
   }
-  return { usados, tope, avisos, avisos_en, supera };
+  return { usados, tope, quedan: tope === null ? null : Math.max(0, tope - usados), avisos, avisos_en, supera };
 }
 
 export interface ResultadoBusqueda {

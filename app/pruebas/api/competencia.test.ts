@@ -138,10 +138,10 @@ describe("tope mensual de créditos", () => {
   const dar = (n: number) => db.prepare("INSERT INTO credito_gasto (id, marca_id, persona_id, servicio, creditos, mes, creado_en, actualizado_en) VALUES (?, ?, ?, 'scrapecreators', ?, ?, 'x', 'x')").run(`G${n}${Math.random()}`, ids.marca_id, ids.persona_id, n, mesLocal(new Date()));
 
   it("sin tope no avisa; al pasar del 80 % avisa; al alcanzarlo pide una confirmación extra (FR-012), con el máximo de 39", async () => {
-    expect((await (await pedirPrevia()).json()).avisos).toEqual([]);
+    expect((await (await pedirPrevia()).json())).toMatchObject({ avisos: [], quedan: null }); // sin tope no se dice cuántos quedan
     ponerTope(100);
     dar(40);
-    expect((await (await pedirPrevia()).json()).avisos).toEqual([]); // 40 + 39 = 79 de 100: aún por debajo del 80 %
+    expect((await (await pedirPrevia()).json())).toMatchObject({ avisos: [], quedan: 60 }); // 40 + 39 = 79 de 100: aún por debajo del 80 %
     dar(1);
     const aviso = await (await pedirPrevia()).json(); // 41 + 39 = 80 de 100: llega al 80 %
     expect(aviso.avisos.join(" ")).toMatch(/80 %/);
@@ -152,6 +152,8 @@ describe("tope mensual de créditos", () => {
     dar(1);
     const justo = await (await pedirPrevia()).json(); // 61 + 39 = 100 de 100: lo alcanza (FR-012: «al alcanzarlo»)
     expect(justo.requiere_confirmacion_extra).toBe(true);
+    dar(50);
+    expect((await (await pedirPrevia()).json()).quedan).toBe(0); // pasado el tope, 0 (nunca negativo)
     expect(justo.avisos.join(" ")).toMatch(/alcanzarías o superarías tu tope/);
   });
 

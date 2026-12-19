@@ -4,9 +4,9 @@
 import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, conSesion, leerJson } from "@/lib/api";
 import { emitirToken } from "@/lib/confirmacion";
-import { estadoTope } from "@/lib/competencia";
+import { estadoTope, exigirClaveScrapeCreators } from "@/lib/competencia";
 import {
-  ACCION_TOKEN, LLAMADAS_CLAUDE, costeTexto, exigirClaveScrapeCreators, exigirTopeClaude, leerAccion, leerVideoContenido,
+  ACCION_TOKEN, LLAMADAS_CLAUDE, costeTexto, exigirTopeClaude, leerAccion, leerVideoContenido,
   type AccionContenido, type VideoContenido,
 } from "@/lib/competencia-contenido";
 
@@ -40,5 +40,5 @@ export const POST = conSesion<{ id: string }>("video_competencia.contenido_vista
   exigirClaveScrapeCreators(ctx.db, ctx.marca_id);
   const tope = estadoTope(ctx.db, ctx.marca_id, coste);
   const { token, caduca_en } = emitirToken(ACCION_TOKEN, ctx.marca_id, { video_id: video.id, accion });
-  return ok({ ...base, avisos: tope.avisos, avisos_en: tope.avisos_en, token_confirmacion: token, caduca_en, requiere_confirmacion_extra: tope.supera });
+  return ok({ ...base, avisos: tope.avisos, quedan: tope.quedan, avisos_en: tope.avisos_en, token_confirmacion: token, caduca_en, requiere_confirmacion_extra: tope.supera });
 });

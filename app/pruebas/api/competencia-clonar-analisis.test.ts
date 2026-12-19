@@ -10,7 +10,7 @@ import { prepararApp, peticion } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import { fijarEjecutorIA } from "@/lib/ia";
 import { colaDeLaApp, leerTrabajo } from "@/lib/trabajos";
-import { nombreLibre, type EntradaEnlace } from "@/lib/estilo-enlace";
+import { nombreLibre, origenDeEstilo, ponerMuestra, type EntradaEnlace } from "@/lib/estilo-enlace";
 import { guardarBranding } from "@/lib/branding";
 import { fijarLogo } from "@/lib/marca";
 import { nuevoId } from "@/lib/ulid";
@@ -106,7 +106,7 @@ function clipDe(bruto_id: string, creado: string): string {
 }
 
 async function clonar(video_competencia_id: string | undefined, url: string, nombre = "Edición de @rival", estilo_id = nuevoId()) {
-  const entrada: EntradaEnlace = { estilo_id, url, nombre, carpeta_menu: "Viral", ...(video_competencia_id ? { video_competencia_id, adaptar_marca: true } : {}) };
+  const entrada: EntradaEnlace = { estilo_id, url, nombre, carpeta_menu: "Viral", ...(video_competencia_id ? { video_competencia_id } : {}) };
   const t = colaDeLaApp(db).encolar({ marca_id: ids.marca_id, persona_id: ids.persona_id, tipo: "estilo_enlace", entrada });
   await colaDeLaApp(db).esperarVacia();
   const dir = path.join(datos, "estilos", estilo_id);
@@ -187,6 +187,19 @@ describe("analizarReel desde Competencia (video_competencia_id)", () => {
     const { dir, trabajo } = await clonar(reelDeCompetencia("instagram", URL_IG), URL_IG);
     expect(trabajo.estado, JSON.stringify(trabajo.resultado)).toBe("hecho");
     expect(fs.existsSync(path.join(dir, "muestra.mp4"))).toBe(true);
+  });
+
+  it("si la muestra automática falla, la ficha dice por qué; al poner otra muestra, el aviso se va", async () => {
+    const viejo = bruto("archivo", "2026-11-01T00:00:00Z");
+    const roto = bruto("grabacion", "2026-11-20T00:00:00Z");
+    fs.rmSync(path.join(datos, "brutos", roto, "video.mp4")); // el más reciente no tiene archivo: falla con archivo_falta
+    claude({ spec: SPEC_BUENO, analisis: ANALISIS });
+    const { estilo_id, dir, trabajo } = await clonar(reelDeCompetencia("instagram", URL_IG), URL_IG);
+    expect(trabajo.estado, JSON.stringify(trabajo.resultado)).toBe("hecho");
+    expect(fs.existsSync(path.join(dir, "muestra.mp4"))).toBe(false);
+    expect(origenDeEstilo(dir)?.muestra_fallo).toEqual({ mensaje: "No encuentro el archivo de ese vídeo.", mensaje_en: "I can't find that video's file." });
+    await ponerMuestra(db, ids.marca_id, estilo_id, { bruto_id: viejo });
+    expect(origenDeEstilo(dir)?.muestra_fallo).toBeUndefined();
   });
 
   it("brutos url o youtube y clips de un reel ajeno nunca se eligen: queda en borrador", async () => {

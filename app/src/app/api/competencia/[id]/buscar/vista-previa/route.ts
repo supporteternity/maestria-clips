@@ -18,7 +18,7 @@ export const POST = conSesion<{ id: string }>("competencia.buscar_vista_previa",
   const tope = estadoTope(ctx.db, ctx.marca_id, COSTE_MAX_BUSQUEDA);
   const coste_estimado = costeEstimadoBusqueda(ctx.db, ctx.marca_id, cuenta.id);
   const { token, caduca_en } = emitirToken("buscar_competencia", ctx.marca_id, { cuenta_id: cuenta.id });
-  const vista: VistaPrevia & { requiere_confirmacion_extra: boolean; avisos_en: string[]; fotos_max: number; coste_max: number; coste_estimado: number; paginas_max: number } = {
+  const vista: VistaPrevia & { requiere_confirmacion_extra: boolean; avisos_en: string[]; fotos_max: number; coste_max: number; coste_estimado: number; paginas_max: number; quedan: number | null } = {
     ...quePasaraBusqueda(cuenta.usuario, coste_estimado),
     coste_creditos: PAGINAS_POR_BUSQUEDA,
     fotos_max: FOTOS_PAGO_MAX,
@@ -26,6 +26,7 @@ export const POST = conSesion<{ id: string }>("competencia.buscar_vista_previa",
     coste_estimado,
     paginas_max: PAGINAS_POR_BUSQUEDA,
     avisos: tope.avisos,
+    quedan: tope.quedan,
     avisos_en: tope.avisos_en,
     token_confirmacion: token,
     caduca_en,

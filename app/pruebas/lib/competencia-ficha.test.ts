@@ -66,6 +66,7 @@ async function pintar(f: ReturnType<typeof vi.fn>, video: VideoCompetencia = VID
 }
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn(); // jsdom no lo trae
   localStorage.removeItem("mclips_idioma");
   caja = document.createElement("div");
   document.body.appendChild(caja);
@@ -95,6 +96,13 @@ describe("CFichaReel", () => {
     expect(boton("Clonar edición")).not.toBeNull();
   });
 
+  it("T14: en 375 px los botones parten su texto y la descripción no se encoge a 0 en la columna de altura fija", async () => {
+    await pintar(falso({}));
+    for (const b of document.querySelectorAll("[data-accion-ficha]")) expect(b.className).toContain("whitespace-normal");
+    const p = [...document.querySelectorAll("p")].find((x) => x.textContent === VIDEO.texto)!;
+    expect(p.className).toContain("flex-none");
+  });
+
   it("con coste 0 no sale caja de gasto: pide el gancho directo y lo enseña con su tipo", async () => {
     await pintar(falso({
       [`${CONT}/vista-previa`]: () => json(VP0),
@@ -106,7 +114,7 @@ describe("CFichaReel", () => {
     expect(a(`${CONT}/vista-previa`)[0].cuerpo).toEqual({ accion: "gancho" });
     expect(a(CONT)[0].cuerpo).toEqual({ accion: "gancho" });
     expect(boton("Copiar")).not.toBeNull();
-    expect(boton("Otro")).not.toBeNull();
+    expect(boton("Otro gancho")).not.toBeNull(); // T14: «Otro» a secas se confundía con el tipo «Otro»
     expect(boton("Hacer guion con este gancho")).not.toBeNull();
   });
 
@@ -157,6 +165,15 @@ describe("CFichaReel", () => {
     expect(texto()).toContain("Primero pon tus colores y tu letra en Mi marca");
     expect(enlace("Ir a Mi marca")?.getAttribute("href")).toBe("/marca");
     expect(a(CLON)).toHaveLength(0);
+  });
+
+  it("T14: el aviso (sin Mi marca) se trae a la vista: en 375 px quedaba debajo del borde", async () => {
+    const ir = vi.fn();
+    Element.prototype.scrollIntoView = ir;
+    await pintar(falso({ [`${CLON}/vista-previa`]: () => err("sin_branding", "Sin branding", 409) }));
+    await pulsar(boton("Clonar edición"));
+    await esperar(() => enlace("Ir a Mi marca"), "ir a mi marca");
+    expect(ir.mock.contexts).toContain(document.querySelector("[role=alert]"));
   });
 
   it("sin clave de ScrapeCreators: aviso con el enlace a Ajustes y no gasta", async () => {
@@ -232,6 +249,26 @@ describe("CFichaReel", () => {
     await pulsar(boton("Sí"));
     await esperar(() => texto().includes("Listo en borrador"), "borrador");
     expect(enlace("Ver el estilo")?.getAttribute("href")).toBe("/estilos?estilo=E5");
+  });
+
+  it("T14: tras «Sí» el foco sigue en la ficha y el resultado se anuncia y se trae a la vista", async () => {
+    const ir = vi.fn();
+    Element.prototype.scrollIntoView = ir;
+    await pintar(falso({
+      [`${CLON}/vista-previa`]: () => json({ ...VP1, nombre: "Edición de @rival", carpeta: "Viral" }),
+      [CLON]: () => json({ trabajo_id: "T2", estilo_id: "E5" }, 202),
+      "/api/trabajos/T2": () => json({ id: "T2", tipo: "estilo_enlace", estado: "hecho", progreso: 1, resultado: { estilo_id: "E5" } }),
+      "/api/estilos": () => json({ estilos: [{ id: "E5", nombre: "x", motor: "reelkit", estado: "borrador", validado_en: null, creado_en: "x", tiene_muestra: false }] }),
+    }));
+    const ficha = document.querySelector("[role=dialog]")!;
+    await pulsar(boton("Clonar edición"));
+    await esperar(() => document.querySelector("[data-confirmar-gasto]"), "caja");
+    await pulsar(boton("Sí"));
+    expect(ficha.contains(document.activeElement)).toBe(true);
+    await esperar(() => texto().includes("Listo en borrador"), "borrador");
+    const zona = [...document.querySelectorAll("[aria-live=polite]")].find((x) => x.textContent?.includes("Listo en borrador"));
+    expect(zona).toBeTruthy();
+    expect(ir.mock.contexts.some((c) => c === zona)).toBe(true);
   });
 
   it("Esc cierra la ficha y el foco vuelve a la tarjeta", async () => {

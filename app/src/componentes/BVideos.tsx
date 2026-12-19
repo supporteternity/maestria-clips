@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Camera, ChevronDown, ChevronUp, Clapperboard, File, FileAudio, FileText, FileVideo, Folder, Layers, Link2, PenLine, Radar, Scissors, Upload, X } from "lucide-react";
 import { llamar } from "@/lib/llamar";
-import { seguirTrabajo, type TrabajoVisto } from "@/lib/seguir-trabajo";
+import type { TrabajoVisto } from "@/lib/seguir-trabajo";
 import { avisosIdioma } from "@/lib/publicar-ui";
 import { cuerpoSubirBruto, cuerpoRecortar, resumenSubida, claveMotivoSaltado, type TipoSubida, type Saltado, minutosSegundos, errorDeResultado, brutoDeVideo, reelTranscrito, tituloBruto, conAyudaDescarga, transcribirVideoCompetencia, type VistaTexto, pideAceptarGrande, conAceptarGrande, gbDeMensaje, lugarDelFallo, type AccionCompetencia, conGuion, escucharSubirBruto, type GuionDeSubida } from "@/lib/pantallas-b";
 import { Pantalla } from "./Pantalla";
@@ -29,7 +29,7 @@ const ICONO_TIPO = { archivo: File, carpeta: Folder, enlace: Link2 } as const;
 
 interface Bruto { id: string; origen: "archivo" | "youtube" | "url" | "grabacion"; url: string | null; nombre: string | null; creado_en: string; ruta?: string | null; duracion_s: number | null; transcripcion_ruta: string | null; guion_id?: string | null; guion_tema?: string | null }
 interface Clip { id: string; inicio_s: number; fin_s: number; puntuacion: number | null }
-interface VideoComp { id: string; url: string; vistas: number | null; duracion_s: number | null; transcripcion?: string | null }
+interface VideoComp { id: string; url: string; red?: "instagram" | "tiktok"; vistas: number | null; duracion_s: number | null; transcripcion?: string | null }
 interface Estructura { id: string; nombre: string; pasos: { tipo: string; resumen: string }[] }
 interface Seguido { id: string; etiqueta: "b.vid.descarga" | "b.vid.transcripcion" | "b.vid.recorte"; bruto?: string; url?: string }
 
@@ -194,7 +194,7 @@ function FilaCompetencia({ v, bruto, alTranscribir }: { v: VideoComp; bruto: { i
   return (
     <li className={FILA}>
       <div className="flex items-center gap-2.5">
-        <span className="red ig" aria-hidden="true">IG</span>
+        <span className={`red ${v.red === "tiktok" ? "tt" : "ig"}`} aria-hidden="true">{v.red === "tiktok" ? "TT" : "IG"}</span>
         <a className="min-w-0 font-medium text-[var(--primario)] underline underline-offset-2 [overflow-wrap:anywhere] [.dark_&]:text-[#a9c1ff]" href={v.url} target="_blank" rel="noopener noreferrer">{v.url}</a>
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -216,6 +216,7 @@ function FilaCompetencia({ v, bruto, alTranscribir }: { v: VideoComp; bruto: { i
             queHara={idioma === "en" ? gasto.que_pasara_en ?? gasto.que_pasara : gasto.que_pasara}
             avisos={avisosIdioma(gasto.avisos, gasto.avisos_en, idioma)}
             requiereExtra={gasto.requiere_confirmacion_extra}
+            quedan={gasto.quedan}
             etiquetaConfirmar={t("b.comp2.v_si")}
             alConfirmar={(confirmarTope) => responder({ confirmarTope })}
             alCancelar={() => responder(null)}

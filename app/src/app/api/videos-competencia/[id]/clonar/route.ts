@@ -48,7 +48,7 @@ export const POST = conSesion<{ id: string }>("video_competencia.clonar", async 
   const carga = consumirToken<{ video_id: string; nombre: string; carpeta: string }>("clonar_competencia", ctx.marca_id, cuerpo.token_confirmacion);
   if (carga.video_id !== video.id) throw new ErrorApiLocal("token_invalido", "Ese token es de otro vídeo. Pide otra vista previa.");
   const estilo_id = nuevoId();
-  const entrada: EntradaEnlace = { estilo_id, url: video.url, nombre: carga.nombre, carpeta_menu: carga.carpeta, video_competencia_id: video.id, adaptar_marca: true, dominio: { estilo_id } };
+  const entrada: EntradaEnlace = { estilo_id, url: video.url, nombre: carga.nombre, carpeta_menu: carga.carpeta, video_competencia_id: video.id, dominio: { estilo_id } };
   const t = colaDeLaApp(ctx.db).encolar({ marca_id: ctx.marca_id, persona_id: ctx.persona_id, tipo: "estilo_enlace", entrada });
   return ok({ trabajo_id: t.id, estilo_id }, 202);
 });

@@ -57,6 +57,21 @@ describe("PBiblioteca con ?guion=", () => {
     expect((caja.querySelector("#bib7-e-S1") as HTMLElement).hidden).toBe(true);
   });
 
+  it("T14: sigue llevando a Guiones mientras crece lo de arriba (listas que aún cargan) y para si la persona se mueve", async () => {
+    const crecer: Array<() => void> = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { crecer.push(cb); } observe() {} disconnect() { crecer.length = 0; } });
+    const ir = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>;
+    await pintar("/videos?guion=G2#guiones");
+    await esperar(() => caja.textContent?.includes("Texto del segundo"), "texto del guion");
+    const antes = ir.mock.calls.length;
+    expect(antes).toBeGreaterThan(0);
+    crecer.forEach((cb) => cb());
+    expect(ir.mock.calls.length).toBe(antes + 1);
+    window.dispatchEvent(new Event("wheel"));
+    crecer.forEach((cb) => cb());
+    expect(ir.mock.calls.length).toBe(antes + 1);
+  });
+
   it("con un id que no está, la biblioteca queda como siempre (la primera estructura y nada abierto)", async () => {
     await pintar("/videos?guion=NO#guiones");
     expect((caja.querySelector("#bib7-e-S1") as HTMLElement).hidden).toBe(false);

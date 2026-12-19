@@ -12,6 +12,8 @@ export interface OrigenEstilo {
   copiado: PuntoOrigen[];
   aproximado: PuntoOrigen[];
   no_copiado: PuntoOrigen[];
+  /** Por qué falló la muestra automática del clon (se quita al poner una muestra). */
+  muestra_fallo?: { mensaje: string; mensaje_en: string };
 }
 
 /** Comprobación rápida (la de verdad la hace la API): enlace https de instagram.com con /reel/, /p/ o /tv/. */

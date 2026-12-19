@@ -323,8 +323,6 @@ export interface EntradaEnlace {
   dominio?: { estilo_id: string };
   /** Diseño 2026-12-18 competencia §7.4: «Clonar edición» de un reel de Competencia (TikTok o Instagram). */
   video_competencia_id?: string;
-  /** Lo pone la ruta de clonar; la marca se aplica al validar y al editar, nunca dentro de spec.json. */
-  adaptar_marca?: boolean;
 }
 
 interface Contexto {
@@ -495,19 +493,43 @@ async function muestraAutomatica(db: Database.Database, ids: { marca_id: string;
   try {
     await ponerMuestra(db, ids.marca_id, estilo_id, { [`${elegido.tipo}_id`]: elegido.id });
     encolarValidacion(db, ids, estilo_id);
-  } catch {
-    // shortcut: sin aviso en el resultado; la persona elige otra muestra en Estilos como con «Estilo desde un enlace».
+  } catch (e) {
+    // El estilo vale igual; la ficha dice por qué no hay muestra y la persona elige otra en Estilos.
+    const carpeta = rutaEnDatos((db.prepare("SELECT carpeta FROM estilo WHERE id = ?").get(estilo_id) as { carpeta: string | null } | undefined)?.carpeta ?? null);
+    const mensaje = e instanceof Error ? e.message : String(e);
+    if (carpeta) anotarFalloMuestra(carpeta, { mensaje, mensaje_en: (e instanceof ErrorApiLocal && e.mensaje_en) || mensaje });
   }
 }
 
+/** Guarda (o quita, con null) en analisis.json por qué falló la muestra automática. Sin analisis.json no hace nada. */
+function anotarFalloMuestra(carpetaEstilo: string, fallo: FalloMuestra | null): void {
+  const ruta = path.join(carpetaEstilo, "analisis.json");
+  try {
+    const j = JSON.parse(fs.readFileSync(ruta, "utf8")) as Record<string, unknown>;
+    if (fallo) j.muestra_fallo = fallo;
+    else if ("muestra_fallo" in j) delete j.muestra_fallo;
+    else return;
+    fs.writeFileSync(ruta, JSON.stringify(j, null, 2));
+  } catch {
+    // Sin analisis.json (estilo que no viene de un enlace): nada que anotar.
+  }
+}
+
+export interface FalloMuestra {
+  mensaje: string;
+  mensaje_en: string;
+}
+
 /** `origen` de GET /api/estilos: el enlace y las listas de analisis.json; null si el estilo no viene de un enlace. */
-export function origenDeEstilo(carpetaEstilo: string | null): ({ url: string } & Analisis) | null {
+export function origenDeEstilo(carpetaEstilo: string | null): ({ url: string; muestra_fallo?: FalloMuestra } & Analisis) | null {
   if (!carpetaEstilo) return null;
   try {
     const j = JSON.parse(fs.readFileSync(path.join(carpetaEstilo, "analisis.json"), "utf8")) as Record<string, unknown>;
     const a = validarAnalisis(j);
     const url = urlReelInstagram(j.url);
-    return url && a.ok ? { url, ...a.analisis } : null;
+    const f = j.muestra_fallo as Partial<FalloMuestra> | undefined;
+    const muestra_fallo = f && typeof f.mensaje === "string" && typeof f.mensaje_en === "string" ? { mensaje: f.mensaje, mensaje_en: f.mensaje_en } : undefined;
+    return url && a.ok ? { url, ...a.analisis, ...(muestra_fallo ? { muestra_fallo } : {}) } : null;
   } catch {
     return null;
   }
@@ -575,6 +597,7 @@ export async function ponerMuestra(db: Database.Database, marca_id: string, esti
     fs.rmSync(tmpVideo, { force: true });
     fs.rmSync(tmpTr, { force: true });
   }
+  anotarFalloMuestra(carpeta, null); // ya tiene muestra: el aviso de la automática sobra
   db.prepare("UPDATE estilo SET actualizado_en = ? WHERE id = ?").run(ahoraIso(), estilo_id);
   const { carpeta: _c, ...publico } = fila;
   return publico;

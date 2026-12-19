@@ -266,6 +266,7 @@ export interface VistaTexto {
   avisos_en?: string[];
   token_confirmacion?: string;
   requiere_confirmacion_extra: boolean;
+  quedan?: number | null;
 }
 
 export interface DepsTranscribir {

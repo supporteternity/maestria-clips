@@ -22,7 +22,7 @@ import { SeguirTrabajo } from "./SeguirTrabajo";
 
 type Red = "instagram" | "tiktok";
 interface Cuenta { id: string; red: Red; usuario: string; ultima_busqueda_en: string | null; virales: number }
-type Previa = Omit<VistaPrevia, "coste_creditos"> & { coste_creditos: number; requiere_confirmacion_extra: boolean; avisos_en?: string[]; fotos_max: number; coste_estimado: number };
+type Previa = Omit<VistaPrevia, "coste_creditos"> & { coste_creditos: number; requiere_confirmacion_extra: boolean; avisos_en?: string[]; fotos_max: number; coste_estimado: number; quedan?: number | null };
 interface Aviso { mal: boolean; texto: string; reintentar: boolean }
 
 /** «hace 2 días» / «2 days ago»: minutos, horas o días según lo lejos que quede. */
@@ -30,6 +30,7 @@ function haceCuanto(iso: string, idioma: string): string {
   const s = (Date.parse(iso) - Date.now()) / 1000;
   const f = new Intl.RelativeTimeFormat(localDe(idioma), { numeric: "always" });
   const a = Math.abs(s);
+  if (a < 60) return new Intl.RelativeTimeFormat(localDe(idioma), { numeric: "auto" }).format(0, "second"); // «ahora», no «hace 0 minutos»
   if (a < 3600) return f.format(Math.round(s / 60), "minute");
   if (a < 86_400) return f.format(Math.round(s / 3600), "hour");
   return f.format(Math.round(s / 86_400), "day");
@@ -194,8 +195,11 @@ export function CCuentas({ alCambiar }: { alCambiar?: () => void }) {
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-2 font-semibold"><MarcaRed red={c.red} /><span className="truncate">@{c.usuario}</span></p>
                       <p className="sub">
-                        {c.ultima_busqueda_en ? t("b.comp2.buscado", { cuando: haceCuanto(c.ultima_busqueda_en, idioma) }) : t("b.comp2.sin_buscar")}
-                        {c.virales > 0 && ` · ${c.virales === 1 ? t("b.comp2.virales_uno") : t("b.comp2.virales", { n: n(c.virales) })}`}
+                        {[
+                          c.ultima_busqueda_en ? t("b.comp2.buscado", { cuando: haceCuanto(c.ultima_busqueda_en, idioma) })
+                            : c.virales === 0 && !trabajos[c.id] ? t("b.comp2.sin_buscar") : null,
+                          c.virales > 0 ? (c.virales === 1 ? t("b.comp2.virales_uno") : t("b.comp2.virales", { n: n(c.virales) })) : null,
+                        ].filter(Boolean).join(" · ")}
                       </p>
                     </div>
                     <div className="relative">
@@ -264,6 +268,7 @@ export function CCuentas({ alCambiar }: { alCambiar?: () => void }) {
               queHara={idioma === "en" && confirmando.previa.que_pasara_en ? confirmando.previa.que_pasara_en : confirmando.previa.que_pasara}
               avisos={avisosIdioma(confirmando.previa.avisos, confirmando.previa.avisos_en, idioma)}
               requiereExtra={confirmando.previa.requiere_confirmacion_extra}
+              quedan={confirmando.previa.quedan}
               etiquetaConfirmar={t("b.comp2.si_buscar")}
               enviando={enviando}
               alConfirmar={(tope) => void buscar(tope)}

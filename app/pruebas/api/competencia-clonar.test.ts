@@ -93,7 +93,7 @@ describe("modo local", () => {
     expect(r.cuerpo).toEqual({ trabajo_id: expect.any(String), estilo_id: expect.stringMatching(/^[0-9A-Z]{26}$/) });
     await new Promise((res) => setTimeout(res, 0));
     expect(entradas).toEqual([
-      { estilo_id: r.cuerpo.estilo_id, url: expect.stringContaining("tiktok.com"), nombre: "Edición de @rival", carpeta_menu: "Viral", video_competencia_id: id, adaptar_marca: true, dominio: { estilo_id: r.cuerpo.estilo_id } },
+      { estilo_id: r.cuerpo.estilo_id, url: expect.stringContaining("tiktok.com"), nombre: "Edición de @rival", carpeta_menu: "Viral", video_competencia_id: id, dominio: { estilo_id: r.cuerpo.estilo_id } },
     ]);
     // Sin gasto en la ruta: lo anota el trabajo al pedir el reel.
     expect((db.prepare("SELECT COUNT(*) n FROM credito_gasto").get() as { n: number }).n).toBe(0);

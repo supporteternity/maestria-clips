@@ -117,6 +117,26 @@ describe("CCuentas · tarjetas", () => {
     expect(caja.querySelector(".red.tt")).not.toBeNull();
   });
 
+  it("T14: con virales pero sin fecha de búsqueda no dice «Sin buscar aún»; recién buscada dice «ahora», no «hace 0 minutos»", async () => {
+    preparar({ cuentas: [{ ...CUENTA, ultima_busqueda_en: null, virales: 3 }, { ...CUENTA, id: "K9", usuario: "otra", ultima_busqueda_en: new Date().toISOString() }] });
+    await pintar();
+    expect(caja.textContent).toContain("3 virales");
+    expect(caja.textContent).not.toContain("Sin buscar aún");
+    expect(caja.textContent).toContain("Buscado ahora");
+    expect(caja.textContent).not.toContain("0 minutos");
+  });
+
+  it("T14: mientras busca no dice «Sin buscar aún»", async () => {
+    preparar({ cuentas: [{ ...CUENTA, ultima_busqueda_en: null, virales: 0 }], trabajo: { id: "T1", tipo: "competencia_buscar", estado: "en_curso", progreso: 0.6, paso: "ordenando por viralidad" } });
+    await pintar();
+    expect(caja.textContent).toContain("Sin buscar aún");
+    pulsar("Buscar virales");
+    await esperar(() => caja.querySelector('[role="dialog"]'), "la confirmación");
+    pulsar("Sí");
+    await esperar(() => llamo("/api/competencia/K1/buscar"), "buscar");
+    await esperar(() => !caja.textContent?.includes("Sin buscar aún"), "el estado sin «Sin buscar aún»");
+  });
+
   it("vacío: frase y la caja de añadir ya abierta", async () => {
     preparar({ cuentas: [] });
     raiz.render(createElement(ProveedorIdioma, null, createElement(CCuentas, {})));
@@ -286,5 +306,20 @@ describe("CCuentas · inglés", () => {
     await esperar(() => caja.textContent?.includes("+ Add account"), "las cuentas");
     expect(caja.textContent).toContain("Searched 2 days ago");
     expect(boton("Find viral videos")).toBeDefined();
+  });
+});
+
+describe("CCuentas · te quedan N", () => {
+  it("con tope, la caja dice «Te quedan N este mes» con el `quedan` de la vista previa; sin tope, no", async () => {
+    preparar({ previa: { quedan: 12 } as Partial<typeof PREVIA> });
+    await abrirConfirmacion();
+    expect(caja.querySelector('[role="dialog"]')!.textContent).toContain("Te quedan 12 este mes");
+    pulsar("Cancelar");
+    await esperar(() => !caja.querySelector('[role="dialog"]'), "cerrar");
+    raiz.unmount();
+    raiz = createRoot(caja);
+    preparar({ previa: { quedan: null } as Partial<typeof PREVIA> });
+    await abrirConfirmacion();
+    expect(caja.textContent).not.toContain("Te quedan");
   });
 });

@@ -5,12 +5,12 @@
 import { exigirEditar } from "@/lib/central/rol-edicion";
 import { ok, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
 import { consumirToken } from "@/lib/confirmacion";
-import { estadoTope } from "@/lib/competencia";
+import { estadoTope, exigirClaveScrapeCreators } from "@/lib/competencia";
 import { exigirClaude } from "@/lib/ia";
 import { leerGanchoGuion } from "@/lib/guiones";
 import { colaDeLaApp } from "@/lib/trabajos";
 import {
-  ACCION_TOKEN, asegurarTexto, costeTexto, exigirClaveScrapeCreators, exigirSinGuion, exigirTopeClaude, ganchoAdaptado, leerAccion,
+  ACCION_TOKEN, asegurarTexto, costeTexto, exigirSinGuion, exigirTopeClaude, ganchoAdaptado, leerAccion,
   leerVideoContenido, type AccionContenido, type EntradaGuionCompetencia,
 } from "@/lib/competencia-contenido";
 

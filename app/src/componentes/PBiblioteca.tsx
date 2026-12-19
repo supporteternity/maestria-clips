@@ -66,6 +66,23 @@ export function irASubirBruto(guion: GuionDeSubida | null = null) {
   campo?.focus({ preventScroll: true });
 }
 
+/** Lleva a `el` y lo vuelve a llevar mientras crece lo de arriba (listas que aún cargan), hasta que la persona se mueve o pasan 8 s. */
+function llevarYSostener(el: HTMLElement) {
+  const ir = () => el.scrollIntoView({ block: "start" });
+  ir();
+  if (typeof ResizeObserver === "undefined") return;
+  const vigia = new ResizeObserver(ir);
+  const eventos = ["wheel", "touchstart", "keydown", "pointerdown"];
+  const parar = () => {
+    vigia.disconnect();
+    clearTimeout(reloj);
+    for (const ev of eventos) window.removeEventListener(ev, parar);
+  };
+  const reloj = setTimeout(parar, 8000);
+  for (const ev of eventos) window.addEventListener(ev, parar, { passive: true });
+  vigia.observe(document.documentElement);
+}
+
 function useFecha() {
   const { idioma } = useIdioma();
   return (iso: string) => {
@@ -260,7 +277,8 @@ export function PBiblioteca() {
     if (!g) return;
     setPedido(g.estructura_id !== null && estado.estructuras.some((e) => e.id === g.estructura_id) ? g.estructura_id : "sueltos");
     setAbierto({ id: g.id, texto: g.texto, version: g.version });
-    document.getElementById("guiones")?.scrollIntoView({ block: "start" });
+    const seccion = document.getElementById("guiones");
+    if (seccion) llevarYSostener(seccion);
   }, [guionDeUrl, estado.estructuras, estado.guiones]);
 
   /** Un guion nuevo (rehecho o escrito): se abre y se vuelve a leer la lista para que salga en su sitio. */

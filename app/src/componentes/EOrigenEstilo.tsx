@@ -9,7 +9,7 @@ import { opcionesMuestra, segundoLegible, type OrigenEstilo, type PuntoOrigen } 
 import { useIdioma } from "./Idioma";
 
 export function EOrigenEstilo({ origen }: { origen: OrigenEstilo }) {
-  const { t } = useIdioma();
+  const { t, idioma } = useIdioma();
   const [abierto, setAbierto] = useState(false);
   const lista = (titulo: Parameters<typeof t>[0], puntos: PuntoOrigen[], extra: (p: PuntoOrigen) => string | undefined) => (
     <div>
@@ -38,6 +38,11 @@ export function EOrigenEstilo({ origen }: { origen: OrigenEstilo }) {
           <ExternalLink className="i14" aria-hidden="true" />
         </a>
       </p>
+      {origen.muestra_fallo && (
+        <p role="status" className="aviso-caja">
+          {t("enl.muestra_fallo", { motivo: idioma === "en" ? origen.muestra_fallo.mensaje_en : origen.muestra_fallo.mensaje })}
+        </p>
+      )}
       <button type="button" className="btn btn-borde btn-peq self-start" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
         {abierto ? t("enl.ocultar_que") : t("enl.ver_que")}
       </button>

@@ -33,6 +33,7 @@ interface VistaPrevia {
   avisos_en?: string[];
   token_confirmacion?: string;
   requiere_confirmacion_extra?: boolean;
+  quedan?: number | null;
   nombre?: string;
   carpeta?: string;
   ya_clonado?: { estilo_id: string };
@@ -57,6 +58,8 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
     if (!pendiente) alCerrar();
   });
   const cerrarRef = useRef<HTMLButtonElement>(null);
+  const resultado = useRef<HTMLDivElement>(null);
+  const aviso = useRef<HTMLDivElement>(null);
   useEffect(() => cerrarRef.current?.focus(), []);
 
   const [ocupado, setOcupado] = useState<Accion | null>(null);
@@ -114,9 +117,18 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
   function confirmar(tope: boolean) {
     if (!pendiente) return;
     setPendiente(null);
+    modal.current?.focus(); // el «Sí» desaparece: el foco no puede salirse de la ficha
     const c = { confirmar: true, token_confirmacion: pendiente.vp.token_confirmacion, ...(tope ? { confirmar_tope: true } : {}) };
     void ejecutar(pendiente.accion, c, pendiente.gancho);
   }
+
+  // Un resultado nuevo (guion hecho, clon en borrador o validado, fallo) queda debajo del borde: se trae a la vista.
+  useEffect(() => {
+    if (guion?.fin || clon?.fin || estilo) resultado.current?.scrollIntoView({ block: "nearest" });
+  }, [guion?.fin, clon?.fin, estilo]);
+  useEffect(() => {
+    if (fallo) aviso.current?.scrollIntoView({ block: "nearest" });
+  }, [fallo]);
 
   // Clon terminado: se lee su estilo hasta que la prueba con tu vídeo acabe (validado o roto) o se vea que no tiene muestra.
   const clonHecho = clon?.fin?.estado === "hecho";
@@ -168,6 +180,7 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
     <div className="capa !p-0 sm:!justify-end" onClick={(e) => e.target === e.currentTarget && !pendiente && alCerrar()}>
       <div
         ref={modal}
+        tabIndex={-1}
         className="ventana flex !h-full !max-h-none !w-full flex-col gap-4 !rounded-none sm:!w-[440px] sm:!rounded-l-[24px]"
         role="dialog"
         aria-modal="true"
@@ -194,7 +207,7 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
         </div>
 
         {cifras.length > 0 && <p className="sub text-center tabular-nums">{cifras.join(" · ")}</p>}
-        {video.texto && <p className="line-clamp-2 [overflow-wrap:anywhere]">{video.texto}</p>}
+        {video.texto && <p className="line-clamp-2 flex-none [overflow-wrap:anywhere]">{video.texto}</p>}
         <a href={video.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 self-start underline">
           {t(video.red === "tiktok" ? "b.comp2.ver_tiktok" : "b.comp2.ver_instagram")}
           <ExternalLink className="i14" aria-hidden="true" />
@@ -207,7 +220,7 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
               <button
                 key={accion}
                 type="button"
-                className="btn btn-borde !h-auto min-h-11 !justify-start py-2.5 text-left"
+                className="btn btn-borde !h-auto min-h-11 !justify-start whitespace-normal py-2.5 text-left"
                 disabled={ocupado !== null || !!pendiente || !!fallo?.clave}
                 aria-describedby={fallo?.clave ? idAviso : undefined}
                 data-accion-ficha={accion}
@@ -231,6 +244,7 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
             avisos={quedaGasto}
             queHara={(idioma === "en" ? pendiente.vp.que_pasara_en : pendiente.vp.que_pasara) ?? undefined}
             requiereExtra={!!pendiente.vp.requiere_confirmacion_extra}
+            quedan={pendiente.vp.quedan}
             alConfirmar={confirmar}
             alCancelar={() => setPendiente(null)}
             volverA={() => document.querySelector<HTMLElement>(`[data-accion-ficha="${pendiente.accion}"]`)}
@@ -238,7 +252,7 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
         )}
 
         {fallo && (
-          <div role="alert" id={idAviso} className="aviso-caja flex flex-wrap items-center gap-3">
+          <div ref={aviso} role="alert" id={idAviso} className="aviso-caja flex flex-wrap items-center gap-3">
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{fallo.texto}</span>
             {fallo.marca && <Link className="btn btn-borde" href="/marca">{t("b.comp2.ir_marca")}</Link>}
             {fallo.clave && <Link className="btn btn-borde" href="/ajustes">{t("b.comp2.sin_clave_enlace")}</Link>}
@@ -260,6 +274,7 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
           </div>
         )}
 
+        <div ref={resultado} aria-live="polite" className="flex flex-col gap-4 empty:hidden">
         {guion && !guion.fin && <SeguirTrabajo id={guion.trabajo} alTerminar={(fin) => setGuion({ trabajo: guion.trabajo, fin })} />}
         {guion?.fin?.estado === "hecho" && (
           <Link className="btn btn-primario self-start" href={`/videos?guion=${encodeURIComponent(String((guion.fin.resultado as { guion_id?: string } | null)?.guion_id ?? ""))}#guiones`}>
@@ -296,6 +311,7 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
             <p role="status" className="sub">{t("b.comp2.paso_probando")}…</p>
           )
         )}
+        </div>
       </div>
     </div>,
     document.body,
