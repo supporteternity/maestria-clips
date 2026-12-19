@@ -41,8 +41,9 @@ export interface OpcionesScrapeCreators {
   /**
    * Se llama ANTES de cada petición que gasta (contracts/integraciones.md: credito_gasto se apunta antes).
    * Si lanza (p. ej. tope del mes alcanzado), no se hace la petición.
+   * Puede devolver cómo deshacer el apunte: se llama si ScrapeCreators responde con error y credits_charged 0.
    */
-  antesDeGastar?: (g: Gasto) => void | Promise<void>;
+  antesDeGastar?: (g: Gasto) => void | (() => void) | Promise<void | (() => void)>;
 }
 
 export interface ReelCompetencia {
@@ -103,7 +104,14 @@ function estructura(cuerpo: unknown): string {
   return partes.join(' · ').slice(0, 1800);
 }
 
-function traducirError(status: number) {
+function traducirError(status: number, cuerpo: unknown) {
+  if (status === 403 && /age restricted/i.test(String((cuerpo as { message?: unknown } | null)?.message ?? ''))) {
+    return {
+      codigo: 'cuenta_restringida',
+      mensaje: 'Esa cuenta tiene restricción de edad en Instagram y no se puede leer.',
+      mensaje_en: 'That account has an age restriction on Instagram and cannot be read.',
+    };
+  }
   // NO VERIFICADO: que ScrapeCreators use 402 al quedarse sin créditos.
   if (status === 402) return { codigo: 'sin_creditos', mensaje: 'ScrapeCreators no tiene créditos. Recarga la cuenta o espera al mes siguiente.' };
   return errorComun('ScrapeCreators', status);
@@ -133,8 +141,14 @@ export function crearClienteScrapeCreators(o: OpcionesScrapeCreators = {}) {
   });
 
   async function gastar(ruta: string, query: Record<string, string | undefined>, referencia: string, claveGrabada?: string) {
-    await o.antesDeGastar?.({ servicio: 'scrapecreators', creditos: 1, referencia, simulado: simular });
-    return peticion({ metodo: 'GET', ruta, query, claveGrabada });
+    const deshacer = await o.antesDeGastar?.({ servicio: 'scrapecreators', creditos: 1, referencia, simulado: simular });
+    try {
+      return await peticion({ metodo: 'GET', ruta, query, claveGrabada });
+    } catch (e) {
+      // shortcut: lee credits_charged del detalle (JSON cortado a 300 caracteres); en los errores reales va al principio.
+      if (deshacer && e instanceof ErrorIntegracion && /"credits_charged":0[,}]/.test(e.detalle ?? '')) deshacer();
+      throw e;
+    }
   }
 
   function exigirInstagram(url: string) {

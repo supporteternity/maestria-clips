@@ -94,7 +94,7 @@ export function CPublicar() {
     return () => { vigente = false; };
   }, [buscandoClip, clips, inicial.versionId]);
   const [texto, setTexto] = useState("");
-  // Tanda 3 §16: si algún jugo del clip tiene texto para una red, se ofrece usarlo (las redes con texto, de sus fichas).
+  // Tanda 3 §16: si algún jugo del clip tiene texto para una red, se ofrece usarlo (las redes con texto, de la lista).
   // JF4 (decisión del dueño, 18-dic): marcada solo si la versión no tiene descripción; si la tiene, manda la descripción.
   const [redesJugo, setRedesJugo] = useState<string[]>([]);
   const [usarJugo, setUsarJugo] = useState(true);
@@ -102,10 +102,9 @@ export function CPublicar() {
     setRedesJugo([]);
     if (!clipId) return;
     let vigente = true;
-    void llamar<{ jugos: { id: string; partes: { textos: { estado: string } } }[] }>(`/api/jugo?clip_id=${encodeURIComponent(clipId)}`).then(async (r) => {
-      if (!vigente || r.error) return;
-      const fichas = await Promise.all(r.datos.jugos.filter((j) => j.partes.textos.estado === "hecha").map((j) => llamar<{ jugo: { textos?: { red: string }[] } }>(`/api/jugo/${encodeURIComponent(j.id)}`)));
-      if (vigente) setRedesJugo(fichas.flatMap((f) => (f.error ? [] : (f.datos.jugo.textos ?? []).map((x) => x.red))));
+    // F5: la lista del clip ya trae las redes con texto de cada paquete (sin pedir cada ficha).
+    void llamar<{ jugos: { partes: { textos: { estado: string } }; redes_con_texto: string[] }[] }>(`/api/jugo?clip_id=${encodeURIComponent(clipId)}`).then((r) => {
+      if (vigente && !r.error) setRedesJugo(r.datos.jugos.filter((j) => j.partes.textos.estado === "hecha").flatMap((j) => j.redes_con_texto));
     });
     return () => {
       vigente = false;

@@ -217,6 +217,7 @@ describe("POST /api/jugo", () => {
     const lista = (await (await jugoRuta.GET(peticion("GET", `/api/jugo?clip_id=${clip}`, { cookie }))).json()).jugos;
     expect(lista.map((x: { id: string }) => x.id)).toEqual([j.id]);
     expect(lista[0]).toMatchObject({ clip_inicio_s: 0, clip_fin_s: 20 }); // F3: el tramo del clip, para distinguir paquetes del mismo bruto
+    expect(lista[0].redes_con_texto).toEqual(["instagram"]); // F5: Publicar no pide cada ficha para saber las redes con texto
     expect((await (await jugoRuta.GET(peticion("GET", "/api/jugo?clip_id=OTRO", { cookie }))).json()).jugos).toEqual([]);
   });
 

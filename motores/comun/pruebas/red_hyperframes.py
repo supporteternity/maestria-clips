@@ -7,8 +7,8 @@ y falla como si no hubiera red. Es fiable porque intercepta la llamada misma (Hy
 el vigía anota también que se cargó, así que «cero peticiones» no puede venir de un vigía que no llegó a correr.
 La caché de letras va a una carpeta limpia (HYPERFRAMES_FONT_CACHE_DIR) para que no la tape una petición ya cacheada.
 Chrome: con PRODUCER_RESTRICT_PAGE_NETWORK=1 su tráfico pasa por el proxy de Node de HyperFrames, donde el vigía lo
-ve (pero un fetch del JS de la página puede no salir antes de que acabe el render), y `urls_externas` mira además los
-HTML/CSS/JS del proyecto. Workers: el vigía anota cada `new Worker` y `leer` solo acepta los de WORKERS_CONOCIDOS.
+ve; lo que el JS de la página pide (aunque arme la URL y el render sea muy corto) lo bloquea un CSP que el vigía pone en el
+HTML servido y lo avisa al servidor de HyperFrames, y `urls_externas` mira además los HTML/CSS/JS del proyecto. Workers: el vigía anota cada `new Worker` y `leer` solo acepta los de WORKERS_CONOCIDOS.
 
 Uso:
     destinos = observar([*HF, "render", ...], cwd=proyecto)          # lanza el comando y devuelve las URL/hosts
@@ -30,6 +30,7 @@ from comun import motor
 VIGIA = r"""
 import fs from "node:fs";
 import net from "node:net";
+import http from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { createRequire } from "node:module";
 const hilos = createRequire(import.meta.url)("node:worker_threads");
@@ -57,6 +58,26 @@ net.Socket.prototype.connect = function (...args) {
     return this;
   }
   return conectar.apply(this, args);
+};
+// Página: Chrome solo saca al proxy lo que la página pide y le da tiempo a salir; una URL que arma el JS en un render
+// corto (o con un host que no resuelve) no llegaba. Al HTML que sirve HyperFrames (lo lee con fs.readFile de un fd) se le
+// pone al principio un CSP que bloquea todo lo que no es local, y cada bloqueo se avisa con un XHR síncrono a /__vigia_red__
+// del mismo servidor, que se anota aquí antes de seguir.
+const AVISO = "/__vigia_red__?u=";
+const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: http://localhost:* http://127.0.0.1:*"><script>addEventListener("securitypolicyviolation",e=>{try{const x=new XMLHttpRequest();x.open("GET","${AVISO}"+encodeURIComponent(e.blockedURI),false);x.send()}catch{}})</script>`;
+const leerArchivo = fs.readFile;
+fs.readFile = function (archivo, ...resto) {
+  const cb = resto.pop();
+  if (typeof archivo !== "number" || typeof cb !== "function") return leerArchivo.call(this, archivo, ...resto, cb);
+  return leerArchivo.call(this, archivo, ...resto, (err, datos) => {
+    if (!err && typeof datos === "string" && !datos.includes(AVISO)) datos = datos.replace(/<head[^>]*>/i, (h) => h + CSP);
+    cb(err, datos);
+  });
+};
+const emitir = http.Server.prototype.emit;
+http.Server.prototype.emit = function (evento, peticion, ...resto) {
+  if (evento === "request" && peticion?.url?.startsWith(AVISO)) anota("pagina", decodeURIComponent(peticion.url.slice(AVISO.length)));
+  return emitir.call(this, evento, peticion, ...resto);
 };
 // Un worker con su propio `env` (sin NODE_OPTIONS) no carga este vigía: se anota cada uno y leer() solo acepta los conocidos.
 const Trabajador = hilos.Worker;
@@ -94,7 +115,7 @@ def _es_hyperframes(argv: list[str]) -> bool:
 
 
 def leer(carpeta: Path) -> list[str]:
-    """Las URL (fetch) o host:puerto (socket) que se intentaron. Falla si el vigía no se cargó en el binario de
+    """Las URL (fetch, y las que pidió la página) o host:puerto (socket) que se intentaron. Falla si el vigía no se cargó en el binario de
     HyperFrames (el de npx no cuenta) o si HyperFrames creó un worker que no está en WORKERS_CONOCIDOS."""
     lineas = [json.loads(l) for l in (carpeta / "red.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     if not any(l["via"] == "cargado" and _es_hyperframes(l["argv"]) for l in lineas):
@@ -102,11 +123,11 @@ def leer(carpeta: Path) -> list[str]:
     raros = [l["destino"] for l in lineas if l["via"] == "worker" and not l["destino"].endswith(WORKERS_CONOCIDOS)]
     if raros:
         raise AssertionError(f"HyperFrames creó un worker desconocido (puede que sin vigía): {raros}")
-    return [l["destino"] for l in lineas if l["via"] in ("fetch", "socket")]
+    return [l["destino"] for l in lineas if l["via"] in ("fetch", "socket", "pagina")]
 
 
 # href/src/srcset/poster="https://…", url(https://…), @import "https://…", fetch("https://…") (y las que empiezan por
-# //): lo que Chrome pediría. Segunda red: un fetch del JS de la página puede no llegar a salir antes de que acabe el render.
+# //): lo que Chrome pediría. Segunda red por si el CSP del vigía no llega a una página.
 EXTERNA = re.compile(r"""(?:\b(?:href|src|srcset|poster)\s*=\s*|url\(\s*|@import\s+|\bfetch\(\s*)["']?((?:https?:)?//[^"')\s>]+)""", re.I)
 LOCAL = re.compile(r"^(?:https?:)?//(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])(?=[:/]|$)", re.I)
 

@@ -65,8 +65,7 @@ async function pintar(redes: string[], { versionesFallan = false, versionesEsper
         }
         return json({ versiones: [{ id: "V1", formato: "base", limpio: true, descripcion: "Mi descripción" }, { id: "V2", formato: "base", limpio: true, descripcion: null }] });
       }
-      if (url === "/api/jugo?clip_id=C1") return json({ jugos: [{ id: "J1", partes: { textos: { estado: "hecha" } } }] });
-      if (url === "/api/jugo/J1") return json({ jugo: { id: "J1", partes: { textos: { estado: "hecha" } }, textos: [{ red: "instagram", titulo: null, texto: "Del jugo" }] } });
+      if (url === "/api/jugo?clip_id=C1") return json({ jugos: [{ id: "J1", partes: { textos: { estado: "hecha" } }, redes_con_texto: ["instagram"] }] });
       if (url === "/api/publicaciones/vista-previa") {
         cuerposVista.push(JSON.parse(String(init?.body ?? "{}")));
         return json({ error: { codigo: "interno", mensaje: "No hace falta" } }, 500);
@@ -128,10 +127,16 @@ describe("Publicar: «Usar los textos del jugo» (JF4)", () => {
     expect(casilla()!.checked).toBe(false);
   });
 
+  it("F5: las redes con texto salen de la lista del clip, sin pedir la ficha de cada paquete", async () => {
+    await pintar(["instagram"]);
+    await esperar(() => !!casilla(), "la casilla con Instagram");
+    expect(vistos.filter((u) => u.startsWith("/api/jugo/"))).toEqual([]);
+  });
+
   it("no sale si el jugo no tiene texto para la red de la cuenta", async () => {
     await pintar(["tiktok"]);
     await esperar(versionesListas, "las versiones");
-    await esperar(() => vistos.includes("/api/jugo/J1"), "la ficha del jugo");
+    await esperar(() => vistos.includes("/api/jugo?clip_id=C1"), "la ficha del jugo");
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
@@ -140,7 +145,7 @@ describe("Publicar: «Usar los textos del jugo» (JF4)", () => {
 
   it("al cambiar de cuenta: con Instagram sale y con TikTok se va", async () => {
     await pintar(["instagram", "tiktok"]);
-    await esperar(() => vistos.includes("/api/jugo/J1") && versionesListas(), "el jugo y las versiones");
+    await esperar(() => vistos.includes("/api/jugo?clip_id=C1") && versionesListas(), "el jugo y las versiones");
     await elegir(selects()[0], "A1");
     await esperar(() => !!casilla(), "la casilla con Instagram");
     await elegir(selects()[0], "A2");
@@ -149,7 +154,7 @@ describe("Publicar: «Usar los textos del jugo» (JF4)", () => {
 
   it("la vista previa manda usar_jugo solo si la casilla está marcada y el jugo tiene texto para la red", async () => {
     await pintar(["instagram", "tiktok"]);
-    await esperar(() => vistos.includes("/api/jugo/J1") && versionesListas(), "el jugo y las versiones");
+    await esperar(() => vistos.includes("/api/jugo?clip_id=C1") && versionesListas(), "el jugo y las versiones");
     await elegir(selects()[0], "A1");
     await elegir(selects()[2], "V2");
     await esperar(() => casilla()?.checked === true, "marcada");

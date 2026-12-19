@@ -196,6 +196,21 @@ describe("Instagram: hasta 3 páginas", () => {
     expect((db.prepare("SELECT COUNT(*) n FROM video_competencia").get() as { n: number }).n).toBe(0);
     expect(cuentaDe().ultima_busqueda_en).toBeNull();
   });
+
+  it("403 «age restricted» con credits_charged 0 → aviso de restricción de edad (es y en) y el crédito no cuenta", async () => {
+    const cuerpo = { success: true, credits_remaining: 1245, credits_charged: 0, error: "forbidden", errorStatus: 403, message: "Profile is age restricted" };
+    const e = await buscarCon(() => ({ _origen: "prueba", status: 403, cuerpo })).r.catch((x) => x);
+    expect(e.codigo).toBe("cuenta_restringida");
+    expect(e.message).toMatch(/restricción de edad/);
+    expect(e.mensaje_en).toMatch(/age restriction/i);
+    expect(gastados()).toBe(0);
+  });
+
+  it("otro 403 sigue siendo sin_permiso y el crédito queda apuntado (no dice que no cobró)", async () => {
+    const e = await buscarCon(() => ({ _origen: "prueba", status: 403, cuerpo: { message: "Forbidden" } })).r.catch((x) => x);
+    expect(e.codigo).toBe("sin_permiso");
+    expect(gastados()).toBe(1);
+  });
 });
 
 it("cuenta borrada mientras esperaba en la cola: código propio (no el de clips) con mensaje_en", async () => {

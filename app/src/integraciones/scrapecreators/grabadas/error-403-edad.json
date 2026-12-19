@@ -1,0 +1,5 @@
+{
+  "_origen": "Real: error_app del 4317 (competencia.buscar de fernandoews.ai, 19-dic-2026).",
+  "status": 403,
+  "cuerpo": { "success": true, "credits_remaining": 1245, "credits_charged": 0, "error": "forbidden", "errorStatus": 403, "message": "Profile is age restricted" }
+}

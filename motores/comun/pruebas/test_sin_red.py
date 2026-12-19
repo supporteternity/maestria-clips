@@ -95,6 +95,29 @@ def test_el_vigia_ve_la_peticion_de_hoy(hyperframes, tmp_path):
     assert any(d.startswith("https://fonts.googleapis.com/css2?family=Oswald") for d in destinos), destinos
 
 
+# El host se arma en el JS: ni urls_externas (lee el texto) ni el proxy (el render acaba antes) lo veían.
+ARMADAS = {
+    "fetch": 'fetch("https://" + ["armada", "example"].join(".") + "/f").catch(() => {});',
+    "imagen": 'new Image().src = "https://" + ["armada", "example"].join(".") + "/i.png";',
+}
+
+
+@pytest.mark.parametrize("como", ARMADAS)
+def test_el_vigia_ve_una_url_que_arma_el_js_de_la_pagina(hyperframes, tmp_path, como):
+    proyecto = tmp_path / "proyecto"
+    proyecto.mkdir()
+    (proyecto / "index.html").write_text(
+        '<!doctype html><html><head><meta charset="UTF-8"><style>html,body{margin:0;width:200px;height:200px}</style>'
+        '</head><body><div id="root" data-composition-id="main" data-start="0" data-duration="0.1" data-width="200" '
+        'data-height="200"><div id="t" class="clip" data-start="0" data-duration="0.1" data-track-index="0">HOLA</div>'
+        f'</div><script>{ARMADAS[como]}window.__timelines={{main:{{duration:()=>0.1,seek(){{}},pause(){{}},play(){{}},'
+        'time:()=>0}};</script></body></html>', encoding="utf-8")
+    assert red_hyperframes.urls_externas(proyecto) == []  # el texto no la delata: solo puede verla el vigía
+    destinos = red_hyperframes.observar([*HF, "render", ".", "--format", "png-sequence", "-o", "f", "--fps", "10",
+                                         "--quiet"], cwd=proyecto, carpeta=tmp_path / "vigia")
+    assert any("armada.example" in d for d in destinos), destinos
+
+
 def test_reel_con_letra_de_marca_oswald_no_abre_red(hyperframes, tmp_path, clip_sintetico):
     proyecto = tmp_path / "proyecto"
     (proyecto / "assets").mkdir(parents=True)

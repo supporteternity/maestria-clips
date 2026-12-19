@@ -518,14 +518,16 @@ export function leerJugo(db: Database.Database, marca_id: string, id: string): J
   };
 }
 
-export function listarJugos(db: Database.Database, marca_id: string, clip_id: string | null = null): Omit<JugoPublico, "textos" | "guiones">[] {
+/** F5: la lista lleva las redes con texto de cada paquete, así Publicar no pide la ficha de cada uno (N+1). */
+export function listarJugos(db: Database.Database, marca_id: string, clip_id: string | null = null): (Omit<JugoPublico, "textos" | "guiones"> & { redes_con_texto: string[] })[] {
   sanearEnMarcha(db, marca_id); // tras un cierre de la app, la lista no se queda en «Preparándose» (JD6)
   // El filtro por clip solo si lo hay: con «(? IS NULL OR j.clip_id = ?)» SQLite no usa el índice jugo_clip (JD9).
   const porClip = clip_id === null ? "" : " AND j.clip_id = ?";
   const filas = db
     .prepare(`SELECT ${COLUMNAS_JUGO} FROM ${DESDE_JUGO} WHERE j.marca_id = ? AND j.eliminado_en IS NULL${porClip} ORDER BY j.creado_en DESC, j.id DESC LIMIT 200`)
     .all(marca_id, ...(clip_id === null ? [] : [clip_id])) as FilaPublica[];
-  return filas.map(publica);
+  const redes = db.prepare("SELECT red FROM jugo_texto WHERE jugo_id = ? AND eliminado_en IS NULL ORDER BY red");
+  return filas.map((f) => ({ ...publica(f), redes_con_texto: (redes.all(f.id) as { red: string }[]).map((r) => r.red) }));
 }
 
 /** «Guardar en Guiones»: el guion n del paquete pasa a la tabla guion (desde ahí, «Rehacer»). Idempotente. */

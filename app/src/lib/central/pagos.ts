@@ -151,6 +151,52 @@ export async function metasHoy(token: string, persona: string, zona: string): Pr
   return { ...m, falta: avisoMeta(m) };
 }
 
+/** Meta por persona (diseño 2026-12-19): entero 0–1000 o null (= la global). */
+function metaValida(v: unknown, campo: string): number | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 1000) return v;
+  throw new ErrorApiLocal("datos_invalidos", "La meta va de 0 a 1000 al día (vacía = la global).", 400, {
+    mensaje_en: "The goal goes from 0 to 1000 a day (empty = the global one).", campo,
+  });
+}
+
+function personaValida(v: unknown): string {
+  if (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)) return v;
+  throw new ErrorApiLocal("datos_invalidos", "Falta la persona.", 400, { mensaje_en: "The person is missing.", campo: "persona_id" });
+}
+
+/** Fija la meta propia de una persona (los dos null la quitan). Quién puede, lo decide el central (42501 → 403). */
+export async function fijarMetaPersona(token: string, persona: unknown, clips: unknown, trials: unknown): Promise<void> {
+  const args = { persona: personaValida(persona), clips: metaValida(clips, "meta_clips_dia"), trials: metaValida(trials, "meta_trials_dia") };
+  const r = (await crearClienteCentral(token).rpc("fijar_meta_persona", args)) as { error: ErrorCentral | null };
+  if (r.error) throw traducir(r.error);
+}
+
+export interface MetaPersona {
+  meta_clips_dia: number | null;
+  meta_trials_dia: number | null;
+  global_clips: number;
+  global_trials: number;
+}
+
+/** La meta propia de una persona (null = no tiene; la RLS solo deja verla a quien puede fijarla) y la global. */
+export async function leerMetaPersona(token: string, persona: unknown): Promise<MetaPersona> {
+  const id = personaValida(persona);
+  const c = crearClienteCentral(token);
+  const [p, g] = (await Promise.all([
+    c.from("meta_persona").select("meta_clips_dia, meta_trials_dia").eq("persona_id", id).maybeSingle(),
+    c.from("ajuste_global").select("meta_clips_dia, meta_trials_dia").eq("id", "global").maybeSingle(),
+  ])) as { data: { meta_clips_dia: number | null; meta_trials_dia: number | null } | null; error: ErrorCentral | null }[];
+  if (p.error) throw traducir(p.error);
+  if (g.error) throw traducir(g.error);
+  return {
+    meta_clips_dia: p.data?.meta_clips_dia ?? null,
+    meta_trials_dia: p.data?.meta_trials_dia ?? null,
+    global_clips: Number(g.data?.meta_clips_dia ?? 0),
+    global_trials: Number(g.data?.meta_trials_dia ?? 0),
+  };
+}
+
 export { leerAjustes as leerAjustesGlobales };
 
 /**

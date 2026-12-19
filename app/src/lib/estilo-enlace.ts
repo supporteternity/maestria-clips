@@ -18,7 +18,7 @@ import { pedirJsonAClaude } from "./ia";
 import { validarSpecCopiado } from "./spec-reelkit";
 import { EJEMPLO_REPLICA, esErrorDeReplica, sanearReplica } from "./replica";
 import { leerSecreto, simulando } from "./conexiones";
-import { conIntegracion } from "./integraciones";
+import { apuntarGastoScrapeCreators, conIntegracion } from "./integraciones";
 import { mesDe } from "./competencia";
 import { nuevoId } from "./ulid";
 import { contarLlamada, descontarSiNoLlego } from "./ganchos-aprenden";
@@ -351,12 +351,7 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     const cliente = crearClienteScrapeCreators({
       clave: () => leerSecreto(db, ids.marca_id, "scrapecreators"),
       simular,
-      antesDeGastar: (g) => {
-        const t = ahoraIso();
-        db.prepare("INSERT INTO credito_gasto (id, marca_id, persona_id, servicio, creditos, mes, referencia, creado_en, actualizado_en) VALUES (?, ?, ?, 'scrapecreators', ?, ?, ?, ?, ?)").run(
-          nuevoId(), ids.marca_id, ids.persona_id, g.creditos, mesDe(new Date()), `estilo_enlace ${g.referencia}`, t, t,
-        );
-      },
+      antesDeGastar: (g) => apuntarGastoScrapeCreators(db, ids, g.creditos, `estilo_enlace ${g.referencia}`),
     });
     const post = await conIntegracion<{ videoUrl: string | null }>(db, ids, "estilos.enlace", () => (competencia?.red === "tiktok" ? cliente.videoDeTikTok({ url: e.url }) : cliente.post({ url: e.url })));
     if (!post.videoUrl) throw new ErrorApiLocal("reel_sin_video", "Ese enlace no es un vídeo (puede ser una foto o un carrusel). Pega el enlace de un Reel.", 409, { mensaje_en: "That link is not a video (it may be a photo or a carousel). Paste the link of a Reel." });

@@ -5,7 +5,7 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProveedorIdioma } from "@/componentes/Idioma";
 import { ClientesVista, SelectorClienteVista, activoDelSelector } from "@/componentes/EqClientes";
-import { EquipoVista, haceCuanto } from "@/componentes/EqEquipo";
+import { BloqueMeta, EquipoVista, haceCuanto, puedeFijarMeta } from "@/componentes/EqEquipo";
 import { traducir } from "@/i18n/textos";
 import { FormInvitar } from "@/componentes/EqInvitar";
 import { CLAVE_CODIGO_ACCESO, FormPedirAcceso, codigoAccesoDe, guardarCodigoAcceso } from "@/componentes/EqPedirAcceso";
@@ -220,5 +220,35 @@ describe("Equipo: enlace para pedir acceso (DECISIONES 3.8)", () => {
     const base = { personas: [], solicitudes: [], yo: "", pestana: "personas" as const, alPestana: nada, alInvitar: nada, alEditar: nada, alAprobar: nada, alRechazar: nada };
     expect(pintar(createElement(EquipoVista, { ...base, rol: "director" }))).toContain("Copiar enlace para pedir acceso");
     expect(pintar(createElement(EquipoVista, { ...base, rol: "clipper" }))).not.toContain("Copiar enlace para pedir acceso");
+  });
+});
+
+// Meta por persona (diseño 2026-12-19): en «Editar» de un clipper, «Meta diaria» con la global como pista.
+describe("Meta diaria en Editar", () => {
+  const clipper = (responsable_id: string | null): PersonaEquipo => ({ persona_id: "id-Mateo", nombre: "Mateo", email: "mateo@prueba.local", rol: "clipper", en_prueba: false, responsable_id, cliente_id: HUGO });
+
+  it("la ven superadmin, admin y director con cualquier clipper; el admin de clippers solo con los suyos; nunca con otros roles", () => {
+    expect(puedeFijarMeta("superadmin", "yo", clipper(null))).toBe(true);
+    expect(puedeFijarMeta("admin", "yo", clipper(null))).toBe(true);
+    expect(puedeFijarMeta("director", "yo", clipper(null))).toBe(true);
+    expect(puedeFijarMeta("admin_clippers", "yo", clipper("yo"))).toBe(true);
+    expect(puedeFijarMeta("admin_clippers", "yo", clipper("otro"))).toBe(false);
+    expect(puedeFijarMeta("admin", "yo", { ...clipper(null), rol: "director" })).toBe(false);
+    expect(puedeFijarMeta("clipper", "yo", clipper(null))).toBe(false);
+  });
+
+  it("dos casillas con la meta propia y la global como pista, y «Guardar meta»", () => {
+    const html = pintar(createElement(BloqueMeta, { persona: "id-Mateo", inicial: { meta_clips_dia: 7, meta_trials_dia: null, global_clips: 5, global_trials: 10 } }));
+    expect(html).toContain("Meta diaria");
+    expect(html).toMatch(/type="number"[^>]*value="7"/);
+    expect(html).toContain('placeholder="Global: 10"');
+    expect(html).toContain("Guardar meta");
+    expect(html).toContain("Vacía = la global");
+  });
+
+  it("textos en inglés", () => {
+    expect(traducir("en", "v2.f2.meta_titulo")).toBe("Daily goal");
+    expect(traducir("en", "v2.f2.meta_guardar")).toBe("Save goal");
+    expect(traducir("en", "v2.f2.meta_global", { n: 10 })).toBe("Global: 10");
   });
 });

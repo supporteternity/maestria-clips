@@ -488,6 +488,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"meta_persona": {
+                  Row: {
+                    "actualizado_en": string,"actualizado_por": string | null,"meta_clips_dia": number | null,"meta_trials_dia": number | null,"persona_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actualizado_en"?: string,"actualizado_por"?: string | null,"meta_clips_dia"?: number | null,"meta_trials_dia"?: number | null,"persona_id": string
+                  }
+                  Update: {
+                    "actualizado_en"?: string,"actualizado_por"?: string | null,"meta_clips_dia"?: number | null,"meta_trials_dia"?: number | null,"persona_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "meta_persona_actualizado_por_fkey"
+      columns: ["actualizado_por"]
+isOneToOne: false
+      referencedRelation: "persona"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meta_persona_persona_id_fkey"
+      columns: ["persona_id"]
+isOneToOne: true
+      referencedRelation: "persona"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"metrica": {
                   Row: {
                     "comentarios": number,"compartidos": number,"creado_en": string,"eliminado_en": string | null,"guardados": number | null,"id": string,"leida_en": string,"likes": number,"mes_pago": string,"publicacion_id": string,"retencion": number | null,"vistas": number
@@ -767,6 +793,9 @@ isOneToOne: false
 "fijar_destino_metricas":
 { Args: { "clave": string,"url": string }; Returns: undefined
                            },
+"fijar_meta_persona":
+{ Args: { "clips": number,"persona": string,"trials": number }; Returns: undefined
+                           },
 "ganado_en":
 { Args: { "cliente": string,"desde": string,"hasta": string }; Returns: {
               "cliente_id": string,"comentarios": number,"compartidos": number,"cuenta_social_id": string,"likes": number,"persona_id": string,"publicacion_id": string,"publicada_en": string,"tipo": string,"vistas": number
@@ -861,6 +890,9 @@ isOneToOne: false
                            },
 "puede_dar_rol":
 { Args: { "cliente": string,"rol": string }; Returns: boolean
+                           },
+"puede_fijar_meta":
+{ Args: { "persona": string }; Returns: boolean
                            },
 "puede_publicar_estilo":
 { Args: { "cliente": string }; Returns: boolean

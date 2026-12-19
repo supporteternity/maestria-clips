@@ -28,7 +28,7 @@ def test_cada_familia_tiene_sus_archivos_y_licencia(familia):
     datos = TODAS[familia]
     carpeta = letras.CARPETA / datos["slug"]
     assert datos["pesos"] and set(datos["pesos"]) <= {400, 700, 900}
-    assert datos["subsets"] and set(datos["subsets"]) <= set(INDICE["subsets"])
+    assert datos["subsets"] == ["latin", "latin-ext"]
     for peso in datos["pesos"]:
         for subset in datos["subsets"]:
             ruta = carpeta / f"{peso}-{subset}.woff2"
@@ -45,6 +45,17 @@ def test_los_woff2_dicen_su_familia_y_peso():
                 f = ttlib.TTFont(letras.CARPETA / datos["slug"] / f"{peso}-{subset}.woff2")
                 assert f["OS/2"].usWeightClass == peso
                 assert (f["name"].getDebugName(16) or f["name"].getDebugName(1)).startswith(familia)
+
+
+def test_latin_ext_tiene_las_letras_de_europa_central():
+    """ł, ő, ş, č… salían con la letra del sistema: ahora cada familia y peso las trae en su latin-ext."""
+    ttlib = pytest.importorskip("fontTools.ttLib")
+    for familia, datos in TODAS.items():
+        for peso in datos["pesos"]:
+            cmap = ttlib.TTFont(letras.CARPETA / datos["slug"] / f"{peso}-latin-ext.woff2").getBestCmap()
+            # Lato (la de Google y fontsource) solo trae polaco en latin-ext: lo demás sale con la letra del sistema
+            letras_ext = "łŁąęśźż" if familia == "Lato" else "łŁąęśźżőşčĞŽ"
+            assert {ord(c) for c in letras_ext} <= set(cmap), (familia, peso)
 
 
 def test_pesos_esperados():
@@ -112,4 +123,4 @@ def test_jetbrains_mono_es_extra_y_no_de_marca():
     usos = {"JetBrains Mono": {400}}
     css = letras.font_face_css(usos, str)
     assert css.startswith('@font-face{font-family:"JetBrains Mono";src:url("')
-    assert letras.archivos(usos) == [letras.CARPETA / "jetbrains-mono" / "400-latin.woff2"]
+    assert letras.archivos(usos) == [letras.CARPETA / "jetbrains-mono" / f"400-{s}.woff2" for s in ("latin", "latin-ext")]

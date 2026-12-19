@@ -6,6 +6,7 @@ import { Check, Link2, UserCog, UserPlus, X } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { puede, quienPuedeInvitar } from "@/lib/permisos";
 import type { InvitacionVigente, PersonaEquipo, SolicitudPendiente } from "@/lib/central/equipo";
+import type { MetaPersona } from "@/lib/central/pagos";
 import type { ClienteMio } from "@/lib/central/clientes";
 import type { Rol } from "@/lib/central/tipos";
 import type { ClaveTexto } from "@/i18n/textos";
@@ -247,7 +248,57 @@ function FilaSolicitud({ s, roles, alAprobar, alRechazar }: { s: SolicitudPendie
   );
 }
 
-function VentanaEditar({ p, rol, alHecho, alCerrar }: { p: PersonaEquipo; rol: Rol; alHecho: () => void; alCerrar: () => void }) {
+/** Meta por persona (diseño 2026-12-19): quién ve «Meta diaria» en Editar. El central lo vuelve a comprobar. */
+export function puedeFijarMeta(rol: Rol, yo: string, p: PersonaEquipo): boolean {
+  if (p.rol !== "clipper" || p.persona_id === yo) return false;
+  if (rol === "admin_clippers") return p.responsable_id === yo;
+  return rol === "superadmin" || rol === "admin" || rol === "director";
+}
+
+const aCasilla = (n: number | null) => (n === null ? "" : String(n));
+const deCasilla = (t: string) => (t.trim() === "" ? null : Number(t));
+
+/** «Meta diaria» de un clipper: dos casillas (vacía = la global, que sale de pista) y «Guardar meta». */
+export function BloqueMeta({ persona, inicial }: { persona: string; inicial?: MetaPersona }) {
+  const { t } = useIdioma();
+  const [meta, setMeta] = useState<MetaPersona | null>(inicial ?? null);
+  const [clips, setClips] = useState(aCasilla(inicial?.meta_clips_dia ?? null));
+  const [trials, setTrials] = useState(aCasilla(inicial?.meta_trials_dia ?? null));
+  const [estado, setEstado] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  useEffect(() => {
+    if (inicial) return;
+    void llamar<MetaPersona>(`/api/central/metas/persona?persona_id=${encodeURIComponent(persona)}`).then((r) => {
+      if (r.error) return setEstado({ ok: false, texto: r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje });
+      setMeta(r.datos);
+      setClips(aCasilla(r.datos.meta_clips_dia));
+      setTrials(aCasilla(r.datos.meta_trials_dia));
+    });
+  }, [persona, inicial, t]);
+  async function guardar() {
+    setEnviando(true);
+    setEstado(null);
+    const r = await llamar("/api/central/metas/persona", { metodo: "POST", cuerpo: { persona_id: persona, meta_clips_dia: deCasilla(clips), meta_trials_dia: deCasilla(trials) } });
+    setEnviando(false);
+    setEstado(r.error ? { ok: false, texto: r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje } : { ok: true, texto: t("v2.f2.meta_guardada") });
+  }
+  return (
+    <fieldset className="mt-[18px]">
+      <legend className="et">{t("v2.f2.meta_titulo")}</legend>
+      <div className="fila">
+        <label className="sub" htmlFor="f2-meta-clips">{t("v2.f2.meta_clips")}</label>
+        <input id="f2-meta-clips" type="number" min={0} max={1000} step={1} className="!w-24" value={clips} placeholder={meta ? t("v2.f2.meta_global", { n: meta.global_clips }) : ""} onChange={(e) => setClips(e.target.value)} />
+        <label className="sub" htmlFor="f2-meta-trials">{t("v2.f2.meta_trials")}</label>
+        <input id="f2-meta-trials" type="number" min={0} max={1000} step={1} className="!w-24" value={trials} placeholder={meta ? t("v2.f2.meta_global", { n: meta.global_trials }) : ""} onChange={(e) => setTrials(e.target.value)} />
+        <button type="button" className="btn btn-borde btn-peq" disabled={enviando || !meta} onClick={() => void guardar()}>{t("v2.f2.meta_guardar")}</button>
+      </div>
+      <small className="sub">{t("v2.f2.meta_ayuda")}</small>
+      {estado && <p role={estado.ok ? "status" : "alert"} className={estado.ok ? "sub mt-2" : "aviso-caja mt-2"}>{estado.texto}</p>}
+    </fieldset>
+  );
+}
+
+function VentanaEditar({ p, rol, yo, alHecho, alCerrar }: { p: PersonaEquipo; rol: Rol; yo: string; alHecho: () => void; alCerrar: () => void }) {
   const { t } = useIdioma();
   const roles = quienPuedeInvitar(rol);
   const [nuevo, setNuevo] = useState<Rol>(p.rol);
@@ -270,6 +321,7 @@ function VentanaEditar({ p, rol, alHecho, alCerrar }: { p: PersonaEquipo; rol: R
           <option key={r} value={r}>{t(claveRol(r))}</option>
         ))}
       </select>
+      {puedeFijarMeta(rol, yo, p) && <BloqueMeta persona={p.persona_id} />}
       {error && <p role="alert" className="aviso-caja mt-3">{error}</p>}
       {seguro && <p role="alert" className="aviso-caja mt-3">{t("v2.f2.quitar_seguro", { nombre: p.nombre })}</p>}
       <div className="fila mt-[18px]">
@@ -352,6 +404,7 @@ export function PantallaEquipo() {
         <VentanaEditar
           p={editando}
           rol={datos.rol}
+          yo={datos.yo}
           alCerrar={() => setEditando(null)}
           alHecho={() => {
             setEditando(null);

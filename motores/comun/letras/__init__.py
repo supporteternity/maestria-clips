@@ -1,6 +1,7 @@
 """Letras del render dentro del repo (regla 2: el render no abre red).
 
-Los woff2 salen de los de fontsource que HyperFrames 0.10.10 lleva dentro; letras.json dice qué hay.
+Los woff2 latin salen de los de fontsource que HyperFrames 0.10.10 lleva dentro y los latin-ext, de fontsource (bajados
+el 19-dic-2026 con el sí del dueño); letras.json dice qué hay.
 """
 from __future__ import annotations
 

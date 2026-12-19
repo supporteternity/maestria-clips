@@ -5,7 +5,7 @@ import type Database from "better-sqlite3";
 import type { IdiomaTextos } from "@/contratos/tipos";
 import { ErrorApiLocal } from "./api";
 import { leerSecreto, simulando } from "./conexiones";
-import { conIntegracion } from "./integraciones";
+import { apuntarGastoScrapeCreators, conIntegracion } from "./integraciones";
 import { nuevoId } from "./ulid";
 import { ahoraIso } from "./fechas";
 import { exigirClaveScrapeCreators, mesDe } from "./competencia";
@@ -137,13 +137,16 @@ export async function asegurarTexto(db: Database.Database, ids: Ids, video: Vide
     clave: () => leerSecreto(db, ids.marca_id, "scrapecreators"),
     simular: simulando(),
     antesDeGastar: (g) => {
-      const t = ahoraIso();
-      db.transaction(() => {
-        db.prepare("INSERT INTO credito_gasto (id, marca_id, persona_id, servicio, creditos, mes, referencia, creado_en, actualizado_en) VALUES (?, ?, ?, 'scrapecreators', ?, ?, ?, ?, ?)").run(
-          nuevoId(), ids.marca_id, ids.persona_id, g.creditos, mesDe(new Date()), g.referencia, t, t,
-        );
-        db.prepare("UPDATE video_competencia SET creditos_gastados = creditos_gastados + ?, actualizado_en = ? WHERE id = ?").run(g.creditos, t, video.id);
+      const sumar = (n: number) => db.prepare("UPDATE video_competencia SET creditos_gastados = creditos_gastados + ?, actualizado_en = ? WHERE id = ?").run(n, ahoraIso(), video.id);
+      const quitar = db.transaction(() => {
+        sumar(g.creditos);
+        return apuntarGastoScrapeCreators(db, ids, g.creditos, g.referencia);
       })();
+      return () =>
+        db.transaction(() => {
+          quitar();
+          sumar(-g.creditos);
+        })();
     },
   });
   const transcrito = await conIntegracion(db, ids, "competencia.texto", async () =>

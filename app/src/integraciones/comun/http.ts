@@ -18,14 +18,17 @@ export class ErrorIntegracion extends Error {
   readonly status: number | null;
   /** Extracto (ya sin la clave) de lo que respondió el servicio, para error_app. */
   readonly detalle: string | null;
+  /** Regla 41: el mismo mensaje en inglés, si el cliente lo da. */
+  readonly mensaje_en?: string;
 
-  constructor(servicio: string, codigo: string, mensaje: string, status: number | null = null, detalle: string | null = null) {
+  constructor(servicio: string, codigo: string, mensaje: string, status: number | null = null, detalle: string | null = null, mensaje_en?: string) {
     super(mensaje);
     this.name = 'ErrorIntegracion';
     this.servicio = servicio;
     this.codigo = codigo;
     this.status = status;
     this.detalle = detalle;
+    this.mensaje_en = mensaje_en;
   }
 }
 
@@ -65,8 +68,8 @@ export interface OpcionesTransporte {
   simular?: boolean;
   /** Tiempo máximo de cada petición (por defecto 2 min; las subidas de archivos, 15 min). */
   tiempoMaximoMs?: number;
-  /** Traduce un status de error a código y mensaje en español. */
-  traducirError: (status: number) => { codigo: string; mensaje: string };
+  /** Traduce un status de error (y su cuerpo) a código y mensaje en español; en inglés, si lo hay. */
+  traducirError: (status: number, cuerpo: unknown) => { codigo: string; mensaje: string; mensaje_en?: string };
 }
 
 const MAX_DETALLE = 300;
@@ -133,9 +136,9 @@ export function crearTransporte(o: OpcionesTransporte) {
     }
 
     if (status < 200 || status > 299) {
-      const { codigo, mensaje } = o.traducirError(status);
+      const { codigo, mensaje, mensaje_en } = o.traducirError(status, cuerpo);
       const detalle = cuerpo == null ? null : tapar(typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo), clave);
-      throw new ErrorIntegracion(o.servicio, codigo, mensaje, status, detalle);
+      throw new ErrorIntegracion(o.servicio, codigo, mensaje, status, detalle, mensaje_en);
     }
     return { status, cuerpo };
   };

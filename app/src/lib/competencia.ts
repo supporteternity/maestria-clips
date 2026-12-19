@@ -4,7 +4,7 @@
 import type Database from "better-sqlite3";
 import { ErrorApiLocal } from "./api";
 import { leerSecreto, simulando } from "./conexiones";
-import { conIntegracion } from "./integraciones";
+import { apuntarGastoScrapeCreators, conIntegracion } from "./integraciones";
 import { nuevoId } from "./ulid";
 import { ahoraIso, mesLocal } from "./fechas";
 import { normalizarUsuario, usuarioValido } from "./pantallas-b";
@@ -268,11 +268,12 @@ export async function buscarReels(db: Database.Database, ids: { marca_id: string
     fetch: opciones.fetch,
     // Se apunta ANTES de pedir: si la petición falla a medias, el gasto queda anotado (lo prudente).
     antesDeGastar: (g) => {
-      const t = ahoraIso();
-      db.prepare("INSERT INTO credito_gasto (id, marca_id, persona_id, servicio, creditos, mes, referencia, creado_en, actualizado_en) VALUES (?, ?, ?, 'scrapecreators', ?, ?, ?, ?, ?)").run(
-        nuevoId(), ids.marca_id, ids.persona_id, g.creditos, mesDe(ahora), g.referencia, t, t,
-      );
+      const quitar = apuntarGastoScrapeCreators(db, ids, g.creditos, g.referencia, mesDe(ahora));
       gastos += g.creditos;
+      return () => {
+        quitar();
+        gastos -= g.creditos;
+      };
     },
   });
   const tiktok = cuenta.red === "tiktok";

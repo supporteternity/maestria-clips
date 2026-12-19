@@ -9,10 +9,11 @@ import tiktokVideos from './grabadas/tiktok-videos.json';
 import tiktokVideo from './grabadas/tiktok-video.json';
 import error401 from './grabadas/error-401.json';
 import error402 from './grabadas/error-402.json';
+import error403Edad from './grabadas/error-403-edad.json';
 
 const CLAVE = 'clave-de-prueba-no-real-1111';
 
-function cliente(responder: (metodo: string, url: URL) => Grabada, antesDeGastar?: (g: Gasto) => void) {
+function cliente(responder: (metodo: string, url: URL) => Grabada, antesDeGastar?: (g: Gasto) => void | (() => void)) {
   const f = fetchFalso(responder);
   const c = crearClienteScrapeCreators({ fetch: f.fetch, simular: false, clave: () => CLAVE, antesDeGastar });
   return { c, llamadas: f.llamadas };
@@ -180,6 +181,32 @@ describe('ScrapeCreators · créditos y errores', () => {
     expect(e.codigo).toBe('sin_creditos');
     expect(e.message).toMatch(/créditos/);
     expect(llamadas).toHaveLength(1);
+  });
+
+  it('403 «age restricted»: dice que la cuenta tiene restricción de edad (es y en), no que falle la clave', async () => {
+    const { c } = cliente(() => error403Edad);
+    const e = await c.reelsDeUsuario({ usuario: 'fernandoews.ai' }).catch((x) => x);
+    expect(e.codigo).toBe('cuenta_restringida');
+    expect(e.message).toMatch(/restricción de edad en Instagram/);
+    expect(e.message).not.toMatch(/clave/);
+    expect(e.mensaje_en).toMatch(/age restriction on Instagram/);
+  });
+
+  it('otro 403 se queda como sin_permiso', async () => {
+    const { c } = cliente(() => ({ _origen: 'prueba', status: 403, cuerpo: { message: 'Forbidden' } }));
+    const e = await c.reelsDeUsuario({ usuario: 'jane' }).catch((x) => x);
+    expect(e.codigo).toBe('sin_permiso');
+    expect(e.mensaje_en).toBeUndefined();
+  });
+
+  it('si el error trae credits_charged 0, deshace el gasto apuntado; si no lo trae, no', async () => {
+    let deshechos = 0;
+    const antesDeGastar = () => () => void deshechos++;
+    await cliente(() => error403Edad, antesDeGastar).c.post({ url: 'https://www.instagram.com/reel/X/' }).catch(() => {});
+    expect(deshechos).toBe(1);
+    await cliente(() => error402, antesDeGastar).c.post({ url: 'https://www.instagram.com/reel/X/' }).catch(() => {});
+    await cliente(() => ({ _origen: 'prueba', status: 500, cuerpo: { credits_charged: 1 } }), antesDeGastar).c.post({ url: 'https://www.instagram.com/reel/X/' }).catch(() => {});
+    expect(deshechos).toBe(1);
   });
 
   it('clave mala (401): error en español y sin la clave dentro', async () => {
