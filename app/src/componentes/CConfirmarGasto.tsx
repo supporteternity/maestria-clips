@@ -38,7 +38,7 @@ export function CConfirmarGasto(p: PropsConfirmarGasto) {
   const n = (x: number) => numero(x, idioma);
   const cifra =
     p.costeExtraMax !== undefined
-      ? t("b.comp2.creditos_hasta", { n: n(p.coste), extra: n(p.costeExtraMax) })
+      ? t("b.comp2.creditos_hasta", { n: n(p.coste), max: n(p.coste + p.costeExtraMax) })
       : p.coste === 1
         ? t("b.comp2.credito_uno")
         : t("b.comp2.creditos", { n: n(p.coste) });

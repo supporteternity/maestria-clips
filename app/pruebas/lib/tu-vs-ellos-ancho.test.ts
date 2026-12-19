@@ -25,8 +25,10 @@ const filas = html.match(/<li [^>]*>/g) ?? [];
 const valores = [...html.matchAll(/<span class="([^"]*tabular-nums[^"]*)">([^<]*)</g)];
 
 describe("TuVsEllosVista · ancho del número", () => {
-  it("pinta el número largo que se salía", () => {
-    expect(html).toContain("1.382.967");
+  // Nota 165: cifras en formato corto como las tarjetas de los reels («1,4 M», no «1.382.967»).
+  it("pinta el número largo en formato corto", () => {
+    expect(html).toContain("1,4\u00a0M");
+    expect(html).not.toContain("1.382.967");
     expect(valores.length).toBe(8); // 4 filas × (Tú, Ellos)
   });
 
@@ -37,11 +39,12 @@ describe("TuVsEllosVista · ancho del número", () => {
     }
   });
 
-  it("cada fila es una rejilla de 3 columnas compartida por sus dos barras: la del valor mide lo que su número más largo (≥ 4rem)", () => {
+  // Nota 165: con columnas «max-content» cada tarjeta medía distinto y las barras de dos tarjetas vecinas no se alineaban.
+  it("cada fila es una rejilla de 3 columnas fijas, igual en todas las tarjetas: las barras se alinean", () => {
     expect(filas).toHaveLength(4);
     for (const li of filas) {
       expect(li).toContain("grid");
-      expect(li).toContain("grid-cols-[minmax(3rem,max-content)_minmax(0,1fr)_minmax(4rem,max-content)]");
+      expect(li).toContain("grid-cols-[3rem_minmax(0,1fr)_5rem]");
     }
   });
 

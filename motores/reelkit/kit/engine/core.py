@@ -46,6 +46,38 @@ def luminancia(hexa):
     return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
 
 
+def cara_en_pantalla(spec):
+    """PARCHE Maestria Clips (19-dic, cierre sin tapar la cara): `cta.cara` ([x0, y0, x1, y1] en el vídeo 1080×1920) pasada
+    a la pantalla del cierre: la unión con el zoom 1,0 y el del punch (1,15) alrededor de `presenter.face`. Mala o sin
+    ella, None."""
+    c = (spec.get("cta") or {}).get("cara")
+    if not (isinstance(c, list) and len(c) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in c)):
+        return None
+    f = (spec.get("presenter") or {}).get("face") or [540, 560]
+    ys = []
+    for z in (1.0, 1.15):
+        dy = min(0.0, max(H - z * H, 560 - z * f[1]))  # el mismo encuadre que tf_full en build.py
+        ys += [dy + z * c[1], dy + z * c[3]]
+    return [c[0], min(ys), c[2], max(ys)]
+
+
+def desplazar(bloque, cara, arriba=140, abajo=1140, margen=30):
+    """PARCHE Maestria Clips (19-dic): cuánto mover en vertical el bloque del cierre (y0, y1) para no tapar la cara: nada si
+    no se cruzan; encima si cabe (desde la barra de Instagram); si no, debajo (antes de los subtítulos del cierre); si
+    no cabe en ningún lado, donde tape menos."""
+    a, b = bloque
+    y0, y1 = cara[1] - margen, cara[3] + margen
+    if b <= y0 or a >= y1:
+        return 0
+    h = b - a
+    if y0 - h >= arriba:
+        return int(y0 - h - a)
+    if y1 + h <= abajo:
+        return int(y1 - a)
+    tapa = lambda top: max(0, min(top + h, y1) - max(top, y0))
+    return int(min([a, arriba, abajo - h], key=tapa) - a)
+
+
 def logo_cierre(ctx, top, at, familia="Inter, sans-serif"):
     """PARCHE Maestria Clips: el logo de la marca en el cierre, solo (sin tarjeta), centrado a `top` px y entrando en
     `at` (reloj de la escena). A su lado, el @usuario de la marca (18-dic) con la letra de los titulares. Sin logo ni

@@ -32,11 +32,11 @@ describe("TuVsEllosVista", () => {
     expect(html).not.toContain("@sinvideos");
   });
 
-  it("las 4 filas; en «Todas» tu media 2.000 frente a 3.000 → −33 % en rojo", () => {
+  it("las 4 filas; en «Todas» tu media 2 mil frente a 3 mil → −33 % en rojo", () => {
     const html = pintar();
     for (const k of ["tve.media", "tve.mejor", "tve.duracion", "tve.n"] as const) expect(html).toContain(traducir("es", k));
-    expect(html).toContain("2.000");
-    expect(html).toContain("3.000");
+    expect(html).toContain("2\u00a0mil");
+    expect(html).toContain("3\u00a0mil");
     expect(html).toMatch(/class="[^"]*mal[^"]*"[^>]*>−33 %</);
     expect(html).toContain("0:30"); // tu duración media
   });

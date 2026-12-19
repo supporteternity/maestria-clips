@@ -457,12 +457,12 @@ def audio_propio(E, ctx, add):
 
 
 # ------------------------------------------------------------------ cierre en texto (cta.style "texto")
-def cta_texto(E, ctx, C, box, typ, dm):
+def cta_texto(E, ctx, C, box, typ, dm, top=700):
     """Cierre sin caja blanca ni flecha: «Comenta» pequeño y blanco, la palabra grande en el acento y el texto del DM debajo,
     con la letra y la sombra del subtítulo copiado. Los textos los escribe la persona: van escapados."""
     familia = familia_titular(E)
     peso = E["caption"]["weight"] if E["caption"] else 900
-    body = (f'<div id="cta-txt" style="position:absolute;left:60px;top:700px;width:960px;text-align:center;opacity:0">'
+    body = (f'<div id="cta-txt" style="position:absolute;left:60px;top:{top}px;width:960px;text-align:center;opacity:0">'
             f'<div id="cta-l">{html.escape(str(C.get("label", "Comenta")))}</div>'
             f'<div id="cta-k">{html.escape(str(C["keyword"]))}</div>'
             f'<div id="cta-d">{html.escape(str(C.get("dm_text", "y te mando el link por DM")))}</div></div>')

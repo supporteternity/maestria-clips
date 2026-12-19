@@ -1,6 +1,6 @@
 "use client";
 // Tarjeta 9:16 de un reel de la competencia (diseño 2026-12-18 §1.5): foto del gancho, etiqueta de viralidad arriba y
-// veces · vistas · duración abajo. Reutiliza el marco de la galería de Versiones (.v2-clip/.v2-marco). Toda la tarjeta es
+// veces, vistas y duración abajo. Reutiliza el marco de la galería de Versiones (.v2-clip/.v2-marco). Toda la tarjeta es
 // un botón: tocarla abre la ficha.
 import type { VideoCompetencia } from "@/lib/competencia";
 import { etiquetaViralidad, minutosSegundos, vecesCorto } from "@/lib/pantallas-b";
@@ -30,7 +30,7 @@ export function CTarjetaReel({ video: v, alAbrir }: { video: VideoGaleria; alAbr
         ) : (
           <span className="vidrio absolute inset-0 flex flex-col items-center justify-center gap-2 p-3 text-center">
             <MarcaRed red={v.red} className="!h-12 !w-12 !text-base" />
-            <span className="font-semibold [overflow-wrap:anywhere]">@{v.usuario}</span>
+            <span className="max-w-full truncate font-semibold" title={`@${v.usuario}`}>@{v.usuario}</span>
           </span>
         )}
         <span className="v2-sup">
@@ -41,9 +41,8 @@ export function CTarjetaReel({ video: v, alAbrir }: { video: VideoGaleria; alAbr
           </span>
         </span>
         <span className="v2-inf flex-wrap text-[11.5px] font-semibold text-white">
-          <span>{vecesCorto(v.veces_sobre_media, idioma)}</span>
-          <span aria-hidden="true">·</span>
-          <span>{t("b.comp2.vistas", { n: conteoCompacto(v.vistas, idioma) })}</span>
+          <span className="whitespace-nowrap">{vecesCorto(v.veces_sobre_media, idioma)}</span>
+          <span className="whitespace-nowrap">{t("b.comp2.vistas", { n: conteoCompacto(v.vistas, idioma) })}</span>
           {v.duracion_s != null && <span className="v2-dur ml-auto">{minutosSegundos(v.duracion_s)}</span>}
           <MarcaRed red={v.red} className={v.duracion_s == null ? "ml-auto" : ""} />
         </span>

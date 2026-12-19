@@ -101,6 +101,17 @@ afterEach(() => {
 });
 
 describe("CCuentas · tarjetas", () => {
+  // Nota 165: a 1440 px la tira cortaba la 4.ª cuenta sin pista de que se desliza. Desde sm salta de renglón; en el
+  // móvil sigue deslizando (la tarjeta siguiente asoma por el borde).
+  it("la tira de cuentas salta de renglón desde sm y solo desliza en el móvil", async () => {
+    preparar();
+    await pintar();
+    const tira = caja.querySelector("li.tarjeta")!.parentElement!.className.split(" ");
+    expect(tira).toContain("overflow-x-auto");
+    expect(tira).toContain("sm:flex-wrap");
+    expect(tira).toContain("sm:overflow-visible");
+  });
+
   it("enseña @usuario, red, «Buscado hace 2 días» y «5 virales»", async () => {
     preparar();
     await pintar();
@@ -187,13 +198,13 @@ describe("CCuentas · añadir", () => {
 });
 
 describe("CCuentas · buscar virales", () => {
-  it("pide la vista previa y enseña «Hasta 3 + 36 créditos» con «Lo normal: 3»; sin confirmar no busca", async () => {
+  it("pide la vista previa y enseña «De 3 a 39 créditos» con «Lo normal: 3»; sin confirmar no busca", async () => {
     preparar();
     await abrirConfirmacion();
     expect(llamo("/api/competencia/K1/buscar/vista-previa")).toBeDefined();
     const dialogo = caja.querySelector('[role="dialog"]')!;
     expect(dialogo.textContent).toContain("Buscar los virales de @rival");
-    expect(dialogo.textContent).toContain("Hasta 3 + 36 créditos");
+    expect(dialogo.textContent).toContain("De 3 a 39 créditos");
     expect(dialogo.textContent).toContain("Lo normal: 3");
     pulsar("Cancelar");
     await esperar(() => !caja.querySelector('[role="dialog"]'), "cerrar");

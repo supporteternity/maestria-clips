@@ -82,3 +82,20 @@ describe("formatos sueltos de recuentos", () => {
     expect((error as Error).message).toContain("de 1 a 1.000.");
   });
 });
+
+describe("Competencia · sin cuentas (nota 165)", () => {
+  it("no pinta «Tú contra ellos» con todo a 0: solo el estado vacío de cuentas", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (entrada: RequestInfo | URL) => {
+      const url = String(entrada);
+      if (url === "/api/competencia") return json({ competencia: [] });
+      if (url === "/api/videos-competencia") return json({ videos: [] });
+      if (url === "/api/reels") return json({ reels: [] });
+      return json({ error: { codigo: "no_encontrado", mensaje: url } }, 404);
+    }));
+    raiz.render(createElement(ProveedorIdioma, null, createElement(BCompetencia)));
+    await esperar(() => caja.querySelector(".vacio"), "el estado vacío");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(caja.querySelector("#comp-tu-vs-ellos")).toBeNull();
+    expect(caja.querySelector(".kpi")).toBeNull();
+  });
+});

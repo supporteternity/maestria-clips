@@ -183,7 +183,7 @@ export function CCuentas({ alCambiar }: { alCambiar?: () => void }) {
           {lista!.length === 0 && (
             <div className="vacio"><Radar className="mx-auto mb-2" aria-hidden="true" /><p>{t("b.comp2.vacio")}</p></div>
           )}
-          <ul className="flex gap-3 overflow-x-auto pb-1">
+          <ul className="flex gap-3 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
             {lista!.map((c) => {
               const aviso = avisos[c.id];
               return (

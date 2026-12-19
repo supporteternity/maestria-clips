@@ -45,7 +45,7 @@ export function BCompetencia() {
       {/* Al cerrar se recarga: la ficha puede haber clonado la edición («Edición clonada» en la tarjeta). */}
       {ficha && <CFichaReel video={ficha} alCerrar={() => { setAbierto(null); videos.refrescar(); }} />}
 
-      {listaCuentas && listaVideos && (
+      {listaCuentas && listaVideos && listaCuentas.length > 0 && (
         <section className="flex flex-col gap-4" aria-labelledby="comp-tu-vs-ellos">
           <h2 id="comp-tu-vs-ellos" className="titulo-seccion">{t("b.comp2.tu_vs_ellos")}</h2>
           {/* KPI como en la maqueta, contados de lo que ya se ha leído (nunca cifras inventadas). */}

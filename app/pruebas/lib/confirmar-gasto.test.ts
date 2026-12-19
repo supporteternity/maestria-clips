@@ -40,9 +40,9 @@ describe("CConfirmarGasto", () => {
     expect(caja.textContent).not.toContain("Hasta");
   });
 
-  it("con costeExtraMax dice «Hasta 3 + 36 créditos», la estimación, lo que queda y «¿Qué hará?» plegado", () => {
+  it("con costeExtraMax dice «De 3 a 39 créditos», la estimación, lo que queda y «¿Qué hará?» plegado", () => {
     pintar({ coste: 3, costeExtraMax: 36, estimacion: "Lo normal: 3", quedan: 40, queHara: "Se traerán sus reels." });
-    expect(caja.textContent).toContain("Hasta 3 + 36 créditos");
+    expect(caja.textContent).toContain("De 3 a 39 créditos");
     expect(caja.textContent).toContain("Lo normal: 3");
     expect(caja.textContent).toContain("Te quedan 40 este mes");
     const detalles = caja.querySelector("details");

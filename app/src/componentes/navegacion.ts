@@ -91,6 +91,8 @@ export function rutaDe(href: string): string {
  */
 export function enlaceActivo(ruta: string, pestana: string | null, enlaces: EnlaceNav[] = NAVEGACION): string | null {
   if (ruta === "/logs" && pestana === "errores") return "/logs?pestana=errores";
+  // Un guion abierto (?guion=) o #guiones están en la sección Guiones de /videos: se marca «Guiones», no «Vídeos».
+  if (ruta === "/videos" && pestana === "guiones" && enlaces.some((e) => e.href === "/videos#guiones")) return "/videos#guiones";
   const exacto = enlaces.find((e) => e.href === ruta)?.href;
   if (exacto) return exacto;
   // El detalle de una pantalla del menú (/carruseles/<id>) marca su entrada. Inicio («/») no cuenta.

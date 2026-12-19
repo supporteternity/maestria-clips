@@ -9,7 +9,7 @@ import { useCarga } from "./useCarga";
 import { compararLados, ladoSuyo, ladoTuyo, type FilaComparada } from "@/lib/tu-vs-ellos";
 import { minutosSegundos } from "@/lib/pantallas-b";
 import type { ClaveTexto } from "@/i18n/textos";
-import { numero, porcentaje } from "@/lib/formato-graficos";
+import { conteoCompacto, porcentaje } from "@/lib/formato-graficos";
 
 interface ReelTuyo { vistas: number | null; publicada_en: string | null; duracion_s: number | null }
 interface VideoSuyo { cuenta_competencia_id: string; vistas: number | null; duracion_s: number | null }
@@ -20,7 +20,7 @@ const ROTULO: Record<FilaComparada["clave"], ClaveTexto> = { media: "tve.media",
 // Las 3 celdas de una barra van directas en la rejilla de su fila (FILA): las dos barras comparten columnas, así que
 // sus pistas miden lo mismo y se comparan bien, y la columna del valor crece con el número más largo («1.382.967»)
 // en vez de dejarlo salir 4 px de un ancho fijo (`w-16`), que hacía la fila, el <li> y el <ul> más anchos que su caja.
-const FILA = "grid grid-cols-[minmax(3rem,max-content)_minmax(0,1fr)_minmax(4rem,max-content)] items-center gap-x-2 gap-y-1.5";
+const FILA = "grid grid-cols-[3rem_minmax(0,1fr)_5rem] items-center gap-x-2 gap-y-1.5";
 
 function Barra({ quien, ancho, texto, color }: { quien: string; ancho: number | null; texto: string; color: string }) {
   return (
@@ -37,7 +37,7 @@ function Barra({ quien, ancho, texto, color }: { quien: string; ancho: number | 
 export function TuVsEllosVista({ reels, videos, cuentas, ahora }: { reels: ReelTuyo[]; videos: VideoSuyo[]; cuentas: CuentaSuya[]; ahora: Date }) {
   const { t, idioma } = useIdioma();
   const [cuenta, setCuenta] = useState<string | null>(null);
-  const num = (n: number) => numero(n, idioma);
+  const num = (n: number) => conteoCompacto(n, idioma);
   const pct = (f: number) => porcentaje(f, idioma, 0);
   const conVideos = cuentas.filter((c) => videos.some((v) => v.cuenta_competencia_id === c.id && (v.vistas ?? 0) > 0));
   const tuyo = useMemo(() => ladoTuyo(reels, ahora), [reels, ahora]);

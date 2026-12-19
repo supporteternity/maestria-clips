@@ -317,6 +317,10 @@ background: radial-gradient(1100px 640px at 82% -10%, rgb(43 89 209 / .16), tran
 .v2-marco.vivo .v2-play { opacity: 0; }
 .v2-dur { font: 700 11px/1 ui-monospace, Menlo, monospace; padding: 4px 7px; border-radius: 7px; background: rgb(6 10 24 / .72); color: #fff; white-space: nowrap; }
 .chip.v2-osc, .dark .chip.v2-osc { background: rgb(6 10 24 / .72); color: #fff; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Nota 165: encima de la foto, fondo opaco y letra blanca (el «-suave» se perdía en fotos claras; igual en claro y oscuro). */
+.v2-sup .chip.gris, .dark .v2-sup .chip.gris { background: rgb(6 10 24 / .72); color: #fff; }
+.v2-sup .chip.ok, .dark .v2-sup .chip.ok { background: #0f7a3d; color: #fff; }
+.v2-sup .chip.morado, .dark .v2-sup .chip.morado { background: #6a3fc9; color: #fff; }
 .v2-pie { padding: 10px 11px 12px; display: flex; flex-direction: column; gap: 6px; }
 .v2-pie b { font-size: 13px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .v2-pie small { color: var(--texto-3); font-size: 11.5px; }

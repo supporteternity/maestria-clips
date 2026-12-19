@@ -534,6 +534,56 @@ def preparar_musica(ctx: motor.Contexto, spec: dict, proyecto: Path, duracion_s:
 EXT_LOGO = {".png", ".jpg", ".jpeg", ".webp"}
 
 
+CONFIANZA_CARA = 0.8
+
+
+def caja_de_caras(detecciones: list, ancho: int, alto: int) -> list[int] | None:
+    """Unión de la cara más grande de cada fotograma (x, y, w, h, confianza de FaceFinder) en píxeles; sin caras, None."""
+    # Con confianza < 0,8 YuNet también marca manos (prueba real 19-dic: 0,67, más grande que la cara).
+    seguras = [[f for f in caras if f[4] >= CONFIANZA_CARA] for caras in detecciones]
+    grandes = [max(caras, key=lambda f: f[2] * f[3]) for caras in seguras if caras]
+    if not grandes:
+        return None
+    return [round(min(f[0] for f in grandes) * ancho), round(min(f[1] for f in grandes) * alto),
+            round(max(f[0] + f[2] for f in grandes) * ancho), round(max((f[1] + f[3]) for f in grandes) * alto)]
+
+
+def cara_del_cierre(spec: dict, video: Path, fin: float) -> dict:
+    """Diseño 2026-12-19-cierre-sin-tapar-la-cara: dónde está la cara durante el cierre (3 fotogramas entre `cta.t` y `fin`,
+    reloj del original) en `cta.cara`, para que el kit no ponga encima el logo ni el texto. Sin detector, sin cara, con un
+    vídeo que no es 1080×1920 o si algo falla, el spec sale sin `cta.cara`."""
+    cta = spec.get("cta")
+    if not isinstance(cta, dict):
+        return spec
+    # La cara de un spec anterior (la app puede volver a mandarlo) no vale: se mide otra vez o no hay.
+    cta = {k: v for k, v in cta.items() if k != "cara"}
+    spec = {**spec, "cta": cta}
+    if not isinstance(cta.get("t"), (int, float)) or fin <= cta["t"]:
+        return spec
+    try:
+        import cv2  # noqa: PLC0415
+        from recortar.ejecutar import buscar_yunet  # noqa: PLC0415
+        from recortar.reencuadre import FaceFinder  # noqa: PLC0415
+
+        modelo = buscar_yunet()
+        if modelo is None:
+            return spec
+        detector, cap, detecciones = FaceFinder(modelo), cv2.VideoCapture(str(video)), []
+        try:
+            for k in (1, 2, 3):
+                cap.set(cv2.CAP_PROP_POS_MSEC, (cta["t"] + (fin - cta["t"]) * k / 4) * 1000)
+                ok, cuadro = cap.read()
+                if not ok or cuadro.shape[:2] != (1920, 1080):
+                    return spec
+                detecciones.append(detector.detect(cuadro))
+        finally:
+            cap.release()
+        caja = caja_de_caras(detecciones, 1080, 1920)
+    except Exception:  # noqa: BLE001 - sin cara el cierre va donde siempre
+        return spec
+    return {**spec, "cta": {**cta, "cara": caja}} if caja else spec
+
+
 def preparar_logo(ctx: motor.Contexto, spec: dict, proyecto: Path) -> dict:
     """Logo de la marca en el cierre (diseño 2026-12-14-logo-en-el-cierre). Con `entradas.logo` (la app lo lee de Mi marca
     al encolar), lo copia a assets/brand/logo.<ext> y pone `brand.logo`. Sin la entrada (o con otra extensión), quita
@@ -640,6 +690,7 @@ def trabajo(ctx: motor.Contexto) -> None:
         ctx.aviso(f"La voz dura {fin_voz:.1f} s: se ajustaron los tiempos de la receta del reel (x{factor:.2f}).")
     spec = preparar_musica(ctx, spec, proyecto, sum(b - a for a, b in tramos) / velocidad)
     spec = preparar_logo(ctx, spec, proyecto)
+    spec = cara_del_cierre(spec, video, fin_voz)
     (proyecto / "spec.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
     preparar_efectos(spec, proyecto)
     preparar_letras(spec, proyecto)

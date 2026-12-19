@@ -549,8 +549,17 @@ export function CabeceraVista({
 
 /** Lee ?pestana= aparte (pide Suspense) para que el marco y la pantalla no esperen por él. */
 function LectorPestana({ alLeer }: { alLeer: (p: string | null) => void }) {
-  const p = useSearchParams()?.get("pestana") ?? null;
-  useEffect(() => alLeer(p), [p, alLeer]);
+  const ruta = usePathname();
+  const busqueda = useSearchParams();
+  const p = busqueda?.get("pestana") ?? null;
+  const guion = busqueda?.has("guion") ?? false;
+  // Nota 165: un guion abierto (?guion=) o #guiones es la sección Guiones de /videos (el menú marca «Guiones»).
+  useEffect(() => {
+    const leer = () => alLeer(p ?? (guion || window.location.hash === "#guiones" ? "guiones" : null));
+    leer();
+    window.addEventListener("hashchange", leer);
+    return () => window.removeEventListener("hashchange", leer);
+  }, [ruta, p, guion, alLeer]);
   return null;
 }
 

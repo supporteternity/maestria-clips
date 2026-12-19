@@ -2,7 +2,7 @@
 import html, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from core import Ctx, W, H, scene_html, pop, shake, html_limitado, logo_cierre, luminancia
+from core import Ctx, W, H, scene_html, pop, shake, html_limitado, logo_cierre, luminancia, cara_en_pantalla, desplazar
 from layers import LAYERS, CARD_TYPES, cursor_path
 import bg as bgmod
 import estilo  # PARCHE Maestria Clips: vocabulario de réplica (2026-12-14)
@@ -233,21 +233,25 @@ def cta_scene(ctx, C):
     box, typ, dm = loc(C["box_at"]), loc(C["type_at"]), loc(C["dm_at"])
     E = estilo.leer(ctx.spec)
     titular = estilo.familia_titular(E)
-    if C.get("style") == "texto":  # PARCHE Maestria Clips: cierre en texto, con el aspecto del estilo copiado
-        body, js, css = estilo.cta_texto(E, ctx, C, box, typ, dm)
-        lb, lj, lc = logo_cierre(ctx, 540, box, titular)  # PARCHE Maestria Clips: logo y @usuario encima del texto
+    texto = C.get("style") == "texto"
+    # PARCHE Maestria Clips (19-dic): el bloque del cierre (logo + texto o caja) se mueve entero si tapa la cara.
+    cara = cara_en_pantalla(ctx.spec)
+    dy = desplazar((540, 972) if texto else (150, 520), cara) if cara else 0
+    if texto:  # PARCHE Maestria Clips: cierre en texto, con el aspecto del estilo copiado
+        body, js, css = estilo.cta_texto(E, ctx, C, box, typ, dm, top=700 + dy)
+        lb, lj, lc = logo_cierre(ctx, 540 + dy, box, titular)  # PARCHE Maestria Clips: logo y @usuario encima del texto
         body, js, css = body + lb, js + lj, css + lc
         ctx.sfx("cut", st)
         ctx.sfx("ding", st + typ)
         return st, ctx.DUR - st, scene_html(ctx, "cta", body, js, css)
     body = f"""
-    <div id="cta-box" style="position:absolute;left:90px;top:300px;width:900px;height:124px;background:#fff;border-radius:62px;
+    <div id="cta-box" style="position:absolute;left:90px;top:{300 + dy}px;width:900px;height:124px;background:#fff;border-radius:62px;
          box-shadow:0 18px 40px rgba(0,0,0,.28);display:flex;align-items:center;padding:0 36px;font-size:44px;font-weight:900;opacity:0">
       <span style="color:#6B6F76">{html.escape(str(C.get("label", "Comenta:")))}&nbsp;</span>
       <span id="cta-type" style="display:inline-block;white-space:nowrap;clip-path:inset(0 100% 0 0)"><span class="chip">{html.escape(str(C["keyword"]))}</span></span>
       <span style="margin-left:auto;color:{B};font-size:48px">➤</span>
     </div>
-    <div id="cta-dm" style="position:absolute;left:0;top:450px;width:{W}px;text-align:center;font-size:46px;font-weight:900;color:#fff;opacity:0">
+    <div id="cta-dm" style="position:absolute;left:0;top:{450 + dy}px;width:{W}px;text-align:center;font-size:46px;font-weight:900;color:#fff;opacity:0">
       <span id="dm-pill" data-layout-ignore>➤&nbsp; {html.escape(str(C.get("dm_text", "y te mando el link por DM")))}<i id="dm-shine"></i></span></div>
     <div id="cta-arrow" data-layout-ignore style="position:absolute;left:880px;top:1380px;width:120px;height:120px;opacity:0">
       <svg viewBox="0 0 100 100" width="120" height="120">
@@ -271,7 +275,7 @@ def cta_scene(ctx, C):
               background:linear-gradient(90deg, transparent, rgba(255,255,255,.75), transparent); }}"""
     if E["titular"]:  # PARCHE Maestria Clips (18-dic, K5): la letra de la marca (o la del estilo) en el cierre con caja
         css += f"\n  #cta-box, #cta-dm {{ font-family:{titular}; }}"
-    lb, lj, lc = logo_cierre(ctx, 150, box, titular)  # PARCHE Maestria Clips: logo y @usuario encima de la caja
+    lb, lj, lc = logo_cierre(ctx, 150 + dy, box, titular)  # PARCHE Maestria Clips: logo y @usuario encima de la caja
     body, js, css = body + lb, js + lj, css + lc
     ctx.sfx("cut", st)
     ctx.sfx("ding", st + typ)

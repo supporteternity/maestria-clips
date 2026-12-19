@@ -34,3 +34,22 @@ it("con duración enseña su caja; sin duración no hay caja", async () => {
   await pintar({ ...V, duracion_s: null });
   expect(caja.querySelector(".v2-dur")).toBeNull();
 });
+
+// A 375 px «258,3× su media · 12,4 M vistas» no cabe en un renglón: sin «·» (separa el hueco) y cada cifra entera.
+it("sin «·» que pueda quedar colgando: veces y vistas son dos piezas que saltan de renglón enteras", async () => {
+  await pintar(V);
+  const inf = caja.querySelector(".v2-inf")!;
+  expect(inf.textContent).not.toContain("·");
+  const [veces, vistas] = [...inf.children] as HTMLElement[];
+  expect(veces.textContent).toContain("×");
+  expect(vistas.textContent).toContain("vistas");
+  for (const s of [veces, vistas]) expect(s.className).toContain("whitespace-nowrap");
+});
+
+it("sin foto, el @usuario se recorta con «…» en vez de partirse a mitad de palabra", async () => {
+  await pintar({ ...V, usuario: "una_cuenta_con_nombre_larguisimo" });
+  const nombre = [...caja.querySelectorAll("span")].find((s) => s.textContent === "@una_cuenta_con_nombre_larguisimo")!;
+  expect(nombre.className).toContain("truncate");
+  expect(nombre.className).not.toContain("overflow-wrap:anywhere");
+  expect(nombre.getAttribute("title")).toBe("@una_cuenta_con_nombre_larguisimo");
+});
