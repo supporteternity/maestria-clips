@@ -349,9 +349,9 @@ describe("rutas: vista previa y 202 + cola", () => {
   it("vista previa: 3 + hasta 36, coste_max 39 y coste_estimado 3 la primera vez y 3 + X la siguiente", async () => {
     const v = await (await pedirPrevia()).json();
     expect(v).toMatchObject({ coste_creditos: 3, fotos_max: 36, coste_max: 39, coste_estimado: 3, paginas_max: 3, requiere_confirmacion_extra: false });
-    expect(v.que_pasara).toMatch(/3 \+ 36/);
+    expect(v.que_pasara).toMatch(/de 3 a 39 créditos/);
     expect(v.que_pasara).toMatch(/Lo normal: 3/);
-    expect(v.que_pasara_en).toMatch(/3 \+ 36/);
+    expect(v.que_pasara_en).toMatch(/3 to 39 credits/);
     // Simulación: la grabada trae 1 reel sin vídeo → 1 foto pagada.
     const r = await confirmar({ confirmar: true, token_confirmacion: v.token_confirmacion });
     expect(r.status).toBe(202);

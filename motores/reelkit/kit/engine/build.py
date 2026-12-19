@@ -477,6 +477,11 @@ def build(spec_path):
         en0 = [z for t, z in cuts if t <= 0]
         pres.append(f'tl.to("#pres-move",{tf_split(en0[-1]) if en0 else "{x:0.0,y:0.0,scale:1.0000"},duration:.4,'
                     f'ease:"power2.inOut"}},{t_loop:.3f});')
+        # PARCHE Maestria Clips (19-dic, bucle sin salto): el último fotograma lleva lo que hay en t=0: sin cierre ni
+        # subtítulo y, si hay gancho, con el gancho.
+        pres.append(f'tl.to("#cta",{{opacity:0,duration:.3}},{t_loop:.3f});tl.to("#captions",{{opacity:0,duration:.3}},{t_loop:.3f});')
+        if estilo.fin_del_gancho(E, words, t_cta) is not None:
+            pres.append(f'tl.to("#hook",{{opacity:1,y:0,filter:"none",duration:.3}},{t_loop:.3f});')
 
     paper = bgmod.paper_svg()
     arc_a, _ = bgmod.arc_svg("arc-a", 760, "R10")

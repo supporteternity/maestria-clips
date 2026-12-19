@@ -344,7 +344,8 @@ export async function pedirJsonAClaude(
     );
   }
   if (r.fallo || r.codigo !== 0) return invalida("Claude no pudo responder. Inténtalo otra vez.", `código ${r.codigo ?? r.fallo}: ${todo.slice(0, 300)}`);
-  return invalida("Claude no devolvió una respuesta que se pueda usar. Inténtalo otra vez.", `no es JSON: ${stdout.slice(0, 300)}`);
+  // Con el final y la longitud se distingue una respuesta cortada de una mal formada (T15).
+  return invalida("Claude no devolvió una respuesta que se pueda usar. Inténtalo otra vez.", `no es JSON (${stdout.length} caracteres): ${stdout.slice(0, 300)} … ${stdout.slice(-600)}`);
 }
 
 /** Para las rutas: error 502 con el mismo formato cuando el JSON llega pero no tiene la forma pedida. */

@@ -231,8 +231,10 @@ def borrar_restos(ctx: motor.Contexto) -> None:
 
 # --- modo fotogramas ------------------------------------------------------------------------------------------------
 
-# shortcut: lista a confirmar con las URL de la prueba real (T15); si un CDN nuevo aparece, se añade aquí.
-CDN_PERMITIDOS = ("cdninstagram.com", "fbcdn.net", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokv.com", "byteoversea.com")
+# Confirmada en la prueba real T15 (19-dic): desde Europa TikTok sirve desde tiktokcdn-eu.com y tiktokv.eu. Si aparece
+# un CDN nuevo, se añade aquí.
+CDN_PERMITIDOS = ("cdninstagram.com", "fbcdn.net", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "tiktokv.com",
+                  "tiktokv.eu", "byteoversea.com")
 TOPE_VIDEO = 3_000_001  # lo que pide el rango 0-3000000, aunque el servidor no le haga caso
 TOPE_IMAGEN = 5 * 1024 * 1024
 TIEMPO_S = 10

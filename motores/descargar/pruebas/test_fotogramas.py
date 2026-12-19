@@ -460,3 +460,18 @@ def test_connect_que_se_cuelga_usa_lo_que_queda_del_tope_total(tmp_path, monkeyp
     with pytest.raises(mod.DescargaRechazada):
         mod.bajar_seguro("https://a.cdninstagram.com/video.mp4", tmp_path / "x", mod.TOPE_VIDEO)
     assert time.monotonic() - inicio < 1.4
+
+
+# T15 (prueba real, 19-dic): desde Europa, TikTok sirve vídeos y portadas desde *.tiktokcdn-eu.com y *.tiktokv.eu.
+@pytest.mark.parametrize("url", [
+    "https://v16m.tiktokcdn-eu.com/a/video.mp4",
+    "https://p16-common-sign.tiktokcdn-eu.com/a/portada.jpeg",
+    "https://api16-normal-no1a.tiktokv.eu/aweme/v1/play/?video_id=1",
+])
+def test_acepta_los_cdn_reales_de_tiktok_en_europa(url):
+    mod.comprobar_url(url)
+
+
+def test_no_acepta_un_dominio_que_solo_se_parece_al_de_europa():
+    with pytest.raises(mod.DescargaRechazada):
+        mod.comprobar_url("https://v16m.mitiktokcdn-eu.com/video.mp4")

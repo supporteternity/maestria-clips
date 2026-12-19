@@ -126,11 +126,11 @@ export function quePasaraBusqueda(usuario: string, estimado: number = PAGINAS_PO
   return {
     que_pasara:
       `Se leerán hasta ${PAGINAS_POR_BUSQUEDA} páginas de vídeos de @${usuario} con ScrapeCreators y se marcarán los más virales. ` +
-      `Cada reel nuevo que no traiga su vídeo cuesta 1 crédito más para sacar la foto del gancho: hasta ${PAGINAS_POR_BUSQUEDA} + ${FOTOS_PAGO_MAX} créditos. ` +
+      `Cada reel nuevo que no traiga su vídeo cuesta 1 crédito más para sacar la foto del gancho: de ${PAGINAS_POR_BUSQUEDA} a ${PAGINAS_POR_BUSQUEDA + FOTOS_PAGO_MAX} créditos en total. ` +
       (primera ? `Lo normal: ${PAGINAS_POR_BUSQUEDA}.` : `La última vez fueron ${estimado}.`),
     que_pasara_en:
       `Up to ${PAGINAS_POR_BUSQUEDA} pages of videos from @${usuario} will be read with ScrapeCreators and the most viral ones will be marked. ` +
-      `Each new reel that comes without its video costs 1 more credit to get the hook frame: up to ${PAGINAS_POR_BUSQUEDA} + ${FOTOS_PAGO_MAX} credits. ` +
+      `Each new reel that comes without its video costs 1 more credit to get the hook frame: ${PAGINAS_POR_BUSQUEDA} to ${PAGINAS_POR_BUSQUEDA + FOTOS_PAGO_MAX} credits in total. ` +
       (primera ? `Usually: ${PAGINAS_POR_BUSQUEDA}.` : `Last time it was ${estimado}.`),
   };
 }

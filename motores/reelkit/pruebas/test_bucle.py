@@ -75,3 +75,30 @@ def test_con_loop_la_musica_acaba_en_el_fondo_y_corta_en_seco(tmp_path):
 def test_sin_loop_la_musica_baja_a_cero_como_antes(tmp_path):
     dur, pts = puntos_musica(tmp_path, {"loop": False})
     assert pts[-2:] == [{"t": round(dur - 1.2, 3), "v": MUSICA["bed"]}, {"t": round(dur, 3), "v": 0.0}]
+
+
+# ------------------------------------------------------------------ 19-dic: sin salto (diseño 2026-12-19-bucle-sin-salto)
+def fundidos(index, id_):
+    return re.findall(r'tl\.to\("#' + id_ + r'",\{opacity:([\d.]+)[^}]*\},([\d.]+)\);', index)
+
+
+GANCHO = {"hook": {"words": 4, "dur": 3.0, "style": "plain", "y": 310}}
+
+
+def test_al_final_se_van_el_cierre_y_los_subtitulos_y_vuelve_el_gancho(tmp_path):
+    index, _ = construir(tmp_path, GANCHO)
+    t = f"{duracion(index) - 0.4:.3f}"
+    assert ("0", t) in fundidos(index, "cta") and ("0", t) in fundidos(index, "captions")
+    assert ("1", t) in fundidos(index, "hook")
+
+
+def test_sin_gancho_no_toca_el_gancho(tmp_path):
+    index, _ = construir(tmp_path)
+    assert ("0", f"{duracion(index) - 0.4:.3f}") in fundidos(index, "cta")
+    assert '"#hook"' not in index
+
+
+def test_sin_loop_no_se_funde_nada(tmp_path):
+    index, _ = construir(tmp_path, {"loop": False, **GANCHO})
+    t = f"{duracion(index) - 0.4:.3f}"
+    assert all(x[1] != t for x in fundidos(index, "cta") + fundidos(index, "captions") + fundidos(index, "hook"))

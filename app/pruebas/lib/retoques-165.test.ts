@@ -29,3 +29,14 @@ describe("nota 165", () => {
     expect(enlaceActivo("/videos", null)).toBe("/videos");
   });
 });
+
+// T15: el «¿Qué hará?» del servidor decía «hasta 3 + 36 créditos» junto al nuevo «De 3 a 39 créditos» del diálogo.
+import { quePasaraBusqueda } from "@/lib/competencia";
+describe("coste de buscar en el «¿Qué hará?»", () => {
+  it("usa la misma forma que el diálogo: de 3 a 39 créditos", () => {
+    const q = quePasaraBusqueda("rival");
+    expect(q.que_pasara).toContain("de 3 a 39 créditos");
+    expect(q.que_pasara_en).toContain("3 to 39 credits");
+    expect(q.que_pasara).not.toContain("+");
+  });
+});
