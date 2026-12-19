@@ -189,10 +189,10 @@ def test_titulo_de_verdad_sin_red_sale_igual_que_con_red(tmp_path):
     assert pngs[0] == pngs[1]
 
 
-def test_titulo_de_verdad_sin_red_ni_cache_de_letras_usa_la_inter_que_trae_hyperframes(tmp_path):
+def test_titulo_de_verdad_sin_red_ni_cache_de_letras_usa_la_inter_del_repo(tmp_path):
     """Auditoría 15-dic (R3-07, `font-family:Inter`): en un Mac recién instalado no hay caché de letras
-    (~/.cache/hyperframes/fonts). Sin red ni caché, HyperFrames 0.10.10 usa la Inter que trae dentro (latín, 400/700/900)
-    y el PNG sale igual que con red y caché, también con acentos. HYPERFRAMES_FONT_CACHE_DIR apunta a una carpeta vacía."""
+    (~/.cache/hyperframes/fonts). Sin red ni caché, el título usa la Inter del repo (comun/letras, declarada con
+    @font-face; regla 2) y el PNG sale igual que con red y caché, también con acentos. HYPERFRAMES_FONT_CACHE_DIR apunta a una carpeta vacía."""
     hace_falta("ffmpeg", "ffprobe", "npx", "sandbox-exec")
     if not list((Path.home() / ".cache" / "hyperframes" / "chrome").glob("*/*")):
         pytest.skip("HyperFrames no tiene su Chromium en ~/.cache/hyperframes/chrome")

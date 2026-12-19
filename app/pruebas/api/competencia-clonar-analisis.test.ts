@@ -164,7 +164,7 @@ describe("analizarReel desde Competencia (video_competencia_id)", () => {
     const [v] = validaciones();
     expect(v.dominio).toEqual({ validar_estilo_id: estilo_id });
     expect(v.entradas.logo).toBe(path.join(datos, "marca/logo.limpio.png"));
-    expect(JSON.parse(fs.readFileSync(v.entradas.spec, "utf8")).brand).toEqual({ ...DE_LA_MARCA, font: "Poppins" });
+    expect(JSON.parse(fs.readFileSync(v.entradas.spec, "utf8")).brand).toEqual({ ...DE_LA_MARCA, font: "Poppins", estilo_accent: DEL_REEL.accent }); // aplicarBranding guarda el acento del estilo (§2 de 2026-12-18)
   });
 
   it("un clip cortado de un bruto propio vale como muestra", async () => {
@@ -207,6 +207,15 @@ describe("analizarReel desde Competencia (video_competencia_id)", () => {
     expect(trabajo.estado, JSON.stringify(trabajo.resultado)).toBe("hecho");
     expect(llamadas).toBe(2);
     expect(contadas("claude_competencia")).toBe(2);
+  });
+
+  it("B4: si Claude no tiene red la llamada no llegó al modelo y no cuenta", async () => {
+    fijarEjecutorIA(async (_p, args) =>
+      args.includes("--version") ? { codigo: 0, salida: "2.1.337" } : args[0] === "auth" ? { codigo: 0, salida: JSON.stringify({ loggedIn: true }) } : { codigo: 1, salida: "API Error: Connection error. getaddrinfo ENOTFOUND api.anthropic.com" },
+    );
+    const { trabajo } = await clonar(reelDeCompetencia("instagram", URL_IG), URL_IG);
+    expect(trabajo.estado).toBe("fallido");
+    expect(contadas("claude_competencia")).toBe(0);
   });
 
   it("si falla después del análisis, reel.mp4 y audio.wav se borran igual", async () => {

@@ -1,0 +1,171 @@
+{
+  "origen": "woff2 de fontsource (subset latin) que HyperFrames 0.10.10 lleva dentro (EMBEDDED_FONT_DATA); unicode-range = BUNDLED_SUBSET_UNICODE_RANGE de HyperFrames",
+  "falta": "latin-ext: no hay copia local del subset latin-ext de ninguna familia (la caché de HyperFrames solo guarda recortes por texto de Google Fonts); no se bajó nada de internet",
+  "subsets": {
+    "latin": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+  },
+  "familias": {
+    "Inter": {
+      "slug": "inter",
+      "pesos": [
+        400,
+        700,
+        900
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "Montserrat": {
+      "slug": "montserrat",
+      "pesos": [
+        400,
+        700,
+        900
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "Outfit": {
+      "slug": "outfit",
+      "pesos": [
+        400,
+        700,
+        900
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "Nunito": {
+      "slug": "nunito",
+      "pesos": [
+        400,
+        700,
+        900
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "Oswald": {
+      "slug": "oswald",
+      "pesos": [
+        400,
+        700
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "League Gothic": {
+      "slug": "league-gothic",
+      "pesos": [
+        400
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "Archivo Black": {
+      "slug": "archivo-black",
+      "pesos": [
+        400
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "Poppins": {
+      "slug": "poppins",
+      "pesos": [
+        400,
+        700,
+        900
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "Roboto": {
+      "slug": "roboto",
+      "pesos": [
+        400,
+        700,
+        900
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "Open Sans": {
+      "slug": "open-sans",
+      "pesos": [
+        400,
+        700
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "Lato": {
+      "slug": "lato",
+      "pesos": [
+        400,
+        700,
+        900
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "Playfair Display": {
+      "slug": "playfair-display",
+      "pesos": [
+        400,
+        700,
+        900
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    },
+    "EB Garamond": {
+      "slug": "eb-garamond",
+      "pesos": [
+        400,
+        700
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    }
+  },
+  "extras": {
+    "JetBrains Mono": {
+      "slug": "jetbrains-mono",
+      "pesos": [
+        400,
+        700
+      ],
+      "subsets": [
+        "latin"
+      ],
+      "licencia": "OFL-1.1"
+    }
+  }
+}

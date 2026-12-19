@@ -21,7 +21,7 @@ import { leerSecreto, simulando } from "./conexiones";
 import { conIntegracion } from "./integraciones";
 import { mesDe } from "./competencia";
 import { nuevoId } from "./ulid";
-import { contarLlamada } from "./ganchos-aprenden";
+import { contarLlamada, descontarSiNoLlego } from "./ganchos-aprenden";
 import { CARPETA_POR_DEFECTO, normalizarCarpeta } from "./estilos-carpetas";
 import { crearClienteScrapeCreators } from "@/integraciones/scrapecreators/cliente";
 
@@ -409,10 +409,16 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     // 5. Claude mira los fotogramas (Read solo en referencia/) y devuelve spec + análisis. 6. Un reintento si no vale.
     ctx.avisar(0.6, "analizando con Claude");
     const prompt = promptEnlace({ url: e.url, duracion, cambios, silencios: huecos, golpes, palabras, fotogramas, carpetaFotogramas });
-    const pedir = (p: string) => {
-      // Diseño §7.4: el clon de Competencia cuenta en el tope diario de Claude; «Estilo desde un enlace» sigue como hoy.
-      if (competencia) contarLlamada(db, ids, `estilo_enlace ${e.estilo_id}`, "claude_competencia");
-      return pedirJsonAClaude(db, ids, "estilos.enlace", p, { herramientas: ["Read"], carpetas: [referencia], timeoutMs: TIEMPO_CLAUDE_MS });
+    const pedir = async (p: string) => {
+      // Diseño §7.4: el clon de Competencia cuenta en el tope diario de Claude (salvo si no llegó al modelo, B4);
+      // «Estilo desde un enlace» sigue como hoy.
+      const gasto = competencia ? contarLlamada(db, ids, `estilo_enlace ${e.estilo_id}`, "claude_competencia") : null;
+      try {
+        return await pedirJsonAClaude(db, ids, "estilos.enlace", p, { herramientas: ["Read"], carpetas: [referencia], timeoutMs: TIEMPO_CLAUDE_MS });
+      } catch (err) {
+        if (gasto) descontarSiNoLlego(db, gasto, err);
+        throw err;
+      }
     };
     const comprobar = (j: Record<string, unknown>) => {
       const s = validarSpecCopiado(j.spec);

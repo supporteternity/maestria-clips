@@ -225,6 +225,11 @@ describe('Contrato CLI ↔ app: filas nuevas de la noche 11→12 dic (simulado)'
     async () => {
       sembrarTranscrito();
       const porCli = cliJson(['versiones', A7.clip, '--titulo', "Cómo vender más: L'idea"]);
+      // D3-5: una tanda por clip (409 versiones_en_curso); se da por acabada la de la CLI para que la ruta pueda encolar.
+      const db = new DatabaseSync(path.join(app.datos, 'maestria.db'));
+      db.exec('PRAGMA busy_timeout = 5000');
+      db.prepare("UPDATE trabajo SET estado = 'fallido' WHERE id = ?").run(porCli.trabajo_id);
+      db.close();
       const porRuta = await directo('POST', `/api/clips/${A7.clip}/versiones`, { titulo: 'Cómo vender más: otra' });
       expect(porRuta.status).toBe(202);
       const [eCli, eRuta] = [entradaDe(porCli.trabajo_id), entradaDe(porRuta.datos.trabajo_id)];

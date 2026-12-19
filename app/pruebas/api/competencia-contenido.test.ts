@@ -202,6 +202,18 @@ describe("accion: gancho", () => {
     expect(gastos("claude_competencia")).toBe(1);
   });
 
+  it("B4: Claude sin sesión o sin red no llegó al modelo y la llamada no cuenta", async () => {
+    const sinSesion: Ejecutor = async (_p, args) => (args.includes("--version") ? { codigo: 0, salida: "2.1.337" } : { codigo: 0, salida: JSON.stringify({ loggedIn: false }) });
+    const sinRed: Ejecutor = async (_p, args) =>
+      args.includes("--version") ? { codigo: 0, salida: "2.1.337" } : args[0] === "auth" ? { codigo: 0, salida: JSON.stringify({ loggedIn: true }) } : { codigo: 1, salida: "API Error: Connection error. getaddrinfo ENOTFOUND api.anthropic.com" };
+    for (const [ejecutor, codigo] of [[sinSesion, "claude_no_conectado"], [sinRed, "sin_conexion"]] as const) {
+      fijarEjecutorIA(ejecutor);
+      const r = await pedir(reel({ transcripcion: TRANSCRIPCION }), { accion: "gancho" });
+      expect(r.cuerpo.error.codigo).toBe(codigo);
+      expect(gastos("claude_competencia")).toBe(0);
+    }
+  });
+
   it("tope diario de Claude → 429 tope_claude en la vista previa y al pedirlo", async () => {
     const id = reel({ transcripcion: TRANSCRIPCION });
     topeClaude(0);

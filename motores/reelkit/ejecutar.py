@@ -37,9 +37,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from comun import motor  # noqa: E402
+from comun import letras, motor  # noqa: E402
 from reelkit import calidad  # noqa: E402
 from reelkit import sfx  # noqa: E402
+from reelkit.kit.engine import estilo  # noqa: E402
 
 VELOCIDAD = 1.08
 VELOCIDAD_MIN, VELOCIDAD_MAX = 0.5, 100.0  # lo que acepta el filtro atempo de ffmpeg
@@ -555,6 +556,24 @@ def preparar_logo(ctx: motor.Contexto, spec: dict, proyecto: Path) -> dict:
     return s
 
 
+def preparar_letras(spec: dict, proyecto: Path) -> None:
+    """Regla 2 (18-dic, «copia las letras al repo»): HyperFrames no pide a Google Fonts una familia con @font-face en la
+    página. Copia de comun/letras los woff2 de cada familia que usa el reel (Inter, JetBrains Mono y la letra de la marca o del estilo) y
+    deja su @font-face en assets/fonts/letras.css, que el kit mete en la página. Los pesos son los que hay en el repo
+    (peso_cercano); sin negrita sintética, el 900 de la página sale en el peso real (Oswald 700, League Gothic 400)."""
+    usos = {"Inter": {400, 700, 900}, "JetBrains Mono": {400, 700}}  # la mono: escenas signup y terminal (y el fondo)
+    if letra := estilo.leer(spec)["font"]:
+        usos.setdefault(letra, set()).update({700, 900})  # 900 de serie, 700 si look.caption.weight lo pide
+    usos = {f: {letras.peso_cercano(f, p) for p in pesos} for f, pesos in usos.items()}
+    fuentes = proyecto / "assets" / "fonts"
+    for archivo in letras.archivos(usos):
+        destino = fuentes / archivo.relative_to(letras.CARPETA)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(archivo, destino)
+    css = letras.font_face_css(usos, lambda a: "assets/fonts/" + a.relative_to(letras.CARPETA).as_posix())
+    (fuentes / "letras.css").write_text(css + "\n      * { font-synthesis-weight:none; }", encoding="utf-8")
+
+
 def trabajo(ctx: motor.Contexto) -> None:
     video = ctx.ruta_entrada("video")
     ruta_tr = ctx.ruta_entrada("transcripcion")
@@ -623,6 +642,7 @@ def trabajo(ctx: motor.Contexto) -> None:
     spec = preparar_logo(ctx, spec, proyecto)
     (proyecto / "spec.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
     preparar_efectos(spec, proyecto)
+    preparar_letras(spec, proyecto)
     ctx.medir("preparar", inicio)
 
     inicio = time.monotonic()

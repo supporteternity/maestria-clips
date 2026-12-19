@@ -13,7 +13,7 @@ import { leerMarca } from "./marca";
 import { pedirJsonAClaude, respuestaInvalida } from "./ia";
 import { DESCRIPCION_TIPO, TOPE_TEXTO_GANCHO } from "./ganchos";
 import { TIPOS_GANCHO, esTipoGancho, type TipoGancho } from "./ganchos-calculos";
-import { ajustesGanchos, contarLlamada, llamadasClaudeHoy } from "./ganchos-aprenden";
+import { ajustesGanchos, contarLlamada, descontarSiNoLlego, llamadasClaudeHoy } from "./ganchos-aprenden";
 import { GANCHO_PALABRAS, IDIOMA_EN_PROMPT, avisoIdioma, crearEstructura, crearGuion, marcaEnPrompt, normalizarAI } from "./guiones";
 import { crearClienteScrapeCreators, MAX_SEGUNDOS_TRANSCRIPCION } from "@/integraciones/scrapecreators/cliente";
 
@@ -115,16 +115,14 @@ export function exigirSinGuion(db: Database.Database, marca_id: string, video_id
   if (f) throw new ErrorApiLocal("guion_en_curso", "Ya se está escribiendo un guion de este vídeo. Espera a que termine.", 409, { mensaje_en: "A script for this video is already being written. Wait for it to finish." });
 }
 
-/** Una llamada a Claude contada como claude_competencia (salvo si Claude no estaba conectado: no llegó a llamarse). */
+/** Una llamada a Claude contada como claude_competencia, anotada antes del await (J1) y quitada si no llegó al modelo (B4). */
 async function contando<T>(db: Database.Database, ids: Ids, referencia: string, llamada: () => Promise<T>): Promise<T> {
-  let contar = true;
+  const gasto = contarLlamada(db, ids, referencia, SERVICIO_COMPETENCIA);
   try {
     return await llamada();
   } catch (e) {
-    contar = !(e instanceof ErrorApiLocal && e.codigo === "claude_no_conectado");
+    descontarSiNoLlego(db, gasto, e);
     throw e;
-  } finally {
-    if (contar) contarLlamada(db, ids, referencia, SERVICIO_COMPETENCIA);
   }
 }
 

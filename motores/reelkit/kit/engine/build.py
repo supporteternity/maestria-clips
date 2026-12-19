@@ -488,6 +488,12 @@ def build(spec_path):
     split = full0 if ctx.solo else f"inset({BT}px 110px 0px 110px round 0px)"
     split0 = full0 if ctx.solo else f"inset({BT}px 960px {1920 - BT - 10}px 110px round 0px)"
     marco = 0 if ctx.solo else 1
+    # PARCHE Maestria Clips (18-dic, regla 2): HyperFrames 0.10.10 (injectDeterministicFontFaces) no pide a Google Fonts una
+    # familia que ya tenga un @font-face en la página compuesta (extractExistingFontFaces) o en una hoja local enlazada
+    # con su archivo dentro del proyecto (projectFontFamilies); si no, completa los pesos con fonts.googleapis.com.
+    # El motor deja en assets/fonts/letras.css el @font-face local de cada familia que usa el reel; va en la página.
+    letras = ctx.path("assets/fonts/letras.css")
+    letras = "\n      " + open(letras, encoding="utf-8").read() if os.path.exists(letras) else ""
     teaser_html, teaser_js = "", ""
     if teaser:
         tt = ctx.m(teaser["from"])
@@ -522,7 +528,7 @@ def build(spec_path):
       #prog-fill {{ width:100%; height:100%; background:{B}; border-radius:5px; transform-origin:0 50%; }}
       #teaser {{ position:absolute; left:132px; top:{BT + 22}px; z-index:30; }}
       #teaser span {{ display:inline-block; background:{B}; color:{ctx.ON}; font-size:32px; font-weight:900; padding:8px 22px; border-radius:24px; box-shadow:0 6px 18px {ctx.rgba(".45")}; border:3px solid #fff; }}
-      #teaser b {{ color:{ctx.ON}; text-decoration:underline; }}{fx_css}
+      #teaser b {{ color:{ctx.ON}; text-decoration:underline; }}{fx_css}{letras}
     </style>
   </head>
   <body>

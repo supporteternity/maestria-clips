@@ -46,6 +46,16 @@ function corto(ws: string[], max: number): string {
   return mayuscula(s);
 }
 
+/** Palabras que no pueden cerrar un lado del versus («el riesgo de mi» → «el riesgo»). */
+const COLGADAS = new Set(["de", "del", "al", "a", "en", "con", "por", "para", "sin", "el", "la", "los", "las", "lo", "un", "una", "mi", "tu", "su", "mis", "tus", "sus", "y", "e", "o", "u", "ni", "que"]);
+
+/** Un lado del versus: `corto` sin palabras colgadas al final. */
+function lado(ws: string[], max: number): string {
+  const s = corto(ws, max).split(" ");
+  while (s.length && COLGADAS.has(clave(s[s.length - 1]))) s.pop();
+  return mayuscula(s.join(" "));
+}
+
 /** Número dicho con su unidad: «35%», «3 mil euros», «$50», «4.500», «2 millones». Los años sueltos no cuentan. */
 function leerNumero(ws: string[], i: number): { valor: number; sufijo?: string; usadas: number } | null {
   const m = /^(\$)?(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)(%|€|\$)?$/.exec(limpia(ws[i]));
@@ -116,14 +126,19 @@ export function graficosPorReglas(palabras: Palabra[], tipos: readonly string[],
     const k = ks[i];
     // versus: «no … sino …», «antes … ahora …», «X vs Y», «X o Y».
     if (k === "sino") {
-      const no = ks.slice(Math.max(0, i - 8), i).lastIndexOf("no");
-      const a = no < 0 ? -1 : Math.max(0, i - 8) + no;
-      if (a >= 0 && frase[a] === frase[i]) {
+      // El «no» que abre cláusula (inicio de oración o tras coma) y, si no hay, el último.
+      const nos: number[] = [];
+      for (let j = Math.max(0, i - 8); j < i; j++) if (ks[j] === "no" && frase[j] === frase[i]) nos.push(j);
+      const abre = nos.filter((j) => j === 0 || frase[j - 1] !== frase[j] || /[,;:]$/.test(ws[j - 1]));
+      const a = abre.length ? abre[abre.length - 1] : nos.length ? nos[nos.length - 1] : -1;
+      if (a >= 0) {
         const entre = ws.slice(a + 1, i);
         while (entre.length && COPULAS.has(clave(entre[0]))) entre.shift();
-        const despues = hasta(i + 1, 5);
+        const despues = hasta(i + 1, 8);
         while (despues.length && COPULAS.has(clave(despues[0]))) despues.shift();
-        const malo = corto(entre, CAMPOS.versus.malo), bueno = corto(despues, CAMPOS.versus.bueno);
+        // «no porque … sino porque …»: la palabra común del principio no aporta.
+        while (entre.length > 1 && despues.length > 1 && clave(entre[0]) === clave(despues[0])) entre.shift(), despues.shift();
+        const malo = lado(entre, CAMPOS.versus.malo), bueno = lado(despues.slice(0, 5), CAMPOS.versus.bueno);
         if (malo && bueno) poner(a, { tipo: "versus", malo, bueno });
       }
     }
@@ -131,8 +146,8 @@ export function graficosPorReglas(palabras: Palabra[], tipos: readonly string[],
       const j = ks.slice(i + 1, i + 16).indexOf("ahora");
       if (j >= 0) {
         const ahora = i + 1 + j;
-        const malo = corto(hasta(i + 1, 4).filter((_, d) => i + 1 + d < ahora), CAMPOS.versus.malo);
-        const bueno = corto(hasta(ahora + 1, 4), CAMPOS.versus.bueno);
+        const malo = lado(hasta(i + 1, 4).filter((_, d) => i + 1 + d < ahora), CAMPOS.versus.malo);
+        const bueno = lado(hasta(ahora + 1, 4), CAMPOS.versus.bueno);
         if (malo && bueno) poner(i, { tipo: "versus", malo, bueno });
       }
     }

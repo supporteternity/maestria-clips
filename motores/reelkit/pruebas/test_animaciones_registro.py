@@ -126,6 +126,14 @@ def test_el_gancho_con_desenfoque_sale_hacia_arriba_y_borroso(tmp_path):
     assert re.search(r'tl\.to\("#hook",\{opacity:0,y:-40,filter:"blur\(10px\)"', index)
 
 
+def test_el_desenfoque_no_quita_el_gancho_opaco_desde_el_fotograma_0(tmp_path):
+    """Lo de main (retención, 18-dic) manda al entrar: golpe de escala en t=0 y sin fundido; el desenfoque solo al salir."""
+    index, _ = construir(tmp_path, {"hook": {"words": 3, "anim": "desenfoque"}})
+    assert 'tl.fromTo("#hook",{scale:1.12},{scale:1,duration:.25,ease:"power3.out"},0.000);' in index
+    assert not re.search(r'#hook",\{[^}]*opacity:0[^}]*\},\{', index)  # ningún fromTo que lo haga aparecer
+    assert not re.search(r'tl\.set\("#hook",\{[^}]*opacity:0', index)
+
+
 def test_cada_transicion_de_pieza_tiene_su_movimiento(tmp_path):
     """Que el comentario de la pieza no baste: cada transición deja su gesto propio en la línea de tiempo."""
     gestos = {"wipe": r'tl\.to\("#fx-wipe",\{clipPath:"inset\(0% 0% 0% 0%\)"',

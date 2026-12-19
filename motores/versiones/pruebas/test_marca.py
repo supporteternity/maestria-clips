@@ -1,9 +1,9 @@
 """Diseño 2026-12-18 §3.1 «Títulos de las versiones»: opciones.marca = {accent, letra?}.
 
 El subrayado de «titulo_subrayado» y el resaltado del título (comun/titulo.py) usan el acento de la marca. La letra de la
-marca entra si HyperFrames la trae por nombre (las 13 de la app) o si está en el repo (Instrument Sans); si no, la de hoy.
-Sin red, HyperFrames usa los pesos que trae empaquetados; con red, completa los que faltan desde Google Fonts. Sin marca,
-como hoy.
+marca entra si es una de las 13 de la app o Instrument Sans; si no, la de hoy. Todas van en el repo (comun/letras y
+comun/fuentes) y la página las declara con @font-face, así que HyperFrames no pide nada a Google Fonts (regla 2). Sin
+marca, como hoy.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def test_sin_marca_el_html_del_titulo_es_el_de_hoy():
 def test_el_resaltado_del_titulo_maestria_usa_el_acento():
     html = titulo.html_titulo("Tres claves", 864, "maestria", {"accent": "#FFD400"})
     assert "#FFD400" in html
-    assert "font-family:Inter" in html  # sin letra, la de hoy
+    assert 'font-family:"Inter"' in html  # sin letra, la de hoy
 
 
 def test_con_classic_la_caja_es_del_acento_y_el_texto_se_lee_encima():
@@ -50,16 +50,17 @@ def test_texto_sobre_el_acento_segun_su_luminancia():
 
 
 def test_la_letra_de_la_marca_por_nombre_si_hyperframes_la_trae_o_del_repo():
-    """D6: las letras que admite la app (replica.FUENTES) las trae HyperFrames por nombre, sin archivo (sin red, con sus pesos empaquetados); Instrument
-    Sans va en el repo. Cualquier otra cae a la de serie (Inter con «maestria», Instrument Sans con Classic)."""
+    """D6: las letras que admite la app (replica.FUENTES) van en el repo (comun/letras) y la página las declara con
+    @font-face; Instrument Sans, en comun/fuentes. Cualquier otra cae a la de serie (Inter con «maestria», Instrument Sans
+    con Classic)."""
     dentro = titulo.html_titulo("Tres claves", 864, "maestria", {"accent": "#1F7AF5", "letra": "Instrument Sans"})
     assert 'font-family:"InstrumentSans"' in dentro and "assets/fonts/InstrumentSans.ttf" in dentro
     oswald = titulo.html_titulo("Tres claves", 864, "maestria", {"accent": "#1F7AF5", "letra": "Oswald"})
-    assert 'font-family:"Oswald",Inter,sans-serif' in oswald and "@font-face" not in oswald
+    assert 'font-family:"Oswald",sans-serif' in oswald and "assets/fonts/oswald/" in oswald
     classic = titulo.html_titulo("Tres claves", 864, "classic", {"accent": "#1F7AF5", "letra": "League Gothic"})
-    assert 'font-family:"League Gothic",sans-serif' in classic and "@font-face" not in classic
+    assert 'font-family:"League Gothic",sans-serif' in classic and "assets/fonts/league-gothic/" in classic
     otra = titulo.html_titulo("Tres claves", 864, "maestria", {"accent": "#1F7AF5", "letra": "Comic Sans"})
-    assert "Comic Sans" not in otra and "font-family:Inter" in otra
+    assert "Comic Sans" not in otra and 'font-family:"Inter"' in otra
     assert titulo.fuente_de({"letra": "Instrument Sans"}, "maestria") == titulo.FUENTE_CLASSIC
     assert titulo.fuente_de({"letra": "Oswald"}, "maestria") is None
     assert titulo.fuente_de({"letra": "Oswald"}, "classic") is None

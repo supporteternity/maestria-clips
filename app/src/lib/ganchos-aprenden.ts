@@ -279,6 +279,14 @@ export function contarLlamada(db: Database.Database, ids: { marca_id: string; pe
   return id;
 }
 
+/** B4: sin sesión o sin red no se llegó al modelo, así que la llamada anotada se quita. Cuota o respuesta rota sí cuentan. Devuelve si la quitó. */
+export function descontarSiNoLlego(db: Database.Database, gasto: string, e: unknown): boolean {
+  const codigo = e instanceof ErrorApiLocal ? e.codigo : "";
+  if (codigo !== "claude_no_conectado" && codigo !== "sin_conexion") return false;
+  db.prepare("DELETE FROM credito_gasto WHERE id = ?").run(gasto);
+  return true;
+}
+
 export interface ResultadoGanchos {
   /** Los 5 ganchos de Claude; null = el motor usa sus plantillas (o la primera frase). */
   ganchos: string[] | null;
@@ -316,11 +324,7 @@ export async function pedirGanchos(
       respuesta = await pedirJsonAClaude(db, ids, SITIO_GANCHOS_IA, prompt);
     } catch (e) {
       const codigo = e instanceof ErrorApiLocal ? e.codigo : "error";
-      // Sin sesión o sin red no se llegó al modelo: no cuenta (la misma regla que el jugo). Cuota o respuesta rota sí.
-      if (codigo === "claude_no_conectado" || codigo === "sin_conexion") {
-        db.prepare("DELETE FROM credito_gasto WHERE id = ?").run(gasto);
-        llamadas--;
-      }
+      if (descontarSiNoLlego(db, gasto, e)) llamadas--; // la misma regla que el jugo
       return { ganchos: null, aviso: `Claude no pudo escribir los ganchos (${codigo}): salen de las plantillas.`, llamadas };
     }
     const v = validarGanchos(respuesta, ajustes.gancho_aspecto);

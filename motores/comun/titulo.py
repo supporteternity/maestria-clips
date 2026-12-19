@@ -16,7 +16,7 @@ import subprocess
 import textwrap
 from pathlib import Path
 
-from comun import motor
+from comun import letras, motor
 
 HYPERFRAMES = ["npx", "--yes", "hyperframes@0.10.10"]  # la versión que fija el kit de reelkit
 MAX_CARACTERES = 120
@@ -37,10 +37,12 @@ ALTO_LINEA, MARGEN_CAJA, RADIO_CAJA = 1.45, 0.42, 0.32  # en veces el tamaño de
 # Diseño 2026-12-18 §3.1: marca = {accent: "#rrggbb", letra?}. La letra entra si está aquí, en el repo, o (D6) si es una de
 # las que HyperFrames trae dentro y resuelve por nombre, sin archivo (references/format.md «Fonts»): las mismas que admite la
 # app (replica.ts FUENTES) y el reelkit (estilo.FUENTES); test_marca comprueba que no se separan. Cualquier otra cae a la de
-# serie (Inter con «maestria», Instrument Sans con Classic). Ojo, regla 2: con red, HyperFrames completa los pesos y
-# letras que no trae pidiéndolos a Google Fonts (también con Inter, desde antes); sin red no falla y usa los pesos que
-# trae empaquetados (p. ej. Oswald 400/700: el 900 sale en 700). Copiar las letras al repo lo decide el dueño.
+# serie (Inter con «maestria», Instrument Sans con Classic). Regla 2 (el dueño, 2026-12-18: «copia las letras al repo»):
+# cada familia que nombra la página va declarada con @font-face desde comun/letras, copiada al proyecto; HyperFrames solo
+# completa desde Google Fonts las familias que la página nombra sin declararlas (injectDeterministicFontFaces), así que no
+# pide nada. El peso es el que hay en el repo (letras.peso_cercano: League Gothic 900 → 400), sin negrita sintética.
 LETRAS_EN_EL_REPO = {"Instrument Sans": FUENTE_CLASSIC, "InstrumentSans": FUENTE_CLASSIC}
+PESO_TITULO = {"maestria": 900, "classic": 700}  # el que se pide; sale el más cercano que haya en el repo
 LETRAS_DE_HYPERFRAMES = ("Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins",
                          "Roboto", "Open Sans", "Lato", "Playfair Display", "EB Garamond")
 
@@ -72,6 +74,29 @@ def fuente_de(marca: dict | None, aspecto: str) -> Path | None:
 def _cara(fuente: Path) -> str:
     return (f'@font-face{{font-family:"{fuente.stem}";src:url("assets/fonts/{fuente.name}") format("truetype");'
             f"font-weight:400 900}}")
+
+
+def _url_letra(ruta: Path) -> str:
+    return "assets/fonts/" + ruta.relative_to(letras.CARPETA).as_posix()
+
+
+def _usos(marca: dict | None, aspecto: str) -> dict[str, set[int]]:
+    """La familia y el peso que el título toma de comun/letras; vacío si va con el archivo de fuente_de."""
+    if fuente_de(marca, aspecto):
+        return {}
+    familia = letra_por_nombre(marca) or "Inter"
+    return {familia: {letras.peso_cercano(familia, PESO_TITULO[aspecto])}}
+
+
+def _letra(marca: dict | None, aspecto: str) -> tuple[str, str, int]:
+    """(font-family, @font-face locales, peso real) del título: el archivo de fuente_de o, si no, la letra de la marca
+    (o Inter) desde comun/letras con el peso más cercano que haya."""
+    usos = _usos(marca, aspecto)
+    if not usos:
+        fuente = fuente_de(marca, aspecto)
+        return f'"{fuente.stem}"', _cara(fuente), PESO_TITULO[aspecto]
+    (familia, (peso,)), = usos.items()
+    return f'"{familia}"', letras.font_face_css(usos, _url_letra), peso
 
 
 def gsap_en_linea() -> str:
@@ -107,19 +132,20 @@ def _html_classic(lineas: list[str], ancho: int, marca: dict | None = None) -> s
     letra baja al cargar (síncrono, antes de crear la línea de tiempo) hasta que la línea más larga cabe en la página; los
     radios de cada esquina se ponen igual que MaesTrials: en la junta, recta hasta el ancho de la caja más estrecha."""
     tam = round(ancho / ANCHO_DEL_DIBUJO * TAM_LETRA_CLASSIC)
-    fuente = fuente_de(marca, "classic")
-    nombre = letra_por_nombre(marca)
+    familia, cara, peso = _letra(marca, "classic")
+    if not marca:  # el de siempre (Instrument Sans sin marca)
+        cara = '@font-face{font-family:"InstrumentSans";src:url("assets/fonts/InstrumentSans.ttf") format("truetype");font-weight:400 700}'
     caja, letra = (marca["accent"], texto_sobre(marca["accent"])) if marca else ("#000", "#fff")
     filas = "".join(f'<div class="l">{html.escape(l.upper())}</div>' for l in lineas)
     return f"""<!doctype html>
 <html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width={ancho}, height={ancho}"/>
 <script>{gsap_en_linea()}</script>
-<style>{"" if nombre else _cara(fuente) if marca else '@font-face{font-family:"InstrumentSans";src:url("assets/fonts/InstrumentSans.ttf") format("truetype");font-weight:400 700}'}
+<style>{cara}
 *{{margin:0;padding:0;box-sizing:border-box}}
 html,body{{width:{ancho}px;height:{ancho}px;overflow:hidden;background:transparent}}
 #root{{position:relative;width:{ancho}px;height:{ancho}px;display:flex;align-items:center;justify-content:flex-start}}
-#t{{display:flex;flex-direction:column;align-items:flex-start;text-align:left;font-family:"{nombre or fuente.stem}",sans-serif;
-font-weight:700;font-size:{tam}px;color:{letra}}}
+#t{{display:flex;flex-direction:column;align-items:flex-start;text-align:left;font-family:{familia},sans-serif;
+font-weight:{peso};font-size:{tam}px;color:{letra}}}
 .l{{background:{caja};white-space:nowrap;height:{ALTO_LINEA}em;line-height:{ALTO_LINEA}em;padding:0 {MARGEN_CAJA}em;
 border-radius:{RADIO_CAJA}em}}</style></head>
 <body><div id="root" data-composition-id="main" data-start="0" data-duration="0.5" data-width="{ancho}" data-height="{ancho}">
@@ -151,15 +177,16 @@ def html_titulo(texto: str, ancho: int, aspecto: str = "maestria", marca: dict |
     tam = round(ancho * 0.085)
     if marca:
         return _html_maestria_marca(limpio, ancho, tam, marca)
+    familia, cara, peso = _letra(None, "maestria")
     # Contorno oscuro por detrás de la letra (paint-order): sin él, el blanco se perdía sobre un cielo claro
     # (menor de la auditoría 43 §6); la sombra suave sola se queda en gris claro sobre blanco.
     return f"""<!doctype html>
 <html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width={ancho}, height={ancho}"/>
 <script>{gsap_en_linea()}</script>
-<style>*{{margin:0;padding:0;box-sizing:border-box}}
+<style>{cara}*{{margin:0;padding:0;box-sizing:border-box}}
 html,body{{width:{ancho}px;height:{ancho}px;overflow:hidden;background:transparent}}
 #root{{position:relative;width:{ancho}px;height:{ancho}px;display:flex;align-items:center;justify-content:center;
-text-align:center;font-family:Inter,sans-serif;font-weight:900;font-size:{tam}px;line-height:1.08;color:#fff;
+text-align:center;font-family:{familia},sans-serif;font-weight:{peso};font-size:{tam}px;line-height:1.08;color:#fff;
 -webkit-text-stroke:{round(tam * 0.12)}px rgba(0,0,0,.88);paint-order:stroke fill;
 text-shadow:0 4px 0 rgba(0,0,0,.6),0 0 24px rgba(0,0,0,.5)}}</style></head>
 <body><div id="root" data-composition-id="main" data-start="0" data-duration="0.5" data-width="{ancho}" data-height="{ancho}">
@@ -171,9 +198,7 @@ text-shadow:0 4px 0 rgba(0,0,0,.6),0 0 24px rgba(0,0,0,.5)}}</style></head>
 def _html_maestria_marca(limpio: str, ancho: int, tam: int, marca: dict) -> str:
     """El título de siempre (blanco, contorno oscuro) con el resaltado del acento de la marca: un subrayado grueso bajo
     el texto. Con letra de la marca en el repo o de HyperFrames, esa letra."""
-    fuente, nombre = fuente_de(marca, "maestria"), letra_por_nombre(marca)
-    familia = f'"{fuente.stem}",sans-serif' if fuente else f'"{nombre}",Inter,sans-serif' if nombre else "Inter,sans-serif"
-    cara = _cara(fuente) if fuente else ""
+    familia, cara, peso = _letra(marca, "maestria")
     acento = marca["accent"]
     return f"""<!doctype html>
 <html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width={ancho}, height={ancho}"/>
@@ -181,7 +206,7 @@ def _html_maestria_marca(limpio: str, ancho: int, tam: int, marca: dict) -> str:
 <style>{cara}*{{margin:0;padding:0;box-sizing:border-box}}
 html,body{{width:{ancho}px;height:{ancho}px;overflow:hidden;background:transparent}}
 #root{{position:relative;width:{ancho}px;height:{ancho}px;display:flex;align-items:center;justify-content:center;
-text-align:center;font-family:{familia};font-weight:900;font-size:{tam}px;line-height:1.08;color:#fff;
+text-align:center;font-family:{familia},sans-serif;font-weight:{peso};font-size:{tam}px;line-height:1.08;color:#fff;
 -webkit-text-stroke:{round(tam * 0.12)}px rgba(0,0,0,.88);paint-order:stroke fill;
 text-shadow:0 4px 0 rgba(0,0,0,.6),0 0 24px rgba(0,0,0,.5)}}
 #t span{{box-decoration-break:clone;-webkit-box-decoration-break:clone;
@@ -212,10 +237,15 @@ def dibujar(texto: str, ancho: int, carpeta: Path, destino: Path, aspecto: str =
         shutil.rmtree(proyecto)
     proyecto.mkdir(parents=True)
     (proyecto / "index.html").write_text(html_titulo(texto, ancho, aspecto, marca), encoding="utf-8")
+    fuentes = proyecto / "assets" / "fonts"  # las letras que declara la página, copiadas dentro del proyecto: sin red
+    fuentes.mkdir(parents=True)
     fuente = fuente_de(marca, aspecto)
-    if fuente:  # la fuente, copiada dentro del proyecto (assets/fonts): sin red
-        (proyecto / "assets" / "fonts").mkdir(parents=True)
-        shutil.copyfile(fuente, proyecto / "assets" / "fonts" / fuente.name)
+    if fuente:
+        shutil.copyfile(fuente, fuentes / fuente.name)
+    for ruta in letras.archivos(_usos(marca, aspecto)):
+        copia = fuentes / ruta.relative_to(letras.CARPETA)
+        copia.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ruta, copia)
     entorno = motor.entorno_hyperframes()
     try:
         proc = subprocess.run([*comando(), "render", ".", "--format", "png-sequence", "-o", "fotogramas", "--fps", "30",

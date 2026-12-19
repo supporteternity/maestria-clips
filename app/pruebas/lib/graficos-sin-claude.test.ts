@@ -59,6 +59,15 @@ describe("graficosPorReglas: cada regla", () => {
     expect(solo("versus", "Haz dos o tres vídeos.")).toEqual([]);
   });
 
+  // Diseño 2026-12-19 versus-por-reglas: el «no» que abre cláusula, sin palabra común al empezar ni colgada al final.
+  it("versus «no … sino …» con la transcripción real y lados sin palabras colgadas", () => {
+    expect(solo("versus", "No haría dropshipping o e-commerce, no porque eso no funcione, sino porque el riesgo de mi dinero metido ahí es demasiado alto.")).toEqual([
+      expect.objectContaining({ malo: "Eso no funcione", bueno: "El riesgo de mi dinero" }),
+    ]);
+    expect(solo("versus", "No es por el dinero sino por la libertad de hacer lo que quiero.")).toEqual([expect.objectContaining({ malo: "El dinero", bueno: "La libertad de hacer" })]);
+    expect(solo("versus", "Eso no es talento sino práctica.")).toEqual([expect.objectContaining({ malo: "Talento", bueno: "Práctica" })]);
+  });
+
   it("lista: «primero, segundo…», «uno, dos, tres» y «1., 2., 3.»", () => {
     expect(solo("lista", "Tres pasos: primero grabas, segundo editas, tercero publicas.")).toEqual([
       { tipo: "lista", t: 5.8, dur: 4.1, titulo: "Tres pasos", items: ["Grabas", "Editas", "Publicas"] },
