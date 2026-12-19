@@ -505,6 +505,40 @@ describe("revisión de los arreglos de la tanda 3 (J1, J2, JD9, J4)", () => {
     expect(llamadasClaudeHoy(db, ids.marca_id)).toBe(llamadas.length);
   });
 
+  it("anotado 1: a medianoche, las llamadas de ayer de un paquete en marcha no se restan de lo que aparta hoy", async () => {
+    db.prepare("UPDATE marca SET claude_tope_dia = 3").run();
+    // Un paquete en marcha desde ayer (sin trabajo: no se sanea) con su parte pendiente y 1 llamada apuntada ayer.
+    const j = nuevoId(), b = bruto();
+    const ayer = new Date(Date.now() - 30 * 3600e3).toISOString(), ayerLlamada = new Date(Date.now() - 29 * 3600e3).toISOString();
+    const partes = { textos: { estado: "pendiente", motivo: null }, guiones: { estado: "no_pedida", motivo: null }, carrusel: { estado: "no_pedida", motivo: null } };
+    db.prepare("INSERT INTO jugo (id, marca_id, persona_id, bruto_id, partes_json, estado, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 'en_curso', ?, ?)").run(j, ids.marca_id, ids.persona_id, b, JSON.stringify(partes), ayer, ayer);
+    db.prepare("INSERT INTO credito_gasto (id, marca_id, persona_id, servicio, creditos, mes, referencia, creado_en, actualizado_en) VALUES (?, ?, ?, 'claude_jugo', 1, '2026-12', ?, ?, ?)").run(nuevoId(), ids.marca_id, ids.persona_id, `jugo ${j} textos`, ayerLlamada, ayerLlamada);
+    // Hoy: 0 gastadas + 2 apartadas por ese paquete (su parte aún puede llamar 2 veces hoy) + 2 del nuevo = 4 > 3.
+    expect((await confirmar(bruto(), ["textos"])).status).toBe(429);
+  });
+
+  it("anotado 2: «Ganchos que aprenden» no gasta lo que tiene apartado un paquete en marcha", async () => {
+    claudeLento(60);
+    db.prepare("UPDATE marca SET claude_tope_dia = 2, ganchos_ia = 1").run();
+    expect((await confirmar(bruto(), ["textos"])).status).toBe(202);
+    await new Promise((r) => setTimeout(r, 10)); // el paquete ya apuntó su 1.ª llamada y tiene apartada la 2.ª (el reintento)
+    const g = await pedirGanchos(db, ids, { clip_id: "C", transcripcion: "Hola", medidos: { medidos: 0, mejores: [], peores: [] } });
+    expect(g.llamadas).toBe(0);
+    expect(g.aviso).toMatch(/Tope de Claude/);
+    await colaDeLaApp(db).esperarVacia();
+  });
+
+  it("anotado 3: el motivo de una parte fallida se guarda con un tope de largo (el detalle entero va al registro de errores)", async () => {
+    fijarEjecutorIA(async (_p, args) => {
+      if (args.includes("--version")) return { codigo: 0, salida: "2.1.337 (Claude Code)" };
+      if (args[0] === "auth") return { codigo: 0, salida: JSON.stringify({ loggedIn: true }) };
+      throw new Error("x".repeat(5000));
+    });
+    const j = await sacar({ bruto_id: bruto(), partes: ["textos"] });
+    expect(j.partes.textos.estado).toBe("fallida");
+    expect(j.partes.textos.motivo.length).toBeLessThanOrEqual(300);
+  });
+
   it("J1: sin red, la fila apuntada antes de la llamada se borra (no cuenta en el tope)", async () => {
     claudeFalso({ textos: [{ __res: { codigo: 1, salida: "API Error: Connection error." } }] });
     await sacar({ bruto_id: bruto(), partes: ["textos"] });

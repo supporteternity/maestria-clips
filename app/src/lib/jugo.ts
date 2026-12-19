@@ -12,7 +12,7 @@ import { LIMITES_RED, motivoDescripcionRed, palabraDelCierre, type RedSocial } f
 import { crearDesdeGuion, GUION_MAXIMO } from "./carruseles";
 import { leerBruto, leerClip, rutaEnDatos } from "./brutos";
 import { leerMarca } from "./marca";
-import { ajustesGanchos, llamadasClaudeHoy } from "./ganchos-aprenden";
+import { ajustesGanchos, diaLocal, llamadasClaudeHoy } from "./ganchos-aprenden";
 import { mesLocal, ahoraIso } from "./fechas";
 import { nuevoId } from "./ulid";
 import { registrarError } from "./registro";
@@ -217,14 +217,18 @@ function exigirTopeJugo(db: Database.Database, marca_id: string, llamadas: numbe
 
 /** Lo que tienen apartado los paquetes en marcha de la marca: por cada parte pendiente, 2 menos las llamadas que ya apuntó
  *  en esta ejecución (las de después del último guardado del paquete), que ya cuentan en lo gastado hoy (revisión: J1). */
-function llamadasApartadas(db: Database.Database, marca_id: string): number {
+export function llamadasApartadas(db: Database.Database, marca_id: string): number {
   sanearEnMarcha(db, marca_id);
   const filas = db.prepare("SELECT id, partes_json, actualizado_en FROM jugo WHERE marca_id = ? AND eliminado_en IS NULL AND estado IN ('pendiente','en_curso')").all(marca_id) as { id: string; partes_json: string; actualizado_en: string }[];
-  const apuntadas = db.prepare("SELECT COUNT(*) n FROM credito_gasto WHERE marca_id = ? AND referencia = ? AND creado_en >= ? AND eliminado_en IS NULL");
+  const apuntadas = db.prepare("SELECT creado_en FROM credito_gasto WHERE marca_id = ? AND referencia = ? AND creado_en >= ? AND eliminado_en IS NULL");
+  const hoy = diaLocal(new Date());
+  // Solo las apuntadas hoy: las de ayer ya no cuentan en lo gastado hoy, así que tampoco se restan de lo apartado (medianoche).
+  const deHoy = (id: string, x: Parte, desde: string) =>
+    (apuntadas.all(marca_id, `jugo ${id} ${x}`, desde) as { creado_en: string }[]).filter((r) => diaLocal(new Date(r.creado_en)) === hoy).length;
   let n = 0;
   for (const f of filas) {
     const p = partesDe(f.partes_json);
-    for (const x of PARTES) if (p[x]?.estado === "pendiente") n += Math.max(0, INTENTOS - (apuntadas.get(marca_id, `jugo ${f.id} ${x}`, f.actualizado_en) as { n: number }).n);
+    for (const x of PARTES) if (p[x]?.estado === "pendiente") n += Math.max(0, INTENTOS - deHoy(f.id, x, f.actualizado_en));
   }
   return n;
 }
@@ -409,6 +413,8 @@ async function hacerParte(db: Database.Database, j: FilaJugo, parte: Parte, ids:
   return { codigo: "respuesta_invalida_2", motivo: `la respuesta de Claude no valía dos veces (${motivo})` };
 }
 
+const MAX_MOTIVO = 300;
+
 /** Trabajo «jugo» (cola, no pesado): hace las partes pendientes en orden y guarda cada una al llegar. Nunca lanza por una parte. */
 export async function ejecutarJugo(db: Database.Database, ctx: ContextoTrabajo, entrada: { jugo_id: string }): Promise<{ jugo_id: string; estado: string }> {
   const j = db.prepare("SELECT id, marca_id, persona_id, clip_id, bruto_id, partes_json FROM jugo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(entrada.jugo_id, ctx.marca_id) as FilaJugo | undefined;
@@ -422,11 +428,13 @@ export async function ejecutarJugo(db: Database.Database, ctx: ContextoTrabajo, 
     ctx.avisar(i / pendientes.length, parte);
     // Un fallo fuera de la llamada (contenido borrado, sin transcripción…) deja la parte fallida, no el paquete colgado.
     const fallo = await hacerParte(db, j, parte, ids).catch((e: unknown): Fallo => ({ codigo: "error", motivo: `${e instanceof ErrorApiLocal ? e.codigo : "error"}: ${(e as Error).message}` }));
-    partes[parte] = fallo ? { estado: "fallida", ...fallo } : { estado: "hecha", motivo: null, codigo: null };
+    // El motivo guardado (pantalla, CLI) va acotado; el detalle entero queda en el registro de errores.
+    const corto = fallo && { ...fallo, motivo: fallo.motivo.length > MAX_MOTIVO ? `${fallo.motivo.slice(0, MAX_MOTIVO - 1)}…` : fallo.motivo };
+    partes[parte] = corto ? { estado: "fallida", ...corto } : { estado: "hecha", motivo: null, codigo: null };
     if (fallo) registrarError(db, { ...ids, sitio: SITIO_JUGO[parte], texto: `jugo ${j.id}: ${fallo.motivo}`.slice(0, 2000) });
     // Sin Claude, sin red o sin cuota: las demás partes fallarían igual (y gastarían tope); quedan fallidas con el mismo código.
     if (fallo && PARAN.includes(fallo.codigo)) {
-      for (const p of pendientes) if (partes[p].estado === "pendiente") partes[p] = { estado: "fallida", ...fallo };
+      for (const p of pendientes) if (partes[p].estado === "pendiente") partes[p] = { estado: "fallida", ...corto! };
       guardar("en_curso");
       break;
     }

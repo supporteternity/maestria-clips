@@ -11,6 +11,7 @@ import { pedirJsonAClaude } from "./ia";
 import { IDIOMA_EN_PROMPT, avisoIdioma } from "./guiones";
 import { mesLocal, ZONA_APP } from "./fechas";
 import { nuevoId } from "./ulid";
+import { llamadasApartadas } from "./jugo";
 
 export type OrigenGancho = "plantilla" | "primera_frase" | "ia" | "manual";
 export type AspectoGancho = "maestria" | "classic";
@@ -242,7 +243,7 @@ export function promptGanchos(p: {
 }
 
 /** Día (AAAA-MM-DD) en la hora de la app (Mazatlán), como el mes de créditos. */
-function diaLocal(fecha: Date): string {
+export function diaLocal(fecha: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA_APP, year: "numeric", month: "2-digit", day: "2-digit" }).format(fecha);
 }
 
@@ -313,7 +314,8 @@ export async function pedirGanchos(
   let llamadas = 0;
   let motivo = "";
   for (let intento = 0; intento < INTENTOS; intento++) {
-    if (llamadasClaudeHoy(db, ids.marca_id) >= ajustes.claude_tope_dia) {
+    // Lo apartado por los paquetes del jugo en marcha tampoco se gasta aquí: si no, una parte suya fallaría con tope_claude.
+    if (llamadasClaudeHoy(db, ids.marca_id) + llamadasApartadas(db, ids.marca_id) >= ajustes.claude_tope_dia) {
       return { ganchos: null, aviso: `Tope de Claude de hoy alcanzado (${ajustes.claude_tope_dia} llamadas): los ganchos salen de las plantillas.`, llamadas };
     }
     // Se apunta en el mismo tramo síncrono que la comprobación, antes del await: con el jugo a la vez no se pasa del tope (J1).

@@ -68,7 +68,7 @@ const GRUPOS: Record<Grupo, ClaveTexto> = {
 const MENU: Record<Rol, (Pantalla | Grupo)[]> = {
   superadmin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "formacion", "logs", "errores", "claves", "ajustes"],
   admin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "formacion", "logs", "errores", "ajustes"],
-  director: ["inicio", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "ajustes"],
+  director: ["inicio", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "ajustes"],
   admin_clippers: ["inicio", "equipo", "clippers", "cuentas", "|Gestión", "pagos", "formacion", "ajustes"],
   clipper: ["inicio", "|Crear", "editar", "carruseles", "jugo", "fijados", "|Lo mío", "cuentas", "pagos", "formacion", "ajustes"],
   usuario: ["inicio", "publicado", "brutos", "cuentas", "ajustes"],

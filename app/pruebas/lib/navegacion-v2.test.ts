@@ -15,7 +15,8 @@ describe("menuDe(rol): el MENU de la maqueta v2", () => {
   const esperado: Record<Rol, string[]> = {
     superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes"],
     admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes"],
-    director: ["/", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/ajustes"],
+    // 19-dic (decisión del dueño): el director tiene Equipo, para fijar la meta diaria de los clippers.
+    director: ["/", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/ajustes"],
     admin_clippers: ["/", "/equipo", "/clippers", "/cuentas", "|Gestión", "/pagos", "/formacion", "/ajustes"],
     clipper: ["/", "|Crear", "/versiones", "/carruseles", "/jugo", "/fijados", "|Lo mío", "/cuentas", "/pagos", "/formacion", "/ajustes"],
     // Auditoría 18-dic: el usuario comparte su bruto en «Mis brutos» (/brutos).
