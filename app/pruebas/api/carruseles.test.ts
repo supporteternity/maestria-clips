@@ -68,7 +68,7 @@ let gastadas: number;
 /** Si se pone, el doble espera a esta promesa antes de terminar `generar` (para ver el 409). */
 let frenoGenerar: Promise<void> | null;
 /** Error que dará la siguiente orden con ese nombre. */
-let fallos: Record<string, { codigo: string; mensaje: string }>;
+let fallos: Record<string, { codigo: string; mensaje: string; detalle?: string }>;
 let elegirTrasGenerar: boolean;
 
 const perfil = () => path.join(datos, "carruseles", "perfiles", `m_${marca_id.toLowerCase()}`);
@@ -112,7 +112,7 @@ async function doble(p: PedidoMotor): Promise<ResultadoMotor> {
   const falla = fallos[orden];
   if (falla) {
     delete fallos[orden];
-    const e = new ErrorMotorApp(falla.codigo, falla.mensaje);
+    const e = new ErrorMotorApp(falla.codigo, falla.mensaje, falla.detalle);
     e.datos = datosDe();
     throw e;
   }
@@ -404,6 +404,25 @@ describe("crear, ver y borrar", () => {
       expect(c.fase).toBe("fallido");
       expect(c.trabajo).toMatchObject({ estado: "fallido", error: { codigo: "no_es_carrusel" } });
       expect(pedidos).toHaveLength(1);
+    } finally {
+      delete process.env.MCLIPS_SIMULAR;
+    }
+  });
+
+  it("desde Instagram: si ScrapeCreators falla y dice que cobró 0, no queda el crédito apuntado; si no lo dice, sí", async () => {
+    process.env.MCLIPS_SIMULAR = "1";
+    try {
+      const crear = async () => {
+        const j = await (await previaCrear.POST(pedir("POST", "/api/carruseles/vista-previa", { modo: "instagram", enlace: "https://instagram.com/p/XYZ/" }))).json();
+        await carruseles.POST(pedir("POST", "/api/carruseles", { modo: "instagram", confirmar: true, token_confirmacion: j.token_confirmacion }));
+        await esperarCola();
+      };
+      fallos.bajar = { codigo: "fallo_carrusel", mensaje: "El motor de carruseles falló.", detalle: "carrusel.sh bajar salió con 1: FALLO_SCRAPECREATORS: restricción de edad. SIN_COBRO_SCRAPECREATORS" };
+      await crear();
+      expect(db.prepare("SELECT COUNT(*) n FROM credito_gasto").get()).toEqual({ n: 0 });
+      fallos.bajar = { codigo: "fallo_carrusel", mensaje: "El motor de carruseles falló.", detalle: "carrusel.sh bajar salió con 1: FALLO_SCRAPECREATORS: ScrapeCreators respondió 500" };
+      await crear();
+      expect(db.prepare("SELECT COUNT(*) n FROM credito_gasto").get()).toEqual({ n: 1 });
     } finally {
       delete process.env.MCLIPS_SIMULAR;
     }

@@ -443,3 +443,27 @@ def test_codex_sin_generador_de_imagenes_es_codex_sin_imagenes_y_va_sin_conector
     # Los conectores de la cuenta (Canva…) no entran: piden aprobación y Codex se rinde con ellos.
     lista = args.read_text(encoding="utf-8").splitlines()
     assert "--disable" in lista and lista[lista.index("--disable") + 1] == "apps"
+
+
+@pytest.mark.parametrize("cobro, marcado", [(0, True), (1, False), (None, False)])
+def test_bajar_marca_el_error_de_scrapecreators_que_no_cobro(monkeypatch, cobro, marcado):
+    """Con credits_charged: 0 en el cuerpo del error, la salida lleva SIN_COBRO_SCRAPECREATORS (la app deshace el gasto)."""
+    import importlib.util
+    import io
+    import urllib.error
+    spec = importlib.util.spec_from_file_location("bajar_kit", MOTORES / "carrusel" / "kit" / "motor" / "bajar.py")
+    bajar = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bajar)
+    cuerpo = {"success": False, "message": "This post is age restricted"}
+    if cobro is not None:
+        cuerpo["credits_charged"] = cobro
+
+    def falla(*_a, **_k):
+        raise urllib.error.HTTPError("https://api", 403, "Forbidden", {}, io.BytesIO(json.dumps(cuerpo).encode()))
+    monkeypatch.delenv("SC_RESPUESTA", raising=False)
+    monkeypatch.setenv("SC_KEY", "x")
+    monkeypatch.setattr(bajar.urllib.request, "urlopen", falla)
+    with pytest.raises(SystemExit) as e:
+        bajar.respuesta("https://www.instagram.com/p/X/")
+    assert str(e.value).startswith("FALLO_SCRAPECREATORS:")
+    assert ("SIN_COBRO_SCRAPECREATORS" in str(e.value)) is marcado

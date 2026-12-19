@@ -16,6 +16,7 @@ import { mesDe } from "./competencia";
 import { formatoLogo } from "./marca";
 import { nuevoId } from "./ulid";
 import { ahoraIso } from "./fechas";
+import { apuntarGastoScrapeCreators } from "./integraciones";
 
 type Ids = { marca_id: string; persona_id: string };
 
@@ -534,6 +535,7 @@ export async function ejecutarTrabajoCarrusel(db: Database.Database, ctx: Contex
   let ultimo: ResultadoMotor | null = null;
   for (const [i, paso] of entrada.pasos.entries()) {
     const entorno: Record<string, string> = {};
+    let deshacerGasto: (() => void) | null = null;
     if (paso.orden === "bajar") {
       const clave = leerSecreto(db, ctx.marca_id, "scrapecreators");
       if (!simulando() && !clave) {
@@ -542,10 +544,7 @@ export async function ejecutarTrabajoCarrusel(db: Database.Database, ctx: Contex
       }
       if (clave) entorno.SCRAPECREATORS_API_KEY = clave;
       // Se apunta ANTES de pedir, como competencia y estilo desde un enlace: si falla a medias, el gasto queda anotado.
-      const t = ahoraIso();
-      db.prepare("INSERT INTO credito_gasto (id, marca_id, persona_id, servicio, creditos, mes, referencia, creado_en, actualizado_en) VALUES (?, ?, ?, 'scrapecreators', ?, ?, ?, ?, ?)").run(
-        nuevoId(), ctx.marca_id, persona.persona_id, CREDITOS_BAJAR, mesDe(new Date()), `carrusel bajar ${String(paso.enlace ?? "")}`, t, t,
-      );
+      deshacerGasto = apuntarGastoScrapeCreators(db, { marca_id: ctx.marca_id, persona_id: persona.persona_id }, CREDITOS_BAJAR, `carrusel bajar ${String(paso.enlace ?? "")}`, mesDe(new Date()));
     }
     const parte = 1 / entrada.pasos.length;
     try {
@@ -562,6 +561,8 @@ export async function ejecutarTrabajoCarrusel(db: Database.Database, ctx: Contex
     } catch (e) {
       const codigo = e instanceof ErrorMotorApp || e instanceof ErrorApiLocal ? e.codigo : "fallo_carrusel";
       const datos = e instanceof ErrorMotorApp ? e.datos : undefined;
+      // bajar.py marca así el error cuando ScrapeCreators responde credits_charged: 0
+      if (deshacerGasto && e instanceof ErrorMotorApp && e.detalle.includes("SIN_COBRO_SCRAPECREATORS")) deshacerGasto();
       aplicarEstado(db, id, paso.orden, datos?.estado_carrusel, { codigo });
       throw e;
     }

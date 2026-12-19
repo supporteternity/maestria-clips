@@ -32,15 +32,19 @@ def respuesta(url):
     except urllib.error.HTTPError as e:
         detalle = e.read(2000).decode("utf-8", "replace").strip().replace("\n", " ")
         try:
-            mensaje = str(json.loads(detalle).get("message") or "")
+            cuerpo = json.loads(detalle)
         except ValueError:
-            mensaje = ""
+            cuerpo = {}
+        cuerpo = cuerpo if isinstance(cuerpo, dict) else {}
+        mensaje = str(cuerpo.get("message") or "")
+        # la app busca esta marca para no contar el crédito que ScrapeCreators no cobró
+        sin_cobro = " SIN_COBRO_SCRAPECREATORS" if cuerpo.get("credits_charged") == 0 else ""
         if "age restricted" in mensaje.lower():
-            raise SystemExit("FALLO_SCRAPECREATORS: Ese post tiene restricción de edad en Instagram y ScrapeCreators solo baja posts públicos. Prueba con otro carrusel (no se gastó ningún crédito).")
+            raise SystemExit("FALLO_SCRAPECREATORS: Ese post tiene restricción de edad en Instagram y ScrapeCreators solo baja posts públicos. Prueba con otro carrusel (no se gastó ningún crédito)." + sin_cobro)
         if "private" in mensaje.lower():
-            raise SystemExit("FALLO_SCRAPECREATORS: Ese post es de una cuenta privada y ScrapeCreators solo baja posts públicos. Prueba con otro carrusel.")
+            raise SystemExit("FALLO_SCRAPECREATORS: Ese post es de una cuenta privada y ScrapeCreators solo baja posts públicos. Prueba con otro carrusel." + sin_cobro)
         motivo = {401: "la clave no es válida", 403: "la clave no tiene permiso o la petición fue bloqueada", 402: "no quedan créditos", 429: "demasiadas peticiones seguidas: espera un minuto"}.get(e.code, "error del servicio")
-        raise SystemExit(f"FALLO_SCRAPECREATORS: ScrapeCreators respondió {e.code} ({motivo}). {detalle[:200]}")
+        raise SystemExit(f"FALLO_SCRAPECREATORS: ScrapeCreators respondió {e.code} ({motivo}). {detalle[:200]}{sin_cobro}")
     except urllib.error.URLError as e:
         raise SystemExit(f"FALLO_SCRAPECREATORS: no se pudo conectar con ScrapeCreators ({e.reason}). Revisa tu conexión a internet.")
 

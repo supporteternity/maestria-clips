@@ -22,7 +22,7 @@ const haceDias = (d: number) => new Date(Date.now() - d * 86_400_000).toISOStrin
 beforeAll(async () => {
   const sb = clienteServicio();
   // La misma cuenta de Instagram, dada de alta también en el cliente de Fernando (otro equipo).
-  const c = await sb.from('cuenta_social').insert({ id: CUENTA_CRIS, cliente_id: CRIS, red: 'instagram', usuario: 'HugoDigitalGuidance', clipper_id: ID.ana });
+  const c = await sb.from('cuenta_social').insert({ id: CUENTA_CRIS, cliente_id: CRIS, red: 'instagram', usuario: 'HugoEstudioOficial', clipper_id: ID.ana });
   if (c.error) throw new Error(c.error.message);
   const p = await sb.from('publicacion').insert([
     { id: PUB_LUCIA, cliente_id: HUGO, cuenta_social_id: OFICIAL, persona_id: ID.lucia, version_id: 'v-lucia', huella_dhash: HUELLA, tipo: 'trial', estado: 'publicada', publicada_en: haceDias(2) },
