@@ -10,7 +10,7 @@ import jsonschema
 import pytest
 
 from comun import huella
-from conftest import ejecutar_motor, esquema, hace_falta
+from conftest import ejecutar_motor, esquema, hace_falta, preparar_trabajo
 
 
 @pytest.fixture(scope="module")
@@ -33,10 +33,11 @@ def titulo_png(tmp_path_factory):
     return ruta
 
 
-@pytest.fixture()
-def resultado(crear_trabajo, clip_vertical, titulo_png):
+@pytest.fixture(scope="module")
+def resultado(tmp_path_factory, clip_vertical, titulo_png):
+    """Una sola ejecución del motor (5 renders) para todas las pruebas que solo leen su salida."""
     hace_falta("ffmpeg", "ffprobe")
-    entrada = crear_trabajo("versiones", {"video": clip_vertical, "titulo": titulo_png}, {})
+    entrada = preparar_trabajo(tmp_path_factory.mktemp("resultado"), "versiones", {"video": clip_vertical, "titulo": titulo_png}, {})
     proc, res = ejecutar_motor("versiones", entrada)
     return entrada.parent, proc, res
 

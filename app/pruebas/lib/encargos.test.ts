@@ -255,6 +255,8 @@ describe("atenderEncargos · publicar una versión de otro equipo por Drive (3.2
     expect(fs.existsSync(path.join(datos, String(v.ruta)))).toBe(true);
     const pub = db.prepare("SELECT version_id, persona_id, tipo FROM publicacion WHERE id = ?").get(r.publicacion_id);
     expect(pub).toEqual({ version_id: VERSION, persona_id: MATEO.id, tipo: "normal" });
+    // El dueño (19-dic): un vídeo ya aprobado que llega del central solo se publica; no se transcribe (ocupa el Mac en balde).
+    expect(db.prepare("SELECT COUNT(*) AS n FROM trabajo WHERE tipo = 'transcribir'").get()).toEqual({ n: 0 });
   }, 60_000);
 
   it("con el enlace de una carpeta de Drive falla con drive_carpeta (no sabe qué archivo es) sin descargar", async () => {

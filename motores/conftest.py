@@ -62,6 +62,32 @@ def clip_distinto(tmp_path_factory) -> Path:
     return ruta
 
 
+def preparar_trabajo(base: Path, motor: str, archivos: dict[str, Path], opciones: dict | None = None) -> Path:
+    """Crea base/trabajo con entrada.json y copia los archivos de entrada; devuelve la ruta de entrada.json.
+
+    Para fixtures de módulo que ejecutan un motor caro una sola vez (con tmp_path_factory); en una prueba, crear_trabajo.
+    """
+    carpeta = base / "trabajo"
+    (carpeta / "entrada").mkdir(parents=True, exist_ok=True)
+    entradas = {}
+    for clave, origen in archivos.items():
+        destino = carpeta / "entrada" / Path(origen).name
+        shutil.copyfile(origen, destino)
+        entradas[clave] = f"entrada/{Path(origen).name}"
+    entrada = {
+        "version_contrato": 1,
+        "trabajo_id": ID_TRABAJO,
+        "motor": motor,
+        "marca_id": ID_MARCA,
+        "entradas": entradas,
+        "opciones": opciones or {},
+        "carpeta_salida": "salida/",
+    }
+    ruta = carpeta / "entrada.json"
+    ruta.write_text(json.dumps(entrada, ensure_ascii=False), encoding="utf-8")
+    return ruta
+
+
 @pytest.fixture()
 def crear_trabajo(tmp_path):
     """Crea una carpeta de trabajo con entrada.json y copia los archivos de entrada.
@@ -69,25 +95,7 @@ def crear_trabajo(tmp_path):
     Uso: crear_trabajo("huella", {"video": origen}, opciones={}) -> ruta de entrada.json
     """
     def _crear(motor: str, archivos: dict[str, Path], opciones: dict | None = None) -> Path:
-        carpeta = tmp_path / "trabajo"
-        (carpeta / "entrada").mkdir(parents=True, exist_ok=True)
-        entradas = {}
-        for clave, origen in archivos.items():
-            destino = carpeta / "entrada" / Path(origen).name
-            shutil.copyfile(origen, destino)
-            entradas[clave] = f"entrada/{Path(origen).name}"
-        entrada = {
-            "version_contrato": 1,
-            "trabajo_id": ID_TRABAJO,
-            "motor": motor,
-            "marca_id": ID_MARCA,
-            "entradas": entradas,
-            "opciones": opciones or {},
-            "carpeta_salida": "salida/",
-        }
-        ruta = carpeta / "entrada.json"
-        ruta.write_text(json.dumps(entrada, ensure_ascii=False), encoding="utf-8")
-        return ruta
+        return preparar_trabajo(tmp_path, motor, archivos, opciones)
     return _crear
 
 

@@ -1,0 +1,6 @@
+# Solo para correr las pruebas de los motores (no va a los Mac de los clientes: eso es requirements.txt).
+#   python3 -m pip install -r motores/requirements-dev.txt
+# Probadas en el Mac de desarrollo con Python 3.14: pytest 9.2.0 y pytest-xdist 3.9.0.
+-r requirements.txt
+pytest~=9.2
+pytest-xdist~=3.9               # en paralelo: python3 -m pytest -q -n 6 motores (5 min frente a 16 en serie; con -n auto, 7)

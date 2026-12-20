@@ -15,7 +15,8 @@
 ## Forma de trabajar
 - Actúa como programador senior. Diseño en `docs/superpowers/specs/`, TDD, commits pequeños en `main`, en español.
 - Suites: en `app/` `npx vitest run`, `npx tsc --noEmit`, `npx eslint .`; en `cli/` `npm test`; motores con
-  `python3 -m pytest -q motores/…`. Nunca vitest en la raíz.
+  `python3 -m pytest -q -n 6 motores` (en paralelo con pytest-xdist, `motores/requirements-dev.txt`: ~5 min; un archivo
+  suelto, `python3 -m pytest -q motores/…`). Nunca vitest en la raíz.
 - Archivos por nombre al hacer commit (nunca `git add -A`); nunca push, rebase, reset --hard ni stash.
 - Nada que gaste créditos (ScrapeCreators, Higgsfield, HeyGen…) ni que publique sin el sí del dueño.
 - B-roll: solo material con derechos: brutos y vídeos publicados de la propia persona, stock con licencia libre y

@@ -160,7 +160,7 @@ async function traerVersionDeDrive(db: Database.Database, e: EncargoCentral, ver
     return fallido(`Ese enlace de Drive ya trajo otra versión (${otra.id}): cada versión necesita el enlace de su propio archivo.`, "drive_mismo_enlace");
   }
   const cola = colaDeLaApp(db);
-  const t = cola.encolar({ marca_id: e.cliente_id, persona_id: e.ejecuta, tipo: "descargar", entrada: { entradas: {}, opciones: { url: enlace }, dominio: { url: enlace } } });
+  const t = cola.encolar({ marca_id: e.cliente_id, persona_id: e.ejecuta, tipo: "descargar", entrada: { entradas: {}, opciones: { url: enlace }, dominio: { url: enlace, transcribir: "no" } } });
   const fin = await esperarTrabajo(cola, db, t.id);
   const bruto_id = (fin.resultado?.datos as { bruto_id?: unknown } | undefined)?.bruto_id;
   if (fin.estado !== "hecho" || typeof bruto_id !== "string") {

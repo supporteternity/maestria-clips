@@ -167,7 +167,8 @@ export function colaDeLaApp(db: Database.Database): Cola {
         if (alFinal) {
           const persona = db.prepare("SELECT persona_id FROM trabajo WHERE id = ?").get(ctx.trabajo_id) as { persona_id: string };
           await alFinal(db, ctx, dominio, r, persona);
-          if (tipo === "descargar") transcribirTrasDescargar(db, cola, ctx.marca_id, persona.persona_id, r.datos.bruto_id);
+          // El vídeo ya aprobado que baja un encargo del central (transcribir: "no") solo se publica: no se transcribe.
+          if (tipo === "descargar" && dominio.transcribir !== "no") transcribirTrasDescargar(db, cola, ctx.marca_id, persona.persona_id, r.datos.bruto_id);
         }
         const extras = ([avisoGraficos, avisoBroll, avisoGanchos] as (string | null)[]).filter((x): x is string => !!x);
         return { datos: r.datos, archivos: r.archivos, avisos: extras.length ? [...(r.avisos ?? []), ...extras] : r.avisos, tiempos_s: r.tiempos_s };

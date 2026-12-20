@@ -8,7 +8,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from conftest import ejecutar_motor, esquema, hace_falta
+from conftest import ejecutar_motor, esquema, hace_falta, preparar_trabajo
 
 
 def transcripcion_de(segundos: int) -> dict:
@@ -42,14 +42,16 @@ def tamano(ruta: Path) -> tuple[int, int]:
     return int(ancho), int(alto)
 
 
-@pytest.fixture()
-def resultado(crear_trabajo, video_largo, tmp_path):
+@pytest.fixture(scope="module")
+def resultado(tmp_path_factory, video_largo):
+    """Una sola ejecución del motor para las pruebas que solo leen su salida."""
     hace_falta("ffmpeg", "ffprobe")
-    tr = tmp_path / "transcripcion.json"
+    base = tmp_path_factory.mktemp("resultado")
+    tr = base / "transcripcion.json"
     tr.write_text(json.dumps(transcripcion_de(130)), encoding="utf-8")
-    entrada = crear_trabajo("recortar", {"video": video_largo, "transcripcion": tr}, {"max_clips": 2})
+    entrada = preparar_trabajo(base, "recortar", {"video": video_largo, "transcripcion": tr}, {"max_clips": 2})
     # Sin detector a propósito, aunque MCLIPS_YUNET_MODELO apunte al modelo real (las pruebas de abajo miran el centro).
-    proc, res = ejecutar_motor("recortar", entrada, {"MCLIPS_YUNET_MODELO": str(tmp_path / "no-existe.onnx")})
+    proc, res = ejecutar_motor("recortar", entrada, {"MCLIPS_YUNET_MODELO": str(base / "no-existe.onnx")})
     return entrada.parent, proc, res
 
 
