@@ -74,7 +74,7 @@ export function ACuentas() {
     setHecha(null);
     const r = await llamar(`/api/cuentas/${id}`, { metodo: "PUT", cuerpo: { ubicacion_id: ubicacionElegida(valor) } });
     if (r.error) return setFallo(mensaje(r));
-    cuentas.recargar();
+    cuentas.refrescar(); // sin desmontar la tabla: no se pierde lo que se escribe en otra fila
   }
 
   /** Metas diarias (0037): se guardan al salir del campo si cambiaron; vacío = sin meta. */
@@ -86,7 +86,7 @@ export function ACuentas() {
     const r = await llamar(`/api/cuentas/${c.id}`, { metodo: "PUT", cuerpo: { [campo]: nuevo } });
     if (r.error) return setFallo(mensaje(r));
     setHecha(t("a.cue_meta_hecha", { usuario: c.usuario }));
-    cuentas.recargar();
+    cuentas.refrescar(); // sin desmontar la tabla: no se pierde la meta que se escribe en otra fila
   }
   const metas = (c: Cuenta) => <MetasCuenta cuenta={c} alGuardar={(campo, v) => void guardarMeta(c, campo, v)} />;
 
