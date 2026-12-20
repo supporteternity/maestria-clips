@@ -46,14 +46,16 @@ describe('publicaciones_de_cuenta (Review Focus 2)', () => {
     expect(r.data).toEqual([]);
   });
 
-  it('…pero la función se la da (huella, tipo y fecha) para las reglas, y también la del otro cliente con la misma cuenta', async () => {
+  // Hallazgo 20 (20261230000100): la del otro cliente con el mismo usuario solo entra si la cuenta tiene id de Zernio
+  // (OFICIAL no lo tiene); el caso con id está en publicacion-cuenta-propia.test.ts.
+  it('…pero la función se la da (huella, tipo y fecha) para las reglas; la del otro cliente, no sin id de Zernio', async () => {
     const mateo = await entrarComo('mateo@prueba.local');
     const r = await mateo.rpc('publicaciones_de_cuenta', { cuenta: OFICIAL, desde: haceDias(30) });
     expect(r.error).toBeNull();
     const filas = r.data as { id: string; huella_dhash: string; tipo: string; publicada_en: string }[];
     const ids = filas.map((f) => f.id);
     expect(ids).toContain(PUB_LUCIA);
-    expect(ids).toContain(PUB_ANA);
+    expect(ids).not.toContain(PUB_ANA);
     expect(ids).not.toContain(PUB_VIEJA); // anterior a `desde`
     const lucia = filas.find((f) => f.id === PUB_LUCIA)!;
     expect(lucia.huella_dhash).toBe(HUELLA);

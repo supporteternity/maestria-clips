@@ -73,6 +73,9 @@ describe('primera cuenta (V2-FR-094)', () => {
     const r = await sql(`do $$
       declare a record; b record;
       begin
+        -- Pagos y publicaciones frenan el borrado de personas (hallazgo 11); el raise final lo deshace todo.
+        delete from public.pago_mes;
+        delete from public.publicacion;
         delete from auth.users;
         ${USUARIO('00000000-0000-4000-a000-0000000000a1', 'primera@prueba.local')}
         ${USUARIO('00000000-0000-4000-a000-0000000000a2', 'segunda@prueba.local')}
