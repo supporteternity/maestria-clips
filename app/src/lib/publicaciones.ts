@@ -472,13 +472,7 @@ export const SEGUIDORES_TRIAL = 200;
  */
 export async function exigirSeguidoresTrial(db: Database.Database, marca_id: string, p: Preparada, opciones: { fetch?: Fetch } = {}): Promise<void> {
   if (p.pedido.tipo !== "trial" || p.pedido.carrusel_id) return;
-  let dato: { seguidores: number } | null = null;
-  try {
-    const zernio = crearClienteZernio({ clave: () => leerSecreto(db, marca_id, "zernio"), simular: simulando(), fetch: opciones.fetch });
-    dato = await zernio.seguidoresDeCuenta(p.zernio_cuenta_id);
-  } catch {
-    return;
-  }
+  const dato = await seguidoresEnZernio(db, marca_id, p.zernio_cuenta_id, opciones);
   if (!dato || dato.seguidores >= SEGUIDORES_TRIAL) return;
   throw new ErrorApiLocal(
     "trial_sin_seguidores",
@@ -486,6 +480,26 @@ export async function exigirSeguidoresTrial(db: Database.Database, marca_id: str
     422,
     { mensaje_en: `@${p.usuario} has ${dato.seguidores} followers according to Zernio, and Instagram only allows Trial Reels from ${SEGUIDORES_TRIAL}. Publish it as a Regular Reel.`, campo: "tipo" },
   );
+}
+
+/** Seguidores de una cuenta en Zernio (lectura gratis); null si Zernio no da el dato o falla. */
+async function seguidoresEnZernio(db: Database.Database, marca_id: string, zernio_cuenta_id: string, opciones: { fetch?: Fetch } = {}): Promise<{ seguidores: number } | null> {
+  try {
+    const zernio = crearClienteZernio({ clave: () => leerSecreto(db, marca_id, "zernio"), simular: simulando(), fetch: opciones.fetch });
+    return await zernio.seguidoresDeCuenta(zernio_cuenta_id);
+  } catch {
+    return null;
+  }
+}
+
+/** Publicar arranca en «Post normal» si la cuenta no llega a SEGUIDORES_TRIAL: sus seguidores, o null si no se saben. */
+export async function seguidoresDeCuenta(db: Database.Database, marca_id: string, cuenta_id: string): Promise<number | null> {
+  const c = db.prepare("SELECT zernio_cuenta_id FROM cuenta_social WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(cuenta_id, marca_id) as
+    | { zernio_cuenta_id: string | null }
+    | undefined;
+  if (!c) throw new ErrorApiLocal("no_encontrado", "No existe esa cuenta.", 404, { mensaje_en: "That account does not exist." });
+  if (!c.zernio_cuenta_id) return null;
+  return (await seguidoresEnZernio(db, marca_id, c.zernio_cuenta_id))?.seguidores ?? null;
 }
 
 /** Avisos de límites de la vista previa: los del vídeo (avisosLimitesInstagram) o, en un carrusel, 8 MB por imagen. */

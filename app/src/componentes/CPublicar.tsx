@@ -197,9 +197,21 @@ export function CPublicar() {
   const cuenta = cuentaElegida(cuentaId, activas);
   const redCuenta = activas.find((c) => c.id === cuenta)?.red;
   const hayJugo = !!redCuenta && redesJugo.includes(redCuenta);
-  // shortcut: los seguidores no se guardan en local (solo Zernio los sabe), así que tipoInicial no los recibe; si un día se guardan, pásalos.
   const ultimos = recientes.carga.cargando ? undefined : recientes.carga.datos?.ultimos_tipos;
-  const tipo = tipoAMano ?? tipoInicial({ url: params.get("tipo"), ultimo: ultimos?.[cuenta] });
+  // Seguidores en Zernio, solo si no hay tipo en la URL ni último tipo de la cuenta: con menos de 200, Post normal.
+  const faltaTipo = !tipoAMano && !params.get("tipo") && ultimos !== undefined && !ultimos[cuenta] && !!cuenta && !carruselId;
+  const [seguidores, setSeguidores] = useState<{ cuenta: string; n: number | null } | null>(null);
+  useEffect(() => {
+    if (!faltaTipo || seguidores?.cuenta === cuenta) return;
+    let vale = true;
+    void llamar<{ seguidores: number | null }>(`/api/cuentas/${encodeURIComponent(cuenta)}/seguidores`).then((r) => {
+      if (vale) setSeguidores({ cuenta, n: r.error ? null : r.datos.seguidores }); // sin dato, se queda en Trial como antes
+    });
+    return () => {
+      vale = false;
+    };
+  }, [faltaTipo, cuenta, seguidores?.cuenta]);
+  const tipo = tipoAMano ?? tipoInicial({ url: params.get("tipo"), ultimo: ultimos?.[cuenta], seguidores: seguidores?.cuenta === cuenta ? seguidores.n : null });
   const hashtags = contarHashtags(texto);
   const pedido = useMemo(
     () => ({ version_id: carruselId ? "" : versionId, carrusel_id: carruselId, cuenta_social_id: cuenta, tipo: carruselId ? "normal" : tipo, texto, programada_para: programada ? new Date(programada).toISOString() : "", usar_jugo: hayJugo && usarJugo }),

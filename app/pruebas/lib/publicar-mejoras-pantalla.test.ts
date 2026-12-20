@@ -46,7 +46,7 @@ async function esperar(condicion: () => unknown, que: string) {
 
 const VISTA = { token_confirmacion: "tok", que_pasara: "Se publicará un Reel.", coste_creditos: 0, avisos: [], caduca_en: "2099-01-01T00:00:00Z" };
 
-async function pintar(query: string, o: { publicaciones?: unknown[]; ultimos_tipos?: Record<string, string> } = {}) {
+async function pintar(query: string, o: { publicaciones?: unknown[]; ultimos_tipos?: Record<string, string>; seguidores?: Record<string, number | null> } = {}) {
   url.query = query;
   vi.stubGlobal(
     "fetch",
@@ -55,6 +55,8 @@ async function pintar(query: string, o: { publicaciones?: unknown[]; ultimos_tip
       llamadas.push(l);
       if (l.url === "/api/cuentas") return json({ cuentas: [{ id: "A1", usuario: "uno", estado: "activa", zernio_cuenta_id: "z1" }, { id: "A2", usuario: "dos", estado: "activa", zernio_cuenta_id: "z2" }] });
       if (l.url === "/api/publicaciones" && l.metodo === "GET") return json({ publicaciones: o.publicaciones ?? [], ultimos_tipos: o.ultimos_tipos ?? {} });
+      const seg = l.url.match(/^\/api\/cuentas\/([^/]+)\/seguidores$/);
+      if (seg && o.seguidores && seg[1] in o.seguidores) return json({ seguidores: o.seguidores[seg[1]] });
       if (l.url === "/api/clips") return json({ clips: [{ id: "C1", inicio_s: 0, fin_s: 10, puntuacion: 0.9 }] });
       if (l.url === "/api/clips/C1/versiones") return json({ versiones: [{ id: "V1", formato: "base", limpio: true }] });
       if (l.url === "/api/publicaciones/vista-previa") return json(VISTA);
@@ -99,6 +101,20 @@ describe("Publicar · mejoras 19-dic", () => {
     expect(pulsado("c.pub_tipo_trial_corto")).toBe("true");
     await pulsar(boton(ES("c.pub_tipo_post_normal")));
     expect(pulsado("c.pub_tipo_post_normal")).toBe("true");
+  });
+
+  it("sin ?tipo= ni último tipo: con menos de 200 seguidores en Zernio, Post normal; con 200 o sin dato, Trial Reel", async () => {
+    await pintar("clip=C1&version=V1&cuenta=A1", { seguidores: { A1: 87, A2: 1500 } });
+    await esperar(() => pulsado("c.pub_tipo_post_normal") === "true", "Post normal por pocos seguidores");
+    await act(async () => poner(caja.querySelector("select")!, "A2"));
+    await esperar(() => pulsado("c.pub_tipo_trial_corto") === "true", "Trial con 1500 seguidores");
+    expect(llamadas.filter((l) => l.url.endsWith("/seguidores")).map((l) => l.url)).toEqual(["/api/cuentas/A1/seguidores", "/api/cuentas/A2/seguidores"]);
+  });
+
+  it("con último tipo de la cuenta no pregunta los seguidores", async () => {
+    await pintar("clip=C1&version=V1&cuenta=A1", { ultimos_tipos: { A1: "trial" }, seguidores: { A1: 87 } });
+    await esperar(() => pulsado("c.pub_tipo_trial_corto") === "true", "el último tipo");
+    expect(llamadas.some((l) => l.url.endsWith("/seguidores"))).toBe(false);
   });
 
   it("«Programar» enseña la fecha y, con ella puesta, pide la vista previa programada", async () => {
