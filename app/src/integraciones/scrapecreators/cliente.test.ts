@@ -123,7 +123,16 @@ describe('ScrapeCreators · post con video_url', () => {
       duracion_s: 84.666,
       texto: 'Texto del post de ejemplo',
       publicado_en: '2025-06-18T18:42:31.000Z',
+      cancion: 'Canción de ejemplo — Artista de ejemplo',
     });
+  });
+
+  it('cancion: null con el audio original del creador o sin datos de música', async () => {
+    const d = structuredClone(post) as { cuerpo: Record<string, any> };
+    d.cuerpo.data.xdt_shortcode_media.clips_music_attribution_info = { artist_name: 'jane', song_name: 'Original audio', uses_original_audio: true };
+    expect((await cliente(() => d as unknown as Grabada).c.post({ url: 'https://www.instagram.com/reel/X/' })).cancion).toBeNull();
+    delete d.cuerpo.data.xdt_shortcode_media.clips_music_attribution_info;
+    expect((await cliente(() => d as unknown as Grabada).c.post({ url: 'https://www.instagram.com/reel/X/' })).cancion).toBeNull();
   });
 
   it('solo acepta URLs de Instagram (el resto se baja con yt-dlp)', async () => {
@@ -353,6 +362,7 @@ describe('ScrapeCreators · un vídeo de TikTok (T1)', () => {
       videoUrl: 'https://v16-webapp.tiktokcdn-us.com/ejemplo/7517114944362499342-sin-marca.mp4',
       transcripcion: 'Texto transcrito de ejemplo.',
       duracion_s: 173.675,
+      cancion: 'Canción TikTok — Artista TikTok',
     });
   });
 

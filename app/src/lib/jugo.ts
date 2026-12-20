@@ -136,7 +136,7 @@ export function contenidoDe(db: Database.Database, marca_id: string, cuerpo: { c
   } else {
     throw new ErrorApiLocal("datos_invalidos", "Di de qué contenido: clip_id o bruto_id.", 400, { mensaje_en: "Say which content: clip_id or bruto_id.", campo: "clip_id" });
   }
-  const bruto = leerBruto(db, marca_id, bruto_id);
+  const bruto = leerBruto(db, marca_id, bruto_id, clip_id !== null); // el clip sigue sirviendo aunque se borrara su original
   if (!bruto) throw new ErrorApiLocal("no_encontrado", "No existe ese vídeo.", 404, { mensaje_en: "That video does not exist." });
   const ruta = rutaEnDatos(bruto.transcripcion_ruta);
   if (!ruta || !fs.existsSync(ruta)) throw new ErrorApiLocal("sin_transcripcion", "Este vídeo todavía no está transcrito. Transcríbelo antes.", 409, { mensaje_en: "This video is not transcribed yet. Transcribe it first." });

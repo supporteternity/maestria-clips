@@ -9,7 +9,7 @@ import html
 import re
 
 FUENTES = ("Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins", "Roboto",
-           "Open Sans", "Lato", "Playfair Display", "EB Garamond")
+           "Open Sans", "Source Sans 3", "Playfair Display", "EB Garamond")
 # PARCHE T7d (18-dic): wipe, whip_pan y zoom_through, más «barrido» y «golpe» en el subtítulo, hook.anim «desenfoque» y
 # presenter.camara copian piezas de hyperframes-registry (kit/assets/hyperframes/<pieza>/, con su fuente y licencia).
 TRANSICIONES = ("zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through")

@@ -12,7 +12,7 @@ import type { ErrorApi } from "@/lib/errores-ui";
 import type { VideoCompetencia } from "@/lib/competencia";
 import type { EstiloLista } from "@/lib/edicion-ui";
 import type { TrabajoVisto } from "@/lib/seguir-trabajo";
-import { errorDeResultado, etiquetaViralidad, vecesCorto } from "@/lib/pantallas-b";
+import { errorDeResultado, etiquetaViralidad, urlIncrustada, vecesCorto } from "@/lib/pantallas-b";
 import { duracionPista } from "@/lib/musica-ui";
 import { numero } from "@/lib/formato-graficos";
 import type { ClaveTexto } from "@/i18n/textos";
@@ -50,7 +50,8 @@ const RED = { instagram: ["ig", "IG"], tiktok: ["tt", "TT"] } as const;
 /** Cada cuánto se vuelve a leer el estilo clonado mientras su prueba con tu vídeo está en marcha. */
 const ESPERA_PRUEBA_MS = 3000;
 
-export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCerrar: () => void }) {
+/** `empezarGuion` (mejoras 19-dic): se abre desde una sugerencia de «Tú contra ellos» y pide «Guion completo» al montar. */
+export function CFichaReel({ video, alCerrar, empezarGuion = false }: { video: VideoCompetencia; alCerrar: () => void; empezarGuion?: boolean }) {
   const { t, idioma } = useIdioma();
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   // Esc con la caja de gasto abierta solo cierra la caja (la caja escucha Esc por su cuenta).
@@ -66,7 +67,7 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
   const [fallo, setFallo] = useState<{ texto: string; marca?: boolean; clave?: boolean } | null>(null);
   const [sinPermiso, setSinPermiso] = useState(false);
   const [gancho, setGancho] = useState<{ gancho: string; tipo: string } | null>(null);
-  const [copiado, setCopiado] = useState(false);
+  const [copiado, setCopiado] = useState<boolean | "fallo">(false);
   const [guion, setGuion] = useState<{ trabajo: string; fin?: TrabajoVisto } | null>(null);
   const [clon, setClon] = useState<{ estilo_id: string; trabajo?: string; fin?: TrabajoVisto; ya?: boolean } | null>(
     video.estilo_id ? { estilo_id: video.estilo_id, ya: true } : null,
@@ -153,11 +154,27 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
 
   async function copiar() {
     if (!gancho) return;
-    await navigator.clipboard?.writeText(gancho.gancho).catch(() => undefined);
-    setCopiado(true);
+    // «Copiado» solo si el portapapeles lo aceptó; sin permiso o sin portapapeles, se dice.
+    try {
+      if (!navigator.clipboard) throw new Error("sin portapapeles");
+      await navigator.clipboard.writeText(gancho.gancho);
+      setCopiado(true);
+    } catch {
+      setCopiado("fallo");
+    }
   }
 
+  const empezado = useRef(false);
+  useEffect(() => {
+    if (!empezarGuion || empezado.current) return;
+    empezado.current = true;
+    void pedir("guion");
+    // Solo una vez al abrir: pedir cambia en cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empezarGuion]);
+
   const etiqueta = etiquetaViralidad(video.veces_sobre_media);
+  const incrustada = urlIncrustada(video.red, video.url);
   const [claseRed, letrasRed] = RED[video.red];
   const enEstilos = (id: string) => `/estilos?estilo=${encodeURIComponent(id)}`;
   const quedaGasto = pendiente ? (idioma === "en" ? pendiente.vp.avisos_en : pendiente.vp.avisos) ?? [] : [];
@@ -195,7 +212,10 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
         </h2>
 
         <div className="relative mx-auto aspect-[9/16] w-full max-w-[260px] flex-none overflow-hidden rounded-2xl vidrio">
-          {video.fotograma_url ? (
+          {incrustada ? (
+            // El reproductor de la red: si no carga (sin red, reel borrado), la propia red lo dice dentro; el enlace sigue debajo.
+            <iframe src={incrustada} title={t("b.comp2.reproductor", { usuario: video.usuario })} loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" className="h-full w-full border-0 bg-black" />
+          ) : video.fotograma_url ? (
             <img src={video.fotograma_url} alt={t("b.comp2.alt_gancho", { usuario: video.usuario })} className="h-full w-full object-cover" />
           ) : (
             <div className="grid h-full place-items-center gap-2 p-4 text-center">
@@ -203,10 +223,11 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
               <span className="sub">@{video.usuario}</span>
             </div>
           )}
-          {etiqueta && <span className={`chip ${CHIP[etiqueta]} absolute left-2 top-2`}>{t(`b.comp2.${etiqueta}`)}</span>}
+          {etiqueta && !incrustada && <span className={`chip ${CHIP[etiqueta]} absolute left-2 top-2`}>{t(`b.comp2.${etiqueta}`)}</span>}
         </div>
 
-        {cifras.length > 0 && <p className="sub text-center tabular-nums">{cifras.join(" · ")}</p>}
+        {cifras.length > 0 && <p className="sub text-center tabular-nums">{etiqueta && incrustada ? <span className={`chip ${CHIP[etiqueta]} mr-2`}>{t(`b.comp2.${etiqueta}`)}</span> : null}{cifras.join(" · ")}</p>}
+        {video.veces_sobre_media !== null && <p className="sub text-center text-[12px]">{t("b.comp2.veces_ayuda")}</p>}
         {video.texto && <p className="line-clamp-2 flex-none [overflow-wrap:anywhere]">{video.texto}</p>}
         <a href={video.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 self-start underline">
           {t(video.red === "tiktok" ? "b.comp2.ver_tiktok" : "b.comp2.ver_instagram")}
@@ -266,11 +287,12 @@ export function CFichaReel({ video, alCerrar }: { video: VideoCompetencia; alCer
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn btn-borde btn-peq min-h-11" onClick={() => void copiar()}>
                 <Copy className="i14" aria-hidden="true" />
-                {copiado ? t("b.comp2.copiado") : t("b.comp2.copiar")}
+                {copiado === true ? t("b.comp2.copiado") : t("b.comp2.copiar")}
               </button>
               <button type="button" className="btn btn-borde btn-peq min-h-11" disabled={ocupado !== null} onClick={() => void pedir("gancho")}>{t("b.comp2.otro")}</button>
               <button type="button" className="btn btn-primario btn-peq min-h-11" disabled={ocupado !== null} onClick={() => void pedir("guion", gancho.gancho)}>{t("b.comp2.guion_con_gancho")}</button>
             </div>
+            {copiado === "fallo" && <p role="alert" className="aviso-caja">{t("b.comp2.no_copiado")}</p>}
           </div>
         )}
 

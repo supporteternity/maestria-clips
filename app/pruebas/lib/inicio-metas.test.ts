@@ -73,7 +73,7 @@ describe("MetasDelMes", () => {
 });
 
 describe("Inicio y las metas", () => {
-  const base: DatosInicio = { brutos: [], clips: [], publicaciones: [], metricas: [], creditos: null, trabajos: [], competencia: [], videos: [], conexiones: [], error: null };
+  const base: DatosInicio = { brutos: [], clips: [], publicaciones: [], metricas: [], trabajos: [], competencia: [], conexiones: [], error: null };
 
   it("Inicio lee /api/metas", () => {
     expect(FUENTES_INICIO).toContain("/api/metas");

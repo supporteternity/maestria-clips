@@ -4,6 +4,8 @@ import { TEXTOS, type ClaveTexto, type IdiomaInterfaz } from "@/i18n/textos";
 import { localDe } from "./formato-graficos";
 
 export const MAX_TITULO = 120;
+/** Competencia: páginas por búsqueda (1 crédito cada una, documentación de ScrapeCreators; unos 12 reels por página). */
+export const PAGINAS_POR_BUSQUEDA = 3;
 
 // Enlace de perfil: instagram.com/<u> o tiktok.com/@<u>, con o sin https://, www., m., ?…, #… o barra final.
 // shortcut: solo las rutas de Instagram que no son perfiles más comunes; si aparece otra, añadirla aquí.
@@ -360,4 +362,27 @@ export function tituloBruto(
   const fecha = f.toLocaleDateString(idioma === "es" ? "es-ES" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: zona }).replace(".", "");
   const hora = f.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: zona });
   return { subido: `${fecha}, ${hora}` };
+}
+
+/**
+ * Mejoras 19-dic (Competencia): URL del reproductor incrustado del reel. Instagram (/reel/<code> o /p/<code>) →
+ * instagram.com/reel/<code>/embed; TikTok (/video/<id>) → tiktok.com/embed/v2/<id>. Sin código o de otra web: null.
+ */
+export function urlIncrustada(red: "instagram" | "tiktok", url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase().replace(/^(www|m)\./, "");
+  if (red === "instagram" && host === "instagram.com") {
+    const m = /\/(?:reels?|p)\/([A-Za-z0-9_-]+)/.exec(u.pathname);
+    return m ? `https://www.instagram.com/reel/${m[1]}/embed` : null;
+  }
+  if (red === "tiktok" && host === "tiktok.com") {
+    const m = /\/video\/(\d+)/.exec(u.pathname);
+    return m ? `https://www.tiktok.com/embed/v2/${m[1]}` : null;
+  }
+  return null;
 }

@@ -796,6 +796,8 @@ export async function publicar(
   // V2-FR-026: justo antes de escribir, lo que el central sabe de esa cuenta (también desde un encargo).
   const equipo = await publicacionesDelEquipo(db, p.pedido.cuenta_social_id, { tokenCentral: opciones.tokenCentral });
   const hecha = await publicarEnZernio(db, ids, p, { ...opciones, externas: equipo.externas });
+  // Mejoras 19-dic: Publicar propone la próxima vez el tipo que se usó (un carrusel va siempre como normal: no cuenta).
+  if (!p.pedido.carrusel_id) db.prepare("UPDATE cuenta_social SET ultimo_tipo = ? WHERE id = ?").run(p.pedido.tipo, p.pedido.cuenta_social_id);
   hecha.avisos.push(...equipo.avisos);
   hecha.avisos_en.push(...equipo.avisos_en);
   // v2 (B4): en modo central, la publicación (y su evento «subido») van a la bandeja del central. En modo local, nada.
@@ -822,8 +824,10 @@ async function publicarEnZernio(
   if (enVuelo.has(id)) throw new ErrorApiLocal("en_envio", "Esa publicación se está enviando ahora mismo.", 409, { mensaje_en: EN_ENVIO_EN });
   enVuelo.add(id);
   let archivo = p.ruta_absoluta;
+  // Mejoras 19-dic: una ubicación con solo ciudad y país es válida; sin coordenadas no hay GPS que escribir.
+  const conGps = p.ubicacion?.latitud != null && p.ubicacion?.longitud != null;
   try {
-    if (p.ubicacion) archivo = await copiaConUbicacion(db, ids, id, p);
+    if (conGps) archivo = await copiaConUbicacion(db, ids, id, p);
     const zernio = crearClienteZernio({ clave: () => leerSecreto(db, ids.marca_id, "zernio"), simular, fetch: opciones.fetch });
 
     /** El post ya estaba en Zernio (reintento o 409): programado y aún sin salir → pendiente con su hora e id; si no, publicada. */
@@ -831,8 +835,9 @@ async function publicarEnZernio(
       const programada = !!p.pedido.programada_para && hallada.status !== "published";
       const estado = programada ? "pendiente" : "publicada";
       const cuando = programada ? p.pedido.programada_para : (horaPublicacion(hallada) ?? ahoraIso());
-      db.prepare("UPDATE publicacion SET estado = ?, zernio_post_id = ?, publicada_en = ?, error_id = NULL, actualizado_en = ? WHERE id = ?").run(estado, hallada._id, cuando, ahoraIso(), id);
-      return { id, estado, tipo: p.pedido.tipo, version_id: p.pedido.version_id, carrusel_id: p.pedido.carrusel_id, cuenta_social_id: p.pedido.cuenta_social_id, zernio_post_id: hallada._id, url: hallada.platforms?.find((x) => x.platformPostUrl)?.platformPostUrl ?? null, publicada_en: cuando, avisos: [], avisos_en: [] };
+      const url = hallada.platforms?.find((x) => x.platformPostUrl)?.platformPostUrl ?? null;
+      db.prepare("UPDATE publicacion SET estado = ?, zernio_post_id = ?, publicada_en = ?, url = COALESCE(?, url), error_id = NULL, actualizado_en = ? WHERE id = ?").run(estado, hallada._id, cuando, url, ahoraIso(), id);
+      return { id, estado, tipo: p.pedido.tipo, version_id: p.pedido.version_id, carrusel_id: p.pedido.carrusel_id, cuenta_social_id: p.pedido.cuenta_social_id, zernio_post_id: hallada._id, url, publicada_en: cuando, avisos: [], avisos_en: [] };
     };
 
     if (reintento) {
@@ -934,7 +939,7 @@ async function publicarEnZernio(
       if (r.duplicado) return await resolverDuplicado();
       const publicada = r.estado === "publicada";
       const cuando = publicada ? (r.publicadaEn ?? ahoraIso()) : p.pedido.programada_para;
-      db.prepare("UPDATE publicacion SET estado = ?, zernio_post_id = ?, publicada_en = ?, error_id = NULL, actualizado_en = ? WHERE id = ?").run(r.estado, r.postId, cuando, ahoraIso(), id);
+      db.prepare("UPDATE publicacion SET estado = ?, zernio_post_id = ?, publicada_en = ?, url = COALESCE(?, url), error_id = NULL, actualizado_en = ? WHERE id = ?").run(r.estado, r.postId, cuando, r.url, ahoraIso(), id);
       if (r.estado === "pendiente" && r.postId && !p.pedido.programada_para) seguir(id);
       return { id, estado: r.estado, tipo: p.pedido.tipo, version_id: p.pedido.version_id, carrusel_id: p.pedido.carrusel_id, cuenta_social_id: p.pedido.cuenta_social_id, zernio_post_id: r.postId, url: r.url, publicada_en: cuando, avisos: [], avisos_en: [] };
     } catch (e) {
@@ -969,7 +974,7 @@ async function publicarEnZernio(
     }
   } finally {
     enVuelo.delete(id);
-    if (p.ubicacion) fs.rmSync(carpetaTrabajo(id), { recursive: true, force: true }); // carpeta temporal de la copia (lleva el id de la publicación, no el de un trabajo)
+    if (conGps) fs.rmSync(carpetaTrabajo(id), { recursive: true, force: true }); // carpeta temporal de la copia (lleva el id de la publicación, no el de un trabajo)
   }
 }
 
@@ -1104,6 +1109,9 @@ export interface PublicacionLista {
   cuenta_social_id: string;
   zernio_post_id: string | null;
   publicada_en: string | null;
+  /** Mejoras 19-dic: enlace del post (platformPostUrl de Zernio) y vistas de la última métrica leída; null si no hay. */
+  url: string | null;
+  vistas: number | null;
   /** R3-11: cuándo detectó Zernio que el Reel ya no está en Instagram (borrado); null si sigue. */
   retirada_en: string | null;
   creado_en: string;
@@ -1122,7 +1130,8 @@ function filasPublicacion(db: Database.Database, marca_id: string, o: { limite: 
   const valores = [marca_id, ...(o.antes !== undefined ? [o.antes] : []), ...(o.id !== undefined ? [o.id] : []), o.limite];
   const filas = db
     .prepare(
-      `SELECT p.id, p.estado, p.tipo, p.version_id, p.carrusel_id, p.cuenta_social_id, p.zernio_post_id, p.publicada_en, p.retirada_en, p.creado_en, p.error_id, e.texto AS error
+      `SELECT p.id, p.estado, p.tipo, p.version_id, p.carrusel_id, p.cuenta_social_id, p.zernio_post_id, p.publicada_en, p.url, p.retirada_en, p.creado_en, p.error_id, e.texto AS error,
+              (SELECT m.vistas FROM metrica m WHERE m.publicacion_id = p.id AND m.eliminado_en IS NULL ORDER BY m.leida_en DESC LIMIT 1) AS vistas
          FROM publicacion p LEFT JOIN error_app e ON e.id = p.error_id
         WHERE p.marca_id = ? AND p.eliminado_en IS NULL ${filtros} ORDER BY p.id DESC LIMIT ?`,
     )
@@ -1141,6 +1150,12 @@ function filasPublicacion(db: Database.Database, marca_id: string, o: { limite: 
 /** Las publicaciones de la marca, la más reciente primero: como mucho `limite` (500) y, con `antes`, las anteriores a ese id. */
 export function listarPublicaciones(db: Database.Database, marca_id: string, o: { limite?: number; antes?: string } = {}): PublicacionLista[] {
   return filasPublicacion(db, marca_id, { limite: o.limite ?? LIMITE_PUBLICACIONES, antes: o.antes });
+}
+
+/** Mejoras 19-dic: el último tipo publicado en cada cuenta de la marca (solo las que tienen), para proponerlo en Publicar. */
+export function ultimosTipos(db: Database.Database, marca_id: string): Record<string, "trial" | "normal"> {
+  const filas = db.prepare("SELECT id, ultimo_tipo FROM cuenta_social WHERE marca_id = ? AND ultimo_tipo IS NOT NULL AND eliminado_en IS NULL").all(marca_id) as { id: string; ultimo_tipo: "trial" | "normal" }[];
+  return Object.fromEntries(filas.map((f) => [f.id, f.ultimo_tipo]));
 }
 
 /**

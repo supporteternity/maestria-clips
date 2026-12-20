@@ -89,7 +89,7 @@ describe("textoCambio", () => {
 });
 
 describe("Inicio con Rendimiento", () => {
-  const base: DatosInicio = { brutos: [], clips: [], publicaciones: [], metricas: [], creditos: null, trabajos: [], competencia: [], videos: [], conexiones: [] };
+  const base: DatosInicio = { brutos: [], clips: [], publicaciones: [], metricas: [], trabajos: [], competencia: [], conexiones: [] };
 
   it("Inicio lee también /api/reels", () => {
     expect(FUENTES_INICIO).toContain("/api/reels");

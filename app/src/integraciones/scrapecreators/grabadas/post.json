@@ -1,5 +1,5 @@
 {
-  "_origen": "Recortada del ejemplo de respuesta 200 del OpenAPI de docs.scrapecreators.com (descargado el 8 dic 2026). NO es una respuesta real. GET /v1/instagram/post: data.xdt_shortcode_media con video_url, video_play_count, video_duration, edge_media_preview_like.count, taken_at_timestamp.",
+  "_origen": "Recortada del ejemplo de respuesta 200 del OpenAPI de docs.scrapecreators.com (descargado el 8 dic 2026). NO es una respuesta real. GET /v1/instagram/post: data.xdt_shortcode_media con video_url, video_play_count, video_duration, edge_media_preview_like.count, taken_at_timestamp. clips_music_attribution_info (song_name, artist_name, uses_original_audio) añadido a mano con la forma de Instagram.",
   "status": 200,
   "cuerpo": {
     "success": true,
@@ -18,7 +18,8 @@
         "edge_media_to_caption": { "edges": [{ "node": { "text": "Texto del post de ejemplo" } }] },
         "edge_media_to_parent_comment": { "count": 300 },
         "edge_media_preview_like": { "count": 22926, "edges": [] },
-        "taken_at_timestamp": 1750272151
+        "taken_at_timestamp": 1750272151,
+        "clips_music_attribution_info": { "artist_name": "Artista de ejemplo", "song_name": "Canción de ejemplo", "uses_original_audio": false }
       }
     }
   }

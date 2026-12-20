@@ -58,3 +58,22 @@ export function tipoSimulado(prompt: string): { tipo: TipoGancho } {
   if (/me pasó|mi historia|cuando yo|\bstory\b/.test(t)) return { tipo: "historia" };
   return { tipo: "otro" };
 }
+
+/**
+ * Mejoras 19-dic: tipos de gancho que ellos usan y tú no (ninguno de tus reels etiquetados), cada uno con su reel de más
+ * vistas, para abrir «Hacer guion con este gancho». Primero los de más vistas; como mucho `max`.
+ */
+export function sugerenciasGancho(
+  ellos: (Etiquetado & { id: string })[],
+  tuyos: Etiquetado[],
+  max = 3,
+): { tipo: TipoGancho; video_id: string }[] {
+  const usados = new Set(tuyos.map((x) => x.gancho_tipo));
+  const mejor = new Map<TipoGancho, { id: string; vistas: number }>();
+  for (const x of ellos) {
+    if (!esTipoGancho(x.gancho_tipo) || usados.has(x.gancho_tipo)) continue;
+    const previo = mejor.get(x.gancho_tipo);
+    if (!previo || (x.vistas ?? 0) > previo.vistas) mejor.set(x.gancho_tipo, { id: x.id, vistas: x.vistas ?? 0 });
+  }
+  return [...mejor].sort((a, b) => b[1].vistas - a[1].vistas).slice(0, max).map(([tipo, m]) => ({ tipo, video_id: m.id }));
+}

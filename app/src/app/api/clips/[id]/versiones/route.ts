@@ -46,7 +46,8 @@ export const POST = conSesion<{ id: string }>("clip.versiones", async (req, ctx,
     // Decisión 3.6: el origen del gancho va en el dominio (version.gancho_origen); con «Ganchos que aprenden» lo cambia el trabajo.
     entrada: { entradas: { video }, opciones, dominio: { clip_id: clip.id, ...origenDelGancho(opciones, tituloTexto ?? null) } },
   });
-  return ok({ trabajo_id: t.id }, 202);
+  // Mejoras 19-dic: con menos de 3 tramos de frase el motor usa sus cortes y las 5 se parecen más: la pantalla lo avisa.
+  return ok({ trabajo_id: t.id, ...(opciones.tramos ? {} : { pocos_tramos: true }) }, 202);
 });
 
 export const GET = conSesion<{ id: string }>("clip.versiones_leer", async (_req, ctx, { id }) => {

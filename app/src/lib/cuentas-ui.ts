@@ -16,12 +16,18 @@ const aNumero = (v: string): number | null => {
   return Number(t);
 };
 
-/** Cuerpo de POST /api/ubicaciones; null si la latitud o la longitud no son números. Los límites los comprueba la API. */
+/**
+ * Cuerpo de POST /api/ubicaciones; null si la latitud o la longitud no son números. Las dos vacías valen (diseño 2026-12-19:
+ * sin coordenadas el vídeo sale sin GPS). Los límites los comprueba la API.
+ */
 export function cuerpoUbicacion(c: CamposUbicacion): Record<string, string | number> | null {
-  const latitud = aNumero(c.latitud);
-  const longitud = aNumero(c.longitud);
-  if (latitud === null || longitud === null) return null;
-  const cuerpo: Record<string, string | number> = { ciudad: c.ciudad.trim(), pais: c.pais.trim(), latitud, longitud };
+  const cuerpo: Record<string, string | number> = { ciudad: c.ciudad.trim(), pais: c.pais.trim() };
+  if (c.latitud.trim() || c.longitud.trim()) {
+    const latitud = aNumero(c.latitud);
+    const longitud = aNumero(c.longitud);
+    if (latitud === null || longitud === null) return null;
+    Object.assign(cuerpo, { latitud, longitud });
+  }
   if (c.estado.trim()) cuerpo.estado = c.estado.trim();
   if (c.codigo.trim()) cuerpo.codigo = c.codigo.trim();
   return cuerpo;

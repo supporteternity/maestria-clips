@@ -20,6 +20,7 @@ import { EFichaEstilo } from "./EFichaEstilo";
 import { EEstiloEnlace } from "./EEstiloEnlace";
 import { EElegirMuestra, EOrigenEstilo } from "./EOrigenEstilo";
 import { EAjustesEstilo } from "./EAjustesEstilo";
+import { EMusicaEstilo } from "./EMusicaEstilo";
 import { Pantalla } from "./Pantalla";
 import { useIdioma } from "./Idioma";
 import { Check, CircleDot, Cog, Palette, Plus, Trash2 } from "lucide-react";
@@ -53,11 +54,15 @@ export function EEstilos() {
   // Lista propia (no useCarga): al volver a leerla tras una prueba no se vacía la pantalla.
   const [lista, setLista] = useState<EstiloLista[] | null>(null);
   const [falloLista, setFalloLista] = useState<Fallo | null>(null);
+  const [pistas, setPistas] = useState<{ id: string; nombre: string }[]>([]);
   const cargar = useCallback(async () => {
     const r = await llamar<{ estilos: EstiloLista[] }>("/api/estilos");
     if (r.error) return setFalloLista(r.estado === 401 ? "sin_sesion" : "red");
     setFalloLista(null);
     setLista(r.datos.estilos);
+    // Las pistas de Mi marca → Música, para el selector de música de cada estilo (sin ellas, solo «Sin música»).
+    const p = await llamar<{ pistas: { id: string; nombre: string }[] }>("/api/marca/musica");
+    if (!p.error && Array.isArray(p.datos.pistas)) setPistas(p.datos.pistas);
   }, []);
   useEffect(() => {
     void cargar();
@@ -217,6 +222,7 @@ export function EEstilos() {
                       {e.estado === "roto" && !p.trabajo && <span className="sub">{t("e.est_roto_ayuda")}</span>}
                       {e.origen && <EOrigenEstilo origen={e.origen} />}
                       {e.origen && <EAjustesEstilo estiloId={e.id} />}
+                      <EMusicaEstilo key={`${e.id}:${e.pista_id ?? ""}`} estiloId={e.id} pistaId={e.pista_id ?? null} cancion={e.cancion_original ?? null} pistas={pistas} />
                       {e.origen && e.estado !== "validado" && sinMuestra(e) && <EElegirMuestra estiloId={e.id} alPoner={() => void cargar()} />}
                       <div className="fila mt-1 !gap-2">
                         {e.estado === "borrador" && !(a.fin?.estado === "hecho") && !e.origen && (

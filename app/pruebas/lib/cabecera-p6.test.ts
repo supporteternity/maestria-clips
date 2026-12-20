@@ -87,7 +87,7 @@ describe("CabeceraVista", () => {
   });
 
   it("opción d: pinta el <title> de la pantalla (con y sin sesión), y el layout no fija otro que lo pise", async () => {
-    expect(pintar({ sesion: true, nombre: null }, "/publicar")).toContain("<title>Trial Reels · Maestria Clips</title>");
+    expect(pintar({ sesion: true, nombre: null }, "/publicar")).toContain("<title>Publicar · Maestria Clips</title>");
     expect(pintar({ sesion: false, nombre: null }, "/bienvenida")).toContain("<title>Bienvenida · Maestria Clips</title>");
     const { metadata } = await import("@/app/layout");
     expect(metadata.title, "con metadata.title, Next vuelve a poner «Maestria Clips» tras hidratar").toBeUndefined();

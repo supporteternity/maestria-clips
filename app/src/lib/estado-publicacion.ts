@@ -32,7 +32,8 @@ export function aplicarEstadoPost(db: Database.Database, ids: Ids, publicacionId
     return "fallida";
   }
   if (post.status === "published") {
-    db.prepare("UPDATE publicacion SET estado = 'publicada', publicada_en = ?, error_id = NULL, actualizado_en = ? WHERE id = ?").run(horaPublicacion(post) ?? t, t, publicacionId);
+    const url = post.platforms?.find((x) => x.platformPostUrl)?.platformPostUrl ?? null; // mejoras 19-dic: enlace en recientes
+    db.prepare("UPDATE publicacion SET estado = 'publicada', publicada_en = ?, url = COALESCE(?, url), error_id = NULL, actualizado_en = ? WHERE id = ?").run(horaPublicacion(post) ?? t, url, t, publicacionId);
     alQuedarPublicada(db, publicacionId); // v2 (B4): al central, solo en modo central
     return "publicada";
   }

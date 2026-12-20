@@ -97,7 +97,7 @@ describe("Publicar sin conexión (H8)", () => {
     let n = 0;
     await pintar(createElement(CPublicar), api(() => (++n === 1 ? SIN_RED() : json(VISTA)), () => json({})));
     await prepararFormulario();
-    await pulsar(boton(ES("c.pub_pedir_vista")));
+    await pulsar(boton(ES("c.pub_publicar_ahora")));
     await esperar(() => boton(ES("app.reintentar")), "Reintentar");
     expect(caja.querySelector("[role=alert]")?.textContent).toContain(ES("app.sin_conexion"));
     expect(posts("/api/publicaciones/vista-previa")).toHaveLength(1);
@@ -111,7 +111,7 @@ describe("Publicar sin conexión (H8)", () => {
   it("si confirmar falla sin red, Reintentar pide otra vista previa y nunca publica solo", async () => {
     await pintar(createElement(CPublicar), api(() => json(VISTA), SIN_RED));
     await prepararFormulario();
-    await pulsar(boton(ES("c.pub_pedir_vista")));
+    await pulsar(boton(ES("c.pub_publicar_ahora")));
     await esperar(() => boton(ES("c.pub_confirmar")), "la vista previa");
     await pulsar(boton(ES("c.pub_confirmar")));
     await esperar(() => boton(ES("app.reintentar")), "Reintentar");
@@ -125,7 +125,7 @@ describe("Publicar sin conexión (H8)", () => {
   it("un fallo que no es de red no ofrece Reintentar", async () => {
     await pintar(createElement(CPublicar), api(() => json({ error: { codigo: "datos_invalidos", mensaje: "Elige una versión." } }, 400), () => json({})));
     await prepararFormulario();
-    await pulsar(boton(ES("c.pub_pedir_vista")));
+    await pulsar(boton(ES("c.pub_publicar_ahora")));
     await esperar(() => caja.querySelector("[role=alert]")?.textContent?.includes("Elige una versión."), "el fallo");
     expect(boton(ES("app.reintentar"))).toBeNull();
   });

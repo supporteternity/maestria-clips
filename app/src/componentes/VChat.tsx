@@ -84,6 +84,7 @@ export function VChat({
   velocidad,
   palabra,
   a40,
+  musica,
   enfocar,
   error,
   aviso,
@@ -103,6 +104,8 @@ export function VChat({
   palabra: string;
   /** «Déjalo en 40 s» sin Claude (recorteA40); null = no se enseña (ya dura ~40 s o no cabe en el recorte). */
   a40: Cambio | null;
+  /** Mejoras 19-dic: la pista puesta (editable["musica.pista"]); undefined mientras no se sabe lo editable. */
+  musica?: string | null;
   enfocar: number;
   error: { mensaje: string; motivos: string[] } | null;
   aviso: string | null;
@@ -253,6 +256,23 @@ export function VChat({
             <span className="v2-gratis">{t("v2.est.gratis")}</span>
           </button>
         )}
+      </div>
+      {/* Mejoras 19-dic (música): elegir la pista sin Claude; es el mismo cambio que pone el chat (musica.pista), al historial. */}
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-[13px]" data-musica-edicion>
+        <label htmlFor="v2-est-musica" className="et !m-0">{t("v2.est.musica_et")}</label>
+        <select
+          id="v2-est-musica"
+          value={musica ?? ""}
+          disabled={ocupado || musica === undefined}
+          onChange={(e) => void alCambios([{ op: "poner", clave: "musica.pista", valor: e.target.value || null }])}
+          className="min-w-0 max-w-full flex-1"
+        >
+          <option value="">{t("v2.est.musica_sin")}</option>
+          {pistas.map((p) => (
+            <option key={p.id} value={p.id}>{p.nombre}</option>
+          ))}
+        </select>
+        <span className="v2-gratis">{t("v2.est.gratis")}</span>
       </div>
       <p className="sub !text-[11.5px] mb-2">{t("v2.est.gratis_nota")}</p>
 

@@ -5,7 +5,7 @@
 import { acortarIds } from "@/lib/pantallas-b";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCheck, RotateCw, ScrollText, TriangleAlert } from "lucide-react";
+import { CheckCheck, ClipboardCopy, Download, RotateCw, ScrollText, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import type { Actividad, ErrorRegistrado, Quien } from "@/contratos/tipos";
 import type { ActividadCentralVista, ErrorCentralVista } from "@/lib/central/logs-central";
@@ -221,6 +221,20 @@ function TablaErrores() {
     window.dispatchEvent(new Event(EVENTO_ERRORES)); // H21: el contador de la barra lateral baja
   }
 
+  // Mejoras 19-dic: el reporte lo arma el servidor ya saneado; aquí solo se copia. «Copiado» solo si se copió.
+  const [reporte, setReporte] = useState<"copiando" | "copiado" | "fallo" | null>(null);
+  async function copiarReporte() {
+    setReporte("copiando");
+    const r = await llamar<{ texto: string }>("/api/errores?formato=reporte");
+    try {
+      if (r.error || !navigator.clipboard) throw new Error("sin reporte o sin portapapeles");
+      await navigator.clipboard.writeText(r.datos.texto);
+      setReporte("copiado");
+    } catch {
+      setReporte("fallo");
+    }
+  }
+
   return (
     <div>
       <div className="fila mb-3">
@@ -229,7 +243,18 @@ function TablaErrores() {
           <i aria-hidden="true" />
           <span>{t("logs.solo_pendientes")}</span>
         </label>
+        <span className="sp" />
+        <a className="btn btn-borde btn-peq" href={`/api/errores?estado=${soloPendientes ? "pendientes" : "todos"}&formato=csv`} download>
+          <Download className="i14" aria-hidden="true" />
+          {t("logs.descargar_csv")}
+        </a>
+        <button type="button" className="btn btn-borde btn-peq" disabled={reporte === "copiando"} onClick={() => void copiarReporte()}>
+          <ClipboardCopy className="i14" aria-hidden="true" />
+          {t("logs.copiar_reporte")}
+        </button>
       </div>
+      {reporte === "copiado" && <p role="status" className="sub mb-3">{t("logs.reporte_copiado")}</p>}
+      {reporte === "fallo" && <p role="alert" className="aviso-caja mb-3">{t("logs.reporte_fallo")}</p>}
       {fallo && <p role="alert" className="aviso-caja mb-3">{fallo}</p>}
       {estado.cargando ? (
         <Esqueleto filas={3} alto="h-14" />

@@ -16,6 +16,9 @@ export function pareceCarruselInstagram(texto: string): boolean {
 }
 
 /** Bloques «SLIDE n» al principio de línea (como la orden `guion` del motor). Sin ninguno, la API da `guion_sin_slides`. */
+/** Láminas de una ficha o un guion (Instagram; la API y el motor dan 400 con más). */
+export const MAX_LAMINAS = 20;
+
 export function bloquesGuion(guion: string): number {
   return guion.split(/\r?\n/).filter((l) => /^\s*slide\s+\d+\b/i.test(l)).length;
 }
@@ -235,14 +238,14 @@ export function errorDeFin(resultado: unknown): { codigo: string; mensaje: strin
 /** `falta` de GET /api/carruseles/marca o del 409 `marca_incompleta`, legible. */
 export function textoFalta(falta: string[], idioma: IdiomaInterfaz): string {
   const NOMBRES: Record<string, ClaveTexto> = {
-    handle: "car.marca.handle",
-    angulo: "car.marca.angulo",
-    azul: "car.marca.azul",
-    ropa: "car.marca.ropa",
-    foto: "car.marca.fotos",
-    fotos: "car.marca.fotos",
-    estilo: "car.marca.estilos",
-    estilos: "car.marca.estilos",
+    handle: "car.marca.falta_handle",
+    angulo: "car.marca.falta_angulo",
+    azul: "car.marca.falta_azul",
+    ropa: "car.marca.falta_ropa",
+    foto: "car.marca.falta_fotos",
+    fotos: "car.marca.falta_fotos",
+    estilo: "car.marca.falta_estilos",
+    estilos: "car.marca.falta_estilos",
   };
   return falta.map((f) => (NOMBRES[f] ? traducir(idioma, NOMBRES[f]) : f)).join(", ");
 }

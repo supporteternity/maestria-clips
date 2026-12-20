@@ -8,17 +8,18 @@ import { useSearchParams } from "next/navigation";
 import type { VistaPrevia } from "@/contratos/tipos";
 import { llamar } from "@/lib/llamar";
 import { enIdioma } from "@/lib/errores-ui";
-import { cuentaElegida, clavePedido, cuerpoVistaPrevia, estadoVisible, puedeConfirmar, seleccionInicial, etiquetaVersion, etiquetaClip, urlVideoVersion, buscarClipDeVersion, etiquetaVersionReserva, textoIdioma, claveReintento, ofreceReintento, ofreceMarcarBorrada, enlaceVersionRoto, primeraHoraValida, valorFechaLocal, avisosIdioma } from "@/lib/publicar-ui";
+import { cuentaElegida, clavePedido, cuerpoVistaPrevia, estadoVisible, puedeConfirmar, seleccionInicial, etiquetaVersion, etiquetaClip, urlVideoVersion, buscarClipDeVersion, etiquetaVersionReserva, textoIdioma, claveReintento, ofreceReintento, ofreceMarcarBorrada, enlaceVersionRoto, primeraHoraValida, valorFechaLocal, avisosIdioma, tipoInicial, contarHashtags, MAX_HASHTAGS, programadaPara } from "@/lib/publicar-ui";
 import { indicesDeClips, numerosDeEdicion } from "@/lib/pantallas-b";
-import { CalendarClock, Eye, RotateCw, ScrollText, Send, Trash2 } from "lucide-react";
-import { AvisoFallo } from "./Estados";
+import { CalendarClock, ExternalLink, Eye, RotateCw, ScrollText, Send, Trash2 } from "lucide-react";
+import { PosterReel } from "./PosterReel";
+import { AvisoFallo, Vacio, falloAvisable, type Fallo } from "./Estados";
 import { Esqueleto } from "./Logs";
 import { useCarga } from "./useCarga";
 import { useIdioma } from "./Idioma";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 
 interface Cuenta { id: string; red?: string; usuario: string; estado: string; zernio_cuenta_id: string | null }
-interface Reciente { id: string; estado: string; tipo: string; version_id: string | null; carrusel_id?: string | null; cuenta_social_id: string; publicada_en: string | null; retirada_en?: string | null; creado_en: string; error: string | null; error_en?: string | null; reintentable: boolean }
+interface Reciente { id: string; estado: string; tipo: string; version_id: string | null; carrusel_id?: string | null; cuenta_social_id: string; publicada_en: string | null; retirada_en?: string | null; creado_en: string; error: string | null; error_en?: string | null; reintentable: boolean; url?: string | null; vistas?: number | null }
 interface ClipOpcion { id: string; bruto_id: string; inicio_s: number; fin_s: number; puntuacion?: number | null }
 interface VersionOpcion { id: string; formato: string; limpio: boolean; descripcion?: string | null }
 interface Hecha { id: string; estado: "pendiente" | "publicada"; zernio_post_id: string | null; url: string | null; avisos?: string[] }
@@ -57,23 +58,30 @@ export function CPublicar() {
   const { t, idioma } = useIdioma();
   const params = useSearchParams();
   const cuentas = useCarga<{ cuentas: Cuenta[] }>("/api/cuentas");
-  const recientes = useCarga<{ publicaciones: Reciente[] }>("/api/publicaciones");
+  const recientes = useCarga<{ publicaciones: Reciente[]; ultimos_tipos?: Record<string, string> }>("/api/publicaciones");
 
-  const [cuentaId, setCuentaId] = useState("");
+  // Mejoras 19-dic: ?cuenta= (y ?tipo=, más abajo) preseleccionan; el Inicio enlaza así.
+  const [cuentaId, setCuentaId] = useState(() => params.get("cuenta") ?? "");
   const [inicial] = useState(() => seleccionInicial(params));
   const [versionId, setVersionId] = useState(inicial.versionId);
   const [clipId, setClipId] = useState(inicial.clipId);
   // C7: el carrusel que llega por ?carrusel= (vacío = se publica una versión). Su título, si GET /api/carruseles/:id responde.
   const [carruselId, setCarruselId] = useState(inicial.carruselId);
   const [tituloCarrusel, setTituloCarrusel] = useState("");
+  // Si no se puede leer el carrusel, se dice con Reintentar (antes solo faltaba el título, sin aviso).
+  const [falloCarrusel, setFalloCarrusel] = useState(false);
+  const [vueltaCarrusel, setVueltaCarrusel] = useState(0);
   useEffect(() => {
     if (!inicial.carruselId) return;
     let vigente = true;
+    setFalloCarrusel(false);
     void llamar<{ carrusel: { titulo?: string } }>(`/api/carruseles/${encodeURIComponent(inicial.carruselId)}`).then((r) => {
-      if (vigente && !r.error && r.datos.carrusel?.titulo) setTituloCarrusel(r.datos.carrusel.titulo);
+      if (!vigente) return;
+      if (r.error) return setFalloCarrusel(true);
+      if (r.datos.carrusel?.titulo) setTituloCarrusel(r.datos.carrusel.titulo);
     });
     return () => { vigente = false; };
-  }, [inicial.carruselId]);
+  }, [inicial.carruselId, vueltaCarrusel]);
   const { clips, versiones, recargarClips } = useClipsYVersiones(clipId);
   const indicesClips = Array.isArray(clips) ? indicesDeClips(clips) : new Map<string, number>();
   const edicionesClips = Array.isArray(clips) ? numerosDeEdicion(clips) : new Map<string, number>();
@@ -98,18 +106,25 @@ export function CPublicar() {
   // JF4 (decisión del dueño, 18-dic): marcada solo si la versión no tiene descripción; si la tiene, manda la descripción.
   const [redesJugo, setRedesJugo] = useState<string[]>([]);
   const [usarJugo, setUsarJugo] = useState(true);
+  // Si la lista de jugos falla, se dice con Reintentar: antes la casilla «usar el texto del jugo» desaparecía sin más.
+  const [falloJugo, setFalloJugo] = useState<Fallo | null>(null);
+  const [vueltaJugo, setVueltaJugo] = useState(0);
   useEffect(() => {
     setRedesJugo([]);
+    setFalloJugo(null);
     if (!clipId) return;
     let vigente = true;
     // F5: la lista del clip ya trae las redes con texto de cada paquete (sin pedir cada ficha).
     void llamar<{ jugos: { partes: { textos: { estado: string } }; redes_con_texto: string[] }[] }>(`/api/jugo?clip_id=${encodeURIComponent(clipId)}`).then((r) => {
-      if (vigente && !r.error) setRedesJugo(r.datos.jugos.filter((j) => j.partes.textos.estado === "hecha").flatMap((j) => j.redes_con_texto));
+      if (!vigente) return;
+      // 404/403: no hay jugos para este clip o no van contigo (como antes, sin casilla); lo demás se avisa.
+      if (r.error) return setFalloJugo(falloAvisable(r.estado));
+      setRedesJugo(r.datos.jugos.filter((j) => j.partes.textos.estado === "hecha").flatMap((j) => j.redes_con_texto));
     });
     return () => {
       vigente = false;
     };
-  }, [clipId]);
+  }, [clipId, vueltaJugo]);
   // Marcada solo si se sabe que no hay descripción (versiones cargadas y la elegida está en la lista).
   const versionElegida = Array.isArray(versiones) ? versiones.find((x) => x.id === versionId) : undefined;
   const sinDescripcion = !!versionElegida && !versionElegida.descripcion?.trim();
@@ -120,8 +135,12 @@ export function CPublicar() {
     jugoAMano.current = null;
     setUsarJugo(sinDescripcion);
   }, [versionId, sinDescripcion]);
-  const [tipo, setTipo] = useState<"trial" | "normal">("trial");
+  // null = sin tocar: se usa el tipo por defecto de la cuenta elegida (tipoInicial). Al tocarlo, manda lo elegido.
+  const [tipoAMano, setTipo] = useState<"trial" | "normal" | null>(null);
   const [programada, setProgramada] = useState("");
+  // «Programar» enseña el selector de fecha; «Publicar ahora» lo quita y pide la vista previa sin hora.
+  const [conFecha, setConFecha] = useState(false);
+  const [verRecientes, setVerRecientes] = useState(20);
   const [vista, setVista] = useState<VistaPrevia | null>(null);
   const [pedidoVista, setPedidoVista] = useState<string | null>(null);
   const [versionVista, setVersionVista] = useState("");
@@ -178,6 +197,10 @@ export function CPublicar() {
   const cuenta = cuentaElegida(cuentaId, activas);
   const redCuenta = activas.find((c) => c.id === cuenta)?.red;
   const hayJugo = !!redCuenta && redesJugo.includes(redCuenta);
+  // shortcut: los seguidores no se guardan en local (solo Zernio los sabe), así que tipoInicial no los recibe; si un día se guardan, pásalos.
+  const ultimos = recientes.carga.cargando ? undefined : recientes.carga.datos?.ultimos_tipos;
+  const tipo = tipoAMano ?? tipoInicial({ url: params.get("tipo"), ultimo: ultimos?.[cuenta] });
+  const hashtags = contarHashtags(texto);
   const pedido = useMemo(
     () => ({ version_id: carruselId ? "" : versionId, carrusel_id: carruselId, cuenta_social_id: cuenta, tipo: carruselId ? "normal" : tipo, texto, programada_para: programada ? new Date(programada).toISOString() : "", usar_jugo: hayJugo && usarJugo }),
     [versionId, carruselId, cuenta, tipo, texto, programada, hayJugo, usarJugo],
@@ -233,6 +256,7 @@ export function CPublicar() {
   /** «Programar a esa hora»: rellena «Programar para» y vuelve a pedir la vista previa (regla 1: nada se publica sin confirmar). */
   function programarEnHueco() {
     if (!hueco) return;
+    setConFecha(true);
     setProgramada(hueco);
     void pedirVista(hueco);
   }
@@ -309,6 +333,23 @@ export function CPublicar() {
   // Publicaciones recientes: los mismos datos y acciones en la tabla (caja ≥ 48rem) y en la lista de móvil.
   const tipoDe = (p: Reciente) => (p.carrusel_id ? t("c7.pub_tipo_carrusel") : p.tipo === "trial" ? t("c.pub_tipo_trial_corto") : t("c.pub_tipo_normal"));
   const cuandoDe = (p: Reciente) => p.publicada_en ?? p.creado_en;
+  /** Estado de la fila: una programada dice para cuándo (antes salía «Pendiente» sin más). */
+  const estadoDe = (p: Reciente) => {
+    const prog = p.retirada_en ? null : programadaPara(p);
+    return prog ? t("c.pub_programada_para", { fecha: fecha(prog, idioma) }) : t(estadoVisible(p).clave as "c.pub_estado_pendiente");
+  };
+  /** Enlace al post y vistas, si los hay (mejoras 19-dic). */
+  const extrasDe = (p: Reciente) =>
+    (p.url || p.vistas != null) && (
+      <span className="sub inline-flex flex-wrap items-center gap-2">
+        {p.vistas != null && <span className="tabular-nums">{t("c.pub_vistas", { n: p.vistas.toLocaleString(idioma === "en" ? "en-US" : "es-ES") })}</span>}
+        {p.url && /^https?:\/\//.test(p.url) && (
+          <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline" aria-label={deFila(p, t("c.pub_ver_post"))}>
+            <ExternalLink className="i14" />{t("c.pub_ver_post")}
+          </a>
+        )}
+      </span>
+    );
   /** Nombre accesible de una acción de la fila: empieza por el texto visible y dice de qué publicación es. */
   const deFila = (p: Reciente, accion: string) => t("c.pub_accion_de", { accion, cuenta: nombres.get(p.cuenta_social_id) ?? "—", fecha: fecha(cuandoDe(p), idioma) });
   /** Botones de una publicación reciente (reintentar; marcar como borrada y su confirmación). En móvil, 40 px de alto. */
@@ -385,6 +426,7 @@ export function CPublicar() {
               <div className="flex min-w-0 flex-col gap-1.5 md:col-span-1">
                 <span className={ET}>{t("c7.pub_carrusel")}</span>
                 <p className="[overflow-wrap:anywhere]"><b>{tituloCarrusel || t("c7.pub_carrusel")}</b></p>
+                {falloCarrusel && <AvisoFallo tipo="red" reintentar={() => setVueltaCarrusel((n) => n + 1)} />}
                 <span className="sub">{t("c7.pub_carrusel_ayuda")}</span>
                 <button type="button" className="btn btn-borde btn-peq self-start" onClick={() => { setCarruselId(""); setVista(null); setPedidoVista(null); }}>{t("c7.pub_quitar_carrusel")}</button>
               </div>
@@ -409,33 +451,47 @@ export function CPublicar() {
               <span id="ayuda-version" className="sub">{versiones === "fallo" ? t("app.error_red") : Array.isArray(versiones) && versiones.length === 0 ? t("c.pub_sin_versiones") : t("c.pub_version_ayuda")}</span>
             </label>
             </>)}
-            <label className="flex min-w-0 flex-col gap-1.5">
-              <span className={ET}>{t("c.pub_programar")}</span>
-              <input type="datetime-local" value={programada} onChange={(e) => setProgramada(e.target.value)} aria-describedby="ayuda-prog" />
-              <span id="ayuda-prog" className="sub">{t("c.pub_programar_ayuda")}</span>
-            </label>
             <label className="flex min-w-0 flex-col gap-1.5 md:col-span-2">
               <span className={ET}>{t("c.pub_texto")}</span>
-              <textarea rows={3} maxLength={2200} value={texto} onChange={(e) => setTexto(e.target.value)} aria-describedby="ayuda-texto" />
-              <span id="ayuda-texto" className="sub">{t(carruselId ? "c7.pub_texto_ayuda" : "c.pub_texto_ayuda")}</span>
+              <textarea rows={3} maxLength={2200} value={texto} onChange={(e) => setTexto(e.target.value)} aria-describedby="ayuda-texto contador-texto" />
+              <span className="flex flex-wrap gap-2">
+                <span id="ayuda-texto" className="sub min-w-0 flex-1">{t(carruselId ? "c7.pub_texto_ayuda" : "c.pub_texto_ayuda")}</span>
+                <span id="contador-texto" className="sub tabular-nums">{texto.length}/2200</span>
+              </span>
+              {hashtags > MAX_HASHTAGS && <span role="status" className="aviso-caja">{t("c.pub_hashtags_muchos", { n: hashtags })}</span>}
             </label>
+            {falloJugo && !carruselId && <div className="md:col-span-2"><AvisoFallo tipo={falloJugo} reintentar={() => setVueltaJugo((n) => n + 1)} /></div>}
             {hayJugo && !carruselId && (
               <label className="fila md:col-span-2">
                 <input type="checkbox" checked={usarJugo} onChange={(e) => ((jugoAMano.current = versionId), setUsarJugo(e.target.checked))} />
                 <span>{t("jugo.usar_en_publicar")}</span>
               </label>
             )}
-            <label className="flex min-w-0 flex-col gap-1.5 md:col-span-2">
-              <span className={ET}>{t("c.pub_tipo")}</span>
-              <select value={pedido.tipo} onChange={(e) => setTipo(e.target.value === "normal" ? "normal" : "trial")} aria-describedby="ayuda-tipo" disabled={!!carruselId}>
-                <option value="trial">{t("c.pub_tipo_trial")}</option>
-                <option value="normal">{t("c.pub_tipo_normal_largo")}</option>
-              </select>
+            <div className="flex min-w-0 flex-col gap-1.5 md:col-span-2">
+              <span id="etiqueta-tipo" className={ET}>{t("c.pub_tipo")}</span>
+              {/* Control segmentado: dos botones con aria-pressed (Tab y Enter/Espacio). Un carrusel va siempre como post normal. */}
+              <div className="pestanas self-start" role="group" aria-labelledby="etiqueta-tipo" aria-describedby="ayuda-tipo">
+                {(["trial", "normal"] as const).map((v) => (
+                  <button key={v} type="button" aria-pressed={pedido.tipo === v} className={pedido.tipo === v ? "on" : undefined} disabled={!!carruselId && v === "trial"} onClick={() => setTipo(v)}>
+                    {t(v === "trial" ? "c.pub_tipo_trial_corto" : "c.pub_tipo_post_normal")}
+                  </button>
+                ))}
+              </div>
               <span id="ayuda-tipo" className="sub">{t(carruselId ? "c7.pub_tipo_solo_normal" : "c.pub_tipo_ayuda")}</span>
-            </label>
-            <div className="fila md:col-span-2">
+            </div>
+            {conFecha && (
+              <label className="flex min-w-0 flex-col gap-1.5 md:col-span-2">
+                <span className={ET}>{t("c.pub_programar")}</span>
+                <input type="datetime-local" value={programada} onChange={(e) => setProgramada(e.target.value)} aria-describedby="ayuda-prog" required autoFocus className="self-start" />
+                <span id="ayuda-prog" className="sub">{t("c.pub_programar_ayuda")}</span>
+              </label>
+            )}
+            {/* Los dos piden la vista previa: nada se publica sin «Confirmar y publicar» (regla 1). */}
+            <div className="fila flex-wrap md:col-span-2">
               <span className="sp" />
-              <button type="submit" className="btn btn-borde" disabled={!listo}><Eye />{pidiendo ? t("c.pub_pidiendo") : t("c.pub_pedir_vista")}</button>
+              {pidiendo && <span className="sub" role="status">{t("c.pub_pidiendo")}</span>}
+              <button type="button" className="btn btn-borde" disabled={!listo || (conFecha && !programada)} aria-expanded={conFecha} onClick={() => (conFecha ? void pedirVista() : setConFecha(true))}><CalendarClock />{t("c.pub_programar_boton")}</button>
+              <button type="button" className="btn btn-primario" disabled={!listo} onClick={() => { setConFecha(false); setProgramada(""); void pedirVista(""); }}><Send />{t("c.pub_publicar_ahora")}</button>
             </div>
           </form>
         )}
@@ -517,7 +573,7 @@ export function CPublicar() {
         ) : recientes.carga.fallo ? (
           <AvisoFallo tipo={recientes.carga.fallo} reintentar={recientes.recargar} />
         ) : recientes.carga.datos.publicaciones.length === 0 ? (
-          <p className="vacio">{t("c.pub_recientes_vacio")}</p>
+          <Vacio texto={t("c.pub_recientes_vacio")} boton={t("vacio.ir_versiones")} href="/versiones" />
         ) : (
           // Desde una caja de 48rem (@3xl), la tabla; por debajo, una lista con todo visible (spec 2026-12-14-publicar-recientes-movil).
           // Se mide la caja y no la ventana: con la barra lateral, a 1024 px la tarjeta es más estrecha que a 768 px.
@@ -536,19 +592,21 @@ export function CPublicar() {
                   </tr>
                 </thead>
                 <tbody>
-                  {recientes.carga.datos.publicaciones.slice(0, 20).map((p) => (
+                  {recientes.carga.datos.publicaciones.slice(0, verRecientes).map((p) => (
                     <tr key={p.id}>
                       <td className="min-w-[180px]">
                         <span className="inline-flex items-center gap-2">
+                          <PosterReel versionId={p.version_id} className="h-12 w-[27px] rounded-md" />
                           <span className="red ig flex-none" aria-hidden="true">IG</span>
                           <b className="[overflow-wrap:anywhere]">{nombres.get(p.cuenta_social_id) ?? "—"}</b>
                         </span>
+                        <div className="mt-1">{extrasDe(p)}</div>
                         {p.error && <p className="sub mt-1 [overflow-wrap:anywhere]">{enIdioma(p.error, p.error_en, idioma)}</p>}
                         {p.reintentable && p.estado === "pendiente" && <p className="sub mt-1">{t("c.pub_dudosa")}</p>}
                       </td>
                       <td><span className="chip gris">{tipoDe(p)}</span></td>
                       <td className="sub whitespace-nowrap"><time dateTime={cuandoDe(p)}>{fecha(cuandoDe(p), idioma)}</time></td>
-                      <td><span className={`chip ${estadoVisible(p).chip}`} tabIndex={-1} ref={p.retirada_en ? enfocarSi(p.id, false, "estado") : undefined}>{t(estadoVisible(p).clave as "c.pub_estado_pendiente")}</span></td>
+                      <td><span className={`chip ${estadoVisible(p).chip}`} tabIndex={-1} ref={p.retirada_en ? enfocarSi(p.id, false, "estado") : undefined}>{estadoDe(p)}</span></td>
                       <td className="!text-right">{accionesDe(p, false)}</td>
                     </tr>
                   ))}
@@ -556,12 +614,13 @@ export function CPublicar() {
               </table>
             </div>
             <ul className="@3xl:hidden">
-              {recientes.carga.datos.publicaciones.slice(0, 20).map((p) => (
+              {recientes.carga.datos.publicaciones.slice(0, verRecientes).map((p) => (
                 <li key={p.id} className="flex flex-col gap-2 border-b border-[var(--borde)] py-3 last:border-b-0">
                   <div className="flex items-center gap-2">
+                    <PosterReel versionId={p.version_id} className="h-12 w-[27px] rounded-md" />
                     <span className="red ig flex-none" aria-hidden="true">IG</span>
                     <b className="min-w-0 flex-1 [overflow-wrap:anywhere]">{nombres.get(p.cuenta_social_id) ?? "—"}</b>
-                    <span className={`chip flex-none ${estadoVisible(p).chip}`} tabIndex={-1} ref={p.retirada_en ? enfocarSi(p.id, true, "estado") : undefined}>{t(estadoVisible(p).clave as "c.pub_estado_pendiente")}</span>
+                    <span className={`chip flex-none ${estadoVisible(p).chip}`} tabIndex={-1} ref={p.retirada_en ? enfocarSi(p.id, true, "estado") : undefined}>{estadoDe(p)}</span>
                   </div>
                   {/* Tipo y fecha a la izquierda; la acción a la derecha en la misma línea si cabe, o debajo (flex-wrap + ml-auto). */}
                   <div className="flex flex-wrap items-center gap-2">
@@ -571,9 +630,15 @@ export function CPublicar() {
                   </div>
                   {p.error && <p className="sub [overflow-wrap:anywhere]">{enIdioma(p.error, p.error_en, idioma)}</p>}
                   {p.reintentable && p.estado === "pendiente" && <p className="sub">{t("c.pub_dudosa")}</p>}
+                  {extrasDe(p)}
                 </li>
               ))}
             </ul>
+            {recientes.carga.datos.publicaciones.length > verRecientes && (
+              <div className="mt-2 flex justify-center">
+                <button type="button" className="btn btn-borde btn-peq" onClick={() => setVerRecientes((n) => n + 20)}>{t("c.pub_ver_mas")}</button>
+              </div>
+            )}
           </div>
         )}
       </div>

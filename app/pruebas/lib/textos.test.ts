@@ -11,6 +11,14 @@ describe("textos de la interfaz en español e inglés (FR-009)", () => {
     }
   });
 
+  it("cada texto en inglés lleva los mismos marcadores {x} que su español", () => {
+    const marcas = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    const distintas = Object.entries(TEXTOS.es)
+      .filter(([clave, valor]) => marcas(valor).join() !== marcas((TEXTOS.en as Record<string, string>)[clave] ?? "").join())
+      .map(([clave]) => clave);
+    expect(distintas).toEqual([]);
+  });
+
   it("sustituye variables y, si falta la clave, devuelve la propia clave", () => {
     expect(traducir("es", "logs.veces", { n: 3 })).toContain("3");
     expect(traducir("en", "no.existe" as never)).toBe("no.existe");

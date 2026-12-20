@@ -281,6 +281,7 @@ export function VEstudio({ clipId, alIrA, alClipNuevo, alVolverClip }: { clipId:
           velocidad={det ? det.velocidad : null}
           palabra={det && typeof det.editable["cta.keyword"] === "string" ? det.editable["cta.keyword"] : ""}
           a40={recorteA40(det)}
+          musica={det ? (typeof det.editable["musica.pista"] === "string" ? det.editable["musica.pista"] : null) : undefined}
           enfocar={enfocar}
           error={error}
           aviso={aviso}

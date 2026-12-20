@@ -7,11 +7,13 @@ import { useRouter } from "next/navigation";
 import { FilePlus2, Link2, PenLine, Search } from "lucide-react";
 import type { CarruselPublico } from "@/contratos/tipos";
 import { llamar } from "@/lib/llamar";
-import { bloquesGuion, mensajeErrorCarrusel, pareceCarruselInstagram } from "@/lib/carruseles-ui";
+import { bloquesGuion, MAX_LAMINAS, mensajeErrorCarrusel, pareceCarruselInstagram } from "@/lib/carruseles-ui";
 import { CajaGasto, useDosPasos } from "./KConfirmarGasto";
 import { useIdioma } from "./Idioma";
 
 type Modo = "instagram" | "guion";
+
+export const ANCLA_NUEVO_CARRUSEL = "car-nuevo";
 
 export const rutaCarrusel = (id: string) => `/carruseles/${encodeURIComponent(id)}`;
 
@@ -52,6 +54,7 @@ export function KNuevoCarrusel() {
     ev.preventDefault();
     setFallo(null);
     if (bloques === 0) return setFallo(t("car.err.guion_sin_slides"));
+    if (bloques > MAX_LAMINAS) return setFallo(t("car.guion_demasiadas", { n: bloques }));
     setCreando(true);
     const r = await llamar<{ carrusel: CarruselPublico }>("/api/carruseles", { metodo: "POST", cuerpo: { modo: "guion", titulo: titulo.trim(), guion } });
     setCreando(false);
@@ -78,12 +81,13 @@ export function KNuevoCarrusel() {
   );
 
   return (
-    <div className="vidrio tarjeta" data-car-nuevo>
+    <div id={ANCLA_NUEVO_CARRUSEL} className="vidrio tarjeta scroll-mt-24" data-car-nuevo>
       <h2 className="titulo-seccion flex items-center gap-2"><FilePlus2 aria-hidden="true" />{t("car.nuevo")}</h2>
       <div className="pestanas my-3 flex-wrap" role="tablist" aria-label={t("car.nuevo")}>
         {pestana("instagram", Link2, "car.nuevo_instagram")}
         {pestana("guion", PenLine, "car.nuevo_guion")}
       </div>
+      <p className="sub mb-1">{t("car.reglas_laminas")}</p>
 
       {modo === "instagram" ? (
         <form id="car-panel-instagram" role="tabpanel" aria-labelledby="car-pestana-instagram" onSubmit={verCoste} className="flex flex-col" noValidate>
@@ -124,10 +128,10 @@ export function KNuevoCarrusel() {
             aria-describedby="car-guion-ayuda car-guion-cuenta"
           />
           <p id="car-guion-ayuda" className="sub mt-1">{t("car.guion_ayuda")}</p>
-          <p id="car-guion-cuenta" className="sub mt-1 tabular-nums" aria-live="polite">
-            {bloques > 0 ? t("car.guion_bloques", { n: bloques }) : guion.trim() ? t("car.guion_sin_bloques") : ""}
+          <p id="car-guion-cuenta" className={`mt-1 tabular-nums ${bloques > MAX_LAMINAS ? "aviso-caja" : "sub"}`} aria-live="polite">
+            {bloques > MAX_LAMINAS ? t("car.guion_demasiadas", { n: bloques }) : bloques > 0 ? t("car.guion_bloques", { n: bloques }) : guion.trim() ? t("car.guion_sin_bloques") : ""}
           </p>
-          <button className="btn btn-primario mt-4 w-full" data-car-crear disabled={creando || !titulo.trim() || bloques === 0}>
+          <button className="btn btn-primario mt-4 w-full" data-car-crear disabled={creando || !titulo.trim() || bloques === 0 || bloques > MAX_LAMINAS}>
             <PenLine aria-hidden="true" />
             {creando ? t("car.creando") : t("car.crear")}
           </button>

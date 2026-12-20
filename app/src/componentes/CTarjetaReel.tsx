@@ -41,7 +41,7 @@ export function CTarjetaReel({ video: v, alAbrir }: { video: VideoGaleria; alAbr
           </span>
         </span>
         <span className="v2-inf flex-wrap text-[11.5px] font-semibold text-white">
-          <span className="whitespace-nowrap">{vecesCorto(v.veces_sobre_media, idioma)}</span>
+          <span className="whitespace-nowrap" title={v.veces_sobre_media !== null ? t("b.comp2.veces_ayuda") : undefined}>{vecesCorto(v.veces_sobre_media, idioma)}</span>
           <span className="whitespace-nowrap">{t("b.comp2.vistas", { n: conteoCompacto(v.vistas, idioma) })}</span>
           {v.duracion_s != null && <span className="v2-dur ml-auto">{minutosSegundos(v.duracion_s)}</span>}
           <MarcaRed red={v.red} className={v.duracion_s == null ? "ml-auto" : ""} />

@@ -131,10 +131,10 @@ function leerPalabras(rutaRelativa: string | null): PalabraBruto[] {
 
 export function listarGaleria(db: Database.Database, marca_id: string, filtro: FiltroGaleria = {}): BrutoGaleria[] {
   const brutos = db
-    .prepare("SELECT id, nombre, ruta, url, duracion_s, transcripcion_ruta, creado_en FROM bruto WHERE marca_id = ? AND eliminado_en IS NULL")
+    .prepare("SELECT id, nombre, ruta, url, duracion_s, transcripcion_ruta, creado_en FROM bruto WHERE marca_id = ?")
     .all(marca_id) as FilaBruto[];
   const porBruto = new Map(brutos.map((b) => [b.id, b]));
-  // Clips originales: vivos, de un bruto vivo y que no salieron de ninguna edición.
+  // Clips originales: vivos y que no salieron de ninguna edición (mejoras 19-dic: también si se borró su vídeo original).
   const clips = (
     db
       .prepare(

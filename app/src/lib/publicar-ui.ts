@@ -57,6 +57,24 @@ export function estadoVisible(p: { estado: string; retirada_en?: string | null }
   return { clave: `c.pub_estado_${p.estado}`, chip: p.estado === "publicada" ? "ok" : p.estado === "fallida" ? "mal" : "aviso" };
 }
 
+/**
+ * Mejoras 19-dic: el tipo con el que arranca Publicar. Manda ?tipo= (trial|normal); si no, el último que usó la cuenta;
+ * si no, normal cuando se sabe que tiene menos de 200 seguidores (Instagram no deja Trial Reels) y trial en otro caso.
+ */
+export function tipoInicial(o: { url: string | null; ultimo?: string | null; seguidores?: number | null }): "trial" | "normal" {
+  for (const v of [o.url, o.ultimo]) if (v === "trial" || v === "normal") return v;
+  return o.seguidores != null && o.seguidores < 200 ? "normal" : "trial";
+}
+
+/** Instagram admite hasta 30 hashtags en el caption; con más, avisamos. */
+export const MAX_HASHTAGS = 30;
+export const contarHashtags = (texto: string): number => texto.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0;
+
+/** La hora de una programada (pendiente con hora y sin error: no dudosa); null si no lo es. */
+export function programadaPara(p: { estado: string; publicada_en: string | null; reintentable: boolean }): string | null {
+  return p.estado === "pendiente" && p.publicada_en && !p.reintentable ? p.publicada_en : null;
+}
+
 /** Enlace de Versiones a Publicar: lleva la versión y su clip, para que Publicar arranque con los dos elegidos. */
 export function enlacePublicar(versionId: string, clipId: string): string {
   return `/publicar?version=${encodeURIComponent(versionId)}&clip=${encodeURIComponent(clipId)}`;

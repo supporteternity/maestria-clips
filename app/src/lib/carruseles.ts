@@ -596,6 +596,8 @@ export async function crearDesdeGuion(db: Database.Database, ids: Ids, cuerpo: R
       campo: "guion",
     });
   }
+  const bloques = guion.match(/^\s*SLIDE\s+\d+/gim)?.length ?? 0;
+  if (bloques > 20) throw invalido(`El guion tiene ${bloques} bloques «SLIDE n»: el máximo es 20.`, `The script has ${bloques} "SLIDE n" blocks: the maximum is 20.`, "guion");
   const id = crearFila(db, ids, { origen: "guion", titulo, enlace_origen: null });
   const t = encolarCarrusel(db, ids, id, [{ orden: "guion", guion, titulo }]);
   await esperarTrabajo(db, t);
@@ -732,6 +734,12 @@ export function comprobarCorregir(db: Database.Database, marca_id: string, id: s
   const cambio = typeof cuerpo.cambio === "string" ? cuerpo.cambio.trim() : "";
   if (!cambio || cambio.length > 500) throw invalido("Escribe el cambio (de 1 a 500 caracteres).", "Type the change (1 to 500 characters).", "cambio");
   if (cuerpo.rediseno !== undefined && typeof cuerpo.rediseno !== "boolean") throw invalido("«rediseno» es true o false.", "\"rediseno\" is true or false.", "rediseno");
+  // El motor rediseña a partir del slide original (carrusel.sh: «No existe el slide original»): sin él fallaría tras gastar la cola.
+  if (cuerpo.rediseno === true && !estado.originales.includes(n)) {
+    throw new ErrorApiLocal("sin_originales", "Esta lámina no tiene original (el carrusel se hizo desde un guion o la lámina es nueva): retócala sin «Rediseñar».", 409, {
+      mensaje_en: "This slide has no original (the carousel was made from a script or the slide is new): touch it up without \"Redesign\".",
+    });
+  }
   exigirMarcaCompleta(db, marca_id);
   return { pedido: { n, cambio, rediseno: cuerpo.rediseno === true }, gasto: { creditos_scrapecreators: 0, imagenes_codex: 1, llamadas_claude: 0, cupo: cupo(db, marca_id, estado) } };
 }

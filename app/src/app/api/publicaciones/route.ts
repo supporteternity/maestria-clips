@@ -1,6 +1,6 @@
 // POST /api/publicaciones: paso 2 de 2. Solo con confirmar:true y el token de la vista previa; publica exactamente lo previsualizado.
 import { ok, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
-import { listarPublicaciones, LIMITE_PUBLICACIONES, LIMITE_PUBLICACIONES_MAX } from "@/lib/publicaciones";
+import { listarPublicaciones, ultimosTipos, LIMITE_PUBLICACIONES, LIMITE_PUBLICACIONES_MAX } from "@/lib/publicaciones";
 import { consumirToken } from "@/lib/confirmacion";
 import { prepararPublicacion, publicar, comprobarPublicarDirecto, type PedidoPublicar } from "@/lib/publicaciones";
 import { tokenDe } from "@/lib/sesion";
@@ -36,5 +36,6 @@ export const GET = conSesion("publicacion.listar", async (req, ctx) => {
     throw new ErrorApiLocal("datos_invalidos", `El límite va de 1 a ${LIMITE_PUBLICACIONES_MAX}.`, 400, { mensaje_en: `The limit goes from 1 to ${LIMITE_PUBLICACIONES_MAX}.`, campo: "limite" });
   }
   const publicaciones = listarPublicaciones(ctx.db, ctx.marca_id, { limite, antes: q.get("antes") ?? undefined });
-  return ok({ publicaciones, siguiente: publicaciones.length === limite ? publicaciones[publicaciones.length - 1].id : null });
+  // Mejoras 19-dic: con el último tipo de cada cuenta, Publicar propone Trial o normal sin otra petición.
+  return ok({ publicaciones, siguiente: publicaciones.length === limite ? publicaciones[publicaciones.length - 1].id : null, ultimos_tipos: ultimosTipos(ctx.db, ctx.marca_id) });
 });

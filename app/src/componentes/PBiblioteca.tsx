@@ -12,7 +12,7 @@ import { llamar } from "@/lib/llamar";
 import { claveErrorClaude } from "@/lib/contenido-ui";
 import type { EstructuraGuardada, GuionGuardado } from "@/lib/biblioteca";
 import { pedirSubirBruto, type GuionDeSubida } from "@/lib/pantallas-b";
-import { AvisoFallo, type Fallo } from "./Estados";
+import { AvisoFallo, Vacio, type Fallo } from "./Estados";
 import { PRehacerGuion, type GuionVisto } from "./PRehacerGuion";
 import { PTeleprompter } from "./PTeleprompter";
 import { useIdioma } from "./Idioma";
@@ -316,7 +316,7 @@ export function PBiblioteca() {
           ) : !grupos ? (
             <EsqueletoFilas filas={2} />
           ) : (
-            <div className="vacio"><Layers className="mx-auto mb-2" /><p>{t("bib7.vacio")}</p></div>
+            <Vacio icono={<Layers aria-hidden="true" />} texto={t("bib7.vacio")} boton={t("vacio.ir_competencia")} href="/competencia" />
           )}
         </div>
       </div>

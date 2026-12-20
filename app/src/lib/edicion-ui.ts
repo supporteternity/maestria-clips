@@ -17,6 +17,9 @@ export interface EstiloLista {
   apariencia?: Apariencia;
   /** Estilo desde un enlace (diseño 2026-12-13): de dónde se copió y qué se copió; null si no viene de un enlace. */
   origen?: OrigenEstilo | null;
+  /** Mejoras 19-dic (música): «Canción — Artista» del reel copiado y la pista de la marca que usa al editar. */
+  cancion_original?: string | null;
+  pista_id?: string | null;
 }
 
 /** Solo los estilos en estado `validado` se pueden usar para editar (regla 14). */

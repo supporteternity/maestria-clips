@@ -77,3 +77,14 @@ describe("ProgresoMarcaVista", () => {
     expect(html).toContain(traducir("es", "pm.falta"));
   });
 });
+
+describe("TuVsEllosVista · sugerencias de gancho (mejoras 19-dic)", () => {
+  it("un botón por tipo de gancho de ellos que no usas, con su nombre y «hacer guion» en la etiqueta", () => {
+    const html = pintar({ sugerencias: [{ tipo: "lista", video_id: "V9" }], alHacerGuion: () => undefined });
+    expect(html).toContain(traducir("es", "tve.sugerencias"));
+    expect(html).toContain(`aria-label="${traducir("es", "tve.sugerencia_aria", { tipo: traducir("es", "gch.tipo.lista") })}"`);
+  });
+  it("sin sugerencias, sin bloque", () => {
+    expect(pintar({ alHacerGuion: () => undefined })).not.toContain(traducir("es", "tve.sugerencias"));
+  });
+});

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowUpFromLine, Database, ExternalLink, KeyRound, RefreshCw, Server, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { AvisoFallo, falloAvisable, type Fallo } from "./Estados";
 import { puede } from "@/lib/permisos";
 import { ROLES, type Rol } from "@/lib/central/tipos";
 import type { ClaveTexto } from "@/i18n/textos";
@@ -106,13 +107,22 @@ export function PasarV1() {
   const [ocupado, setOcupado] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [hecho, setHecho] = useState<string | null>(null);
+  // Sin central (404) o sin permiso (403) no sale; otro fallo se dice con Reintentar (antes se callaba).
+  const [falloPrevia, setFalloPrevia] = useState<Fallo | null>(null);
+  const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
     let vivo = true;
-    void llamar<PreviaV1>("/api/central/migrar").then((r) => vivo && !r.error && setPrevia(r.datos));
+    setFalloPrevia(null);
+    void llamar<PreviaV1>("/api/central/migrar").then((r) => {
+      if (!vivo) return;
+      if (r.error) return setFalloPrevia(falloAvisable(r.estado));
+      setPrevia(r.datos);
+    });
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [vuelta]);
+  if (falloPrevia) return <AvisoFallo tipo={falloPrevia} reintentar={() => setVuelta((n) => n + 1)} />;
   if (!previa?.de_v1 || !previa.marca) return null;
   const cifras = { marca: previa.marca.nombre, c: previa.cuentas, p: previa.publicaciones, m: previa.metricas };
   async function pasar() {

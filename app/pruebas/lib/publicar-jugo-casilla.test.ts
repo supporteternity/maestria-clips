@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 /** Publicar con el clip C1: V1 con descripción, V2 sin ella; cuentas de `redes`; el jugo tiene texto para Instagram. */
-async function pintar(redes: string[], { versionesFallan = false, versionesEsperan }: { versionesFallan?: boolean; versionesEsperan?: Promise<void> } = {}) {
+async function pintar(redes: string[], { versionesFallan = false, versionesEsperan, jugoFalla = false }: { versionesFallan?: boolean; versionesEsperan?: Promise<void>; jugoFalla?: boolean } = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (entrada: RequestInfo | URL, init?: RequestInit) => {
@@ -65,6 +65,7 @@ async function pintar(redes: string[], { versionesFallan = false, versionesEsper
         }
         return json({ versiones: [{ id: "V1", formato: "base", limpio: true, descripcion: "Mi descripción" }, { id: "V2", formato: "base", limpio: true, descripcion: null }] });
       }
+      if (url === "/api/jugo?clip_id=C1" && jugoFalla) return json({ error: { codigo: "interno", mensaje: "Falló" } }, 500);
       if (url === "/api/jugo?clip_id=C1") return json({ jugos: [{ id: "J1", partes: { textos: { estado: "hecha" } }, redes_con_texto: ["instagram"] }] });
       if (url === "/api/publicaciones/vista-previa") {
         cuerposVista.push(JSON.parse(String(init?.body ?? "{}")));
@@ -88,7 +89,7 @@ async function elegir(sel: HTMLSelectElement, valor: string) {
 }
 const versionesListas = () => selects()[2]?.options.length === 3;
 const pedirVista = async () => {
-  const b = [...caja.querySelectorAll("button")].find((x) => x.textContent?.includes(traducir("es", "c.pub_pedir_vista")))!;
+  const b = [...caja.querySelectorAll("button")].find((x) => x.textContent?.includes(traducir("es", "c.pub_publicar_ahora")))!;
   await act(async () => b.click());
 };
 
@@ -141,6 +142,13 @@ describe("Publicar: «Usar los textos del jugo» (JF4)", () => {
       await new Promise((r) => setTimeout(r, 30));
     });
     expect(casilla()).toBeNull();
+  });
+
+  it("si la lista de jugos falla, lo dice con Reintentar (antes la casilla desaparecía sin aviso)", async () => {
+    await pintar(["instagram"], { jugoFalla: true });
+    await esperar(() => !!caja.textContent?.includes(traducir("es", "app.error_red")), "el aviso");
+    expect(casilla()).toBeNull();
+    expect([...caja.querySelectorAll("button")].some((b) => b.textContent?.includes(traducir("es", "app.reintentar")))).toBe(true);
   });
 
   it("al cambiar de cuenta: con Instagram sale y con TikTok se va", async () => {

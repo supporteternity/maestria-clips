@@ -6,7 +6,7 @@
 import { validarGraficosEstilo } from "./graficos-reglas";
 import { validarBrollEstilo } from "./broll-reglas";
 /** Letras que HyperFrames trae de serie (no hace falta red ni archivos). */
-export const FUENTES = ["Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins", "Roboto", "Open Sans", "Lato", "Playfair Display", "EB Garamond"] as const;
+export const FUENTES = ["Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins", "Roboto", "Open Sans", "Source Sans 3", "Playfair Display", "EB Garamond"] as const;
 // T7d (18-dic): wipe, whip_pan, zoom_through, anim «barrido»/«golpe», hook.anim y presenter.camara son piezas de
 // hyperframes-registry copiadas en motores/reelkit/kit/assets/hyperframes/ (el render no abre red).
 export const TRANSICIONES = ["zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through"] as const;

@@ -2,6 +2,8 @@
 // POST /api/estilos (regla 26): añade un estilo en borrador desde un formulario multipart. `carpeta` (V2-FR-060, opcional):
 // la carpeta del menú donde nace, nueva o no; sin ella, Viral. Con transcripción, 201; sin ella,
 // 202 con el trabajo `transcribir` de la muestra (al terminar, su transcripcion.json va a la carpeta del estilo). No lo valida.
+import fs from "node:fs";
+import path from "node:path";
 import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
 import { crearEstilo, deshacerEstilo, asegurarEstiloDeSerie, tieneMuestra } from "@/lib/estilos";
@@ -22,9 +24,21 @@ export const dynamic = "force-dynamic";
 // Regla 48: la primera vez que la marca mira sus estilos aparece el estilo de serie, ya validado.
 export const GET = conSesion("estilo.listar", async (_req, ctx) => {
   asegurarEstiloDeSerie(ctx.db, ctx);
-  const filas = ctx.db.prepare("SELECT id, nombre, motor, estado, validado_en, creado_en, carpeta FROM estilo WHERE marca_id = ? AND eliminado_en IS NULL ORDER BY id").all(ctx.marca_id) as { carpeta: string | null }[];
-  return ok({ estilos: filas.map(({ carpeta, ...e }) => ({ ...e, huecos: huecosDeEstilo(rutaEnDatos(carpeta)), apariencia: aparienciaDeEstilo(rutaEnDatos(carpeta)), tiene_muestra: tieneMuestra(carpeta), origen: origenDeEstilo(rutaEnDatos(carpeta)) })) });
+  // Mejoras 19-dic (música): `cancion_original` del reel copiado y `pista_id`, la elegida (viva) o, sin elección, la de su spec.
+  const filas = ctx.db
+    .prepare("SELECT e.id, e.nombre, e.motor, e.estado, e.validado_en, e.creado_en, e.carpeta, e.cancion_original, p.id AS pista_id FROM estilo e LEFT JOIN pista_musica p ON p.id = e.pista_id AND p.eliminado_en IS NULL WHERE e.marca_id = ? AND e.eliminado_en IS NULL ORDER BY e.id")
+    .all(ctx.marca_id) as { carpeta: string | null; pista_id: string | null }[];
+  return ok({ estilos: filas.map(({ carpeta, ...e }) => ({ ...e, pista_id: e.pista_id ?? pistaDelSpec(rutaEnDatos(carpeta)), huecos: huecosDeEstilo(rutaEnDatos(carpeta)), apariencia: aparienciaDeEstilo(rutaEnDatos(carpeta)), tiene_muestra: tieneMuestra(carpeta), origen: origenDeEstilo(rutaEnDatos(carpeta)) })) });
 });
+
+function pistaDelSpec(carpeta: string | null): string | null {
+  try {
+    const m = carpeta ? (JSON.parse(fs.readFileSync(path.join(carpeta, "spec.json"), "utf8")) as { music?: { pista?: unknown } }).music : null;
+    return typeof m?.pista === "string" ? m.pista : null;
+  } catch {
+    return null;
+  }
+}
 
 export const POST = conSesion("estilo.crear", async (req, ctx) => {
   exigirCrearEstilos(ctx);

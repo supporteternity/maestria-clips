@@ -7,7 +7,7 @@ import { leerSecreto, simulando } from "./conexiones";
 import { apuntarGastoScrapeCreators, conIntegracion } from "./integraciones";
 import { nuevoId } from "./ulid";
 import { ahoraIso, mesLocal } from "./fechas";
-import { normalizarUsuario, usuarioValido } from "./pantallas-b";
+import { normalizarUsuario, PAGINAS_POR_BUSQUEDA, usuarioValido } from "./pantallas-b";
 import fs from "node:fs";
 import path from "node:path";
 import { medianaVistas, vecesSobre } from "./competencia-calculos";
@@ -59,8 +59,8 @@ export interface VideoCompetencia {
 const CUENTA = `id, red, usuario, media_vistas, ultima_busqueda_en,
   (SELECT COUNT(*) FROM video_competencia v WHERE v.cuenta_competencia_id = cuenta_competencia.id AND v.eliminado_en IS NULL AND v.veces_sobre_media >= 3) AS virales,
   creado_en`;
-/** Páginas por búsqueda (1 crédito cada una, documentación de ScrapeCreators). */
-export const PAGINAS_POR_BUSQUEDA = 3;
+// Páginas por búsqueda: vive en pantallas-b para que la ayuda de la pantalla diga el mismo número.
+export { PAGINAS_POR_BUSQUEDA };
 /** Tope de fotos de pago (1 crédito por reel nuevo sin vídeo en el listado) en una búsqueda. */
 export const FOTOS_PAGO_MAX = 36;
 /** Lo más que puede costar una búsqueda: lo que se mira contra el tope antes de empezar. */

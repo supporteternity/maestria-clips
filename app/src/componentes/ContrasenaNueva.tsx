@@ -78,7 +78,7 @@ export function ContrasenaNueva() {
             <h1 ref={titulo} tabIndex={-1} className="flex items-center gap-2 text-lg font-bold outline-none"><KeyRound />{t("v2.e4.cn_titulo")}</h1>
             <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{t("v2.e4.cn_caducado")}</p>
             <p className="sub">{t("v2.e4.cn_caducado_sub")}</p>
-            <div className="fila"><span className="sp" /><Link href="/ajustes" className="btn btn-borde"><RotateCcw />{t("v2.e4.cn_ir_ajustes")}</Link></div>
+            <div className="fila"><span className="sp" /><Link href="/ajustes#contrasena" className="btn btn-borde"><RotateCcw />{t("v2.e4.cn_ir_ajustes")}</Link></div>
           </div>
         ) : estado.fase === "hecho" ? (
           <div className="flex flex-col gap-3">

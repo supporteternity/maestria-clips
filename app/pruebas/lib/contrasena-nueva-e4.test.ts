@@ -119,7 +119,7 @@ describe("/contrasena-nueva (E4)", () => {
     const llamadas = servidor();
     await pintar("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
     await esperar(() => caja.textContent?.includes("caducado"), "el mensaje");
-    expect(caja.querySelector('a[href="/ajustes"]')).toBeTruthy();
+    expect(caja.querySelector('a[href="/ajustes#contrasena"]')).toBeTruthy();
     expect(campo("contrasena")).toBeNull();
     expect(llamadas).toEqual([]);
   });
@@ -139,7 +139,7 @@ describe("/contrasena-nueva (E4)", () => {
       escribir(campo("repetir"), "nueva-contrasena-1");
     });
     await act(async () => enviar());
-    await esperar(() => caja.querySelector('a[href="/ajustes"]'), "la vuelta a Ajustes");
+    await esperar(() => caja.querySelector('a[href="/ajustes#contrasena"]'), "la vuelta a Ajustes");
   });
 
   it("otro error del servidor (misma contraseña) se enseña junto al campo", async () => {

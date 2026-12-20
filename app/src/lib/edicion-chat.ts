@@ -51,7 +51,7 @@ export const CAPACIDADES: readonly string[] = [
   // Objeto 3D de Blender en el gancho (diseño 2026-12-14 gancho-3d).
   `Objeto 3D hecho con Blender (con los colores de la marca) que entra de golpe con el gancho y se va con él, encima del texto (hook.objeto, uno de: ${OBJETOS_3D.join(", ")}; null lo quita). Encajan así: dinero → monedas, logro o ganar → trofeo, idea → bombilla, crecer o lanzar → cohete, sí/bien → check, no/mal → cruz, gratis o regalo → regalo, información o contenido → carpeta, amor o familia → corazon, energía o rapidez → rayo, tiempo → reloj, trabajo o empleo → maletin, lo mejor o calidad → estrella, crecer o subir → flecha, seguridad o secreto → candado, anunciar o gritar → megafono, objetivo o meta → diana, hogar o casa → casa. Si no hay gancho, poner el objeto lo crea. Úsalo cuando pidan animaciones, imágenes u objetos 3D o de Blender al principio.`,
   // Música de la marca (diseño 2026-12-14, parte B): solo cuando la persona la pide.
-  "Música de fondo, solo si la persona la pide: una de las pistas que subió la marca (musica.pista, el id de capacidades.pistas; null la quita) y su volumen (musica.volumen, entero 5–50 por ciento; 20 si no lo dice). Sin pistas en capacidades.pistas no se puede: dilo en no_se_puede y que las suba en Mi marca → Música.",
+  "Música de fondo, solo si la persona la pide: una de las pistas que subió la marca (musica.pista, el id de capacidades.pistas; null la quita) y su volumen (musica.volumen, entero 5–50 por ciento; 20 si no lo dice). Si la persona nombra una canción («pon la canción X»), usa la pista cuyo nombre coincide (sin mirar mayúsculas ni acentos); si ninguna se llama así, dilo en no_se_puede y que la suba en Mi marca → Música. Sin pistas en capacidades.pistas no se puede: dilo en no_se_puede y que las suba en Mi marca → Música.",
   'Efectos de sonido propios, generados por nosotros (audio.sfx, "propios" para encenderlos o null para apagarlos) y cada uno por separado con true/false: audio.whoosh (cortes y transiciones), audio.pop (palabras clave), audio.impact (gancho), audio.riser (subida antes del cierre). Los interruptores solo suenan con audio.sfx "propios".',
 ];
 
@@ -270,9 +270,11 @@ export function respuestaSimuladaChat(prompt: string): Record<string, unknown> {
   const actual = (k: string, porDefecto: number) => (typeof editable?.[k] === "number" ? (editable[k] as number) : porDefecto);
 
   // También en inglés: con la interfaz en inglés, las sugerencias llegan en inglés («More highlighted words»…).
-  if (tiene("musica", "music")) {
-    const cap = leerBloque(prompt, "capacidades") as { pistas?: { id?: unknown }[] } | undefined;
-    const primera = cap?.pistas?.find((x) => typeof x.id === "string");
+  if (tiene("musica", "music", "cancion", "song")) {
+    const cap = leerBloque(prompt, "capacidades") as { pistas?: { id?: unknown; nombre?: unknown }[] } | undefined;
+    // Mejoras 19-dic: si el pedido nombra una pista («pon la canción X»), esa; si no, la primera.
+    const nombrada = cap?.pistas?.find((x) => typeof x.id === "string" && typeof x.nombre === "string" && bajo.includes(sinAcentos(x.nombre)));
+    const primera = nombrada ?? cap?.pistas?.find((x) => typeof x.id === "string");
     if (!primera) return responder("No hay pistas de música subidas todavía.", [], [{ que: "Música de fondo", por_que: "La marca no tiene pistas subidas.", alternativa: "Sube tus pistas en Mi marca → Música y pídemela otra vez." }]);
     const pct = /(\d{1,2})\s*%/.exec(pedido);
     const vol = pct ? Math.min(50, Math.max(5, Number(pct[1]))) : 20;

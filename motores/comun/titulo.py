@@ -44,7 +44,7 @@ ALTO_LINEA, MARGEN_CAJA, RADIO_CAJA = 1.45, 0.42, 0.32  # en veces el tamaño de
 LETRAS_EN_EL_REPO = {"Instrument Sans": FUENTE_CLASSIC, "InstrumentSans": FUENTE_CLASSIC}
 PESO_TITULO = {"maestria": 900, "classic": 700}  # el que se pide; sale el más cercano que haya en el repo
 LETRAS_DE_HYPERFRAMES = ("Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins",
-                         "Roboto", "Open Sans", "Lato", "Playfair Display", "EB Garamond")
+                         "Roboto", "Open Sans", "Source Sans 3", "Playfair Display", "EB Garamond")
 
 
 def letra_por_nombre(marca: dict | None) -> str | None:

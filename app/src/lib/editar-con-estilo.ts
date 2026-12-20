@@ -15,8 +15,9 @@ import { colaDeLaApp, edicionEnCurso } from "./trabajos";
 import { nuevoId } from "./ulid";
 import { aplicarBranding, brandingDeLaMarca } from "./branding";
 import { crearEdicion, clipOrigenDe, palabrasDelClip, type PalabraBruto } from "./ediciones";
-import { edicionEnCursoDeOrigen } from "./cambiar-edicion";
+import { archivoDeLaMusica, edicionEnCursoDeOrigen } from "./cambiar-edicion";
 import { rutaLogoDeLaMarca } from "./marca";
+import { ARCHIVO_MUSICA, VOLUMEN_MUSICA_POR_DEFECTO } from "./edicion-cambios";
 
 /** FR-043 (regla 46): `paginas` = { <hueco>: <id de página> }. La captura de esa página oficial del clip sustituye a la del
  *  estilo en ese hueco (captura_<hueco>). El hueco se llama como admite el motor (a-z y _). */
@@ -87,12 +88,22 @@ export interface PedidoEditar {
   spec?: unknown;
   paginas?: unknown;
   palabra?: unknown;
+  /** Mejoras 19-dic: una edición más de un lote (una por estilo) que ya pasó el H45 al empezar; no mira la que va delante. */
+  enLote?: boolean;
 }
 
 /**
  * Comprueba y encola la edición. Lanza ErrorApiLocal (no_encontrado, estilo_no_validado, estilo_incompleto, estilo_roto,
  * datos_invalidos, sin_transcripcion, archivo_falta). Si el clip ya tiene una edición en curso, `{ en_curso }` (H45).
  */
+function ponerPistaDelEstilo(db: Database.Database, marca_id: string, estilo_id: string, spec: Record<string, unknown>): Record<string, unknown> {
+  const fila = db.prepare("SELECT p.id FROM estilo e JOIN pista_musica p ON p.id = e.pista_id AND p.marca_id = e.marca_id AND p.eliminado_en IS NULL WHERE e.id = ? AND e.marca_id = ?").get(estilo_id, marca_id) as { id: string } | undefined;
+  if (!fila) return spec;
+  const antes = spec.music && typeof spec.music === "object" ? (spec.music as { bed?: unknown }) : null;
+  const v = typeof antes?.bed === "number" ? antes.bed : VOLUMEN_MUSICA_POR_DEFECTO / 100;
+  return { ...spec, music: { pista: fila.id, src: ARCHIVO_MUSICA, bed: v, intro: v, media_start: 0 } };
+}
+
 export function editarConEstilo(o: PedidoEditar): { en_curso: string } | { trabajo_id: string; edicion_id: string } {
   const clip = o.clip;
   const capturasDelClip = capturasDePaginas(clip.id, o.paginas);
@@ -117,6 +128,8 @@ export function editarConEstilo(o: PedidoEditar): { en_curso: string } | { traba
   // Diseño 2026-12-13 estilo-desde-enlace §6: el branding de la marca va encima del spec del ESTILO (sin branding, el del
   // estilo). Un spec propio (CLI --spec) no se toca: quien lo manda ya eligió sus colores (tampoco en sus hijas).
   if (o.spec === undefined) spec = aplicarBranding(spec as Record<string, unknown>, brandingDeLaMarca(o.db, o.marca_id));
+  // Mejoras 19-dic (música): la pista elegida en la ficha del estilo (viva) manda sobre la del spec; mismo formato que el chat.
+  if (o.spec === undefined) spec = ponerPistaDelEstilo(o.db, o.marca_id, o.estilo_id, spec as Record<string, unknown>);
   // H41 (reglas 46 y 48): con un spec PROPIO (CLI --spec), cada hueco de captura necesita su imagen (del estilo o de una
   // página del clip), como en POST /api/estilos; si no, el render fallaría tarde. Se mira antes de crear la carpeta y de
   // encolar. Con el spec del estilo validado no se mira: ya renderizó al validarse (y estilos validados antes de la
@@ -130,12 +143,14 @@ export function editarConEstilo(o: PedidoEditar): { en_curso: string } | { traba
       });
     }
   }
-  const bruto = leerBruto(o.db, o.marca_id, clip.bruto_id);
+  const bruto = leerBruto(o.db, o.marca_id, clip.bruto_id, true);
   const rutaTr = rutaEnDatos(bruto?.transcripcion_ruta ?? null);
   if (!rutaTr || !fs.existsSync(rutaTr)) throw new ErrorApiLocal("sin_transcripcion", "El vídeo de este clip todavía no está transcrito. Transcríbelo antes.", 409);
   const video = rutaEnDatos(clip.ruta);
   // El logo de Mi marca va en cada render, leído ahora (no se guarda en la edición): diseño 2026-12-14-logo-en-el-cierre.
   const logo = rutaLogoDeLaMarca(o.db, o.marca_id);
+  // Mejoras 19-dic: un estilo con música (p. ej. guardado desde una edición) lleva su pista, como las ediciones hijas.
+  const musica = archivoDeLaMusica(o.db, o.marca_id, spec as Record<string, unknown>);
   if (!video) throw new ErrorApiLocal("archivo_falta", "No encuentro el vídeo de este clip.", 500);
 
   // Solo las palabras del clip, con los tiempos en el reloj del clip (reelkit trabaja con el vídeo del clip).
@@ -145,7 +160,7 @@ export function editarConEstilo(o: PedidoEditar): { en_curso: string } | { traba
   // Versiones v2 (diseño 2026-12-13 §2): la edición con nombre se crea en la misma transacción que encola, con el mismo id
   // que su carpeta (ediciones/<id>). Si el clip ya es un clip editado, la edición cuenta en su clip original.
   const resultado = o.db.transaction((): { en_curso: string } | { trabajo_id: string; edicion_id: string } => {
-    const en_curso = enCursoDelClip(o.db, o.marca_id, clip.id);
+    const en_curso = o.enLote ? null : enCursoDelClip(o.db, o.marca_id, clip.id);
     if (en_curso) return { en_curso };
     const edicion_id = nuevoId();
     const carpeta = path.join(carpetaDatos(), "ediciones", edicion_id);
@@ -159,7 +174,7 @@ export function editarConEstilo(o: PedidoEditar): { en_curso: string } | { traba
         marca_id: o.marca_id,
         persona_id: o.persona_id,
         tipo: "reelkit",
-        entrada: { entradas: { video, transcripcion: path.join(carpeta, "transcripcion.json"), spec: path.join(carpeta, "spec.json"), ...capturas, ...(logo ? { logo } : {}) }, opciones: {}, dominio: { clip_id: clip.id, estilo_id: o.estilo_id } },
+        entrada: { entradas: { video, transcripcion: path.join(carpeta, "transcripcion.json"), spec: path.join(carpeta, "spec.json"), ...capturas, ...(logo ? { logo } : {}), ...(musica ? { musica } : {}) }, opciones: {}, dominio: { clip_id: clip.id, estilo_id: o.estilo_id } },
       });
       crearEdicion(o.db, {
         id: edicion_id,

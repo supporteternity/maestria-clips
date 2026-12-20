@@ -444,6 +444,13 @@ describe("chat: música de la marca (diseño 2026-12-14, parte B)", () => {
     expect(sin.cambios).toEqual([]);
     expect(sin.no_se_puede[0].alternativa).toMatch(/Mi marca/);
   });
+  it("mejoras 19-dic: «pon la canción X» con el nombre de una pista elige esa pista (sin mayúsculas ni acentos)", () => {
+    const dos = [...PISTAS, { id: "P2", nombre: "Canción Bonita", duracion_s: 40 }];
+    const c = bloque(construirPromptChat(datos({ pistas: dos })), "capacidades") as { sabe: string[] };
+    expect(c.sabe.join(" ")).toMatch(/nombra una canción[\s\S]*nombre/);
+    const r = respuestaSimuladaChat(construirPromptChat(datos({ pedido: "Pon la canción cancion bonita", pistas: dos })));
+    expect(r.cambios).toEqual([{ op: "poner", clave: "musica.pista", valor: "P2" }, { op: "poner", clave: "musica.volumen", valor: 20 }]);
+  });
 });
 
 describe("chat: objeto 3D de Blender en el gancho (diseño 2026-12-14 gancho-3d)", () => {

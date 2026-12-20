@@ -15,6 +15,7 @@ import {
   Palette,
   Radar,
   ScrollText,
+  Send,
   Settings,
   TriangleAlert,
   Video,
@@ -28,8 +29,8 @@ export type IdGrupoNav = "ideas" | "crear" | "publicar" | "sistema";
 
 export const INICIO: EnlaceNav = { href: "/", clave: "nav.bienvenida", icono: LayoutDashboard };
 
-/** Arriba, sin grupo: Inicio y Mi marca. */
-export const SUELTOS: EnlaceNav[] = [INICIO, { href: "/marca", clave: "nav.marca", icono: BadgeCheck }];
+/** Arriba, sin grupo: Inicio (Mi marca va al fondo, en Sistema: diseño 2026-12-19-mejoras-plataforma). */
+export const SUELTOS: EnlaceNav[] = [INICIO];
 
 export const GRUPOS_NAVEGACION: { id: IdGrupoNav; clave: ClaveTexto; enlaces: EnlaceNav[] }[] = [
   {
@@ -58,7 +59,9 @@ export const GRUPOS_NAVEGACION: { id: IdGrupoNav; clave: ClaveTexto; enlaces: En
     id: "publicar",
     clave: "nav.grupo_publicar",
     enlaces: [
-      { href: "/publicar", clave: "f1.trial_reels", icono: FlaskConical },
+      // Diseño 2026-12-19: «Publicar» (publicar y programar), «Trial Reels» (los activos y pasarlos al feed) y «Reels» (análisis).
+      { href: "/publicar", clave: "nav.publicar", icono: Send },
+      { href: "/trials", clave: "f1.trial_reels", icono: FlaskConical },
       { href: "/cuentas", clave: "nav.cuentas", icono: Link2 },
       { href: "/metricas", clave: "nav.metricas", icono: ChartLine },
       // Diseño 2026-12-14-pantalla-reels: análisis de los reels publicados (inspirado en Arko).
@@ -73,6 +76,7 @@ export const GRUPOS_NAVEGACION: { id: IdGrupoNav; clave: ClaveTexto; enlaces: En
       { href: "/logs", clave: "nav.logs", icono: ScrollText },
       { href: "/logs?pestana=errores", clave: "f1.errores", icono: TriangleAlert, contador: "errores" },
       { href: "/ajustes", clave: "nav.ajustes", icono: Settings },
+      { href: "/marca", clave: "nav.marca", icono: BadgeCheck },
     ],
   },
 ];

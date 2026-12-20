@@ -34,14 +34,14 @@ describe("navegación principal", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
-  it("F1: como la barra lateral de la maqueta: Inicio y Mi marca sueltos, y los grupos Ideas, Crear, Publicar y Sistema", () => {
-    expect(SUELTOS.map((e) => e.href)).toEqual(["/", "/marca"]);
+  it("F1: Inicio suelto y los grupos Ideas, Crear, Publicar y Sistema; Mi marca al fondo de Sistema (diseño 2026-12-19)", () => {
+    expect(SUELTOS.map((e) => e.href)).toEqual(["/"]);
     expect(GRUPOS_NAVEGACION.map((g) => g.id)).toEqual(["ideas", "crear", "publicar", "sistema"]);
     expect(GRUPOS_NAVEGACION.map((g) => g.enlaces.map((e) => e.href))).toEqual([
       ["/competencia", "/videos#guiones"],
       ["/videos", "/versiones", "/estilos", "/carruseles", "/jugo"],
-      ["/publicar", "/cuentas", "/metricas", "/reels"],
-      ["/sistema", "/logs", "/logs?pestana=errores", "/ajustes"],
+      ["/publicar", "/trials", "/cuentas", "/metricas", "/reels"],
+      ["/sistema", "/logs", "/logs?pestana=errores", "/ajustes", "/marca"],
     ]);
     const todas = [...SUELTOS, ...GRUPOS_NAVEGACION.flatMap((g) => g.enlaces)].map((e) => e.href);
     expect([...todas].sort()).toEqual(NAVEGACION.map((n) => n.href).sort());
@@ -93,7 +93,8 @@ describe("título de la pestaña por pantalla (opción d, VoiceOver lo anuncia a
   const en = (c: keyof typeof TEXTOS.en) => TEXTOS.en[c];
   it("cada pantalla del menú: «<pantalla> · Maestria Clips», en el idioma de la interfaz", () => {
     expect(tituloDocumento("/", null, es)).toBe("Inicio · Maestria Clips");
-    expect(tituloDocumento("/publicar", null, es)).toBe(`${TEXTOS.es["f1.trial_reels"]} · Maestria Clips`);
+    expect(tituloDocumento("/publicar", null, es)).toBe("Publicar · Maestria Clips");
+    expect(tituloDocumento("/trials", null, es)).toBe("Trial Reels · Maestria Clips");
     expect(tituloDocumento("/cuentas", null, en)).toBe(`${TEXTOS.en["nav.cuentas"]} · Maestria Clips`);
     for (const n of NAVEGACION.filter((x) => !x.href.includes("#"))) {
       const [ruta, q] = n.href.split("?");

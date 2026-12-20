@@ -166,6 +166,17 @@ describe("/api/brutos por enlace (motor descargar)", () => {
     expect((await (await brutos.GET(peticion("GET", "/api/brutos", { cookie }))).json()).brutos).toHaveLength(1);
   });
 
+  it("mejoras 19-dic: al terminar la descarga se encola la transcripción sola (una vez)", async () => {
+    await conYtDlpFalso({ copiar: largo }, async () => {
+      const t = await hecho(await subir({ url: URL }));
+      expect(t.estado, t.resultado_json).toBe("hecho");
+    });
+    const b = db.prepare("SELECT id FROM bruto").get() as { id: string };
+    const tr = db.prepare("SELECT entrada_json FROM trabajo WHERE tipo = 'transcribir'").all() as { entrada_json: string }[];
+    expect(tr).toHaveLength(1);
+    expect(JSON.parse(tr[0].entrada_json).dominio).toEqual({ bruto_id: b.id });
+  });
+
   it("FR-046 (H18): «aceptar_grande: true» con el enlace llega al trabajo; sin él (o si no es true) no", async () => {
     await conYtDlpFalso({ falla: true }, async () => {
       for (const [cuerpo, esperado] of [[{ url: URL, aceptar_grande: true }, "si"], [{ url: URL }, undefined], [{ url: URL, aceptar_grande: "si" }, undefined]] as const) {

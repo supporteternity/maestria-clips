@@ -137,7 +137,23 @@ export async function guardarPista(
     quitar(); // sin fila, el archivo no se queda en el disco (revisión del 14-dic)
     throw e;
   }
+  asignarPorCancion(db, ctx.marca_id, id, nombrePista(archivo.nombre));
   return { id, nombre: nombrePista(archivo.nombre), duracion_s: duracion, creado_en: ahora };
+}
+
+const llano = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es").replace(/\s+/g, " ").trim();
+
+/**
+ * Mejoras 19-dic (música): una pista recién subida queda elegida en los estilos sin pista cuya canción del original
+ * («Canción — Artista» o solo «Canción») se llama igual, sin mirar mayúsculas ni acentos.
+ */
+function asignarPorCancion(db: Database.Database, marca_id: string, pista_id: string, nombre: string): void {
+  const buscado = llano(nombre);
+  const filas = db.prepare("SELECT id, cancion_original FROM estilo WHERE marca_id = ? AND eliminado_en IS NULL AND pista_id IS NULL AND cancion_original IS NOT NULL").all(marca_id) as { id: string; cancion_original: string }[];
+  const poner = db.prepare("UPDATE estilo SET pista_id = ?, actualizado_en = ? WHERE id = ?");
+  for (const f of filas) {
+    if (llano(f.cancion_original) === buscado || llano(f.cancion_original.split(" — ")[0]) === buscado) poner.run(pista_id, ahoraIso(), f.id);
+  }
 }
 
 /** Borrado lógico (el archivo se queda, como los demás de la marca). false si no existe, ya está borrada o es de otra marca. */

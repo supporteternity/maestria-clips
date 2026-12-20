@@ -30,8 +30,9 @@ function fetchCon(carpetas: "menu" | "404") {
     if (url.endsWith("/versiones")) return json({ versiones: [] });
     if (url.endsWith("/paginas")) return json({ paginas: [], buscado_en: null });
     if (url === "/api/clips/C1/editar") {
-      cuerpos.push(JSON.parse(String(init?.body)));
-      return json({ trabajo_id: "T1" }, 202);
+      const cuerpo = JSON.parse(String(init?.body));
+      cuerpos.push(cuerpo);
+      return json(cuerpo.estilos ? { ediciones: [{ trabajo_id: "T1", estilo_id: "S1" }, { trabajo_id: "T2", estilo_id: "S2" }] } : { trabajo_id: "T1" }, 202);
     }
     if (url === "/api/trabajos/T1") return json({ id: "T1", tipo: "reelkit", estado: "en_cola", progreso: 0, paso: null, resultado: null });
     return json({ error: { codigo: "no_encontrado", mensaje: url } }, 404);
@@ -59,7 +60,7 @@ async function montar(carpetas: "menu" | "404") {
   document.body.appendChild(caja);
   raiz = createRoot(caja);
   raiz.render(createElement(ProveedorIdioma, null, createElement(BVersiones)));
-  await esperar(() => boton(EDITAR), "el formulario de editar");
+  await esperar(() => caja.querySelector("#edi-titulo"), "el formulario de editar");
 }
 
 afterEach(() => {
@@ -71,9 +72,9 @@ afterEach(() => {
 describe("Versiones · editar solo con estilos del menú", () => {
   it("un estilo validado con la carpeta rota no se ofrece; se edita con el bueno", async () => {
     await montar("menu");
-    await esperar(() => !boton(EDITAR)!.disabled, "el botón activo con el único estilo bueno");
+    await esperar(() => boton(EDITAR) && !boton(EDITAR)!.disabled, "el botón activo con el único estilo bueno");
     expect(caja.textContent).not.toContain("Roto por dentro");
-    expect(caja.querySelector("select#edi-estilo option[value='S2']")).toBeNull();
+    expect(caja.querySelector("input[type=checkbox][value='S2']")).toBeNull();
     boton(EDITAR)!.click();
     await esperar(() => cuerpos.length === 1, "la petición de editar");
     expect(cuerpos[0]).toMatchObject({ estilo_id: "S1" });
@@ -81,7 +82,12 @@ describe("Versiones · editar solo con estilos del menú", () => {
 
   it("sin GET /api/estilos/carpetas (404) se ofrecen los validados, como antes", async () => {
     await montar("404");
-    await esperar(() => caja.querySelector("select#edi-estilo option[value='S2']"), "los dos estilos validados");
-    expect(caja.querySelector("select#edi-estilo option[value='S1']")).not.toBeNull();
+    await esperar(() => caja.querySelector("input[type=checkbox][value='S2']"), "los dos estilos validados");
+    expect(caja.querySelector("input[type=checkbox][value='S1']")).not.toBeNull();
+    // Mejoras 19-dic: los dos salen marcados (5 por defecto) y el botón crea una edición con cada uno.
+    await esperar(() => boton(traducir("es", "e.edi_boton_n", { n: 2 })), "«Crear 2 ediciones»");
+    boton(traducir("es", "e.edi_boton_n", { n: 2 }))!.click();
+    await esperar(() => cuerpos.length === 1, "la petición de editar");
+    expect(cuerpos[0]).toMatchObject({ estilos: ["S1", "S2"] });
   });
 });

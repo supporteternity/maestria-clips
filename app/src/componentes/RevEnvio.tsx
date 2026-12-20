@@ -10,7 +10,7 @@ import { tramo, type BrutoGaleria } from "@/lib/galeria-vista";
 import { esArchivoDeDrive } from "@/lib/drive";
 import { useIdioma } from "./Idioma";
 import { useVentanaModal } from "./useVentanaModal";
-import { AvisoFallo } from "./Estados";
+import { AvisoFallo, falloAvisable, type Fallo } from "./Estados";
 
 export interface ClipEnvio {
   id: string;
@@ -197,14 +197,22 @@ export function BotonEnviarRevision({ galeria }: { galeria: BrutoGaleria[] }) {
   const [estado, setEstado] = useState<EstadoRevision | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [hecho, setHecho] = useState(false);
+  const [fallo, setFallo] = useState<Fallo | null>(null);
+  const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
     let vivo = true;
-    // En modo local la ruta responde 404 (sin_central): el botón no existe.
-    void llamar<EstadoRevision>("/api/central/revision").then((r) => vivo && setEstado(r.error ? null : r.datos));
+    setFallo(null);
+    // En modo local la ruta responde 404 (sin_central) y sin cliente 409: el botón no existe. Otro fallo se dice.
+    void llamar<EstadoRevision>("/api/central/revision").then((r) => {
+      if (!vivo) return;
+      setEstado(r.error ? null : r.datos);
+      setFallo(r.error ? falloAvisable(r.estado) : null);
+    });
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [vuelta]);
+  if (fallo) return <AvisoFallo tipo={fallo} reintentar={() => setVuelta((n) => n + 1)} />;
   if (!estado?.puede_enviar) return null;
   return (
     <>

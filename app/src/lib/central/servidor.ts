@@ -45,6 +45,8 @@ export interface Paquete {
 
 const PATRON_MIGRACION = /^\d{14}_[a-z0-9_]+\.sql$/i;
 const ES_PRUEBA = /(_test|\.test)\.(ts|js)$/;
+// El deno.json de una función solo sirve a sus pruebas (mcp: `@/` → app/src, que no existe en el servidor).
+const NO_SE_SUBE = /^deno\.jsonc?$/;
 
 const sha256 = (datos: string | Buffer) => createHash("sha256").update(datos).digest("hex");
 
@@ -54,7 +56,7 @@ function archivosDe(carpeta: string, base = carpeta): string[] {
     if (e.name.startsWith(".")) continue;
     const ruta = path.join(carpeta, e.name);
     if (e.isDirectory()) salida.push(...archivosDe(ruta, base));
-    else if (e.isFile() && !ES_PRUEBA.test(e.name)) salida.push(path.relative(base, ruta).split(path.sep).join("/"));
+    else if (e.isFile() && !ES_PRUEBA.test(e.name) && !NO_SE_SUBE.test(e.name)) salida.push(path.relative(base, ruta).split(path.sep).join("/"));
   }
   return salida;
 }

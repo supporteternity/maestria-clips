@@ -2,13 +2,13 @@
 // Pantalla Vídeos y clips: brutos (subir, transcribir, recortar), clips con puntuación y, de la competencia, extraer estructura y escribir guion.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Camera, ChevronDown, ChevronUp, Clapperboard, File, FileAudio, FileText, FileVideo, Folder, Layers, Link2, PenLine, Radar, Scissors, Upload, X } from "lucide-react";
+import { Camera, ChevronDown, ChevronUp, Clapperboard, File, FileAudio, FileText, FileVideo, Film, Folder, Layers, Link2, Palette, PenLine, Radar, Scissors, Trash2, Upload, X } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import type { TrabajoVisto } from "@/lib/seguir-trabajo";
 import { avisosIdioma } from "@/lib/publicar-ui";
-import { cuerpoSubirBruto, cuerpoRecortar, resumenSubida, claveMotivoSaltado, type TipoSubida, type Saltado, minutosSegundos, errorDeResultado, brutoDeVideo, reelTranscrito, tituloBruto, conAyudaDescarga, transcribirVideoCompetencia, type VistaTexto, pideAceptarGrande, conAceptarGrande, gbDeMensaje, lugarDelFallo, type AccionCompetencia, conGuion, escucharSubirBruto, type GuionDeSubida } from "@/lib/pantallas-b";
+import { cuerpoSubirBruto, cuerpoRecortar, resumenSubida, claveMotivoSaltado, type TipoSubida, type Saltado, minutosSegundos, errorDeResultado, brutoDeVideo, reelTranscrito, tituloBruto, conAyudaDescarga, transcribirVideoCompetencia, type VistaTexto, pideAceptarGrande, conAceptarGrande, gbDeMensaje, lugarDelFallo, type AccionCompetencia, conGuion, escucharSubirBruto, type GuionDeSubida, vecesCorto } from "@/lib/pantallas-b";
 import { Pantalla } from "./Pantalla";
-import { AvisoFallo } from "./Estados";
+import { AvisoFallo, Vacio } from "./Estados";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 import { PTeleprompter } from "./PTeleprompter";
 import { PRehacerGuion, type GuionVisto } from "./PRehacerGuion";
@@ -17,6 +17,7 @@ import { BotonReintentar, useFalloRed } from "./Conexion";
 import { useCarga } from "./useCarga";
 import { useIdioma } from "./Idioma";
 import { CConfirmarGasto } from "./CConfirmarGasto";
+import { MarcaRed } from "./CTarjetaReel";
 
 /** F3 · Fila de una lista dentro de una tarjeta (separadas por una línea, como las filas de tabla de la maqueta). */
 const FILA = "border-t border-[var(--borde)] py-3.5 first:border-t-0 first:pt-0 last:pb-0";
@@ -29,9 +30,13 @@ const ICONO_TIPO = { archivo: File, carpeta: Folder, enlace: Link2 } as const;
 
 interface Bruto { id: string; origen: "archivo" | "youtube" | "url" | "grabacion"; url: string | null; nombre: string | null; creado_en: string; ruta?: string | null; duracion_s: number | null; transcripcion_ruta: string | null; guion_id?: string | null; guion_tema?: string | null }
 interface Clip { id: string; inicio_s: number; fin_s: number; puntuacion: number | null }
-interface VideoComp { id: string; url: string; red?: "instagram" | "tiktok"; vistas: number | null; duracion_s: number | null; transcripcion?: string | null }
+interface VideoComp {
+  id: string; url: string; red?: "instagram" | "tiktok"; vistas: number | null; duracion_s: number | null; transcripcion?: string | null;
+  // Mejoras 19-dic: la tarjeta compacta (miniatura, @cuenta, × media) en vez de la URL en crudo.
+  usuario?: string; veces_sobre_media?: number | null; fotograma_url?: string | null;
+}
 interface Estructura { id: string; nombre: string; pasos: { tipo: string; resumen: string }[] }
-interface Seguido { id: string; etiqueta: "b.vid.descarga" | "b.vid.transcripcion" | "b.vid.recorte"; bruto?: string; url?: string }
+interface Seguido { id: string; etiqueta: "b.vid.descarga" | "b.vid.transcripcion" | "b.vid.recorte" | "b.vid.completo_trabajo"; bruto?: string; url?: string }
 
 function useTextoError() {
   const { t } = useIdioma();
@@ -58,16 +63,46 @@ function Clips({ brutoId }: { brutoId: string }) {
   );
 }
 
-function FilaBruto({ b, alPedir, claveClips }: { b: Bruto; alPedir: (tipo: "transcribir" | "recortar", id: string, cuerpo?: { max_clips?: number }) => void; claveClips: number }) {
+/** Mejoras 19-dic: «Vídeo completo» sirve hasta esto (el modo tramo del motor recortar). */
+const COMPLETO_MAX_S = 90;
+
+type PedidoBruto = "transcribir" | "recortar" | "completo";
+
+function FilaBruto({ b, alPedir, alBorrado, claveClips, resaltado }: { b: Bruto; alPedir: (tipo: PedidoBruto, id: string, cuerpo?: { max_clips?: number }) => void; alBorrado: () => void; claveClips: number; resaltado?: boolean }) {
   const { t, idioma } = useIdioma();
+  const textoError = useTextoError();
   const titulo = tituloBruto(b, idioma);
   const [verClips, setVerClips] = useState(false);
   /** N4 · SC-003: «Cuántos clips» opcional (vacío = según la duración). */
   const [cuantos, setCuantos] = useState("");
   const cuerpoCuantos = cuerpoRecortar(cuantos);
   const transcrito = b.transcripcion_ruta !== null;
+  /** Mejoras 19-dic: transcrito, «Transcribir» pasa a «Volver a transcribir» con confirmación; borrar el original, también. */
+  const [confirmar, setConfirmar] = useState<"transcribir" | "borrar" | null>(null);
+  const [borrando, setBorrando] = useState(false);
+  const [falloBorrar, setFalloBorrar] = useState<string | null>(null);
+  const largo = b.duracion_s !== null && b.duracion_s > COMPLETO_MAX_S;
+  const fila = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (resaltado) {
+      fila.current?.scrollIntoView?.({ block: "center" });
+      fila.current?.focus();
+    }
+  }, [resaltado]);
+
+  async function borrar() {
+    setBorrando(true);
+    setFalloBorrar(null);
+    const r = await llamar(`/api/brutos/${encodeURIComponent(b.id)}`, { metodo: "DELETE" });
+    setBorrando(false);
+    // 404: ya no estaba (otra pestaña): la lista se pone al día igual.
+    if (r.error && r.estado !== 404) return setFalloBorrar(textoError(r.error));
+    setConfirmar(null);
+    alBorrado();
+  }
+
   return (
-    <li className={FILA}>
+    <li ref={fila} id={`bruto-${b.id}`} tabIndex={resaltado ? -1 : undefined} className={`${FILA} ${resaltado ? "rounded-xl outline-2 outline-offset-4 outline-[var(--primario)]" : ""}`}>
       <div className="flex items-start gap-3">
         <span aria-hidden="true" className="grid size-[38px] flex-none place-items-center rounded-xl bg-[var(--primario-suave)] text-[var(--primario)] [.dark_&]:text-[#a9c1ff]"><FileVideo /></span>
         <div className="min-w-0 flex-1">
@@ -81,11 +116,38 @@ function FilaBruto({ b, alPedir, claveClips }: { b: Bruto; alPedir: (tipo: "tran
         </div>
       </div>
       <div className="mt-2.5 flex flex-wrap gap-2">
-        <button className="btn btn-borde btn-peq" onClick={() => alPedir("transcribir", b.id)}><FileAudio className="i14" />{t("b.vid.transcribir")}</button>
-        <button className="btn btn-borde btn-peq" disabled={!transcrito || !cuerpoCuantos} aria-describedby={transcrito ? undefined : `ayuda-${b.id}`} onClick={() => cuerpoCuantos && alPedir("recortar", b.id, cuerpoCuantos)}><Scissors className="i14" />{t("b.vid.recortar")}</button>
+        {!transcrito && <button className="btn btn-primario btn-peq" onClick={() => alPedir("transcribir", b.id)}><FileAudio className="i14" />{t("b.vid.transcribir")}</button>}
+        {transcrito && (
+          <>
+            <button className="btn btn-primario btn-peq" disabled={largo} aria-describedby={`completo-ayuda-${b.id}`} onClick={() => alPedir("completo", b.id)}><Film className="i14" />{t("b.vid.completo")}</button>
+            <button className="btn btn-borde btn-peq" disabled={!cuerpoCuantos} onClick={() => cuerpoCuantos && alPedir("recortar", b.id, cuerpoCuantos)}><Scissors className="i14" />{t("b.vid.recortar")}</button>
+          </>
+        )}
         <button className="btn btn-borde btn-peq" aria-expanded={verClips} onClick={() => setVerClips(!verClips)}>{verClips ? <ChevronUp className="i14" /> : <ChevronDown className="i14" />}{verClips ? t("b.vid.ocultar_clips") : t("b.vid.ver_clips")}</button>
+        {transcrito && confirmar !== "transcribir" && <button className="btn btn-borde btn-peq" onClick={() => setConfirmar("transcribir")}><FileAudio className="i14" />{t("b.vid.retranscribir")}</button>}
+        {confirmar !== "borrar" && <button className="btn btn-peligro btn-peq" onClick={() => { setFalloBorrar(null); setConfirmar("borrar"); }}><Trash2 className="i14" aria-hidden="true" />{t("b.vid.borrar")}</button>}
       </div>
-      {!transcrito && <p id={`ayuda-${b.id}`} className="sub mt-1">{t("b.vid.recortar_ayuda")}</p>}
+      {!transcrito && <p className="sub mt-1">{t("b.vid.recortar_ayuda")}</p>}
+      {transcrito && <p id={`completo-ayuda-${b.id}`} className={largo ? "aviso-caja mt-2" : "sub mt-1"}>{t(largo ? "b.vid.completo_largo" : "b.vid.completo_ayuda")}</p>}
+      {confirmar === "transcribir" && (
+        <div role="group" aria-label={t("b.vid.retranscribir")} className="aviso-caja info mt-2 flex flex-col gap-2">
+          <span>{t("b.vid.retranscribir_pregunta")}</span>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-primario btn-peq" onClick={() => { setConfirmar(null); alPedir("transcribir", b.id); }}>{t("b.vid.retranscribir_si")}</button>
+            <button type="button" className="btn btn-borde btn-peq" onClick={() => setConfirmar(null)}>{t("b.vid.cancelar")}</button>
+          </div>
+        </div>
+      )}
+      {confirmar === "borrar" && (
+        <div role="group" aria-label={t("b.vid.borrar")} className="aviso-caja mt-2 flex flex-col gap-2">
+          <span>{t("b.vid.borrar_pregunta")}</span>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-peligro btn-peq" disabled={borrando} onClick={() => void borrar()}>{borrando ? t("b.vid.borrando") : t("b.vid.borrar_si")}</button>
+            <button type="button" className="btn btn-borde btn-peq" disabled={borrando} onClick={() => setConfirmar(null)}>{t("b.vid.cancelar")}</button>
+          </div>
+          {falloBorrar && <p role="alert">{falloBorrar}</p>}
+        </div>
+      )}
       {transcrito && (
         <div className="mt-2">
           <label className="et !mt-0" htmlFor={`cuantos-${b.id}`}>{t("n4.cuantos")}</label>
@@ -194,8 +256,21 @@ function FilaCompetencia({ v, bruto, alTranscribir }: { v: VideoComp; bruto: { i
   return (
     <li className={FILA}>
       <div className="flex items-center gap-2.5">
-        <span className={`red ${v.red === "tiktok" ? "tt" : "ig"}`} aria-hidden="true">{v.red === "tiktok" ? "TT" : "IG"}</span>
-        <a className="min-w-0 font-medium text-[var(--primario)] underline underline-offset-2 [overflow-wrap:anywhere] [.dark_&]:text-[#a9c1ff]" href={v.url} target="_blank" rel="noopener noreferrer">{v.url}</a>
+        {v.fotograma_url ? (
+          <img src={v.fotograma_url} loading="lazy" alt={t("b.comp2.alt_gancho", { usuario: v.usuario ?? "" })} className="h-16 w-9 flex-none rounded-md object-cover" />
+        ) : (
+          <MarcaRed red={v.red ?? "instagram"} />
+        )}
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-2 font-semibold">
+            {v.fotograma_url && <MarcaRed red={v.red ?? "instagram"} />}
+            <span className="truncate">{v.usuario ? `@${v.usuario}` : t(v.red === "tiktok" ? "b.comp2.ver_tiktok" : "b.comp2.ver_instagram")}</span>
+            {v.veces_sobre_media != null && <span className="chip gris whitespace-nowrap" title={t("b.comp2.veces_ayuda")}>{vecesCorto(v.veces_sobre_media, idioma)}</span>}
+          </span>
+          <a className="inline-flex items-center gap-1 self-start text-[13px] font-medium text-[var(--primario)] underline underline-offset-2 [.dark_&]:text-[#a9c1ff]" href={v.url} target="_blank" rel="noopener noreferrer">
+            {t(v.red === "tiktok" ? "b.comp2.ver_tiktok" : "b.comp2.ver_instagram")}
+          </a>
+        </div>
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <span className={`chip ${transcrito ? "ok" : "aviso"}`}>{transcrito ? t("b.vid.transcrito") : t("b.vid.sin_transcribir")}</span>
@@ -233,8 +308,13 @@ function FilaCompetencia({ v, bruto, alTranscribir }: { v: VideoComp; bruto: { i
       {fallo && lugarDelFallo(fallo.que) === "acciones" && cajaFallo}
       {estructura && (
         <div className="mt-3 rounded-2xl border border-[var(--borde)] bg-[var(--panel-2)] p-4">
-          <p className="text-[15px] font-semibold [overflow-wrap:anywhere]">{t("b.vid.estructura", { nombre: estructura.nombre })}</p>
-          <div className="mt-3"><PasosEstructura pasos={estructura.pasos} /></div>
+          <div className="flex gap-4">
+            {v.fotograma_url && <img src={v.fotograma_url} loading="lazy" alt={t("b.comp2.alt_gancho", { usuario: v.usuario ?? "" })} className="aspect-[9/16] w-24 flex-none self-start rounded-xl object-cover" />}
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold [overflow-wrap:anywhere]">{t("b.vid.estructura", { nombre: estructura.nombre })}</p>
+              <div className="mt-3"><PasosEstructura pasos={estructura.pasos} /></div>
+            </div>
+          </div>
           <form onSubmit={escribir} className="mt-4 flex flex-wrap items-end gap-3">
             <div className="min-w-0 flex-1 basis-56">
               <label className="et !mt-0" htmlFor={`tema-${v.id}`}>{t("b.vid.tema")}</label>
@@ -386,6 +466,11 @@ export function BVideos() {
   const [seguidos, setSeguidos] = useState<Seguido[]>([]);
   const [fallidos, setFallidos] = useState<Record<string, string>>({});
   const [claveClips, setClaveClips] = useState(0);
+  /** Mejoras 19-dic: el clip que dejó «Vídeo completo» (por trabajo), para ir a editarlo con estilos. */
+  const [completos, setCompletos] = useState<Record<string, string>>({});
+  /** «Más clips de este vídeo» (galería) llega con ?bruto=<id>: esa fila se señala. */
+  const [brutoPedido, setBrutoPedido] = useState<string | null>(null);
+  useEffect(() => setBrutoPedido(new URLSearchParams(window.location.search).get("bruto")), []);
   /** FR-046: archivo o enlace de más de 5 GB pendiente de confirmar (se reenvía con aceptar_grande; H36 para enlaces). */
   const [grande, setGrande] = useState<{ cuerpo: { archivo: string } | { url: string }; gb: string | null } | null>(null);
   /** FR-016: el guion del que sale lo que se va a subir (lo pone «Subir el bruto» del guion o del teleprompter). */
@@ -400,6 +485,8 @@ export function BVideos() {
       const r = fin.resultado as { error?: unknown; codigo?: unknown } | null;
       if (s.url && r?.codigo === "archivo_grande") setGrande({ cuerpo: { url: s.url }, gb: typeof r.error === "string" ? gbDeMensaje(r.error) : null });
     }
+    const clip = (fin.resultado as { datos?: { clip_id?: unknown } } | null)?.datos?.clip_id;
+    if (s.etiqueta === "b.vid.completo_trabajo" && fin.estado === "hecho" && typeof clip === "string") setCompletos((c) => ({ ...c, [s.id]: clip }));
     brutos.recargar();
     setClaveClips((n) => n + 1);
   };
@@ -426,14 +513,15 @@ export function BVideos() {
     brutos.recargar();
   }
 
-  async function pedir(tipo: "transcribir" | "recortar", id: string, cuerpoRecorte: { max_clips?: number } = {}) {
+  async function pedir(tipo: PedidoBruto, id: string, cuerpoRecorte: { max_clips?: number } = {}) {
     setFallo(null);
     const r =
       tipo === "transcribir"
         ? await llamar<{ trabajo_id: string }>("/api/transcripciones", { metodo: "POST", cuerpo: { video: id } })
-        : await llamar<{ trabajo_id: string }>(`/api/brutos/${id}/recortar`, { metodo: "POST", cuerpo: cuerpoRecorte });
+        : await llamar<{ trabajo_id: string }>(`/api/brutos/${id}/recortar`, { metodo: "POST", cuerpo: tipo === "completo" ? { completo: true } : cuerpoRecorte });
     if (r.error) return setFallo(textoError(r.error));
-    setSeguidos((s) => [{ id: r.datos.trabajo_id, etiqueta: tipo === "transcribir" ? "b.vid.transcripcion" : "b.vid.recorte", bruto: id }, ...s]);
+    const etiqueta = tipo === "transcribir" ? "b.vid.transcripcion" : tipo === "completo" ? "b.vid.completo_trabajo" : "b.vid.recorte";
+    setSeguidos((s) => [{ id: r.datos.trabajo_id, etiqueta, bruto: id }, ...s]);
   }
 
   const hayTrabajo = seguidos.length > 0;
@@ -510,6 +598,7 @@ export function BVideos() {
                 <span className="font-medium">{t(s.etiqueta)}</span>
                 <SeguirTrabajo id={s.id} alTerminar={alTerminar(s)} />
                 {fallidos[s.id] && <span role="alert" className="aviso-caja w-full">{fallidos[s.id]}</span>}
+                {completos[s.id] && <Link className="btn btn-primario btn-peq" href={`/versiones?clip=${encodeURIComponent(completos[s.id])}`}><Palette className="i14" />{t("b.vid.elegir_estilos")}</Link>}
               </li>
             ))}
           </ul>
@@ -526,11 +615,11 @@ export function BVideos() {
           ) : brutos.carga.fallo ? (
             <AvisoFallo tipo={brutos.carga.fallo} reintentar={brutos.recargar} />
           ) : brutos.carga.datos.brutos.length === 0 ? (
-            <div className="vacio"><FileVideo className="mx-auto mb-2" /><p>{t("b.vid.vacio_brutos")}</p></div>
+            <Vacio icono={<FileVideo aria-hidden="true" />} texto={t("b.vid.vacio_brutos")} boton={t("vacio.subir_video")} onClick={() => document.getElementById("vid-ruta")?.focus()} />
           ) : (
             <ul className="flex flex-col">
               {brutos.carga.datos.brutos.map((b) => (
-                <FilaBruto key={b.id} b={b} alPedir={(tipo, id, cuerpo) => void pedir(tipo, id, cuerpo)} claveClips={claveClips} />
+                <FilaBruto key={b.id} b={b} alPedir={(tipo, id, cuerpo) => void pedir(tipo, id, cuerpo)} alBorrado={brutos.recargar} claveClips={claveClips} resaltado={brutoPedido === b.id} />
               ))}
             </ul>
           )}
@@ -546,13 +635,17 @@ export function BVideos() {
           ) : competencia.carga.fallo ? (
             <AvisoFallo tipo={competencia.carga.fallo} reintentar={competencia.recargar} />
           ) : competencia.carga.datos.videos.length === 0 ? (
-            <div className="vacio"><Radar className="mx-auto mb-2" /><p>{t("b.vid.vacio_comp")}</p></div>
+            <Vacio icono={<Radar aria-hidden="true" />} texto={t("b.vid.vacio_comp")} boton={t("vacio.ir_competencia")} href="/competencia" />
           ) : (
-            <ul className="flex flex-col">
-              {competencia.carga.datos.videos.map((v) => (
-                <FilaCompetencia key={v.id} v={v} bruto={brutos.carga.cargando || brutos.carga.fallo ? null : brutoDeVideo(brutos.carga.datos.brutos, v.url)} alTranscribir={() => { brutos.refrescar(); competencia.refrescar(); }} />
-              ))}
-            </ul>
+            // Mejoras 19-dic: plegable; con más de 5 reels empieza cerrado para no tapar el resto de la pantalla.
+            <details open={competencia.carga.datos.videos.length <= 5}>
+              <summary className="cursor-pointer py-1 font-semibold">{t("b.vid.comp_ver", { n: competencia.carga.datos.videos.length })}</summary>
+              <ul className="mt-2 flex flex-col">
+                {competencia.carga.datos.videos.map((v) => (
+                  <FilaCompetencia key={v.id} v={v} bruto={brutos.carga.cargando || brutos.carga.fallo ? null : brutoDeVideo(brutos.carga.datos.brutos, v.url)} alTranscribir={() => { brutos.refrescar(); competencia.refrescar(); }} />
+                ))}
+              </ul>
+            </details>
           )}
         </div>
       </div>

@@ -19,6 +19,10 @@ describe("cuentas-ui (B2: ubicación, regla 20)", () => {
     expect(cuerpoUbicacion(campos)).toEqual({ ciudad: "Puerto Vallarta", estado: "Jalisco", pais: "México", latitud: 20.6597, longitud: -105.2253 });
   });
 
+  it("sin latitud ni longitud (las dos vacías) vale: el cuerpo va sin coordenadas (diseño 2026-12-19)", () => {
+    expect(cuerpoUbicacion({ ...campos, latitud: " ", longitud: "" })).toEqual({ ciudad: "Puerto Vallarta", estado: "Jalisco", pais: "México" });
+  });
+
   it("devuelve null si la latitud o la longitud no son números", () => {
     expect(cuerpoUbicacion({ ...campos, latitud: "" })).toBeNull();
     expect(cuerpoUbicacion({ ...campos, longitud: "oeste" })).toBeNull();

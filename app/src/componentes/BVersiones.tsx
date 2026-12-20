@@ -11,7 +11,7 @@ import { llamar } from "@/lib/llamar";
 import type { TrabajoVisto } from "@/lib/seguir-trabajo";
 import { validarTitulo, indicesDeClips, numerosDeEdicion, versionesDeResultado, errorDeResultado, unirVersiones, type VersionClip } from "@/lib/pantallas-b";
 import { Pantalla } from "./Pantalla";
-import { AvisoFallo } from "./Estados";
+import { AvisoFallo, Vacio } from "./Estados";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 import { PDescripciones } from "./PDescripciones";
 import { BotonJugo } from "./JJugo";
@@ -26,6 +26,7 @@ import { estilosParaEditar, idsDelMenu, claveErrorEditar, clipDeEdicion, type Es
 import { VGaleria } from "./VGaleria";
 import { VClipCabecera, VMigas, VVersiones } from "./VClip";
 import { VEstudio } from "./VEstudio";
+import { VEdiciones } from "./VEdiciones";
 import {
   buscarClip,
   debeSaltarAlClipNuevo,
@@ -47,6 +48,8 @@ import {
 
 interface ClipLista { id: string; inicio_s: number; fin_s: number; puntuacion: number | null; bruto_id: string; creado_en?: string; estado?: string }
 interface VersionLeida extends VersionClip { gancho?: string | null; descripcion?: string | null; gancho_pantalla?: string | null; gancho_origen?: string | null }
+/** Mejoras 19-dic (decisión 3): cuántos estilos salen marcados al editar (o todos si hay menos). */
+const ESTILOS_POR_DEFECTO = 5;
 const FORMATOS_CONOCIDOS = ["base", "vertical_completo", "franjas_titulo", "titulo_subrayado", "titulo_desaparece"];
 
 /** Todos los clips de la marca en una sola petición (GET /api/clips, regla 42). */
@@ -134,6 +137,8 @@ export function BVersiones() {
   const clipId = vista.clip ?? "";
 
   const [titulo, setTitulo] = useState("");
+  /** Mejoras 19-dic: con menos de 3 tramos de frase, las 5 versiones se parecen más (lo dice la API). */
+  const [pocosTramos, setPocosTramos] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [trabajo, setTrabajo] = useState<string | null>(null);
@@ -159,15 +164,22 @@ export function BVersiones() {
   }, [claveEstilos]);
   const menuListo = menu !== null && menu.clave === claveEstilos;
   const validados = estilos.carga.cargando || estilos.carga.fallo || !menuListo ? [] : estilosParaEditar(estilos.carga.datos.estilos, menu.ids);
-  const [estiloId, setEstiloId] = useState("");
+  // Mejoras 19-dic: varios estilos a la vez (una edición por estilo). null = los de por defecto (los 5 primeros, o todos).
+  const [marcados, setMarcados] = useState<string[] | null>(null);
   // Regla 48: la palabra del cierre («Comenta: PALABRA…»); vacía, el estilo usa la suya.
   const [palabra, setPalabra] = useState("");
   const [enviandoEd, setEnviandoEd] = useState(false);
   const [falloEd, setFalloEd] = useState<string | null>(null);
   const [trabajoEd, setTrabajoEd] = useState<string | null>(null);
   const [finEd, setFinEd] = useState<TrabajoVisto | null>(null);
-  const estiloElegido = validados.some((e) => e.id === estiloId) ? estiloId : validados.length === 1 ? validados[0].id : "";
-  const ocupadoEd = enviandoEd || (trabajoEd !== null && finEd === null);
+  const elegidos = marcados === null ? validados.slice(0, ESTILOS_POR_DEFECTO).map((e) => e.id) : marcados.filter((id) => validados.some((e) => e.id === id));
+  const estilosElegidos = validados.filter((e) => elegidos.includes(e.id));
+  /** Mejoras 19-dic: el lote de ediciones (una por estilo) que se sigue, y las que ya terminaron. */
+  const [lote, setLote] = useState<{ trabajo_id: string; estilo: string }[]>([]);
+  const [loteFin, setLoteFin] = useState<Set<string>>(new Set());
+  const [avisoLote, setAvisoLote] = useState<string | null>(null);
+  const loteVivo = lote.some((l) => !loteFin.has(l.trabajo_id));
+  const ocupadoEd = enviandoEd || (trabajoEd !== null && finEd === null) || loteVivo;
   // M6: el clip donde empezó la edición en curso, y las ediciones ya cerradas (el seguimiento se puede volver a montar al
   // cambiar de vista y avisar otra vez de un trabajo ya visto: no se recarga ni se salta dos veces).
   const clipAlEditar = useRef("");
@@ -180,9 +192,9 @@ export function BVersiones() {
   const [paginasClip, setPaginasClip] = useState<PaginaVista[]>([]);
   const [eleccion, setEleccion] = useState<EleccionHuecos>({});
   const [confirmando, setConfirmando] = useState(false);
-  const huecos = validados.find((e) => e.id === estiloElegido)?.huecos ?? [];
-  // H39 (reglas 48 y 50): el estilo deja la palabra del cierre por elegir; sin ella la API rechazaría la edición.
-  const exigePalabra = validados.find((e) => e.id === estiloElegido)?.apariencia?.cierre?.palabra === null;
+  const huecos = [...new Set(estilosElegidos.flatMap((e) => e.huecos ?? []))];
+  // H39 (reglas 48 y 50): algún estilo deja la palabra del cierre por elegir; sin ella la API rechazaría la edición.
+  const exigePalabra = estilosElegidos.some((e) => e.apariencia?.cierre?.palabra === null);
   const faltaPalabra = exigePalabra && !palabra.trim();
 
   const [guardadas, setGuardadas] = useState<VersionLeida[]>([]);
@@ -264,17 +276,27 @@ export function BVersiones() {
     void crearVersiones();
   }
 
-  async function crearVersiones() {
+  async function crearVersiones(deClip = clipId) {
     if (!valido.ok) return;
     setSinTitulo(false);
     setFallo(null);
     setFin(null);
     setTrabajo(null);
+    setPocosTramos(false);
     setEnviando(true);
-    const r = await llamar<{ trabajo_id: string }>(`/api/clips/${encodeURIComponent(clipId)}/versiones`, { metodo: "POST", cuerpo: valido.titulo ? { titulo: valido.titulo } : {} });
+    const r = await llamar<{ trabajo_id: string; pocos_tramos?: boolean }>(`/api/clips/${encodeURIComponent(deClip)}/versiones`, { metodo: "POST", cuerpo: valido.titulo ? { titulo: valido.titulo } : {} });
     setEnviando(false);
     if (r.error) return setFallo(r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje);
+    setPocosTramos(r.datos.pocos_tramos === true);
     setTrabajo(r.datos.trabajo_id);
+  }
+
+  /** Mejoras 19-dic: «Elegir esta» en una edición: se abre su clip editado y se crean sus 5 versiones. */
+  function elegirEdicion(clipEditado: string) {
+    if (bloqueado) return;
+    navegar({ clip: clipEditado, estudio: false });
+    window.scrollTo?.({ top: 0 });
+    void crearVersiones(clipEditado);
   }
 
   function versionesTerminadas(f: TrabajoVisto) {
@@ -292,7 +314,7 @@ export function BVersiones() {
 
   function editar(ev: React.FormEvent) {
     ev.preventDefault();
-    if (!clipExiste || !estiloElegido || faltaPalabra) return;
+    if (!clipExiste || !elegidos.length || faltaPalabra) return;
     // Avisa, no bloquea: con alguna página que contradice lo dicho, se pide confirmar antes de montar.
     if (contradicciones(paginasClip).length > 0) return setConfirmando(true);
     void enviarEdicion();
@@ -304,8 +326,26 @@ export function BVersiones() {
     setFinEd(null);
     setTrabajoEd(null);
     setEnviandoEd(true);
+    setAvisoLote(null);
     clipAlEditar.current = clipId;
-    const r = await llamar<{ trabajo_id: string }>(`/api/clips/${encodeURIComponent(clipId)}/editar`, { metodo: "POST", cuerpo: { ...cuerpoEditar(estiloElegido, eleccion, huecos, paginasClip), ...(palabra.trim() ? { palabra: palabra.trim() } : {}) } });
+    const conPalabra = palabra.trim() ? { palabra: palabra.trim() } : {};
+    if (elegidos.length > 1) {
+      // Mejoras 19-dic: una edición por estilo marcado, en cola; al terminar se eligen abajo («Elige una edición»).
+      const { estilo_id: _uno, ...paginas } = cuerpoEditar(elegidos[0], eleccion, huecos, paginasClip);
+      const r = await llamar<{ ediciones: { trabajo_id: string; estilo_id: string }[]; aviso?: string }>(`/api/clips/${encodeURIComponent(clipId)}/editar`, { metodo: "POST", cuerpo: { estilos: elegidos, ...paginas, ...conPalabra } });
+      setEnviandoEd(false);
+      if (r.error) {
+        const clave = claveErrorEditar(r.error.codigo);
+        setFocoTras((f) => (f ? "boton" : f));
+        return setFalloEd(clave ? t(clave) : r.error.mensaje);
+      }
+      setLoteFin(new Set());
+      setLote(r.datos.ediciones.map((e) => ({ trabajo_id: e.trabajo_id, estilo: validados.find((v) => v.id === e.estilo_id)?.nombre ?? "" })));
+      if (r.datos.aviso) setAvisoLote(r.datos.aviso);
+      setVuelta((v) => v + 1); // el historial ya enseña las ediciones en cola
+      return;
+    }
+    const r = await llamar<{ trabajo_id: string }>(`/api/clips/${encodeURIComponent(clipId)}/editar`, { metodo: "POST", cuerpo: { ...cuerpoEditar(elegidos[0], eleccion, huecos, paginasClip), ...conPalabra } });
     setEnviandoEd(false);
     if (r.error) {
       const clave = claveErrorEditar(r.error.codigo);
@@ -381,8 +421,9 @@ export function BVersiones() {
   // Sin frase, el título es «Clip n · tramo» (el bruto y el gancho ya van en las migas y en su chip).
   const tituloDelClip = tarjeta?.primera_frase ? `«${tarjeta.primera_frase}»` : clipLista ? t("v2.clip_sin_frase", { n: (indices.get(clipId) ?? 0) + 1, tramo: tramo(clipLista.inicio_s, clipLista.fin_s) }) : "";
 
-  // Un clip editado sale de una edición y no tiene puntuación propia (M1).
-  const clipEditado = clipLista?.puntuacion === null;
+  // Un clip editado sale de una edición y no tiene puntuación propia (M1). Mejoras 19-dic: el clip de «Vídeo completo» tampoco
+  // la tiene y es un original: con el historial leído, solo es editado si alguna edición lo dejó a él.
+  const clipEditado = clipLista?.puntuacion === null && (historial === null || historial.some((e) => e.clip_id === clipId));
   const mostrarEditar = !clipEditado || otroEstiloDe?.clip === clipId;
 
   function editarConOtroEstilo() {
@@ -395,6 +436,27 @@ export function BVersiones() {
     document.getElementById("edi-titulo")?.scrollIntoView?.({ block: "start" });
     (document.getElementById("edi-estilo") ?? botonEditar.current)?.focus();
   }, [otroEstiloDe]);
+
+  function edicionDelLoteTerminada(f: TrabajoVisto) {
+    setLoteFin((s) => (s.has(f.id) ? s : new Set(s).add(f.id)));
+    recargarTodo(); // su clip editado entra en la lista y en «Elige una edición»
+  }
+
+  const seguimientoLote = lote.length > 0 && (
+    <div className="vidrio tarjeta">
+      <h2 className="titulo-seccion">{t("e.edi_lote")}</h2>
+      <ul className="mt-3 flex flex-col gap-2">
+        {lote.map((l) => (
+          <li key={l.trabajo_id} className="flex flex-wrap items-center gap-2">
+            <span className="chip"><Palette aria-hidden="true" className="!h-3.5 !w-3.5" />{l.estilo}</span>
+            <SeguirTrabajo id={l.trabajo_id} alTerminar={edicionDelLoteTerminada} />
+          </li>
+        ))}
+      </ul>
+      {avisoLote && <p role="alert" className="aviso-caja mt-3 [overflow-wrap:anywhere]">{avisoLote}</p>}
+      {!loteVivo && <p role="status" className="aviso-caja info mt-3">{t("e.edi_lote_hecho")}</p>}
+    </div>
+  );
 
   const seguimientoEdicion = trabajoEd && (
     <div className="vidrio tarjeta">
@@ -430,6 +492,7 @@ export function BVersiones() {
       {/* Un solo sitio para el seguimiento de la edición en todas las vistas: si se moviera de sitio al cambiar de vista,
           React lo volvería a montar y leería otra vez el trabajo (ensayo R3-11). */}
       {hayClips && vistaLeida && seguimientoEdicion}
+      {hayClips && vistaLeida && seguimientoLote}
 
       {hayClips && vistaLeida && !vista.clip && (
         <>
@@ -512,22 +575,34 @@ export function BVersiones() {
                         </div>
                       ) : (
                         <>
-                          <label className="et" htmlFor="edi-estilo">{t("e.edi_estilo")}</label>
-                          <select id="edi-estilo" value={estiloElegido} onChange={(e) => setEstiloId(e.target.value)} disabled={ocupadoEd}>
-                            {validados.length > 1 && <option value="">{t("e.edi_elegir")}</option>}
-                            {validados.map((e) => (
-                              <option key={e.id} value={e.id}>{e.nombre}</option>
-                            ))}
-                          </select>
+                          <fieldset className="mt-3 min-w-0" aria-describedby="edi-estilos-ayuda">
+                            <legend className="et !mt-0">{t("e.edi_estilos")}</legend>
+                            <div className="flex flex-col gap-1.5">
+                              {validados.map((e, i) => (
+                                <label key={e.id} className="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
+                                  <input
+                                    id={i === 0 ? "edi-estilo" : undefined}
+                                    type="checkbox"
+                                    value={e.id}
+                                    checked={elegidos.includes(e.id)}
+                                    disabled={ocupadoEd}
+                                    onChange={(x) => setMarcados(x.target.checked ? [...elegidos, e.id] : elegidos.filter((id) => id !== e.id))}
+                                  />
+                                  {e.nombre}
+                                </label>
+                              ))}
+                            </div>
+                            <p id="edi-estilos-ayuda" className="sub mt-1.5">{t("e.edi_estilos_ayuda")}</p>
+                          </fieldset>
                           <label className="et" htmlFor="edi-palabra">
                             {t("e.edi_palabra")}
                             {exigePalabra && <span className="chip aviso ml-2" aria-hidden="true">{t("onb.con_obligatorio")}</span>}
                           </label>
                           <input id="edi-palabra" required={exigePalabra} value={palabra} onChange={(e) => setPalabra(e.target.value)} maxLength={30} autoComplete="off" disabled={ocupadoEd} aria-describedby="edi-palabra-ayuda" />
                           <p id="edi-palabra-ayuda" className="sub mt-2">{t("e.edi_palabra_ayuda")}</p>
-                          <button ref={botonEditar} className="btn btn-borde mt-4 w-full" disabled={ocupadoEd || confirmando || !clipExiste || !estiloElegido || faltaPalabra}>
+                          <button ref={botonEditar} className="btn btn-borde mt-4 w-full" disabled={ocupadoEd || confirmando || !clipExiste || !elegidos.length || faltaPalabra}>
                             <Palette aria-hidden="true" />
-                            {enviandoEd ? t("e.edi_enviando") : t("e.edi_boton")}
+                            {enviandoEd ? t("e.edi_enviando") : elegidos.length > 1 ? t("e.edi_boton_n", { n: elegidos.length }) : t("e.edi_boton")}
                           </button>
                           {confirmando && <ConfirmarMontaje paginas={contradicciones(paginasClip)} alMontar={() => { setFocoTras("trabajo"); void enviarEdicion(); }} alCancelar={() => { setFocoTras("boton"); setConfirmando(false); }} />}
                         </>
@@ -589,8 +664,11 @@ export function BVersiones() {
                   <SeguirTrabajo id={trabajo} alTerminar={versionesTerminadas} />
                 </div>
                 {fin?.estado === "fallido" && <p role="alert" className="aviso-caja mt-3">{errorDeResultado(fin.resultado, idioma) ?? t("trabajo.fallido")}</p>}
+                {pocosTramos && <p role="status" className="aviso-caja info mt-3">{t("b.ver.pocos_tramos")}</p>}
               </div>
             )}
+
+            {historial && <VEdiciones ediciones={historial} bloqueado={bloqueado} alElegir={elegirEdicion} />}
 
             {versiones.length > 0 ? (
               <VVersiones clipId={clipId} versiones={versiones} etiquetaFormato={etiquetaFormato} />
@@ -598,10 +676,7 @@ export function BVersiones() {
               <AvisoFallo tipo="red" reintentar={() => setVueltaGuardadas((n) => n + 1)} />
             ) : (
               !trabajo && (
-                <div className="vidrio tarjeta vacio flex flex-col items-center gap-2">
-                  <Film aria-hidden="true" />
-                  <p>{t("f4.ver.vacio_versiones")}</p>
-                </div>
+                <Vacio className="vidrio tarjeta" icono={<Film aria-hidden="true" />} texto={t("f4.ver.vacio_versiones")} boton={t("vacio.crear_versiones")} onClick={() => campoTitulo.current?.focus()} />
               )
             )}
 

@@ -129,20 +129,27 @@ const alTerminar: Record<string, Gancho> = {
   async recortar(db, ctx, d, r, ids) {
     const clips = leerClips(r);
     const ahora = ahoraIso();
+    // Mejoras 19-dic: «Vídeo completo» añade su clip y deja los que ya había.
+    const completo = d.completo === "si";
+    const ids_nuevos: string[] = [];
     db.transaction(() => {
-      // Una pasada nueva sustituye a los clips anteriores sin trabajo hecho (las versiones ya hechas siguen apuntando a su clip).
-      // H7: el clip con una edición terminada o con una versión en una publicación no se borra: sigue en la lista.
-      db.prepare(
-        `UPDATE clip SET eliminado_en = ?, actualizado_en = ?
-          WHERE bruto_id = ? AND marca_id = ? AND eliminado_en IS NULL
-            AND NOT EXISTS (SELECT 1 FROM trabajo t WHERE t.marca_id = clip.marca_id AND t.tipo = 'reelkit' AND t.estado = 'hecho'
-                             AND json_extract(t.resultado_json, '$.datos.clip_id') = clip.id)
-            AND NOT EXISTS (SELECT 1 FROM version v JOIN publicacion p ON p.version_id = v.id
-                             WHERE v.clip_id = clip.id AND v.marca_id = clip.marca_id AND p.eliminado_en IS NULL)`,
-      ).run(ahora, ahora, d.bruto_id, ctx.marca_id);
+      if (!completo) {
+        // Una pasada nueva sustituye a los clips anteriores sin trabajo hecho (las versiones ya hechas siguen apuntando a su clip).
+        // H7: el clip con una edición terminada o con una versión en una publicación no se borra: sigue en la lista.
+        db.prepare(
+          `UPDATE clip SET eliminado_en = ?, actualizado_en = ?
+            WHERE bruto_id = ? AND marca_id = ? AND eliminado_en IS NULL
+              AND NOT EXISTS (SELECT 1 FROM trabajo t WHERE t.marca_id = clip.marca_id AND t.tipo = 'reelkit' AND t.estado = 'hecho'
+                               AND json_extract(t.resultado_json, '$.datos.clip_id') = clip.id)
+              AND NOT EXISTS (SELECT 1 FROM version v JOIN publicacion p ON p.version_id = v.id
+                               WHERE v.clip_id = clip.id AND v.marca_id = clip.marca_id AND p.eliminado_en IS NULL)`,
+        ).run(ahora, ahora, d.bruto_id, ctx.marca_id);
+      }
       for (const c of clips) {
+        const id = nuevoId();
+        ids_nuevos.push(id);
         db.prepare("INSERT INTO clip (id, marca_id, persona_id, bruto_id, inicio_s, fin_s, puntuacion, ruta, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
-          nuevoId(),
+          id,
           ctx.marca_id,
           ids.persona_id,
           d.bruto_id,
@@ -155,6 +162,7 @@ const alTerminar: Record<string, Gancho> = {
         );
       }
     })();
+    if (completo) r.datos.clip_id = ids_nuevos[0]; // la pantalla abre ese clip para editarlo con estilos
   },
 
   async reelkit(db, ctx, d, r, ids) {

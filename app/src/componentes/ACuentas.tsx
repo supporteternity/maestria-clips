@@ -17,14 +17,14 @@ import { useCarga } from "./useCarga";
 import { useIdioma } from "./Idioma";
 
 type Red = "instagram" | "tiktok" | "youtube" | "facebook";
-interface Cuenta { id: string; red: Red; usuario: string; zernio_cuenta_id: string | null; estado: "activa" | "pausada" | "desconectada"; ubicacion_id: string | null; clipper_id?: string | null; compartida?: boolean }
+interface Cuenta { id: string; red: Red; usuario: string; zernio_cuenta_id: string | null; estado: "activa" | "pausada" | "desconectada"; ubicacion_id: string | null; clipper_id?: string | null; compartida?: boolean; meta_reels_dia?: number | null; meta_trials_dia?: number | null }
 /** Lo que GET /api/cuentas añade en modo central. */
 interface DatosCentral { rol: Rol | null; yo?: string; ubicacion_modo: "por_cuenta" | "global"; clippers: { id: string; nombre: string }[] }
 
 const REDES: Red[] = ["instagram", "tiktok", "youtube", "facebook"];
 /** Clase del distintivo de cada red (`.red.ig` … en globals.css, como la maqueta). */
 const SIGLA: Record<Red, string> = { instagram: "ig", tiktok: "tt", youtube: "yt", facebook: "fb" };
-interface Ubicacion { id: string; ciudad: string; estado: string | null; pais: string; codigo: string | null; latitud: number; longitud: number }
+interface Ubicacion { id: string; ciudad: string; estado: string | null; pais: string; codigo: string | null; latitud: number | null; longitud: number | null }
 
 /** Etiqueta de campo como `label.et` de la maqueta (12 px, seminegrita, texto-2). */
 const ET = "text-[12px] font-semibold text-[var(--texto-2)]";
@@ -76,6 +76,19 @@ export function ACuentas() {
     if (r.error) return setFallo(mensaje(r));
     cuentas.recargar();
   }
+
+  /** Metas diarias (0037): se guardan al salir del campo si cambiaron; vacío = sin meta. */
+  async function guardarMeta(c: Cuenta, campo: "meta_reels_dia" | "meta_trials_dia", valor: string) {
+    const nuevo = valor.trim() === "" ? null : Number(valor);
+    if (nuevo === (c[campo] ?? null)) return;
+    setFallo(null);
+    setHecha(null);
+    const r = await llamar(`/api/cuentas/${c.id}`, { metodo: "PUT", cuerpo: { [campo]: nuevo } });
+    if (r.error) return setFallo(mensaje(r));
+    setHecha(t("a.cue_meta_hecha", { usuario: c.usuario }));
+    cuentas.recargar();
+  }
+  const metas = (c: Cuenta) => <MetasCuenta cuenta={c} alGuardar={(campo, v) => void guardarMeta(c, campo, v)} />;
 
   async function anadir(e: React.FormEvent) {
     e.preventDefault();
@@ -161,6 +174,7 @@ export function ACuentas() {
                     {opciones}
                   </select>
                 </label>
+                {metas(c)}
               </li>
             ))}
           </ul>
@@ -171,6 +185,7 @@ export function ACuentas() {
                   <th scope="col">{t("f5.cue_col_cuenta")}</th>
                   <th scope="col">Zernio</th>
                   <th scope="col">{t("f5.cue_col_ubicacion")}</th>
+                  <th scope="col">{t("a.cue_col_metas")}</th>
                   <th scope="col">{t("f5.cue_col_estado")}</th>
                 </tr>
               </thead>
@@ -201,6 +216,7 @@ export function ACuentas() {
                         </select>
                       </label>
                     </td>
+                    <td>{metas(c)}</td>
                     <td><span className={`chip ${c.estado === "activa" ? "ok" : "aviso"}`}>{t(`a.cue_estado_${c.estado}`)}</span></td>
                   </tr>
                 ))}
@@ -259,9 +275,16 @@ export function ACuentas() {
             {campo("estado", 80)}
             {campo("pais", 80, { required: true })}
             {campo("codigo", 20)}
-            {campo("latitud", 20, { required: true, inputMode: "decimal", placeholder: "20.6597" })}
-            {campo("longitud", 20, { required: true, inputMode: "decimal", placeholder: "-105.2253" })}
-            <p className="sub sm:col-span-2">{t("a.cue_ubi_ayuda")}</p>
+            <p className="sub sm:col-span-2">{t("a.cue_ubi_metadatos")}</p>
+            {/* Diseño 2026-12-19: las coordenadas son opcionales; sin ellas el vídeo sale sin GPS. */}
+            <details className="sm:col-span-2">
+              <summary className="cursor-pointer text-[13px] font-semibold">{t("a.cue_ubi_avanzado")}</summary>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {campo("latitud", 20, { inputMode: "decimal", placeholder: "20.6597" })}
+                {campo("longitud", 20, { inputMode: "decimal", placeholder: "-105.2253" })}
+                <p className="sub sm:col-span-2">{t("a.cue_ubi_ayuda")}</p>
+              </div>
+            </details>
             <div className="fila sm:col-span-2">
               <span className="sp" />
               <button type="submit" className="btn btn-primario" disabled={guardandoUbi || !campos.ciudad.trim() || !campos.pais.trim()}>
@@ -277,6 +300,34 @@ export function ACuentas() {
       {fallo && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{fallo}</p>}
       {hecha && <p role="status" className="aviso-caja info">{hecha}</p>}
     </section>
+  );
+}
+
+/** Las dos metas diarias de una cuenta (enteros 0–50; vacío = sin meta). La `key` rehace los campos si la API cambia el valor. */
+function MetasCuenta({ cuenta: c, alGuardar }: { cuenta: Cuenta; alGuardar: (campo: "meta_reels_dia" | "meta_trials_dia", valor: string) => void }) {
+  const { t } = useIdioma();
+  const campo = (clave: "meta_reels_dia" | "meta_trials_dia", rotulo: ClaveTexto) => (
+    <label className="flex items-center gap-2">
+      <input
+        key={`${c.id}-${clave}-${c[clave] ?? ""}`}
+        type="number"
+        min={0}
+        max={50}
+        step={1}
+        inputMode="numeric"
+        defaultValue={c[clave] ?? ""}
+        onBlur={(e) => e.currentTarget.checkValidity() && alGuardar(clave, e.currentTarget.value)}
+        aria-label={t("a.cue_meta_de", { meta: t(rotulo), usuario: c.usuario })}
+        className="w-16 !py-1.5"
+      />
+      <span className="sub">{t(rotulo)}</span>
+    </label>
+  );
+  return (
+    <div className="flex flex-col gap-1.5" data-metas>
+      {campo("meta_reels_dia", "a.cue_meta_reels")}
+      {campo("meta_trials_dia", "a.cue_meta_trials")}
+    </div>
   );
 }
 

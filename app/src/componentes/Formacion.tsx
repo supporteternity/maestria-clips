@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronRight, Circle, CircleCheck, CirclePlay, ExternalLink, GraduationCap, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import type { ClaveTexto } from "@/i18n/textos";
 import { llamar } from "@/lib/llamar";
+import { AvisoFallo, falloAvisable, type Fallo } from "./Estados";
 import type { ErrorApi } from "@/lib/errores-ui";
 import { PASOS_ONBOARDING, type DatosFormacion, type Leccion, type ProgresoOnboarding } from "@/app/api/central/formacion/tipos";
 import { Pantalla } from "./Pantalla";
@@ -318,13 +319,21 @@ function TarjetaOnboarding() {
   const { t } = useIdioma();
   const [abierto, setAbierto] = useState(false);
   const [hechos, setHechos] = useState<number | null>(null);
+  // Si el progreso no se puede leer, se dice con Reintentar (antes la tarjeta salía sin progreso y sin aviso).
+  const [fallo, setFallo] = useState<Fallo | null>(null);
+  const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
     let vigente = true;
-    void llamar<{ progreso: ProgresoOnboarding }>("/api/central/formacion/onboarding").then((r) => vigente && !r.error && setHechos(r.datos.progreso.hechos.length));
+    setFallo(null);
+    void llamar<{ progreso: ProgresoOnboarding }>("/api/central/formacion/onboarding").then((r) => {
+      if (!vigente) return;
+      if (r.error) return setFallo(falloAvisable(r.estado));
+      setHechos(r.datos.progreso.hechos.length);
+    });
     return () => {
       vigente = false;
     };
-  }, []);
+  }, [vuelta]);
   return (
     <div className="tarjeta vidrio fila" style={{ padding: "12px 20px" }}>
       <b>{t("v2.f9.onb_tarjeta")}</b>
@@ -335,6 +344,7 @@ function TarjetaOnboarding() {
         {t(hechos ? "v2.f9.onb_repetir" : "v2.f9.onb_abrir")}
       </button>
       {abierto && <OnboardingV2 alCerrar={() => setAbierto(false)} alCambiar={(p) => setHechos(p.hechos.length)} />}
+      {fallo && <div className="basis-full"><AvisoFallo tipo={fallo} reintentar={() => setVuelta((n) => n + 1)} /></div>}
     </div>
   );
 }

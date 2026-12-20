@@ -169,7 +169,7 @@ export async function escribirDescripciones(db: Database.Database, ids: Ids, cli
     .prepare("SELECT id, formato FROM version WHERE clip_id = ? AND marca_id = ? AND eliminado_en IS NULL ORDER BY creado_en, id")
     .all(clip.id, ids.marca_id) as { id: string; formato: string }[];
   if (versiones.length === 0) throw new ErrorApiLocal("sin_versiones", "Este clip todavía no tiene versiones. Crea antes sus versiones.", 409);
-  const bruto = leerBruto(db, ids.marca_id, clip.bruto_id);
+  const bruto = leerBruto(db, ids.marca_id, clip.bruto_id, true);
   const rutaTr = rutaEnDatos(bruto?.transcripcion_ruta ?? null);
   if (!rutaTr || !fs.existsSync(rutaTr)) throw new ErrorApiLocal("sin_transcripcion", "El vídeo de este clip todavía no está transcrito. Transcríbelo antes.", 409);
 

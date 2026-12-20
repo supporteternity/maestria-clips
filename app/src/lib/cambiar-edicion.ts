@@ -46,8 +46,8 @@ export const VELOCIDAD_POR_DEFECTO = 1.08;
 /** reelkit/ejecutar.py MARGEN_FINAL: segundos entre el último tiempo del cierre y el final de la voz. */
 const MARGEN_FINAL_MOTOR = 1.4;
 export const MARGEN_RECORTE_S = 10;
-export const MOTIVO_SIN_BRUTO = "Para empezar antes o acabar después del clip hace falta el vídeo original, y ya no está en el disco. El recorte tiene que quedar dentro del clip.";
-export const MOTIVO_SIN_BRUTO_EN = "To start earlier or end later than the clip, the original video is needed, and it is no longer on disk. The trim must stay inside the clip.";
+export const MOTIVO_SIN_BRUTO = "El vídeo original se borró: solo puedes cortar dentro del clip.";
+export const MOTIVO_SIN_BRUTO_EN = "The original video was deleted: you can only trim inside the clip.";
 const EPS = 1e-6;
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const objeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -713,7 +713,7 @@ function sinEnfasisDeLaHija(base: EdicionCargada, spec: Record<string, unknown>,
  * Música de la marca (diseño 2026-12-14, parte B): el archivo de la pista de `spec.music` para `entradas.musica` (el motor
  * lo pasa a assets/music.m4a). null si el spec no lleva música. Si la pista se borró: 409 pista_no_existe con su nombre.
  */
-function archivoDeLaMusica(db: Database.Database, marca_id: string, spec: Record<string, unknown>): string | null {
+export function archivoDeLaMusica(db: Database.Database, marca_id: string, spec: Record<string, unknown>): string | null {
   const m = objeto(spec.music) ? spec.music : null;
   if (!m || typeof m.pista !== "string") return null;
   const pista = obtenerPista(db, marca_id, m.pista);
@@ -744,8 +744,8 @@ export function crearEdicionHija(
   const ampliar = fueraDeLaBase(nuevo.recorte, base.clipBase);
   const video = rutaEnDatos(ampliar ? base.brutoRuta : base.clipBase.ruta);
   if (!video || !fs.existsSync(video)) {
-    throw new ErrorApiLocal("archivo_falta", ampliar ? "No encuentro el vídeo original del clip." : "No encuentro el vídeo del clip original.", 500, {
-      mensaje_en: ampliar ? "I cannot find the clip's original video." : "I cannot find the video of the original clip.",
+    throw new ErrorApiLocal("archivo_falta", ampliar ? MOTIVO_SIN_BRUTO : "No encuentro el vídeo del clip original.", 500, {
+      mensaje_en: ampliar ? MOTIVO_SIN_BRUTO_EN : "I cannot find the video of the original clip.",
     });
   }
   return db.transaction((): { en_curso: string } | { edicion_id: string; trabajo_id: string } => {

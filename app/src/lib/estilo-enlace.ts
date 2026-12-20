@@ -353,7 +353,7 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
       simular,
       antesDeGastar: (g) => apuntarGastoScrapeCreators(db, ids, g.creditos, `estilo_enlace ${g.referencia}`),
     });
-    const post = await conIntegracion<{ videoUrl: string | null }>(db, ids, "estilos.enlace", () => (competencia?.red === "tiktok" ? cliente.videoDeTikTok({ url: e.url }) : cliente.post({ url: e.url })));
+    const post = await conIntegracion<{ videoUrl: string | null; cancion: string | null }>(db, ids, "estilos.enlace", () => (competencia?.red === "tiktok" ? cliente.videoDeTikTok({ url: e.url }) : cliente.post({ url: e.url })));
     if (!post.videoUrl) throw new ErrorApiLocal("reel_sin_video", "Ese enlace no es un vídeo (puede ser una foto o un carrusel). Pega el enlace de un Reel.", 409, { mensaje_en: "That link is not a video (it may be a photo or a carousel). Paste the link of a Reel." });
 
     // 2. Bajar el vídeo (motor descargar, dentro de este trabajo).
@@ -450,8 +450,8 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     if (competencia) nombre = nombreLibre(db, ids.marca_id, e.nombre);
     else exigirNombreLibre(db, ids.marca_id, e.nombre);
     const ahora = ahoraIso();
-    db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en, carpeta_menu, video_competencia_id) VALUES (?, ?, ?, ?, ?, 'reelkit', 'borrador', ?, ?, ?, ?)").run(
-      e.estilo_id, ids.marca_id, ids.persona_id, nombre, relativa, ahora, ahora, normalizarCarpeta(e.carpeta_menu) ?? CARPETA_POR_DEFECTO, e.video_competencia_id ?? null,
+    db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en, carpeta_menu, video_competencia_id, cancion_original) VALUES (?, ?, ?, ?, ?, 'reelkit', 'borrador', ?, ?, ?, ?, ?)").run(
+      e.estilo_id, ids.marca_id, ids.persona_id, nombre, relativa, ahora, ahora, normalizarCarpeta(e.carpeta_menu) ?? CARPETA_POR_DEFECTO, e.video_competencia_id ?? null, post.cancion,
     );
     if (competencia) await muestraAutomatica(db, ids, e.estilo_id);
     return { datos: { estilo_id: e.estilo_id, nombre } };
@@ -557,7 +557,7 @@ export async function ponerMuestra(db: Database.Database, marca_id: string, esti
     const c = leerClip(db, marca_id, clip_id);
     if (!c) throw new ErrorApiLocal("no_encontrado", "No existe ese clip.", 404);
     video = rutaEnDatos(c.ruta);
-    rutaTr = rutaEnDatos(leerBruto(db, marca_id, c.bruto_id)?.transcripcion_ruta ?? null);
+    rutaTr = rutaEnDatos(leerBruto(db, marca_id, c.bruto_id, true)?.transcripcion_ruta ?? null);
     desde = c.inicio_s;
     hasta = c.fin_s;
   } else {

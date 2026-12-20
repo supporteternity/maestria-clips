@@ -17,6 +17,7 @@ import { DetalleCarrusel } from "@/componentes/KCarrusel";
 import { CajaGasto } from "@/componentes/KConfirmarGasto";
 import { FormularioMarca } from "@/componentes/KMarcaCarrusel";
 import { KDescripcionCarrusel } from "@/componentes/KDescripcionCarrusel";
+import { Corregir } from "@/componentes/KSlidesCarrusel";
 
 const es = (k: ClaveTexto, v?: Record<string, string | number>) => traducir("es", k, v);
 const pintar = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el);
@@ -74,6 +75,11 @@ describe("lista", () => {
     expect(pintar(createElement(ListaCarruseles, { carruseles: [{ ...BASE, originales: [] }] }))).toContain(es("car.sin_miniatura"));
     expect(pintar(createElement(ListaCarruseles, { carruseles: [] }))).toContain(esc(es("car.vacio")));
   });
+  it("vacía: botón «Nuevo carrusel» que lleva al flujo de la izquierda", () => {
+    const html = pintar(createElement(ListaCarruseles, { carruseles: [] }));
+    expect(html).toMatch(/<a[^>]*href="#car-nuevo"[^>]*data-car-vacio-nuevo[^>]*>.*Nuevo carrusel/);
+    expect(pintar(createElement(KNuevoCarrusel))).toContain('id="car-nuevo"');
+  });
 });
 
 describe("nuevo carrusel", () => {
@@ -84,6 +90,9 @@ describe("nuevo carrusel", () => {
     expect(html).toContain(es("car.nuevo_guion"));
     expect(html).toContain(es("car.enlace"));
     expect(html).toMatch(/<button[^>]*data-car-ver-coste[^>]*disabled/);
+  });
+  it("dice cuántas láminas caben y que todas llevan el mismo estilo", () => {
+    expect(pintar(createElement(KNuevoCarrusel))).toContain(esc(es("car.reglas_laminas")));
   });
 });
 
@@ -132,6 +141,24 @@ describe("detalle por fase", () => {
     expect(html).not.toContain("data-car-cierre");
     expect(html).not.toContain("/publicar?carrusel=");
     expect(html).toContain(es("car.slides_vacio"));
+  });
+
+  it("ficha: la regla de láminas a la vista y «Añadir» apagado con 20", () => {
+    expect(detalle(BASE)).toContain(esc(es("car.reglas_laminas")));
+    const veinte = { ...BASE, slides: 20, ficha: { cabecera: {}, slides: Array.from({ length: 20 }, () => ({ titular: "x" })) } };
+    expect(detalle(veinte)).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*Añadir un slide/);
+    expect(detalle(BASE)).not.toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*Añadir un slide/);
+  });
+
+  it("corregir: sin lámina original, «Rediseñar» apagado y explicado", () => {
+    const sin = pintar(createElement(Corregir, { carrusel: { ...BASE, origen: "guion", originales: [] }, n: 1, alCerrar: () => undefined, alTrabajo: () => undefined, alError: () => undefined }));
+    expect(sin).toMatch(/<input type="checkbox"[^>]*disabled/);
+    expect(sin).toContain(esc(es("car.rediseno_sin_guion")));
+    const otra = pintar(createElement(Corregir, { carrusel: BASE, n: 2, alCerrar: () => undefined, alTrabajo: () => undefined, alError: () => undefined }));
+    expect(otra).toContain(esc(es("car.rediseno_sin_original")));
+    const con = pintar(createElement(Corregir, { carrusel: BASE, n: 1, alCerrar: () => undefined, alTrabajo: () => undefined, alError: () => undefined }));
+    expect(con).not.toMatch(/<input type="checkbox"[^>]*disabled/);
+    expect(con).not.toContain(esc(es("car.rediseno_sin_original")));
   });
 
   it("avisos de la comprobación a la vista", () => {
@@ -204,7 +231,15 @@ describe("kit de marca", () => {
   const MARCA = { handle: "@maria", azul: "#1F7AF5", angulo: "IA", ropa: "", tope_imagenes_dia: 60, fotos: [{ nombre: "f1.jpg", url: "/api/carruseles/marca/fotos/f1.jpg" }], estilos: [] };
   it("incompleto: dice qué falta; fotos con «Quitar» y hueco para subir", () => {
     const html = pintar(createElement(FormularioMarca, { estado: { marca: MARCA, completa: false, falta: ["angulo"] }, alCambiar: () => undefined }));
-    expect(html).toContain(es("car.marca.falta", { falta: es("car.marca.angulo") }));
+    expect(html).toContain(es("car.marca.falta", { falta: es("car.marca.falta_angulo") }));
+    for (const k of ["car.marca.identidad", "car.marca.personaje", "car.marca.estilos", "car.marca.estilos_ayuda"] as const) expect(html).toContain(esc(es(k)));
+    // Tres tarjetas en orden: Identidad (@, color, tope), Personaje (fotos, ángulo, ropa) y Referencias.
+    const i = (x: string) => html.indexOf(x);
+    expect(i(es("car.marca.identidad"))).toBeLessThan(i('id="car-m-handle"'));
+    expect(i('id="car-m-tope"')).toBeLessThan(i(es("car.marca.personaje")));
+    expect(i(es("car.marca.personaje"))).toBeLessThan(i('data-car-fotos="foto"'));
+    expect(i('data-car-fotos="foto"')).toBeLessThan(i('id="car-m-angulo"'));
+    expect(i('id="car-m-ropa"')).toBeLessThan(i('data-car-fotos="estilo"'));
     expect(html).toContain('value="@maria"');
     expect(html).toContain('src="/api/carruseles/marca/fotos/f1.jpg"');
     expect(html).toContain(`aria-label="${es("car.marca.quitar", { nombre: "f1.jpg" })}"`);

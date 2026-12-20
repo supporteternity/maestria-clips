@@ -17,6 +17,7 @@ import { useIdioma } from "./Idioma";
 import { AjustesGlobales } from "./AjustesGlobales";
 import { AjServidor } from "./AjServidor";
 import { AjPerfil } from "./AjPerfil";
+import { AjContrasena } from "./AjContrasena";
 import { AjConexiones } from "./AjConexiones";
 import { AjGanchos } from "./AjGanchos";
 
@@ -152,6 +153,8 @@ export function GAjustes() {
           <AjustesGlobales />
           {/* E4: «Mi perfil», en modo central para quien no tiene Ajustes globales; si no, no pinta nada. */}
           <AjPerfil />
+          {/* «Contraseña», en modo central para todos (también el superadmin); si no, no pinta nada. */}
+          <AjContrasena />
           <Preferencias />
           {/* Decisión 3.6: «Ganchos que aprenden» y el aspecto del gancho, ajustes de la marca. */}
           <AjGanchos />

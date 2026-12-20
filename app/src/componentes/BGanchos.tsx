@@ -8,6 +8,7 @@ import { useIdioma } from "./Idioma";
 import { enfocarAlMontar } from "./useVentanaModal";
 import { useCarga } from "./useCarga";
 import { SeguirTrabajo } from "./SeguirTrabajo";
+import { Vacio } from "./Estados";
 import { llamar } from "@/lib/llamar";
 import { errorDeResultado } from "@/lib/pantallas-b";
 import { resumenGanchos, type LadoGancho } from "@/lib/ganchos-calculos";
@@ -84,7 +85,7 @@ export function GanchosVista({ datos, confirmando, enviando, alPedir, alConfirma
       {mensaje && <p role={mensaje.tipo === "mal" ? "alert" : "status"} className={mensaje.tipo === "mal" ? "aviso-caja" : "aviso-caja info"}>{mensaje.texto}</p>}
 
       {nada ? (
-        <p className="vacio !py-6">{t("gch.nada")}</p>
+        <Vacio className="!py-6" texto={t("gch.nada")} boton={t("vacio.ir_competencia")} href="/competencia" />
       ) : filas.length === 0 ? (
         <p className="vacio !py-6">{t("gch.vacio")}</p>
       ) : (

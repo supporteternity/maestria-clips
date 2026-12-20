@@ -53,9 +53,13 @@ def test_latin_ext_tiene_las_letras_de_europa_central():
     for familia, datos in TODAS.items():
         for peso in datos["pesos"]:
             cmap = ttlib.TTFont(letras.CARPETA / datos["slug"] / f"{peso}-latin-ext.woff2").getBestCmap()
-            # Lato (la de Google y fontsource) solo trae polaco en latin-ext: lo demás sale con la letra del sistema
-            letras_ext = "łŁąęśźż" if familia == "Lato" else "łŁąęśźżőşčĞŽ"
-            assert {ord(c) for c in letras_ext} <= set(cmap), (familia, peso)
+            assert {ord(c) for c in "łŁąęśźżőşčĞŽ"} <= set(cmap), (familia, peso)
+
+
+def test_source_sans_3_en_lugar_de_lato():
+    """El dueño (19-dic): Lato no trae ő, ş, č en su latin-ext; Source Sans 3 ocupa su sitio en la lista."""
+    assert list(FAMILIAS)[10] == "Source Sans 3" and "Lato" not in TODAS
+    assert FAMILIAS["Source Sans 3"]["pesos"] == [400, 700, 900]
 
 
 def test_pesos_esperados():

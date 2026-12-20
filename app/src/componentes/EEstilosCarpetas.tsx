@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, CloudDownload, Cog, Folder, FolderOpen, Send } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { AvisoFallo, falloAvisable, type Fallo } from "./Estados";
 import { carpetaElegida, rutasDeCarpetas, NUEVA_CARPETA } from "@/lib/estilos-carpetas";
 import { useIdioma } from "./Idioma";
 
@@ -117,9 +118,11 @@ export function EEstilosCarpetas({ accion, panel, alSaberCentral }: { accion?: R
   useEffect(() => {
     avisar.current = alSaberCentral;
   });
+  const [fallo, setFallo] = useState<Fallo | null>(null);
   const cargar = useCallback(async () => {
     const r = await llamar<Datos>("/api/estilos/carpetas");
     avisar.current?.(!r.error && r.datos.central === true);
+    setFallo(r.error ? falloAvisable(r.estado) : null);
     if (!r.error) setDatos(r.datos);
   }, []);
   useEffect(() => {
@@ -127,6 +130,7 @@ export function EEstilosCarpetas({ accion, panel, alSaberCentral }: { accion?: R
   }, [cargar]);
 
   const lista = useMemo(() => aplanar(datos?.carpetas ?? []), [datos]);
+  if (fallo) return <AvisoFallo tipo={fallo} reintentar={() => void cargar()} />;
   if (!datos?.central) return null;
   const actual = lista.find((x) => x.nodo.ruta === elegida)?.nodo ?? lista[0]?.nodo;
 

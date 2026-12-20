@@ -8,6 +8,7 @@ import { CircleCheck, Lock, Minus, Plus, Save, TriangleAlert } from "lucide-reac
 import type { CarruselPublico, FichaCarrusel } from "@/contratos/tipos";
 import { llamar } from "@/lib/llamar";
 import {
+  MAX_LAMINAS,
   anadirSlide,
   cambiarCabecera,
   cambiarSlide,
@@ -103,6 +104,7 @@ export function KFichaCarrusel({
         {sucia && <span className="chip aviso">{t("car.sin_guardar")}</span>}
       </div>
       <p className="sub">{t("car.ficha_sub")}</p>
+      <p className="sub">{t("car.reglas_laminas")}</p>
 
       {carrusel.avisos_ficha.length > 0 ? (
         <div role="status" className="aviso-caja flex flex-col gap-1" data-car-avisos>
@@ -183,7 +185,7 @@ export function KFichaCarrusel({
 
         {editable && (
           <div className="fila">
-            <button type="button" className="btn btn-borde" disabled={guardando} onClick={() => cambiar(anadirSlide(ficha))}>
+            <button type="button" className="btn btn-borde" disabled={guardando || ficha.slides.length >= MAX_LAMINAS} onClick={() => cambiar(anadirSlide(ficha))}>
               <Plus aria-hidden="true" />
               {t("car.anadir_slide")}
             </button>

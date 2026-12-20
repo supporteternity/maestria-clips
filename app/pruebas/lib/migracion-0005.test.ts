@@ -108,8 +108,8 @@ describe("migración 0005 (regla 43)", () => {
     const antes = { p: db.prepare("SELECT * FROM publicacion ORDER BY id").all(), m: db.prepare("SELECT * FROM metrica ORDER BY id").all() };
 
     aplicarMigraciones(db, CARPETA_MIGRACIONES);
-    // Sin `retirada_en` (0010), `texto` (0011) ni `al_feed_en`/`al_feed_por` (0026), vacíos en lo que ya había.
-    const despues = (db.prepare("SELECT * FROM publicacion ORDER BY id").all() as Record<string, unknown>[]).map(({ retirada_en, texto, al_feed_en, al_feed_por, ...resto }) => (expect(retirada_en).toBeNull(), expect(texto).toBeNull(), expect(al_feed_en).toBeNull(), expect(al_feed_por).toBeNull(), resto));
+    // Sin `retirada_en` (0010), `texto` (0011), `al_feed_en`/`al_feed_por` (0026) ni `url` (0039), vacíos en lo que ya había.
+    const despues = (db.prepare("SELECT * FROM publicacion ORDER BY id").all() as Record<string, unknown>[]).map(({ retirada_en, texto, al_feed_en, al_feed_por, url, ...resto }) => (expect(retirada_en).toBeNull(), expect(texto).toBeNull(), expect(al_feed_en).toBeNull(), expect(al_feed_por).toBeNull(), expect(url).toBeNull(), resto));
     expect(despues).toEqual(antes.p);
     expect(db.prepare("SELECT * FROM metrica ORDER BY id").all()).toEqual(antes.m);
     expect(db.pragma("foreign_key_check")).toEqual([]);

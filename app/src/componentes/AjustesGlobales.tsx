@@ -143,9 +143,10 @@ export function AjustesGlobales() {
         llamar<{ ubicaciones: UbicacionGlobal[] }>("/api/ubicaciones"),
       ]);
       if (!vivo) return;
-      if (!u.error) setUbicaciones(u.datos.ubicaciones);
-      if (!r.error) setDatos(r.datos);
-      else setFallo(true);
+      // Sin ubicaciones, la lista saldría vacía como si no hubiera ninguna: también se avisa con Reintentar.
+      if (r.error || u.error) return setFallo(true);
+      setUbicaciones(u.datos.ubicaciones);
+      setDatos(r.datos);
     })();
     return () => {
       vivo = false;

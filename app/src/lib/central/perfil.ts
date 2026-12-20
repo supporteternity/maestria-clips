@@ -94,8 +94,8 @@ export const CONTRASENA_MIN = 8;
 export const CONTRASENA_MAX = 72;
 
 const ENLACE_CADUCADO = () =>
-  new ErrorApiLocal("enlace_caducado", "El enlace ha caducado o ya se usó. Pide otro desde Ajustes → Mi perfil → «Cambiar contraseña».", 400, {
-    mensaje_en: "The link has expired or was already used. Ask for another one from Settings → My profile → “Change password”.",
+  new ErrorApiLocal("enlace_caducado", "El enlace ha caducado o ya se usó. Pide otro desde Ajustes → Contraseña → «¿No recuerdas la actual?».", 400, {
+    mensaje_en: "The link has expired or was already used. Ask for another one from Settings → Password → “Forgot the current one?”.",
   });
 
 /**
@@ -125,6 +125,14 @@ export async function ponerContrasenaNueva(cuerpo: Record<string, unknown>): Pro
     if (esErrorDeRed(r.error)) throw SIN_CONEXION();
     throw ENLACE_CADUCADO();
   }
+  await actualizarContrasena(c, contrasena, "contrasena", ENLACE_CADUCADO);
+}
+
+/**
+ * Pone `contrasena` con la sesión ya abierta en `c` (updateUser), traduce sus errores con `campo` y cierra esa sesión
+ * (scope local: solo la de usar y tirar). `sinSesion` es el error si el central no la acepta.
+ */
+async function actualizarContrasena(c: ReturnType<typeof crearClienteCentral>, contrasena: string, campo: string, sinSesion: () => Error): Promise<void> {
   let u: { error: unknown };
   try {
     u = await c.auth.updateUser({ password: contrasena });
@@ -137,16 +145,16 @@ export async function ponerContrasenaNueva(cuerpo: Record<string, unknown>): Pro
     if (e.code === "same_password") {
       throw new ErrorApiLocal("contrasena_igual", "Esa es tu contraseña de ahora. Escribe una distinta.", 400, {
         mensaje_en: "That is your current password. Type a different one.",
-        campo: "contrasena",
+        campo,
       });
     }
     if (e.code === "weak_password" || e.name === "AuthWeakPasswordError") {
       throw new ErrorApiLocal("contrasena_debil", "El servidor central no acepta esa contraseña por ser poco segura. Prueba con una más larga.", 400, {
         mensaje_en: "The central server does not accept that password because it is too weak. Try a longer one.",
-        campo: "contrasena",
+        campo,
       });
     }
-    if (e.status === 401 || e.status === 403 || e.name === "AuthSessionMissingError") throw ENLACE_CADUCADO();
+    if (e.status === 401 || e.status === 403 || e.name === "AuthSessionMissingError") throw sinSesion();
     throw new Error(`updateUser: ${e.message ?? String(e)}`);
   }
   try {
@@ -155,3 +163,42 @@ export async function ponerContrasenaNueva(cuerpo: Record<string, unknown>): Pro
     /* mejor esfuerzo: la contraseña ya está cambiada */
   }
 }
+
+const largoValido = (x: unknown, min: number): x is string => typeof x === "string" && x.length >= min && x.length <= CONTRASENA_MAX;
+
+/** Valida el cuerpo de «Cambiar contraseña»: `nueva` de 8 a 72 caracteres y `actual` no vacía (hasta 72). */
+export function validarCambioContrasena(cuerpo: Record<string, unknown>): { actual: string; nueva: string } {
+  const { actual, nueva } = cuerpo;
+  if (!largoValido(nueva, CONTRASENA_MIN)) {
+    throw new ErrorApiLocal("datos_invalidos", `La contraseña nueva tiene que tener entre ${CONTRASENA_MIN} y ${CONTRASENA_MAX} caracteres.`, 400, {
+      mensaje_en: `The new password must be between ${CONTRASENA_MIN} and ${CONTRASENA_MAX} characters long.`,
+      campo: "nueva",
+    });
+  }
+  if (!largoValido(actual, 1)) {
+    throw new ErrorApiLocal("datos_invalidos", "Escribe tu contraseña actual.", 400, { mensaje_en: "Type your current password.", campo: "actual" });
+  }
+  return { actual, nueva };
+}
+
+/**
+ * «Cambiar contraseña» de Ajustes, sin email: comprueba `actual` entrando en el central con `email` (el de la sesión, nunca
+ * del cuerpo) en un cliente de usar y tirar, y pone `nueva` con esa misma sesión.
+ */
+export async function cambiarContrasena(email: string, { actual, nueva }: { actual: string; nueva: string }): Promise<void> {
+  const c = crearClienteCentral(null);
+  let r: { error: unknown };
+  try {
+    r = await c.auth.signInWithPassword({ email, password: actual });
+  } catch (e) {
+    r = { error: e };
+  }
+  if (r.error) {
+    if (esErrorDeRed(r.error)) throw SIN_CONEXION();
+    throw ACTUAL_MAL();
+  }
+  await actualizarContrasena(c, nueva, "nueva", ACTUAL_MAL);
+}
+
+const ACTUAL_MAL = () =>
+  new ErrorApiLocal("contrasena_actual_mal", "La contraseña actual no es correcta.", 400, { mensaje_en: "The current password is not correct.", campo: "actual" });

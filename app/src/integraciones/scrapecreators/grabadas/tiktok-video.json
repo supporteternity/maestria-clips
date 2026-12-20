@@ -36,7 +36,11 @@
           ]
         }
       },
-      "url": "https://www.tiktok.com/@jane/video/7517114944362499342"
+      "url": "https://www.tiktok.com/@jane/video/7517114944362499342",
+   "music": {
+    "title": "Canci\u00f3n TikTok",
+    "author": "Artista TikTok"
+   }
     },
     "transcript": "WEBVTT\n\n\n00:00:00.340 --> 00:00:01.860\nTexto transcrito\n\n00:00:01.861 --> 00:00:02.741\nde ejemplo.\n"
   }

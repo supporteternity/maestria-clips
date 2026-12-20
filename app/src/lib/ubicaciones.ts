@@ -10,8 +10,9 @@ export interface Ubicacion {
   estado: string | null;
   pais: string;
   codigo: string | null;
-  latitud: number;
-  longitud: number;
+  /** Opcionales (diseño 2026-12-19): sin ellas, el vídeo se publica sin GPS en los metadatos. */
+  latitud: number | null;
+  longitud: number | null;
 }
 
 const COLUMNAS = "id, ciudad, estado, pais, codigo, latitud, longitud";
@@ -41,14 +42,17 @@ export function crearUbicacion(db: Database.Database, ids: { marca_id: string; p
       mensaje_en: "Type the city and the country (up to 80 characters); the state up to 80 and the code up to 20.",
     });
   }
-  if (!numero(datos.latitud, -90, 90) || !numero(datos.longitud, -180, 180)) {
-    throw new ErrorApiLocal("datos_invalidos", "La latitud va de -90 a 90 y la longitud de -180 a 180.", 400, { mensaje_en: "Latitude goes from -90 to 90 and longitude from -180 to 180." });
+  const sinCoordenadas = (datos.latitud === undefined || datos.latitud === null) && (datos.longitud === undefined || datos.longitud === null);
+  if (!sinCoordenadas && (!numero(datos.latitud, -90, 90) || !numero(datos.longitud, -180, 180))) {
+    throw new ErrorApiLocal("datos_invalidos", "La latitud va de -90 a 90 y la longitud de -180 a 180 (o deja las dos vacías).", 400, {
+      mensaje_en: "Latitude goes from -90 to 90 and longitude from -180 to 180 (or leave both empty).",
+    });
   }
   const id = nuevoId();
   const ahora = ahoraIso();
   db.prepare(
     "INSERT INTO ubicacion (id, marca_id, persona_id, ciudad, estado, pais, codigo, latitud, longitud, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-  ).run(id, ids.marca_id, ids.persona_id, ciudad, estado, pais, codigo, datos.latitud, datos.longitud, ahora, ahora);
+  ).run(id, ids.marca_id, ids.persona_id, ciudad, estado, pais, codigo, sinCoordenadas ? null : datos.latitud, sinCoordenadas ? null : datos.longitud, ahora, ahora);
   return db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE id = ?`).get(id) as Ubicacion;
 }
 
@@ -60,7 +64,10 @@ export function existeUbicacion(db: Database.Database, id: unknown, marca_id?: s
     : !!db.prepare("SELECT 1 FROM ubicacion WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(id, marca_id);
 }
 
-/** La ubicación que se escribe al publicar en una cuenta: la suya o, si no tiene, la de la marca. */
+/**
+ * La ubicación que se escribe al publicar en una cuenta: la suya o, si no tiene, la de la marca. Solo se escriben las
+ * coordenadas (GPS en los metadatos): una ubicación sin ellas cuenta como ninguna y el vídeo sale sin GPS, sin fallar.
+ */
 export function ubicacionParaCuenta(db: Database.Database, marca_id: string, cuenta_id: string): Ubicacion | null {
   const fila = db
     .prepare(
@@ -70,5 +77,6 @@ export function ubicacionParaCuenta(db: Database.Database, marca_id: string, cue
     )
     .get(cuenta_id, marca_id) as { id: string | null } | undefined;
   if (!fila?.id) return null;
-  return (db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL`).get(fila.id, marca_id) as Ubicacion | undefined) ?? null;
+  const u = db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL`).get(fila.id, marca_id) as Ubicacion | undefined;
+  return u && u.latitud !== null && u.longitud !== null ? u : null;
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // E4 · tarjeta «Mi perfil» de Ajustes (V.ajustes de la maqueta-v2): sale en modo central a los roles SIN Ajustes globales,
-// guarda nombre y carpeta, avisa a la cabecera (EVENTO_SESION) para el saludo y pide el email de cambiar la contraseña.
+// guarda nombre y carpeta y avisa a la cabecera (EVENTO_SESION) para el saludo. La contraseña va en AjContrasena.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -96,7 +96,7 @@ describe("Mi perfil (E4)", () => {
     expect(campo("email").readOnly).toBe(true);
     expect(campo("carpeta_drive").value).toBe("");
     expect(caja.textContent).toContain("Mi carpeta de Drive (revisiones)");
-    expect(boton("Cambiar contraseña")).toBeTruthy();
+    expect(boton("Cambiar contraseña")).toBeUndefined();
   });
 
   it("al superadmin (tiene Ajustes globales) no le sale y no pregunta por el perfil", async () => {
@@ -158,13 +158,11 @@ describe("Mi perfil (E4)", () => {
     expect(campo("carpeta_drive").getAttribute("aria-invalid")).toBe("true");
   });
 
-  it("«Cambiar contraseña» pide el email y dice «Te enviamos un email…»", async () => {
-    const llamadas = servidor();
+  it("ya no lleva «Cambiar contraseña»: está en su propia tarjeta (AjContrasena, 19-dic)", async () => {
+    servidor();
     await pintar();
-    await esperar(() => boton("Cambiar contraseña"), "el botón");
-    await act(async () => boton("Cambiar contraseña").click());
-    await esperar(() => caja.textContent?.includes("Te enviamos un email para cambiar la contraseña"), "el aviso");
-    expect(llamadas.filter((l) => l.url === "/api/central/perfil/contrasena" && l.metodo === "POST")).toHaveLength(1);
+    await esperar(() => boton("Guardar"), "el formulario");
+    expect(boton("Cambiar contraseña")).toBeUndefined();
   });
 
   it("en inglés", async () => {
@@ -173,6 +171,6 @@ describe("Mi perfil (E4)", () => {
     await pintar();
     await esperar(() => caja.querySelector("[data-mi-perfil]"), "la tarjeta");
     await esperar(() => caja.textContent?.includes("My profile"), "en inglés");
-    expect(caja.textContent).toContain("Change password");
+    expect(caja.textContent).toContain("My Drive folder (reviews)");
   });
 });

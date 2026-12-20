@@ -94,7 +94,7 @@ describe("Publicar · Trial Reel sin 200 seguidores (R3-11, mejora 1)", () => {
   it("ante 422 trial_sin_seguidores sale «Publicar como Reel normal»; al pulsarlo pide otra vista previa con tipo normal y no publica", async () => {
     await pintar(createElement(CPublicar), api((l) => ((l.cuerpo as { tipo?: string }).tipo === "trial" ? TRIAL_422() : json(VISTA))));
     await prepararFormulario();
-    await pulsar(boton(ES("c.pub_pedir_vista")));
+    await pulsar(boton(ES("c.pub_publicar_ahora")));
     await esperar(() => boton(ES("r311.publicar_como_normal")), "el botón «Publicar como Reel normal»");
     expect(caja.querySelector("[role=alert]")?.textContent).toContain("120 seguidores");
     await pulsar(boton(ES("r311.publicar_como_normal")));
@@ -103,14 +103,13 @@ describe("Publicar · Trial Reel sin 200 seguidores (R3-11, mejora 1)", () => {
     expect(vistas.map((v) => (v.cuerpo as { tipo: string }).tipo)).toEqual(["trial", "normal"]);
     expect(posts("/api/publicaciones")).toHaveLength(0);
     expect(boton(ES("r311.publicar_como_normal"))).toBeNull();
-    const tipo = [...caja.querySelectorAll("select")].find((s) => s.querySelector("option[value=trial]")) as HTMLSelectElement;
-    expect(tipo.value).toBe("normal");
+    expect(boton(ES("c.pub_tipo_post_normal"))?.getAttribute("aria-pressed")).toBe("true"); // control segmentado (mejoras 19-dic)
   });
 
   it("otro fallo de la vista previa no ofrece el botón", async () => {
     await pintar(createElement(CPublicar), api(() => json({ error: { codigo: "datos_invalidos", mensaje: "Elige una versión." } }, 400)));
     await prepararFormulario();
-    await pulsar(boton(ES("c.pub_pedir_vista")));
+    await pulsar(boton(ES("c.pub_publicar_ahora")));
     await esperar(() => caja.querySelector("[role=alert]")?.textContent?.includes("Elige una versión."), "el fallo");
     expect(boton(ES("r311.publicar_como_normal"))).toBeNull();
   });

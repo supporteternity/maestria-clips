@@ -174,8 +174,9 @@ describe("POST /api/estilos/enlace", () => {
     expect((trabajo.resultado as { datos: { estilo_id: string } }).datos.estilo_id).toBe(estilo_id);
     expect(trabajo.dominio).toEqual({ estilo_id });
 
-    const fila = db.prepare("SELECT nombre, estado, carpeta FROM estilo WHERE id = ?").get(estilo_id) as { nombre: string; estado: string; carpeta: string };
-    expect(fila).toEqual({ nombre: "Copiado", estado: "borrador", carpeta: `estilos/${estilo_id}` });
+    const fila = db.prepare("SELECT nombre, estado, carpeta, cancion_original, pista_id FROM estilo WHERE id = ?").get(estilo_id) as { nombre: string; estado: string; carpeta: string };
+    // La canción sale de la respuesta ya pagada de ScrapeCreators (grabada), sin otra llamada; la pista la elige el cliente.
+    expect(fila).toEqual({ nombre: "Copiado", estado: "borrador", carpeta: `estilos/${estilo_id}`, cancion_original: "Canción de ejemplo — Artista de ejemplo", pista_id: null });
     const dir = path.join(datos, fila.carpeta);
     const spec = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8"));
     expect(spec.brand.accent).toBe("#FFD400");

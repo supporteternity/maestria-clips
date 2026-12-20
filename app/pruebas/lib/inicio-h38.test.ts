@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { resumenInicio, rotuloTrabajo, type DatosInicio } from "@/componentes/Inicio";
 
 const AHORA = new Date("2026-12-10T18:00:00Z");
-const vacio: DatosInicio = { brutos: [], clips: [], publicaciones: [], metricas: [], creditos: null, trabajos: [], competencia: [], videos: [], conexiones: [] };
+const vacio: DatosInicio = { brutos: [], clips: [], publicaciones: [], metricas: [], trabajos: [], competencia: [], conexiones: [] };
 const ids = (trabajos: DatosInicio["trabajos"]) => resumenInicio({ ...vacio, trabajos }, AHORA).trabajos.map((t) => t.id);
 
 describe("Inicio · nombre de cada trabajo (H38)", () => {

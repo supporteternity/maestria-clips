@@ -3,9 +3,12 @@
 // tus reels de 90 días frente a los vídeos ya leídos de la competencia (todas las cuentas o una). Dos barras por fila,
 // escaladas al mayor; la diferencia solo en vistas medias y mejor reel. Sin dato: «—» y sin barra, nunca 0.
 import { useMemo, useState } from "react";
-import { Swords } from "lucide-react";
+import { FileText, Swords } from "lucide-react";
 import { useIdioma } from "./Idioma";
 import { useCarga } from "./useCarga";
+import { AvisoFallo } from "./Estados";
+import { sugerenciasGancho, type TipoGancho } from "@/lib/ganchos-calculos";
+import type { DatosGanchos } from "./BGanchos";
 import { compararLados, ladoSuyo, ladoTuyo, type FilaComparada } from "@/lib/tu-vs-ellos";
 import { minutosSegundos } from "@/lib/pantallas-b";
 import type { ClaveTexto } from "@/i18n/textos";
@@ -34,7 +37,17 @@ function Barra({ quien, ancho, texto, color }: { quien: string; ancho: number | 
   );
 }
 
-export function TuVsEllosVista({ reels, videos, cuentas, ahora }: { reels: ReelTuyo[]; videos: VideoSuyo[]; cuentas: CuentaSuya[]; ahora: Date }) {
+interface Sugerencia { tipo: TipoGancho; video_id: string }
+
+export function TuVsEllosVista({ reels, videos, cuentas, ahora, sugerencias = [], alHacerGuion }: {
+  reels: ReelTuyo[];
+  videos: VideoSuyo[];
+  cuentas: CuentaSuya[];
+  ahora: Date;
+  /** Mejoras 19-dic: tipos de gancho de ellos que tú no usas; cada botón abre «Hacer guion con este gancho». */
+  sugerencias?: Sugerencia[];
+  alHacerGuion?: (video_id: string) => void;
+}) {
   const { t, idioma } = useIdioma();
   const [cuenta, setCuenta] = useState<string | null>(null);
   const num = (n: number) => conteoCompacto(n, idioma);
@@ -77,16 +90,39 @@ export function TuVsEllosVista({ reels, videos, cuentas, ahora }: { reels: ReelT
               </li>
             ))}
           </ul>
+          {alHacerGuion && sugerencias.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <p className="text-[12px] font-semibold text-[var(--texto-2)]">{t("tve.tu")} · {t("tve.sugerencias")}</p>
+              <div className="flex flex-wrap gap-2">
+                {sugerencias.map((s) => {
+                  const tipo = t(`gch.tipo.${s.tipo}` as ClaveTexto);
+                  return (
+                    <button key={s.tipo} type="button" className="btn btn-borde btn-peq min-h-11" aria-label={t("tve.sugerencia_aria", { tipo })} onClick={() => alHacerGuion(s.video_id)}>
+                      <FileText className="i14" aria-hidden="true" />
+                      {tipo}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>
   );
 }
 
-/** Carga tus reels (GET /api/reels); las cuentas y los vídeos ya los lee la pantalla Competencia. Sin reels (o si falla), tu lado sale «—». */
-export function TuVsEllos({ videos, cuentas }: { videos: VideoSuyo[]; cuentas: CuentaSuya[] }) {
+/**
+ * Carga tus reels (GET /api/reels) y los ganchos etiquetados (GET /api/ganchos, para las sugerencias); las cuentas y los
+ * vídeos ya los lee la pantalla Competencia. Si tus reels no se pueden leer, se dice con Reintentar (antes salía «—» sin aviso).
+ */
+export function TuVsEllos({ videos, cuentas, alHacerGuion }: { videos: VideoSuyo[]; cuentas: CuentaSuya[]; alHacerGuion?: (video_id: string) => void }) {
   const reels = useCarga<{ reels: ReelTuyo[] }>("/api/reels");
+  const ganchos = useCarga<DatosGanchos>("/api/ganchos");
   const [ahora] = useState(() => new Date());
   if (reels.carga.cargando) return null;
-  return <TuVsEllosVista reels={reels.carga.fallo ? [] : reels.carga.datos.reels} videos={videos} cuentas={cuentas} ahora={ahora} />;
+  if (reels.carga.fallo) return <div className="vidrio tarjeta"><AvisoFallo tipo={reels.carga.fallo} reintentar={reels.recargar} /></div>;
+  // Sin ganchos (cargando o fallo), solo faltan las sugerencias: la comparación de vistas sigue valiendo.
+  const sugerencias = ganchos.carga.cargando || ganchos.carga.fallo ? [] : sugerenciasGancho(ganchos.carga.datos.ellos, ganchos.carga.datos.tuyos);
+  return <TuVsEllosVista reels={reels.carga.datos.reels} videos={videos} cuentas={cuentas} ahora={ahora} sugerencias={sugerencias} alHacerGuion={alHacerGuion} />;
 }

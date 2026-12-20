@@ -228,7 +228,7 @@ describe("GET /api/galeria", () => {
     expect((await pedirGaleria()).cuerpo.brutos[0].nombre).toBe("grabacion-del-lunes.mov");
   });
 
-  it("filtro por estado (los 5 y todos), búsqueda sin acentos ni mayúsculas, y nada borrado ni de otra marca", async () => {
+  it("filtro por estado (los 5 y todos), búsqueda sin acentos ni mayúsculas, ni clips borrados ni de otra marca (sí los de un original borrado)", async () => {
     const b = bruto();
     const sin = clip(b, 10, 30);
     const editado = clip(b, 40, 60);
@@ -236,16 +236,17 @@ describe("GET /api/galeria", () => {
     const borrado = clip(b, 70, 80);
     db.prepare("UPDATE clip SET eliminado_en = ? WHERE id = ?").run(fecha(), borrado);
     const brutoBorrado = bruto();
-    clip(brutoBorrado, 0, 10);
+    // Mejoras 19-dic: borrar el vídeo original deja sus clips (y su galería).
+    const deBorrado = clip(brutoBorrado, 0, 10);
     db.prepare("UPDATE bruto SET eliminado_en = ? WHERE id = ?").run(fecha(), brutoBorrado);
     const otra = nuevoId();
     db.prepare("INSERT INTO marca (id, nombre, creado_en, actualizado_en) VALUES (?, 'Otra', ?, ?)").run(otra, fecha(), fecha());
     clip(bruto({ marca_id: otra }), 0, 10, null, otra);
 
     const ids_ = async (q: string) => clipsDe((await pedirGaleria(q)).cuerpo).map((c) => c.id).sort();
-    expect(await ids_("")).toEqual([sin, editado].sort());
-    expect(await ids_("?estado=todos")).toEqual([sin, editado].sort());
-    expect(await ids_("?estado=sin_editar")).toEqual([sin]);
+    expect(await ids_("")).toEqual([sin, editado, deBorrado].sort());
+    expect(await ids_("?estado=todos")).toEqual([sin, editado, deBorrado].sort());
+    expect(await ids_("?estado=sin_editar")).toEqual([sin, deBorrado].sort());
     expect(await ids_("?estado=editado")).toEqual([editado]);
     for (const e of ["editando", "versiones", "publicado"]) expect(await ids_(`?estado=${e}`)).toEqual([]);
     expect(await ids_("?q=COMO%20GANAR")).toEqual([sin]); // «Cómo ganar» está en el tramo 10–30

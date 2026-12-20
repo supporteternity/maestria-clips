@@ -1,4 +1,5 @@
-// Textos de la tarea E4 de la v2: la tarjeta «Mi perfil» de Ajustes (modo central, roles sin Ajustes globales). Claves «v2.e4.*».
+// Textos de la tarea E4 de la v2: la tarjeta «Mi perfil» de Ajustes (modo central, roles sin Ajustes globales) y, desde el
+// 19-dic, la tarjeta «Contraseña» (cc_*, todos los roles). Claves «v2.e4.*».
 export const es = {
   "v2.e4.titulo": "Mi perfil",
   "v2.e4.nombre": "Nombre",
@@ -25,9 +26,15 @@ export const es = {
   "v2.e4.cn_hecho": "Contraseña cambiada. Ya puedes entrar con la nueva.",
   "v2.e4.cn_ir_entrar": "Ir a entrar",
   "v2.e4.cn_caducado": "El enlace ha caducado o ya se usó.",
-  "v2.e4.cn_caducado_sub": "Pide otro desde Ajustes → Mi perfil → «Cambiar contraseña». Cada enlace vale una vez y dura una hora.",
+  "v2.e4.cn_caducado_sub": "Pide otro desde Ajustes → Contraseña → «¿No recuerdas la actual?». Cada enlace vale una vez y dura una hora.",
   "v2.e4.cn_ir_ajustes": "Volver a «Cambiar contraseña»",
   "v2.e4.cn_leyendo": "Comprobando el enlace…",
+  "v2.e4.cc_titulo": "Contraseña",
+  "v2.e4.cc_actual": "Contraseña actual",
+  "v2.e4.cc_falta_actual": "Escribe tu contraseña actual.",
+  "v2.e4.cc_cambiando": "Cambiando…",
+  "v2.e4.cc_hecho": "Contraseña cambiada",
+  "v2.e4.cc_olvido": "¿No recuerdas la actual? Te enviamos un email",
 };
 
 export const en: typeof es = {
@@ -56,7 +63,13 @@ export const en: typeof es = {
   "v2.e4.cn_hecho": "Password changed. You can now sign in with the new one.",
   "v2.e4.cn_ir_entrar": "Go to sign in",
   "v2.e4.cn_caducado": "The link has expired or was already used.",
-  "v2.e4.cn_caducado_sub": "Ask for another one from Settings → My profile → “Change password”. Each link works once and lasts one hour.",
+  "v2.e4.cn_caducado_sub": "Ask for another one from Settings → Password → “Forgot the current one?”. Each link works once and lasts one hour.",
   "v2.e4.cn_ir_ajustes": "Back to “Change password”",
   "v2.e4.cn_leyendo": "Checking the link…",
+  "v2.e4.cc_titulo": "Password",
+  "v2.e4.cc_actual": "Current password",
+  "v2.e4.cc_falta_actual": "Type your current password.",
+  "v2.e4.cc_cambiando": "Changing…",
+  "v2.e4.cc_hecho": "Password changed",
+  "v2.e4.cc_olvido": "Forgot the current one? We'll email you",
 };

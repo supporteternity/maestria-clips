@@ -79,12 +79,12 @@ function clipConBruto(): string {
   return clip;
 }
 
-function estilo(): string {
+function estilo(nombre = "Maestría"): string {
   const id = nuevoId();
   const rel = `estilos/${id}`;
   fs.mkdirSync(path.join(datos, rel), { recursive: true });
   fs.writeFileSync(path.join(datos, rel, "spec.json"), JSON.stringify({ scenes: [] }));
-  db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en) VALUES (?, ?, ?, 'Maestría', ?, 'reelkit', 'validado', ?, ?)").run(id, ids.marca_id, ids.persona_id, rel, T, T);
+  db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 'reelkit', 'validado', ?, ?)").run(id, ids.marca_id, ids.persona_id, nombre, rel, T, T);
   return id;
 }
 
@@ -207,5 +207,54 @@ describe("pipeline.ts y la edición", () => {
     const estilos = db.prepare("SELECT clip_id, estilo_id FROM version WHERE eliminado_en IS NULL").all() as { clip_id: string; estilo_id: string | null }[];
     expect(estilos).toEqual(expect.arrayContaining([{ clip_id: editado, estilo_id: e }, { clip_id: original, estilo_id: null }]));
     expect(estilos).toHaveLength(2);
+  });
+});
+
+describe("mejoras 19-dic: varias ediciones de un clip, una por estilo", () => {
+  it("«estilos: [a, b, c]» encola una edición por estilo (en cola, una tras otra) y todas terminan hechas", async () => {
+    const clip = clipConBruto();
+    const es = [estilo("Uno"), estilo("Dos"), estilo("Tres")];
+    const r = await pedirEditar(clip, { estilos: es });
+    expect(r.status, await r.clone().text()).toBe(202);
+    const { ediciones } = (await r.json()) as { ediciones: { estilo_id: string; edicion_id: string; trabajo_id: string }[] };
+    expect(ediciones.map((e) => e.estilo_id)).toEqual(es);
+    await colaDeLaApp(db).esperarVacia();
+    expect(ediciones.map((e) => edicion(e.edicion_id)!.estado)).toEqual(["hecha", "hecha", "hecha"]);
+    expect(ediciones.map((e) => edicion(e.edicion_id)!.estilo_id)).toEqual(es);
+  });
+
+  it("un estilo con música (p. ej. guardado desde una edición) lleva el archivo de su pista al motor", async () => {
+    const clip = clipConBruto(), e = estilo("Con música");
+    ponerArchivo("marca/musica/P1.mp3", muestra);
+    db.prepare("INSERT INTO pista_musica (id, marca_id, persona_id, nombre, ruta, duracion_s, creado_en, actualizado_en) VALUES ('P1', ?, ?, 'Lo-fi', 'marca/musica/P1.mp3', 6, ?, ?)").run(ids.marca_id, ids.persona_id, T, T);
+    const carpeta = (db.prepare("SELECT carpeta FROM estilo WHERE id = ?").get(e) as { carpeta: string }).carpeta;
+    fs.writeFileSync(path.join(datos, carpeta, "spec.json"), JSON.stringify({ scenes: [], music: { pista: "P1", src: "assets/music.m4a", bed: 0.2 } }));
+    const { trabajo_id } = await (await pedirEditar(clip, { estilo_id: e })).json();
+    const entrada = JSON.parse((db.prepare("SELECT entrada_json FROM trabajo WHERE id = ?").get(trabajo_id) as { entrada_json: string }).entrada_json);
+    expect(entrada.entradas.musica).toBe(path.join(datos, "marca/musica/P1.mp3"));
+    await colaDeLaApp(db).esperarVacia();
+  });
+
+  it("un estilo con pista elegida (estilo.pista_id) pone esa pista en music.pista del spec, con el formato de las ediciones", async () => {
+    const clip = clipConBruto(), e = estilo("Con pista");
+    ponerArchivo("marca/musica/P2.mp3", muestra);
+    db.prepare("INSERT INTO pista_musica (id, marca_id, persona_id, nombre, ruta, duracion_s, creado_en, actualizado_en) VALUES ('P2', ?, ?, 'Canción', 'marca/musica/P2.mp3', 6, ?, ?)").run(ids.marca_id, ids.persona_id, T, T);
+    db.prepare("UPDATE estilo SET pista_id = 'P2' WHERE id = ?").run(e);
+    const { trabajo_id } = await (await pedirEditar(clip, { estilo_id: e })).json();
+    const entrada = JSON.parse((db.prepare("SELECT entrada_json FROM trabajo WHERE id = ?").get(trabajo_id) as { entrada_json: string }).entrada_json);
+    expect(entrada.entradas.musica).toBe(path.join(datos, "marca/musica/P2.mp3"));
+    expect(JSON.parse(fs.readFileSync(entrada.entradas.spec, "utf8")).music).toEqual({ pista: "P2", src: "assets/music.m4a", bed: 0.2, intro: 0.2, media_start: 0 });
+    await colaDeLaApp(db).esperarVacia();
+  });
+
+  it("con una edición ya en curso del clip, 409 y no crea ninguna; «estilos» vacío o con algo que no es texto, 400", async () => {
+    const clip = clipConBruto();
+    const primero = await pedirEditar(clip, { estilo_id: estilo("Uno") });
+    expect(primero.status).toBe(202);
+    const r = await pedirEditar(clip, { estilos: [estilo("Dos"), estilo("Tres")] });
+    expect(r.status).toBe(409);
+    await colaDeLaApp(db).esperarVacia();
+    expect((db.prepare("SELECT COUNT(*) n FROM edicion").get() as { n: number }).n).toBe(1);
+    for (const estilos of [[], [3], "x"]) expect((await pedirEditar(clip, { estilos })).status).toBe(400);
   });
 });

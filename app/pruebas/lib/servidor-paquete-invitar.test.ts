@@ -23,3 +23,20 @@ describe("paquete del central: función invitar", () => {
     }
   });
 });
+
+// El deno.json de mcp solo sirve a sus pruebas (`@/` → app/src, que no existe en el servidor): no se sube.
+describe("paquete del central: función mcp", () => {
+  const mcp = leerPaquete(PAQUETE).funciones.find((f) => f.slug === "mcp");
+
+  it("va sin deno.json ni pruebas", () => {
+    expect(mcp).toBeDefined();
+    expect(mcp!.rutas).toEqual(["afirmar.ts", "almacen.ts", "index.ts", "nucleo.ts", "permisos.ts"]);
+  });
+
+  it("solo importa de su carpeta", () => {
+    for (const r of mcp!.rutas) {
+      const codigo = fs.readFileSync(path.join(mcp!.carpeta, r), "utf8");
+      for (const m of codigo.matchAll(/from\s+['"]([^'"]+)['"]/g)) expect(m[1]).toMatch(/^\.\/[^/]+$/);
+    }
+  });
+});

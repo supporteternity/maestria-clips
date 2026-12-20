@@ -8,6 +8,7 @@ import { obtenerCola, pasoDe, type Cola } from "./cola";
 import fs from "node:fs";
 import path from "node:path";
 import { carpetaDatos } from "./base";
+import { leerBruto, rutaEnDatos } from "./brutos";
 import { carpetaTrabajo, ejecutarMotor } from "./motores";
 import { gancho, alFallar, recortarTramo, type Dominio, type PasoRecortar } from "./pipeline";
 import { ErrorApiLocal } from "./api";
@@ -71,6 +72,22 @@ function copiaSiEsDeEstilo(spec: string | undefined, trabajo_id: string): { spec
 
 /** Parte de un trabajo con dos motores (recortar → reelkit): lo que avisa el primero va de 0 a esto; el segundo, el resto. */
 const PARTE_RECORTAR = 0.3;
+
+/**
+ * Mejoras 19-dic: tras bajar un vídeo se encola su transcripción (la misma entrada que POST /api/transcripciones, así la
+ * cola no la repite si ya hay una igual). Si no se puede encolar (sin espacio…), la descarga sigue bien: queda «Transcribir».
+ */
+function transcribirTrasDescargar(db: Database.Database, cola: Cola, marca_id: string, persona_id: string, bruto_id: unknown): void {
+  if (typeof bruto_id !== "string") return;
+  const b = leerBruto(db, marca_id, bruto_id);
+  const ruta = b && !b.transcripcion_ruta ? rutaEnDatos(b.ruta ?? null) : null;
+  if (!ruta) return;
+  try {
+    cola.encolar({ marca_id, persona_id, tipo: "transcribir", entrada: { entradas: { video: ruta }, opciones: {}, dominio: { bruto_id } } });
+  } catch {
+    // sin transcripción automática: el botón «Transcribir» sigue ahí
+  }
+}
 
 const preparadas = new WeakSet<Cola>();
 
@@ -150,6 +167,7 @@ export function colaDeLaApp(db: Database.Database): Cola {
         if (alFinal) {
           const persona = db.prepare("SELECT persona_id FROM trabajo WHERE id = ?").get(ctx.trabajo_id) as { persona_id: string };
           await alFinal(db, ctx, dominio, r, persona);
+          if (tipo === "descargar") transcribirTrasDescargar(db, cola, ctx.marca_id, persona.persona_id, r.datos.bruto_id);
         }
         const extras = ([avisoGraficos, avisoBroll, avisoGanchos] as (string | null)[]).filter((x): x is string => !!x);
         return { datos: r.datos, archivos: r.archivos, avisos: extras.length ? [...(r.avisos ?? []), ...extras] : r.avisos, tiempos_s: r.tiempos_s };

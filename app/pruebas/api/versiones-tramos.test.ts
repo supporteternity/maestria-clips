@@ -74,6 +74,15 @@ describe("versiones · tramos de frase y gancho sin título", () => {
     expect(o.idioma).toBeUndefined();
   });
 
+  it("mejoras 19-dic: con menos de 3 tramos la respuesta avisa (pocos_tramos); con tramos, no", async () => {
+    const r = await pedir(unClip(false));
+    expect((await r.clone().json()).pocos_tramos).toBe(true);
+    await opcionesDelTrabajo(r);
+    const bien = await pedir(unClip(true));
+    expect((await bien.clone().json()).pocos_tramos).toBeUndefined();
+    await opcionesDelTrabajo(bien);
+  });
+
   it("con título, el título manda y los tramos siguen saliendo", async () => {
     const o = await opcionesDelTrabajo(await pedir(unClip(true), { titulo: "Tres errores" }));
     expect(o.titulo_texto).toBe("Tres errores");

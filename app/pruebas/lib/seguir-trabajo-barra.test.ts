@@ -59,4 +59,13 @@ describe("M5-3 · cancelar el trabajo en curso", () => {
     expect(vista("hecho", () => undefined)).not.toMatch(/>Cancelar</);
     expect(vista("en_curso")).not.toMatch(/>Cancelar</);
   });
+
+  it("si cancelar falló, lo dice (antes no pasaba nada)", async () => {
+    const { SeguirTrabajoVista } = await import("@/componentes/SeguirTrabajo");
+    const { ProveedorIdioma } = await import("@/componentes/Idioma");
+    const h = renderToStaticMarkup(
+      createElement(ProveedorIdioma, null, createElement(SeguirTrabajoVista, { visto: { id: "T", tipo: "reelkit", estado: "en_curso", progreso: 0.5, resultado: null } as never, fallo: null, alReintentar: () => undefined, alCancelar: () => undefined, noCancelado: true })),
+    );
+    expect(h).toMatch(/role="alert"[^>]*>No se pudo cancelar/);
+  });
 });

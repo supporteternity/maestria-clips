@@ -9,7 +9,7 @@ import type { ResultadoBusqueda } from "@/lib/competencia";
 import { llamar } from "@/lib/llamar";
 import { avisosIdioma } from "@/lib/publicar-ui";
 import { localDe, numero } from "@/lib/formato-graficos";
-import { errorDeResultado, normalizarUsuario, usuarioValido } from "@/lib/pantallas-b";
+import { errorDeResultado, normalizarUsuario, PAGINAS_POR_BUSQUEDA, usuarioValido } from "@/lib/pantallas-b";
 import type { TrabajoVisto } from "@/lib/seguir-trabajo";
 import { AvisoFallo } from "./Estados";
 import { EsqueletoFilas } from "./PBiblioteca";
@@ -21,7 +21,7 @@ import { CConfirmarGasto } from "./CConfirmarGasto";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 
 type Red = "instagram" | "tiktok";
-interface Cuenta { id: string; red: Red; usuario: string; ultima_busqueda_en: string | null; virales: number }
+interface Cuenta { id: string; red: Red; usuario: string; ultima_busqueda_en: string | null; virales: number; media_vistas?: number | null }
 type Previa = Omit<VistaPrevia, "coste_creditos"> & { coste_creditos: number; requiere_confirmacion_extra: boolean; avisos_en?: string[]; fotos_max: number; coste_estimado: number; quedan?: number | null };
 interface Aviso { mal: boolean; texto: string; reintentar: boolean }
 
@@ -115,7 +115,7 @@ export function CCuentas({ alCambiar }: { alCambiar?: () => void }) {
     } else {
       const r = fin.resultado as ResultadoBusqueda;
       const guardados = r.nuevos + r.actualizados;
-      const hecho = t("b.comp2.hecho", { n: n(guardados), virales: n(r.virales), c: n(r.creditos) });
+      const hecho = `${t("b.comp2.hecho", { n: n(guardados), virales: n(r.virales), c: n(r.creditos) })}. ${t("b.comp2.busqueda_ayuda", { paginas: PAGINAS_POR_BUSQUEDA })}`;
       avisar(c.id, { mal: false, texto: r.incompleta ? `${hecho}. ${t("b.comp2.incompleta", { n: n(guardados) })}` : hecho, reintentar: r.incompleta });
     }
     cambio();
@@ -199,6 +199,7 @@ export function CCuentas({ alCambiar }: { alCambiar?: () => void }) {
                           c.ultima_busqueda_en ? t("b.comp2.buscado", { cuando: haceCuanto(c.ultima_busqueda_en, idioma) })
                             : c.virales === 0 && !trabajos[c.id] ? t("b.comp2.sin_buscar") : null,
                           c.virales > 0 ? (c.virales === 1 ? t("b.comp2.virales_uno") : t("b.comp2.virales", { n: n(c.virales) })) : null,
+                          c.media_vistas ? t("b.comp2.mediana", { n: n(c.media_vistas) }) : null,
                         ].filter(Boolean).join(" · ")}
                       </p>
                     </div>

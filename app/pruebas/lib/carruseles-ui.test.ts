@@ -227,9 +227,9 @@ describe("errores en el idioma de la interfaz", () => {
 });
 
 describe("lo que falta del kit de marca", () => {
-  it("nombres conocidos traducidos; los demás tal cual", () => {
-    expect(textoFalta(["handle", "angulo", "fotos", "otra"], "es")).toBe(`${traducir("es", "car.marca.handle")}, ${traducir("es", "car.marca.angulo")}, ${traducir("es", "car.marca.fotos")}, otra`);
-    expect(textoFalta(["foto"], "en")).toBe(traducir("en", "car.marca.fotos"));
+  it("nombres normales, no códigos; los desconocidos tal cual", () => {
+    expect(textoFalta(["handle", "angulo", "ropa", "fotos", "estilos", "otra"], "es")).toBe("tu @ de Instagram, el ángulo, la ropa, una foto del personaje, una referencia de estilo, otra");
+    expect(textoFalta(["foto", "azul"], "en")).toBe("a photo of the character, the brand colour");
   });
 });
 

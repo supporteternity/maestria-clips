@@ -21,9 +21,12 @@ export interface CuentaPublica {
   clipper_id: string | null;
   /** v2: compartida con el equipo. */
   compartida: boolean;
+  /** Metas diarias (migración 0037): Reels normales y Trial Reels al día; null = sin meta. */
+  meta_reels_dia: number | null;
+  meta_trials_dia: number | null;
 }
 
-const COLUMNAS = "id, red, usuario, zernio_cuenta_id, estado, ubicacion_id, clipper_id, compartida";
+const COLUMNAS = "id, red, usuario, zernio_cuenta_id, estado, ubicacion_id, clipper_id, compartida, meta_reels_dia, meta_trials_dia";
 
 const aPublica = (f: Omit<CuentaPublica, "compartida"> & { compartida: number }): CuentaPublica => ({ ...f, compartida: f.compartida === 1 });
 
@@ -68,18 +71,47 @@ export function crearCuenta(db: Database.Database, ids: { marca_id: string; pers
   return leerCuenta(db, id);
 }
 
-/** Regla 20: `{ ubicacion_id: "<id>" | null }`. */
-export function cambiarUbicacionCuenta(db: Database.Database, marca_id: string, id: string, datos: Record<string, unknown>): CuentaPublica {
+const METAS = ["meta_reels_dia", "meta_trials_dia"] as const;
+
+/** Regla 20: `{ ubicacion_id: "<id>" | null }`; y las metas diarias (0037): `meta_reels_dia` y `meta_trials_dia`, enteros 0–50 o null. */
+export function cambiarCuentaLocal(db: Database.Database, marca_id: string, id: string, datos: Record<string, unknown>): CuentaPublica {
   if (!db.prepare("SELECT 1 FROM cuenta_social WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(id, marca_id)) {
     throw new ErrorApiLocal("no_encontrado", "No existe esa cuenta.", 404);
   }
+  const metas = METAS.filter((m) => m in datos);
+  if (!("ubicacion_id" in datos) && !metas.length) {
+    throw new ErrorApiLocal("datos_invalidos", "Manda la ubicación o una meta diaria.", 400, { mensaje_en: "Send the location or a daily goal." });
+  }
+  for (const m of metas) {
+    const v = datos[m];
+    if (v !== null && !(Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 50)) {
+      throw new ErrorApiLocal("datos_invalidos", "La meta diaria es un número entero de 0 a 50, o vacía.", 400, { mensaje_en: "The daily goal is a whole number from 0 to 50, or empty.", campo: m });
+    }
+  }
   const u = datos.ubicacion_id;
-  if (!("ubicacion_id" in datos) || (u !== null && !existeUbicacion(db, u, marca_id))) {
+  if ("ubicacion_id" in datos && u !== null && !existeUbicacion(db, u, marca_id)) {
     throw new ErrorApiLocal("datos_invalidos", "Elige una ubicación que exista, o null para usar la de la marca.", 400, {
       mensaje_en: "Choose a location that exists, or null to use the brand's one.",
       campo: "ubicacion_id",
     });
   }
-  db.prepare("UPDATE cuenta_social SET ubicacion_id = ?, actualizado_en = ? WHERE id = ?").run(u, ahoraIso(), id);
+  const campos = [...("ubicacion_id" in datos ? (["ubicacion_id"] as const) : []), ...metas];
+  db.prepare(`UPDATE cuenta_social SET ${campos.map((c) => `${c} = ?`).join(", ")}, actualizado_en = ? WHERE id = ?`).run(...campos.map((c) => datos[c]), ahoraIso(), id);
   return leerCuenta(db, id);
+}
+
+/**
+ * «Toca publicar» en Inicio: por cuenta, cuántas versiones vivas aún no se han subido a ella (ni publicadas ni pendientes,
+ * como la regla de no repetir en la misma cuenta). shortcut: no mira la huella parecida ni los 4 días; si hace falta, usar comprobarReglas.
+ */
+export function versionesListasPorCuenta(db: Database.Database, marca_id: string): Record<string, number> {
+  const filas = db
+    .prepare(
+      `SELECT c.id, (SELECT COUNT(*) FROM version v WHERE v.marca_id = c.marca_id AND v.eliminado_en IS NULL
+                       AND NOT EXISTS (SELECT 1 FROM publicacion p WHERE p.version_id = v.id AND p.cuenta_social_id = c.id
+                                         AND p.estado IN ('pendiente','publicada') AND p.eliminado_en IS NULL)) AS n
+         FROM cuenta_social c WHERE c.marca_id = ? AND c.eliminado_en IS NULL`,
+    )
+    .all(marca_id) as { id: string; n: number }[];
+  return Object.fromEntries(filas.map((f) => [f.id, f.n]));
 }

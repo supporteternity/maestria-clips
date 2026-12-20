@@ -24,11 +24,11 @@ const VACIAS: Record<string, unknown> = {
   "/api/clips": { clips: [] },
   "/api/publicaciones": { publicaciones: [] },
   "/api/metricas": { metricas: [] },
-  "/api/creditos": { usados_mes: 0, tope: null, porcentaje: null },
   "/api/trabajos": { trabajos: [] },
   "/api/competencia": { competencia: [{ id: "K1", usuario: "rival" }] },
-  "/api/videos-competencia": { videos: [] },
   "/api/conexiones": { conexiones: [{ servicio: "claude", configurada: true }] },
+  "/api/cuentas": { cuentas: [], versiones_listas: {} },
+  "/api/galeria": { brutos: [] },
 };
 
 let raiz: Root | null = null;
@@ -90,14 +90,13 @@ describe("Inicio con la API caída (H11)", () => {
     expect(reemplazar).toHaveBeenCalledWith("/bienvenida");
   });
 
-  it("si fallan los datos no dice «Todo al día» ni «Aún no hay reels…»: avisa con Reintentar", async () => {
+  it("si fallan los datos no dice «Todo al día»: avisa con Reintentar", async () => {
     await pintar((url) => {
       if (url === "/api/sesion") return json({ hay_cuenta: true, sesion_abierta: true, persona: null });
       return json({ error: { codigo: "error_interno", mensaje: "Algo falló." } }, 500);
     });
     await esperar(() => caja.textContent?.includes(ES("f6.hoy")), "Inicio pintado");
     expect(caja.textContent).not.toContain(ES("f6.al_dia"));
-    expect(caja.textContent).not.toContain(ES("f6.competencia_vacia"));
     expect(caja.querySelector("[role=alert]")?.textContent).toContain(ES("app.error_red"));
     expect(boton(ES("app.reintentar"))).not.toBeNull();
   });
@@ -111,11 +110,11 @@ describe("Inicio con la API caída (H11)", () => {
     expect(caja.querySelector("[role=alert]")?.textContent).toContain(ES("app.sin_conexion"));
   });
 
-  it("con todo leído y vacío sigue diciendo «Todo al día» y la competencia vacía, sin aviso", async () => {
+  it("con todo leído y vacío sigue diciendo «Todo al día» y, sin metas, el botón para ponerlas; sin aviso", async () => {
     await pintar((url) => (url === "/api/sesion" ? json({ hay_cuenta: true, sesion_abierta: true, persona: null }) : json(VACIAS[url] ?? {})));
     await esperar(() => caja.textContent?.includes(ES("f6.hoy")), "Inicio pintado");
     expect(caja.textContent).toContain(ES("f6.al_dia"));
-    expect(caja.textContent).toContain(ES("f6.competencia_vacia"));
+    expect(caja.textContent).toContain(ES("ini.hoy_obj_vacio"));
     expect(caja.querySelector("[role=alert]")).toBeNull();
   });
 });

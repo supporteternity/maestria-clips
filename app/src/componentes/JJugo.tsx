@@ -7,7 +7,7 @@ import { Citrus } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { minutosSegundos } from "@/lib/pantallas-b";
 import { useIdioma } from "./Idioma";
-import { AvisoFallo } from "./Estados";
+import { AvisoFallo, Vacio } from "./Estados";
 import { Pantalla } from "./Pantalla";
 import { TEXTOS, type ClaveTexto } from "@/i18n/textos";
 
@@ -122,7 +122,7 @@ export function ListaJugos() {
       ) : !jugos ? (
         <p className="sub" aria-live="polite">{t("app.cargando")}</p>
       ) : jugos.length === 0 ? (
-        <p className="vidrio tarjeta vacio">{t("jugo.vacio")}</p>
+        <Vacio className="vidrio tarjeta" texto={t("jugo.vacio")} boton={t("vacio.ir_versiones")} href="/versiones" />
       ) : (
         <ul className="flex flex-col gap-2">
           {jugos.map((j) => (

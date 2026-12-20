@@ -250,8 +250,31 @@ export function listarBrutos(db: Database.Database, marca_id: string): BrutoPubl
   return db.prepare(`SELECT ${COLUMNAS_BRUTO} FROM bruto WHERE marca_id = ? AND eliminado_en IS NULL ORDER BY id DESC`).all(marca_id) as BrutoPublico[];
 }
 
-export function leerBruto(db: Database.Database, marca_id: string, id: string): BrutoPublico | null {
-  return (db.prepare(`SELECT ${COLUMNAS_BRUTO} FROM bruto WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL`).get(id, marca_id) as BrutoPublico | undefined) ?? null;
+/** `conBorrado`: también el bruto cuyo original se borró (lo que cuelga de un clip sigue necesitando su transcripción). */
+export function leerBruto(db: Database.Database, marca_id: string, id: string, conBorrado = false): BrutoPublico | null {
+  return (db.prepare(`SELECT ${COLUMNAS_BRUTO} FROM bruto WHERE id = ? AND marca_id = ?${conBorrado ? "" : " AND eliminado_en IS NULL"}`).get(id, marca_id) as BrutoPublico | undefined) ?? null;
+}
+
+/**
+ * Mejoras 19-dic: borrar un vídeo subido borra SOLO su original (borrado suave del bruto y su archivo en disco). Clips,
+ * ediciones, versiones y la transcripción se quedan. null si no existe; 409 si un trabajo suyo está en cola o en curso.
+ */
+export function borrarBruto(db: Database.Database, marca_id: string, id: string): BrutoPublico | null {
+  const b = leerBruto(db, marca_id, id);
+  if (!b) return null;
+  const ocupado = db
+    .prepare("SELECT 1 FROM trabajo WHERE marca_id = ? AND estado IN ('en_cola','en_curso') AND eliminado_en IS NULL AND json_valid(entrada_json) AND json_extract(entrada_json, '$.dominio.bruto_id') = ? LIMIT 1")
+    .get(marca_id, id);
+  if (ocupado) {
+    throw new ErrorApiLocal("bruto_ocupado", "Este vídeo tiene un trabajo en marcha. Espera a que acabe para borrarlo.", 409, {
+      mensaje_en: "This video has a job running. Wait for it to finish before deleting it.",
+    });
+  }
+  const ahora = ahoraIso();
+  db.prepare("UPDATE bruto SET eliminado_en = ?, actualizado_en = ? WHERE id = ? AND marca_id = ?").run(ahora, ahora, id, marca_id);
+  const original = rutaEnDatos(b.ruta);
+  if (original) fs.rmSync(original, { force: true });
+  return b;
 }
 
 export function listarClips(db: Database.Database, marca_id: string, bruto_id: string): ClipPublico[] {

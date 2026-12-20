@@ -42,7 +42,7 @@ describe("lista de publicaciones con tope y cursor (T8-5)", () => {
     expect(b.publicaciones.map((p: { id: string }) => p.id)).toEqual(["P3", "P2", "P1"]);
     expect(b.siguiente).toBe("P1");
     const c = await pedir("?limite=3&antes=P1");
-    expect(c).toEqual({ publicaciones: [], siguiente: null });
+    expect(c).toEqual({ publicaciones: [], siguiente: null, ultimos_tipos: {} });
     const todo = await pedir("");
     expect(todo.publicaciones).toHaveLength(5);
     expect(todo.siguiente).toBeNull();

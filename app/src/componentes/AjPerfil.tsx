@@ -1,9 +1,9 @@
 "use client";
-// E4 · «Mi perfil» de Ajustes (V.ajustes de la maqueta-v2): nombre, email (solo lectura), «Mi carpeta de Drive (revisiones)» y
-// «Cambiar contraseña». Solo en modo central y a los roles SIN Ajustes globales (a esos les sale «Ajustes globales» en su
+// E4 · «Mi perfil» de Ajustes (V.ajustes de la maqueta-v2): nombre, email (solo lectura) y «Mi carpeta de Drive (revisiones)».
+// La contraseña está en su propia tarjeta (AjContrasena, 19-dic). Solo en modo central y a los roles SIN Ajustes globales (a esos les sale «Ajustes globales» en su
 // lugar). Al guardar, avisa a la cabecera (EVENTO_SESION) para que el saludo coja el nombre nuevo.
 import { useEffect, useState } from "react";
-import { KeyRound, Save, UserRound } from "lucide-react";
+import { Save, UserRound } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { puede } from "@/lib/permisos";
 import { ROLES, type Rol } from "@/lib/central/tipos";
@@ -26,7 +26,6 @@ export function AjPerfilVista({ perfil }: { perfil: Perfil }) {
   const [nombre, setNombre] = useState(perfil.nombre);
   const [carpeta, setCarpeta] = useState(perfil.carpeta_drive ?? "");
   const [guardando, setGuardando] = useState(false);
-  const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string; campo?: Campo } | null>(null);
 
   const textoError = (e: { codigo: string; mensaje: string }) => (e.codigo === "error_red" ? t("app.error_red") : e.mensaje);
@@ -47,14 +46,6 @@ export function AjPerfilVista({ perfil }: { perfil: Perfil }) {
     setCarpeta(r.datos.carpeta_drive ?? "");
     setAviso({ ok: true, texto: t("v2.e4.guardado") });
     avisarSesion();
-  }
-
-  async function cambiarContrasena() {
-    setAviso(null);
-    setEnviando(true);
-    const r = await llamar<{ enviado: boolean }>("/api/central/perfil/contrasena", { metodo: "POST" });
-    setEnviando(false);
-    setAviso(r.error ? { ok: false, texto: textoError(r.error) } : { ok: true, texto: t("v2.e4.contrasena_enviada") });
   }
 
   const mal = (c: Campo) => (aviso && !aviso.ok && aviso.campo === c ? true : undefined);
@@ -89,9 +80,6 @@ export function AjPerfilVista({ perfil }: { perfil: Perfil }) {
           <span id="perfil-carpeta-ayuda" className="sub [overflow-wrap:anywhere]">{t("v2.e4.carpeta_ayuda")}</span>
         </label>
         <div className="fila mt-1 flex-wrap gap-2">
-          <button type="button" className="btn btn-borde" onClick={() => void cambiarContrasena()} disabled={enviando}>
-            <KeyRound />{enviando ? t("v2.e4.contrasena_enviando") : t("v2.e4.contrasena")}
-          </button>
           <span className="sp" />
           <button type="submit" className="btn btn-primario" disabled={guardando}><Save />{guardando ? t("v2.e4.guardando") : t("v2.e4.guardar")}</button>
         </div>

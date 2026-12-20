@@ -83,10 +83,14 @@ const CONT = "/api/videos-competencia/V1/contenido";
 const CLON = "/api/videos-competencia/V1/clonar";
 
 describe("CFichaReel", () => {
-  it("enseña la foto, la etiqueta, las cifras, el enlace a Instagram y los tres botones", async () => {
+  it("enseña el reproductor de Instagram, la etiqueta, las cifras, el enlace a Instagram y los tres botones", async () => {
     await pintar(falso({}));
     expect(document.querySelector("[role=dialog]")).not.toBeNull();
-    expect(document.querySelector("img")?.getAttribute("src")).toBe("/api/videos-competencia/V1/fotograma");
+    const marco = document.querySelector("iframe")!;
+    expect(marco.getAttribute("src")).toBe("https://www.instagram.com/reel/abc/embed");
+    expect(marco.getAttribute("loading")).toBe("lazy");
+    expect(marco.getAttribute("title")).toBe("Reel de @rival");
+    expect(texto()).toContain("mediana de vistas de la cuenta");
     expect(texto()).toContain("Viral");
     expect(texto()).toContain("4× su media");
     expect(texto()).toContain("0:32");
@@ -94,6 +98,30 @@ describe("CFichaReel", () => {
     expect(boton("Gancho para mí")).not.toBeNull();
     expect(boton("Guion completo")).not.toBeNull();
     expect(boton("Clonar edición")).not.toBeNull();
+  });
+
+  it("sin código en la URL, la foto del gancho en vez del reproductor", async () => {
+    await pintar(falso({}), { ...VIDEO, url: "https://www.instagram.com/rival/" });
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(document.querySelector("img")?.getAttribute("src")).toBe("/api/videos-competencia/V1/fotograma");
+  });
+
+  it("«Copiado» solo si el portapapeles lo acepta; si falla, aviso", async () => {
+    await pintar(falso({
+      [`${CONT}/vista-previa`]: () => json(VP0),
+      [CONT]: () => json({ gancho: "Gancho de prueba", tipo: "error" }),
+    }));
+    await pulsar(boton("Gancho para mí"));
+    await esperar(() => texto().includes("Gancho de prueba"), "gancho");
+    const writeText = vi.fn().mockRejectedValue(new Error("sin permiso"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await pulsar(boton("Copiar"));
+    await esperar(() => texto().includes("No se pudo copiar"), "aviso de copia");
+    expect(boton("Copiado")).toBeNull();
+    writeText.mockResolvedValue(undefined);
+    await pulsar(boton("Copiar"));
+    await esperar(() => boton("Copiado"), "copiado");
+    expect(texto()).not.toContain("No se pudo copiar");
   });
 
   it("T14: en 375 px los botones parten su texto y la descripción no se encoge a 0 en la columna de altura fija", async () => {

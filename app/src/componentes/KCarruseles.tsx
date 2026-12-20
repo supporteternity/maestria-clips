@@ -2,13 +2,13 @@
 // Pantalla «Carruseles» (C5; diseño 2026-12-14 carruseles §5, maqueta-v2 V.carruseles): a la izquierda «Nuevo carrusel» y el
 // kit de marca del carrusel; a la derecha la lista (GET /api/carruseles) con la miniatura del slide 1, título, fase y fecha.
 import Link from "next/link";
-import { GalleryHorizontal, ImageOff } from "lucide-react";
+import { FilePlus2, GalleryHorizontal, ImageOff } from "lucide-react";
 import type { CarruselPublico } from "@/contratos/tipos";
 import { claseFase, claveFase, miniatura } from "@/lib/carruseles-ui";
 import type { IdiomaInterfaz } from "@/i18n/textos";
 import { AvisoFallo } from "./Estados";
 import { KMarcaCarrusel } from "./KMarcaCarrusel";
-import { KNuevoCarrusel, rutaCarrusel } from "./KNuevoCarrusel";
+import { ANCLA_NUEVO_CARRUSEL, KNuevoCarrusel, rutaCarrusel } from "./KNuevoCarrusel";
 import { Pantalla } from "./Pantalla";
 import { useCarga } from "./useCarga";
 import { useIdioma } from "./Idioma";
@@ -56,6 +56,11 @@ export function ListaCarruseles({ carruseles }: { carruseles: CarruselPublico[] 
       <div className="vidrio tarjeta vacio flex flex-col items-center gap-2">
         <GalleryHorizontal aria-hidden="true" />
         <p>{t("car.vacio")}</p>
+        {/* El flujo está en la columna de la izquierda (arriba en móvil): el botón lleva a él. */}
+        <a href={`#${ANCLA_NUEVO_CARRUSEL}`} className="btn btn-primario" data-car-vacio-nuevo>
+          <FilePlus2 aria-hidden="true" />
+          {t("car.nuevo")}
+        </a>
       </div>
     );
   return (

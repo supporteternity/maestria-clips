@@ -1,22 +1,36 @@
 "use client";
-// Inicio (F6, docs/PLAN-FRONTEND-maqueta-v1.md, P2): «Lo que toca hoy», KPIs y «Competencia · lo que más les funciona», como el
-// inicio de docs/maqueta-v1.html pero solo con datos reales de GET que ya existen (sin el gráfico de 14 días). Si un dato no
-// llega, no se enseña: ni un cero ni un guion inventado. Sin sesión, manda a la entrada (/bienvenida).
-// H11 (regla 22, FR-045): si la API no responde, no se dice «Todo al día» ni «no hay reels»: aviso con Reintentar. Solo se va a
-// la entrada cuando la API responde que no hay sesión, nunca porque falle.
+// Inicio (F6, docs/PLAN-FRONTEND-maqueta-v1.md, P2). Diseño 2026-12-19-mejoras-plataforma (tanda 1), de arriba abajo: el trabajo
+// en curso (de qué vídeo es, con enlace y refresco cada 5 s), avisos de contenido con enlace, «Toca publicar» y los objetivos de
+// hoy por cuenta; Rendimiento y Metas del mes, plegados en «Más datos». Sin KPIs ni Competencia. Solo datos reales de GET que ya
+// existen: si un dato no llega, no se enseña. Sin sesión, manda a la entrada (/bienvenida).
+// H11 (regla 22, FR-045): si la API no responde, no se dice «Todo al día»: aviso con Reintentar. Solo se va a la entrada cuando
+// la API responde que no hay sesión, nunca porque falle.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, Clapperboard, Coins, Eye, Upload, type LucideIcon } from "lucide-react";
+import { CircleCheck, Send } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import type { ErrorApi } from "@/lib/errores-ui";
-import { errorDeResultado, superaMedia, vecesSobreMedia } from "@/lib/pantallas-b";
+import { errorDeResultado } from "@/lib/pantallas-b";
 import type { ClaveTexto } from "@/i18n/textos";
 import type { LecturaGrafico } from "@/lib/metricas-graficos";
 import type { ReelLista } from "@/lib/reels-calculos";
 import type { PubPeriodo } from "@/lib/rendimiento";
 import { diaLocal } from "@/lib/crecimiento";
-import { numero } from "@/lib/formato-graficos";
+import { localDe } from "@/lib/formato-graficos";
+import { nombreBruto } from "@/lib/galeria-vista";
+import {
+  avisosContenido,
+  destinoTrabajo,
+  objetivosDeHoy,
+  tocaPublicar,
+  type AvisoContenido,
+  type BrutoNombre,
+  type CuentaConMetas,
+  type ObjetivoCuenta,
+  type TipoPub,
+  type TocaPublicar,
+} from "@/lib/inicio-hoy";
 import { Rendimiento } from "./InicioRendimiento";
 import { MetasDelMes } from "./InicioMetas";
 import { actualMes, type ActualMes, type Metas } from "@/lib/metas-calculos";
@@ -29,21 +43,26 @@ export const FUENTES_INICIO = [
   "/api/clips",
   "/api/publicaciones",
   "/api/metricas",
-  "/api/creditos",
   "/api/trabajos",
   "/api/competencia",
-  "/api/videos-competencia",
   "/api/conexiones",
   "/api/reels",
   "/api/metas",
+  "/api/cuentas",
+  "/api/galeria",
 ] as const;
 
-type Clip = { id: string; estado: "sin_versiones" | "con_versiones" | "publicado" };
-type Publicacion = { id: string; estado: string; publicada_en: string | null; version_id?: string | null };
-/** Lo que da GET /api/metricas; Inicio solo necesita las vistas, Rendimiento usa el resto si llega. */
+type Clip = { id: string; estado: "sin_versiones" | "con_versiones" | "publicado"; bruto_id?: string };
+type Bruto = { id: string; nombre?: string | null; creado_en?: string };
+type Publicacion = { id: string; estado: string; publicada_en: string | null; version_id?: string | null; tipo?: string; cuenta_social_id?: string; carrusel_id?: string | null };
+/** Lo que da GET /api/metricas; Rendimiento y Metas lo usan si llega. */
 type Metrica = { publicacion_id: string; leida_en: string; vistas: number | null } & Partial<Omit<LecturaGrafico, "publicacion_id" | "leida_en" | "vistas">>;
 /** `dominio`: los ids del objeto del trabajo (clip_id, bruto_id, estilo_id, validar_estilo_id…), si la API los da. */
 type Trabajo = { id: string; tipo: string; estado: string; progreso: number; actualizado_en?: string; resultado?: unknown; dominio?: Record<string, unknown> | null };
+/** Lo que Inicio usa de GET /api/galeria (los vídeos con sus clips originales). */
+type BrutoGaleria = { id: string; nombre: string | null; creado_en: string; clips: { id: string; estado: string; ediciones: number }[] };
+
+const activo = (t: Trabajo) => t.estado === "en_cola" || t.estado === "en_curso";
 
 /** H38: «tipo + objeto» de un trabajo, para saber si un fallido se repitió después y salió bien; null si no se sabe el objeto. */
 function mismoTrabajo(t: Trabajo): string | null {
@@ -60,23 +79,25 @@ function arregladoDespues(f: Trabajo, todos: Trabajo[]): boolean {
   if (!clave || !Number.isFinite(cuando)) return false;
   return todos.some((o) => o.estado === "hecho" && mismoTrabajo(o) === clave && !!o.actualizado_en && Date.parse(o.actualizado_en) > cuando);
 }
-type Video = { id: string; cuenta_competencia_id: string; url: string; vistas: number | null; veces_sobre_media: number | null };
 
 /** Lo leído de cada fuente; null = esa petición falló (y lo que depende de ella no se enseña). */
 export interface DatosInicio {
-  brutos: { id: string }[] | null;
+  brutos: Bruto[] | null;
   clips: Clip[] | null;
   publicaciones: Publicacion[] | null;
   metricas: Metrica[] | null;
-  creditos: { usados_mes: number; tope: number | null; porcentaje: number | null } | null;
   trabajos: Trabajo[] | null;
   competencia: { id: string; usuario: string }[] | null;
-  videos: Video[] | null;
   conexiones: { servicio: string; configurada: boolean }[] | null;
   /** Para «Lo mejor del periodo» (miniatura y gancho); opcional: sin él, Rendimiento sale sin miniaturas. */
   reels?: ReelLista[] | null;
   /** Metas del mes (diseño 2026-12-14-metas); null o ausente = no se pudo leer y la tarjeta no sale. */
   metas?: Metas | null;
+  /** Cuentas con sus metas diarias (0037) y las versiones listas de cada una (GET /api/cuentas en local). */
+  cuentas?: CuentaConMetas[] | null;
+  versiones_listas?: Record<string, number> | null;
+  /** Los vídeos con sus clips (GET /api/galeria), para los avisos de contenido. */
+  galeria?: BrutoGaleria[] | null;
   /** El primer error de las lecturas que fallaron (H11); sin él, todo lo que es null es que no llegó el dato. */
   error?: ErrorApi | null;
 }
@@ -94,45 +115,56 @@ async function leer<T>(ruta: string, campo: string, errores: ErrorApi[]): Promis
 export async function cargarInicio(): Promise<DatosInicio> {
   const errores: ErrorApi[] = [];
   const leerUna = <T,>(ruta: string, campo: string) => leer<T>(ruta, campo, errores);
-  const [brutos, clips, publicaciones, metricas, creditos, trabajos, competencia, videos, conexiones, reels, metas] = await Promise.all([
+  const [brutos, clips, publicaciones, metricas, trabajos, competencia, conexiones, reels, metas, cuentas, galeria] = await Promise.all([
     leerUna<DatosInicio["brutos"]>("/api/brutos", "brutos"),
     leerUna<DatosInicio["clips"]>("/api/clips", "clips"),
     leerUna<DatosInicio["publicaciones"]>("/api/publicaciones", "publicaciones"),
     leerUna<DatosInicio["metricas"]>("/api/metricas", "metricas"),
-    leerUna<DatosInicio["creditos"]>("/api/creditos", ""),
     leerUna<DatosInicio["trabajos"]>("/api/trabajos", "trabajos"),
     leerUna<DatosInicio["competencia"]>("/api/competencia", "competencia"),
-    leerUna<DatosInicio["videos"]>("/api/videos-competencia", "videos"),
     leerUna<DatosInicio["conexiones"]>("/api/conexiones", "conexiones"),
     leerUna<ReelLista[]>("/api/reels", "reels"),
     leerUna<Metas>("/api/metas", "metas"),
+    leerUna<{ cuentas?: CuentaConMetas[]; versiones_listas?: Record<string, number> }>("/api/cuentas", ""),
+    leerUna<BrutoGaleria[]>("/api/galeria", "brutos"),
   ]);
-  return { brutos, clips, publicaciones, metricas, creditos, trabajos, competencia, videos, conexiones, reels, metas, error: errores[0] ?? null };
+  return {
+    brutos,
+    clips,
+    publicaciones,
+    metricas,
+    trabajos,
+    competencia,
+    conexiones,
+    reels,
+    metas,
+    cuentas: cuentas?.cuentas ?? null,
+    versiones_listas: cuentas?.versiones_listas ?? null,
+    galeria,
+    error: errores[0] ?? null,
+  };
 }
 
 export type PasoInicio = { clave: ClaveTexto; href: string; n?: number };
+/** Un trabajo de «Lo que toca hoy» con el vídeo del que es y a dónde lleva (diseño 2026-12-19). */
+export type TrabajoInicio = Trabajo & { bruto: BrutoNombre | null; href: string | null };
 
 export interface ResumenInicio {
-  kpis: {
-    videos: number | null;
-    clips_con_versiones: number | null;
-    publicadas_semana: number | null;
-    vistas: number | null;
-    creditos: { usados_mes: number; tope: number | null } | null;
-  };
-  trabajos: Trabajo[];
+  trabajos: TrabajoInicio[];
+  avisos: AvisoContenido[];
   pasos: PasoInicio[];
-  competencia: (Video & { usuario: string })[];
-  /** H11: el error de lectura, y qué partes quedaron sin datos por él (allí no se dice «vacío»). */
+  /** Objetivos de hoy por cuenta; null si /api/cuentas o /api/publicaciones fallaron. */
+  objetivos: ObjetivoCuenta[] | null;
+  toca: TocaPublicar | null;
+  /** H11: el error de lectura, y si «Lo que toca hoy» quedó sin datos por él (allí no se dice «vacío»). */
   error: ErrorApi | null;
-  incompleto: { hoy: boolean; competencia: boolean };
+  incompleto: { hoy: boolean };
   /** Inicio · Rendimiento (diseño 2026-12-14-inicio-rendimiento): null sin lecturas o si /api/metricas falló. */
   rendimiento: { lecturas: LecturaGrafico[]; publicaciones: PubPeriodo[] | null; reels: ReelLista[] | null; hoy: string } | null;
   /** Metas del mes (diseño 2026-12-14-metas): sale aunque no haya lecturas (para ponerlas); null si /api/metas falló. */
   metas: { metas: Metas; actual: ActualMes; hoy: string } | null;
 }
 
-const SEMANA_MS = 7 * 24 * 60 * 60 * 1000;
 /** H12: un trabajo que falló sigue en «Lo que toca hoy» durante un día, con su mensaje. */
 const DIA_MS = 24 * 60 * 60 * 1000;
 
@@ -151,27 +183,9 @@ export function resumenInicio(d: DatosInicio, ahora: Date): ResumenInicio {
   // null si /api/publicaciones falló: «publicadas» sale «—», nunca 0.
   const pubs: PubPeriodo[] | null = d.publicaciones ? d.publicaciones.map((p) => ({ id: p.id, estado: p.estado, version_id: p.version_id ?? null, publicada_en: p.publicada_en })) : null;
   const hoy = diaLocal(ahora.toISOString());
-  // Vistas: la última lectura de cada publicación (las lecturas se acumulan, no se suman entre sí).
-  let vistas: number | null = null;
-  if (d.metricas) {
-    const ultima = new Map<string, Metrica>();
-    for (const m of d.metricas) {
-      if (m.vistas === null) continue;
-      const previa = ultima.get(m.publicacion_id);
-      if (!previa || m.leida_en > previa.leida_en) ultima.set(m.publicacion_id, m);
-    }
-    if (ultima.size) vistas = [...ultima.values()].reduce((s, m) => s + (m.vistas ?? 0), 0);
-  }
-  const desde = ahora.getTime() - SEMANA_MS;
-  const kpis: ResumenInicio["kpis"] = {
-    videos: d.brutos ? d.brutos.length : null,
-    clips_con_versiones: d.clips ? d.clips.filter((c) => c.estado !== "sin_versiones").length : null,
-    publicadas_semana: d.publicaciones
-      ? d.publicaciones.filter((p) => p.estado === "publicada" && p.publicada_en && Date.parse(p.publicada_en) >= desde).length
-      : null,
-    vistas,
-    creditos: d.creditos ? { usados_mes: d.creditos.usados_mes, tope: d.creditos.tope } : null,
-  };
+
+  const objetivos = d.cuentas && d.publicaciones ? objetivosDeHoy(d.cuentas, d.publicaciones.map((p) => ({ ...p, tipo: p.tipo ?? "" })), hoy) : null;
+  const toca = objetivos && d.versiones_listas ? tocaPublicar(objetivos, d.versiones_listas) : null;
 
   const pasos: PasoInicio[] = [];
   const claude = d.conexiones?.find((c) => c.servicio === "claude");
@@ -179,34 +193,28 @@ export function resumenInicio(d: DatosInicio, ahora: Date): ResumenInicio {
   if (d.brutos && d.brutos.length === 0) pasos.push({ clave: "f6.paso_subir", href: "/videos" });
   const sinVersiones = d.clips?.filter((c) => c.estado === "sin_versiones").length ?? 0;
   if (sinVersiones) pasos.push({ clave: sinVersiones === 1 ? "f6.paso_versiones_1" : "f6.paso_versiones", href: "/versiones", n: sinVersiones });
+  // Con metas diarias, lo dice «Toca publicar» (decisión 2 del dueño); sin ellas, el paso de siempre.
   const porPublicar = d.clips?.filter((c) => c.estado === "con_versiones").length ?? 0;
-  if (porPublicar) pasos.push({ clave: porPublicar === 1 ? "f6.paso_publicar_1" : "f6.paso_publicar", href: "/publicar", n: porPublicar });
+  if (porPublicar && !objetivos?.length) pasos.push({ clave: porPublicar === 1 ? "f6.paso_publicar_1" : "f6.paso_publicar", href: "/publicar", n: porPublicar });
   if (d.competencia && d.competencia.length === 0) pasos.push({ clave: "f6.paso_competencia", href: "/competencia" });
 
-  const usuarios = new Map((d.competencia ?? []).map((c) => [c.id, c.usuario]));
-  const competencia = d.competencia
-    ? (d.videos ?? [])
-        .filter((v) => v.veces_sobre_media !== null && usuarios.has(v.cuenta_competencia_id))
-        .sort((a, b) => (b.veces_sobre_media ?? 0) - (a.veces_sobre_media ?? 0))
-        .slice(0, 5)
-        .map((v) => ({ ...v, usuario: usuarios.get(v.cuenta_competencia_id)! }))
-    : [];
-
+  const brutos = (d.brutos ?? []).map((b) => ({ id: b.id, nombre: b.nombre ?? null, creado_en: b.creado_en ?? "" }));
   return {
-    kpis,
-    trabajos: (d.trabajos ?? []).filter(
-      (t, _i, todos) =>
-        t.estado === "en_cola" ||
-        t.estado === "en_curso" ||
-        (t.estado === "fallido" && !!t.actualizado_en && Date.parse(t.actualizado_en) >= ahora.getTime() - DIA_MS && !arregladoDespues(t, todos)),
-    ),
+    trabajos: (d.trabajos ?? [])
+      .filter(
+        (t, _i, todos) =>
+          activo(t) || (t.estado === "fallido" && !!t.actualizado_en && Date.parse(t.actualizado_en) >= ahora.getTime() - DIA_MS && !arregladoDespues(t, todos)),
+      )
+      .map((t) => {
+        const { bruto, href } = destinoTrabajo(t, brutos, d.clips ?? []);
+        return { ...t, bruto: bruto ? { nombre: bruto.nombre, creado_en: bruto.creado_en } : null, href };
+      }),
+    avisos: avisosContenido(d.galeria ?? []),
     pasos,
-    competencia,
+    objetivos,
+    toca,
     error: d.error ?? null,
-    incompleto: {
-      hoy: !!d.error && [d.trabajos, d.conexiones, d.brutos, d.clips, d.competencia].some((x) => x === null),
-      competencia: !!d.error && (d.competencia === null || d.videos === null),
-    },
+    incompleto: { hoy: !!d.error && [d.trabajos, d.conexiones, d.brutos, d.clips, d.competencia, d.cuentas, d.publicaciones].some((x) => x === null) },
     rendimiento: lecturas.length ? { lecturas, publicaciones: pubs, reels: d.reels ?? null, hoy } : null,
     metas: d.metas ? { metas: d.metas, actual: actualMes({ lecturas, publicaciones: pubs, hoy }), hoy } : null,
   };
@@ -229,18 +237,6 @@ export function rotuloTrabajo(tr: Pick<Trabajo, "tipo" | "dominio">): ClaveTexto
   return TIPO_TRABAJO[tr.tipo] ?? "f6.trabajo_otro";
 }
 
-function Kpi({ icono: Icono, rotulo, valor }: { icono: LucideIcon; rotulo: string; valor: string }) {
-  return (
-    <div className="tarjeta vidrio kpi">
-      <div className="rotulo">
-        <span className="ico"><Icono /></span>
-        {rotulo}
-      </div>
-      <b>{valor}</b>
-    </div>
-  );
-}
-
 /** H11: no se pudo leer (la app no responde o no hay red). Con Reintentar, que vuelve a leer una sola vez al pulsarlo. */
 function AvisoLectura({ error, reintentar }: { error: ErrorApi | null; reintentar?: () => void }) {
   const { t } = useIdioma();
@@ -254,23 +250,105 @@ function AvisoLectura({ error, reintentar }: { error: ErrorApi | null; reintenta
   );
 }
 
+const ENLACE = "hover:text-[var(--primario)] hover:underline";
+
+/** «2 Trial Reels», «1 Reel normal». */
+function useCuantos() {
+  const { t } = useIdioma();
+  return (n: number, tipo: TipoPub) => `${n} ${t(n === 1 ? (`ini.hoy_${tipo}_1` as const) : (`ini.hoy_${tipo}` as const))}`;
+}
+
+function TocaPublicarVista({ toca }: { toca: TocaPublicar }) {
+  const { t } = useIdioma();
+  const cuantos = useCuantos();
+  return (
+    <section className="tarjeta vidrio" aria-labelledby="inicio-toca">
+      <h2 id="inicio-toca" className="titulo-seccion">{t("ini.hoy_toca")}</h2>
+      {toca.estado === "cumplidas" ? (
+        <p className="mt-2 flex items-center gap-2"><CircleCheck className="text-[var(--ok)]" aria-hidden="true" />{t("ini.hoy_cumplidas")}</p>
+      ) : toca.estado === "sin_versiones" ? (
+        <div className="fila mt-2">
+          <span className="sub flex-1">{t("ini.hoy_sin_versiones")}</span>
+          <Link href="/versiones" className="btn btn-borde btn-peq">{t("ini.hoy_crear_versiones")}</Link>
+        </div>
+      ) : (
+        <ul className="mt-2 flex flex-col gap-2">
+          {toca.filas.map((f) => (
+            <li key={`${f.cuenta_id}-${f.tipo}`} className="fila">
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                {t("ini.hoy_toca_fila", {
+                  usuario: f.usuario,
+                  cuantas: cuantos(f.faltan, f.tipo),
+                  versiones: f.versiones === 1 ? t("ini.hoy_versiones_listas_1") : t("ini.hoy_versiones_listas", { n: f.versiones }),
+                })}
+              </span>
+              <Link href={f.href} className="btn btn-primario btn-peq" aria-label={t("ini.hoy_publicar_en", { tipo: t(`ini.hoy_${f.tipo}`), usuario: f.usuario })}>
+                <Send aria-hidden="true" />
+                {t("ini.hoy_publicar")}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ObjetivosVista({ objetivos }: { objetivos: ObjetivoCuenta[] }) {
+  const { t, idioma } = useIdioma();
+  const cuantos = useCuantos();
+  const hora = (iso: string) => new Date(iso).toLocaleTimeString(localDe(idioma), { hour: "2-digit", minute: "2-digit" });
+  return (
+    <section className="tarjeta vidrio" aria-labelledby="inicio-objetivos">
+      <h2 id="inicio-objetivos" className="titulo-seccion">{t("ini.hoy_objetivos")}</h2>
+      {objetivos.length === 0 ? (
+        <div className="fila mt-2">
+          <p className="vacio flex-1">{t("ini.hoy_obj_vacio")}</p>
+          <Link href="/cuentas" className="btn btn-borde btn-peq">{t("ini.hoy_obj_poner")}</Link>
+        </div>
+      ) : (
+        <ul className="mt-2 flex flex-col">
+          {objetivos.map((o) => {
+            const falta = o.metas.filter((m) => m.hechas < m.meta).map((m) => cuantos(m.meta - m.hechas, m.tipo));
+            return (
+              <li key={o.cuenta_id} className="border-b border-[var(--borde)] py-2 last:border-b-0" data-objetivo={o.cumplida ? "cumplido" : "pendiente"}>
+                <details>
+                  <summary className="cursor-pointer">
+                    <span className={o.cumplida ? "line-through opacity-70" : "font-semibold"}>
+                      @{o.usuario} · {o.metas.map((m) => t("ini.hoy_obj_meta", { hechas: m.hechas, meta: m.meta, tipo: t(`ini.hoy_${m.tipo}`) })).join(" · ")}
+                    </span>
+                    {o.cumplida && <span className="chip ok ml-2">{t("ini.hoy_obj_cumplida")}</span>}
+                  </summary>
+                  <div className="sub mt-2 flex flex-col gap-1 pl-4">
+                    <b>{t("ini.hoy_obj_publicado")}</b>
+                    {o.publicadas.length === 0 ? (
+                      <span>{t("ini.hoy_obj_nada")}</span>
+                    ) : (
+                      <ul>
+                        {o.publicadas.map((p) => (
+                          <li key={p.id}>{`${hora(p.publicada_en!)} · ${t(p.tipo === "trial" ? "ini.hoy_trial_1" : "ini.hoy_normal_1")}`}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <span>{falta.length ? t("ini.hoy_obj_falta", { lista: falta.join(", ") }) : t("ini.hoy_obj_nada_falta")}</span>
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function InicioVista({ resumen, reintentar }: { resumen: ResumenInicio; reintentar?: () => void }) {
   const { t, idioma } = useIdioma();
-  const { kpis, trabajos, pasos, competencia, error, incompleto } = resumen;
-  const tarjetas: { icono: LucideIcon; rotulo: string; valor: string }[] = [];
-  if (kpis.videos !== null) tarjetas.push({ icono: Upload, rotulo: t("f6.kpi_videos"), valor: numero(kpis.videos, idioma) });
-  if (kpis.clips_con_versiones !== null) tarjetas.push({ icono: Clapperboard, rotulo: t("f6.kpi_versiones"), valor: numero(kpis.clips_con_versiones, idioma) });
-  if (kpis.publicadas_semana !== null) tarjetas.push({ icono: CalendarCheck, rotulo: t("f6.kpi_semana"), valor: numero(kpis.publicadas_semana, idioma) });
-  if (kpis.vistas !== null) tarjetas.push({ icono: Eye, rotulo: t("f6.kpi_vistas"), valor: numero(kpis.vistas, idioma) });
-  if (kpis.creditos)
-    tarjetas.push({
-      icono: Coins,
-      rotulo: t("f6.kpi_creditos"),
-      valor:
-        kpis.creditos.tope === null
-          ? numero(kpis.creditos.usados_mes, idioma)
-          : t("f6.creditos_de", { n: numero(kpis.creditos.usados_mes, idioma), tope: numero(kpis.creditos.tope, idioma) }),
-    });
+  const { trabajos, avisos, pasos, error, incompleto } = resumen;
+  const video = (b: BrutoNombre) => nombreBruto(b, idioma, t("v2.bruto_sin_nombre"));
+  const nombreTrabajo = (tr: TrabajoInicio) => (tr.bruto ? t("ini.hoy_trabajo_de", { trabajo: t(rotuloTrabajo(tr)), video: video(tr.bruto) }) : t(rotuloTrabajo(tr)));
+  const conEnlace = (href: string | null, texto: string, clase = "font-semibold") =>
+    href ? <Link href={href} className={`${clase} ${ENLACE}`}>{texto}</Link> : <span className={clase}>{texto}</span>;
 
   return (
     <>
@@ -282,12 +360,13 @@ export function InicioVista({ resumen, reintentar }: { resumen: ResumenInicio; r
             {trabajos.map((tr) => {
               // La API da el progreso entre 0 y 1 (lib/cola.ts); aquí se pinta en %.
               const pct = Math.round(Math.min(Math.max(Number.isFinite(tr.progreso) ? tr.progreso : 0, 0), 1) * 100);
+              const nombre = nombreTrabajo(tr);
               if (tr.estado === "fallido") {
                 const mensaje = errorDeResultado(tr.resultado, idioma);
                 return (
                   <li key={tr.id}>
                     <div className="fila">
-                      <span className="font-semibold">{t(rotuloTrabajo(tr))}</span>
+                      {conEnlace(tr.href, nombre)}
                       <span className="chip mal">{t("trabajo.fallido")}</span>
                     </div>
                     {mensaje && <p className="sub mt-1">{mensaje}</p>}
@@ -297,16 +376,24 @@ export function InicioVista({ resumen, reintentar }: { resumen: ResumenInicio; r
               return (
                 <li key={tr.id}>
                   <div className="fila">
-                    <span className="font-semibold">{t(rotuloTrabajo(tr))}</span>
+                    {conEnlace(tr.href, nombre)}
                     <span className={`chip ${tr.estado === "en_curso" ? "" : "gris"}`}>{t(tr.estado === "en_curso" ? "f6.en_curso" : "f6.en_cola")}</span>
                     <span className="sp" />
                     <span className="sub">{pct} %</span>
                   </div>
-                  <div className="prog" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t(rotuloTrabajo(tr))}>
+                  <div className="prog" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={nombre}>
                     <i style={{ width: `${pct}%` }} />
                   </div>
                 </li>
               );
+            })}
+          </ul>
+        )}
+        {avisos.length > 0 && (
+          <ul className="mt-3 flex flex-col gap-2">
+            {avisos.map((a) => {
+              const clave = a.tipo === "ediciones" ? (a.n === 1 ? "ini.hoy_aviso_ediciones_1" : "ini.hoy_aviso_ediciones") : a.n === 1 ? "ini.hoy_aviso_versiones_1" : "ini.hoy_aviso_versiones";
+              return <li key={`${a.tipo}-${a.href}`}>{conEnlace(a.href, t(clave, { video: video(a.bruto), n: a.n }), "")}</li>;
             })}
           </ul>
         )}
@@ -315,86 +402,29 @@ export function InicioVista({ resumen, reintentar }: { resumen: ResumenInicio; r
             {pasos.map((p, i) => (
               <li key={p.clave} className={`paso${i === 0 ? " va" : ""}`}>
                 <i aria-hidden="true">{i + 1}</i>
-                <Link href={p.href} className="hover:text-[var(--primario)] hover:underline">
+                <Link href={p.href} className={ENLACE}>
                   {t(p.clave, { n: p.n ?? 0 })}
                 </Link>
               </li>
             ))}
           </ol>
         ) : (
-          trabajos.length === 0 && !incompleto.hoy && <p className="sub mt-2">{t("f6.al_dia")}</p>
+          trabajos.length === 0 && avisos.length === 0 && !incompleto.hoy && <p className="sub mt-2">{t("f6.al_dia")}</p>
         )}
         {incompleto.hoy && <AvisoLectura error={error} reintentar={reintentar} />}
       </section>
-      {tarjetas.length > 0 && (
-        // Con 4 tarjetas, la rejilla g4 de la maqueta (4 → 2×2 → 1); con otro número, la que se adapta (sin huecos).
-        <div className={tarjetas.length === 4 ? "rejilla g4" : "rejilla [grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))]"}>
-          {tarjetas.map((k) => (
-            <Kpi key={k.rotulo} {...k} />
-          ))}
-        </div>
+      {resumen.toca && resumen.toca.estado !== "sin_metas" && <TocaPublicarVista toca={resumen.toca} />}
+      {resumen.objetivos && <ObjetivosVista objetivos={resumen.objetivos} />}
+      {(resumen.rendimiento || resumen.metas) && (
+        <details className="mas-datos flex flex-col gap-4">
+          <summary className="tarjeta vidrio cursor-pointer font-semibold">{t("ini.hoy_mas_datos")}</summary>
+          <div className="mt-4 flex flex-col gap-4">
+            {resumen.rendimiento && <Rendimiento {...resumen.rendimiento} />}
+            {/* La key rehace el estado local si las metas guardadas cambian (otra pestaña, recarga). */}
+            {resumen.metas && <MetasDelMes key={JSON.stringify(resumen.metas.metas)} {...resumen.metas} />}
+          </div>
+        </details>
       )}
-      {resumen.rendimiento && <Rendimiento {...resumen.rendimiento} />}
-      {/* La key rehace el estado local si las metas guardadas cambian (otra pestaña, recarga). */}
-      {resumen.metas && <MetasDelMes key={JSON.stringify(resumen.metas.metas)} {...resumen.metas} />}
-      <section className="tarjeta vidrio" aria-labelledby="inicio-competencia">
-        <h2 id="inicio-competencia" className="titulo-seccion">{t("f6.competencia")}</h2>
-        {incompleto.competencia ? (
-          <AvisoLectura error={error} reintentar={incompleto.hoy ? undefined : reintentar} />
-        ) : competencia.length === 0 ? (
-          <p className="vacio">{t("f6.competencia_vacia")}</p>
-        ) : (
-          <>
-            {/* Desde sm, la tabla; por debajo, una lista con todo a la vista (hallazgo 6: «Ver reel» quedaba fuera a 390 px).
-                Se alternan con display:none, así el lector de pantalla oye solo una. */}
-            <table className="mt-2 hidden sm:table">
-              <thead>
-                <tr>
-                  <th scope="col">{t("f6.col_cuenta")}</th>
-                  <th scope="col">{t("f6.col_veces")}</th>
-                  <th scope="col">{t("f6.col_vistas")}</th>
-                  <th scope="col"><span className="sr-only">{t("f6.col_reel")}</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {competencia.map((v) => (
-                  <tr key={v.id}>
-                    <td className="font-semibold">@{v.usuario}</td>
-                    <td><span className={`chip ${superaMedia(v.veces_sobre_media) ? "ok" : "gris"}`}>{vecesSobreMedia(v.veces_sobre_media, idioma)}</span></td>
-                    <td>{v.vistas === null ? "—" : numero(v.vistas, idioma)}</td>
-                    {/* Con «!»: th/td y .btn-peq de globals.css van fuera de capa y si no ganan a la utilidad. */}
-                    <td className="!text-right">
-                      <a href={v.url} target="_blank" rel="noreferrer" className="btn btn-borde btn-peq" aria-label={t("f6.ver_reel_de", { usuario: v.usuario })}>
-                        {t("f6.ver_reel")}
-                      </a>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <ul className="mt-2 sm:hidden">
-              {competencia.map((v) => (
-                <li key={v.id} className="flex flex-col gap-2 border-b border-[var(--borde)] py-3 last:border-b-0">
-                  <div className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate font-semibold">@{v.usuario}</span>
-                    <span className={`chip ${superaMedia(v.veces_sobre_media) ? "ok" : "gris"}`}>
-                      {t("f6.veces_media", { x: vecesSobreMedia(v.veces_sobre_media, idioma) })}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="sub flex-1 tabular-nums">
-                      {v.vistas === null ? null : v.vistas === 1 ? t("f6.vistas_1") : t("f6.vistas_n", { n: numero(v.vistas, idioma) })}
-                    </span>
-                    <a href={v.url} target="_blank" rel="noreferrer" className="btn btn-borde btn-peq !min-h-10" aria-label={t("f6.ver_reel_de", { usuario: v.usuario })}>
-                      {t("f6.ver_reel")}
-                    </a>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
     </>
   );
 }
@@ -403,12 +433,12 @@ export function InicioVista({ resumen, reintentar }: { resumen: ResumenInicio; r
 export function Inicio() {
   const { t } = useIdioma();
   const router = useRouter();
-  const [resumen, setResumen] = useState<ResumenInicio | null>(null);
+  const [datos, setDatos] = useState<DatosInicio | null>(null);
   const [falloSesion, setFalloSesion] = useState<ErrorApi | null>(null);
   const [vuelta, setVuelta] = useState(0);
   const reintentar = useCallback(() => {
     setFalloSesion(null);
-    setResumen(null);
+    setDatos(null);
     setVuelta((n) => n + 1);
   }, []);
 
@@ -421,12 +451,33 @@ export function Inicio() {
       if (s.error) return setFalloSesion(s.error);
       if (!s.datos.sesion_abierta) return router.replace("/bienvenida");
       const d = await cargarInicio();
-      if (vivo) setResumen(resumenInicio(d, new Date()));
+      if (vivo) setDatos(d);
     })();
     return () => {
       vivo = false;
     };
   }, [router, vuelta]);
+
+  // Diseño 2026-12-19: mientras haya trabajos activos, se relee la cola cada 5 s; al acabar el último, todo Inicio una vez
+  // (las ediciones y versiones nuevas cambian los avisos y «Toca publicar»).
+  const hayActivos = !!datos?.trabajos?.some(activo);
+  useEffect(() => {
+    if (!hayActivos) return;
+    let vivo = true;
+    const reloj = setInterval(() => {
+      void (async () => {
+        const r = await llamar<{ trabajos: Trabajo[] }>("/api/trabajos");
+        if (!vivo || r.error) return;
+        if (r.datos.trabajos.some(activo)) return setDatos((d) => (d ? { ...d, trabajos: r.datos.trabajos } : d));
+        const todo = await cargarInicio();
+        if (vivo) setDatos(todo);
+      })();
+    }, 5000);
+    return () => {
+      vivo = false;
+      clearInterval(reloj);
+    };
+  }, [hayActivos]);
 
   if (falloSesion)
     return (
@@ -435,17 +486,13 @@ export function Inicio() {
         <AvisoLectura error={falloSesion} reintentar={reintentar} />
       </>
     );
-  if (!resumen)
+  if (!datos)
     return (
       <div aria-busy="true" aria-label={t("app.cargando")} className="contents">
         <div className="esqueleto h-[118px]" />
-        <div className="rejilla g4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="esqueleto h-[118px]" />
-          ))}
-        </div>
+        <div className="esqueleto h-[118px]" />
         <div className="esqueleto h-[260px]" />
       </div>
     );
-  return <InicioVista resumen={resumen} reintentar={reintentar} />;
+  return <InicioVista resumen={resumenInicio(datos, new Date())} reintentar={reintentar} />;
 }

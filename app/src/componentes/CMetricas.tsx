@@ -9,7 +9,7 @@ import { llamar } from "@/lib/llamar";
 import { formatoMetrica, formatoRetencion, marcasPublicacion, filasConBotonGanador, textoIdioma, leerUmbral, type DatosGanadores } from "@/lib/publicar-ui";
 import { ChartColumn, ChevronDown, ChevronUp, Flame, RefreshCw, Repeat, Send, TrendingDown, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
 import { MiniLinea } from "./MiniLinea";
-import { AvisoFallo } from "./Estados";
+import { AvisoFallo, Vacio } from "./Estados";
 import { Esqueleto } from "./Logs";
 import { useCarga } from "./useCarga";
 import { GraficosMetricas, VistasPorDia } from "./CGraficosMetricas";
@@ -499,7 +499,7 @@ export function CMetricas() {
           ) : fallido ? (
             <AvisoFallo tipo={fallido} reintentar={metricas.recargar} />
           ) : lista.length === 0 ? (
-            <p className="vacio">{t("c.met_vacio")}</p>
+            <Vacio texto={t("c.met_vacio")} boton={t("vacio.ir_publicar")} href="/publicar" />
           ) : (
             <TablaLecturas lecturas={lista} fechas={fechas} nombre={nombrePub} marcas={marcas} />
           )}

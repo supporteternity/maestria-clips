@@ -133,12 +133,18 @@ export function SeguirTrabajo({ id, alTerminar }: { id: string; alTerminar?: (t:
   }, [id, vuelta]);
 
   // M5-3: parar el motor en curso; el seguimiento ve el trabajo «fallido» con «cancelado» y lo dice como cualquier fallo.
-  const cancelar = () => void llamar(`/api/trabajos/${encodeURIComponent(id)}/cancelar`, { metodo: "POST" });
-  return <SeguirTrabajoVista visto={visto} fallo={fallo} alReintentar={() => setVuelta((n) => n + 1)} alCancelar={cancelar} />;
+  // Si cancelar falla (sin red, ya terminado…), se dice junto al botón: antes no pasaba nada y no se sabía por qué.
+  const [noCancelado, setNoCancelado] = useState(false);
+  const cancelar = async () => {
+    setNoCancelado(false);
+    const r = await llamar(`/api/trabajos/${encodeURIComponent(id)}/cancelar`, { metodo: "POST" });
+    if (r.error) setNoCancelado(true);
+  };
+  return <SeguirTrabajoVista visto={visto} fallo={fallo} alReintentar={() => setVuelta((n) => n + 1)} alCancelar={() => void cancelar()} noCancelado={noCancelado} />;
 }
 
 /** Lo que se pinta del seguimiento: el estado y la barra o, si la lectura falló, el aviso con «Reintentar». */
-export function SeguirTrabajoVista({ visto, fallo, alReintentar, alCancelar }: { visto: TrabajoVisto | null; fallo: string | null; alReintentar: () => void; alCancelar?: () => void }) {
+export function SeguirTrabajoVista({ visto, fallo, alReintentar, alCancelar, noCancelado = false }: { visto: TrabajoVisto | null; fallo: string | null; alReintentar: () => void; alCancelar?: () => void; noCancelado?: boolean }) {
   const { t, idioma } = useIdioma();
   if (fallo)
     return (
@@ -156,6 +162,7 @@ export function SeguirTrabajoVista({ visto, fallo, alReintentar, alCancelar }: {
       {estado === "en_curso" && alCancelar && (
         <button type="button" className="btn btn-borde" onClick={alCancelar}>{t("trabajo.cancelar")}</button>
       )}
+      {estado === "en_curso" && noCancelado && <span role="alert" className="aviso-caja">{t("trabajo.no_cancelado")}</span>}
     </p>
   );
 }

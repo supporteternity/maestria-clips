@@ -71,7 +71,7 @@ export function KSlidesCarrusel({ carrusel, acciones, marcaLista, alTrabajo, alE
       {corrigiendo !== null && acciones.corregir && (
         <Corregir
           key={corrigiendo}
-          carruselId={carrusel.id}
+          carrusel={carrusel}
           n={corrigiendo}
           alCerrar={() => setCorrigiendo(null)}
           alTrabajo={(id) => {
@@ -85,8 +85,11 @@ export function KSlidesCarrusel({ carrusel, acciones, marcaLista, alTrabajo, alE
   );
 }
 
-function Corregir({ carruselId, n, alCerrar, alTrabajo, alError }: { carruselId: string; n: number; alCerrar: () => void; alTrabajo: (id: string) => void; alError: PropsSlides["alError"] }) {
+export function Corregir({ carrusel, n, alCerrar, alTrabajo, alError }: { carrusel: Pick<CarruselPublico, "id" | "origen" | "originales">; n: number; alCerrar: () => void; alTrabajo: (id: string) => void; alError: PropsSlides["alError"] }) {
   const { t } = useIdioma();
+  const carruselId = carrusel.id;
+  // «Rediseñar» parte de la lámina original (el motor falla sin ella): sin original, solo se retoca.
+  const conOriginal = carrusel.originales.some((o) => o.n === n);
   const [cambio, setCambio] = useState("");
   const [rediseno, setRediseno] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
@@ -108,7 +111,7 @@ function Corregir({ carruselId, n, alCerrar, alTrabajo, alError }: { carruselId:
       onSubmit={(e) => {
         e.preventDefault();
         setFallo(null);
-        void dos.pedir({ cambio: cambio.trim(), rediseno });
+        void dos.pedir({ cambio: cambio.trim(), rediseno: rediseno && conOriginal });
       }}
       data-car-corregir-panel={n}
     >
@@ -126,9 +129,10 @@ function Corregir({ carruselId, n, alCerrar, alTrabajo, alError }: { carruselId:
         <span className="tabular-nums" aria-hidden="true">{largo}/500</span>
       </p>
       <label className="mt-2 flex items-start gap-2 text-[13.5px]">
-        <input type="checkbox" className="mt-1" checked={rediseno} onChange={(e) => setRediseno(e.target.checked)} disabled={!!dos.previa} />
+        <input type="checkbox" className="mt-1" checked={rediseno && conOriginal} onChange={(e) => setRediseno(e.target.checked)} disabled={!!dos.previa || !conOriginal} aria-describedby={conOriginal ? undefined : `${id}-sin-original`} />
         <span>{t("car.rediseno")}</span>
       </label>
+      {!conOriginal && <p id={`${id}-sin-original`} className="sub mt-1">{t(carrusel.origen === "guion" ? "car.rediseno_sin_guion" : "car.rediseno_sin_original")}</p>}
       {!dos.previa && (
         <div className="fila mt-3">
           <span className="sp" />

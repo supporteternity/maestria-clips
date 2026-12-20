@@ -93,7 +93,8 @@ describe("/api/ubicaciones", () => {
     [{ ...PV, ciudad: " " }],
     [{ ...PV, pais: "x".repeat(81) }],
     [{ ...PV, codigo: "x".repeat(21) }],
-    [{ ciudad: "A", pais: "B" }],
+    // Diseño 2026-12-19: sin coordenadas vale (ciudad y país bastan); con una sola, no.
+    [{ ciudad: "A", pais: "B", latitud: 20 }],
   ])("rechaza con 400 datos_invalidos: %j", async (cuerpo) => {
     const r = await crear(cuerpo);
     expect(r.status).toBe(400);

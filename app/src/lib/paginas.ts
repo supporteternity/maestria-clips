@@ -85,7 +85,7 @@ interface Palabra { texto: string; inicio: number; fin: number }
 function textoDelClip(db: Database.Database, marca_id: string, clip_id: string): string {
   const clip = leerClip(db, marca_id, clip_id);
   if (!clip) throw new ErrorApiLocal("no_encontrado", "No existe ese clip.", 404);
-  const ruta = rutaEnDatos(leerBruto(db, marca_id, clip.bruto_id)?.transcripcion_ruta ?? null);
+  const ruta = rutaEnDatos(leerBruto(db, marca_id, clip.bruto_id, true)?.transcripcion_ruta ?? null);
   if (!ruta || !fs.existsSync(ruta)) throw new ErrorApiLocal("sin_transcripcion", "El vídeo de este clip todavía no está transcrito. Transcríbelo antes.", 409);
   const palabras = (JSON.parse(fs.readFileSync(ruta, "utf8")).palabras ?? []) as Palabra[];
   return palabras.filter((p) => p.inicio >= clip.inicio_s && p.fin <= clip.fin_s).map((p) => p.texto).join(" ").trim();

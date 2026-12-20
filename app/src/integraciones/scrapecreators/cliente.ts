@@ -117,6 +117,14 @@ function traducirError(status: number, cuerpo: unknown) {
   return errorComun('ScrapeCreators', status);
 }
 
+/** «Canción — Artista» del reel (solo el nombre: el audio ajeno no se copia). Null con el audio original del creador. */
+function cancionDe(titulo: unknown, artista: unknown, original: boolean): string | null {
+  const t = txt(titulo);
+  if (!t || original) return null;
+  const a = txt(artista);
+  return (a ? `${t} — ${a}` : t).slice(0, 200);
+}
+
 function esDe(url: string, dominio: string): boolean {
   try {
     const h = new URL(url).hostname.toLowerCase();
@@ -222,6 +230,7 @@ export function crearClienteScrapeCreators(o: OpcionesScrapeCreators = {}) {
       duracion_s: num(m.video_duration),
       texto: txt(m.edge_media_to_caption?.edges?.[0]?.node?.text),
       publicado_en: txt(m.created_at) ?? (ts !== null ? new Date(ts * 1000).toISOString() : null),
+      cancion: cancionDe(m.clips_music_attribution_info?.song_name, m.clips_music_attribution_info?.artist_name, m.clips_music_attribution_info?.uses_original_audio === true),
     };
   }
 
@@ -293,6 +302,7 @@ export function crearClienteScrapeCreators(o: OpcionesScrapeCreators = {}) {
       videoUrl: primeraUrl(v?.download_no_watermark_addr) ?? primeraUrl(v?.play_addr),
       transcripcion: textoDeVtt(c.transcript),
       duracion_s: segundos(v?.duration),
+      cancion: cancionDe(c.aweme_detail?.music?.title, c.aweme_detail?.music?.author, /^(original sound|sonido original)/i.test(String(c.aweme_detail?.music?.title ?? ''))),
     };
   }
 

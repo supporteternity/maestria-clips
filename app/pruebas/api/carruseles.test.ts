@@ -292,6 +292,11 @@ describe("crear, ver y borrar", () => {
     expect(malo.status).toBe(400);
     expect((await malo.json()).error.codigo).toBe("guion_sin_slides");
     expect(pedidos).toHaveLength(0);
+    const largo = Array.from({ length: 21 }, (_, i) => `SLIDE ${i + 1}\nTexto ${i + 1}`).join("\n\n");
+    const muchos = await carruseles.POST(pedir("POST", "/api/carruseles", { modo: "guion", titulo: "X", guion: largo }));
+    expect(muchos.status).toBe(400);
+    expect((await muchos.json()).error.campo).toBe("guion");
+    expect(pedidos).toHaveLength(0);
 
     await marcaCompleta();
     const c = await crearGuion();
@@ -310,7 +315,7 @@ describe("crear, ver y borrar", () => {
     });
     expect((pedidos[0].opciones as { marca: { fotos: string[] } }).marca.fotos).toHaveLength(1);
     expect(db.prepare("SELECT nombre, fase FROM carrusel WHERE id = ?").get(c.id)).toEqual({ nombre: `c_${c.id.toLowerCase()}`, fase: "ficha" });
-    expect(actividad("carrusel.crear")).toEqual(["error 400", "ok"]);
+    expect(actividad("carrusel.crear")).toEqual(["error 400", "error 400", "ok"]);
   });
 
   it("lista sin borrados, más recientes primero; detalle con 404; DELETE lógico", async () => {
@@ -507,9 +512,20 @@ describe("generar, corregir, elegir, descripción, cerrar y zip", () => {
     expect(f.trabajo).toMatchObject({ estado: "fallido", error: { codigo: "codex_limite", mensaje: "Codex llegó a su límite de uso." } });
   });
 
+  it("rediseñar exige la lámina original: desde un guion, 409 sin_originales antes de gastar", async () => {
+    await marcaCompleta();
+    const c = await crearGuion();
+    await generado(c.id);
+    const r = await previaCorregir.POST(pedir("POST", "/x", { cambio: "otro estilo", rediseno: true }), params({ id: c.id, n: "1" }));
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.codigo).toBe("sin_originales");
+    expect((await previaCorregir.POST(pedir("POST", "/x", { cambio: "otro estilo" }), params({ id: c.id, n: "1" }))).status).toBe(200);
+  });
+
   it("corregir un slide: valida, vista previa de 1 imagen y sube la versión", async () => {
     await marcaCompleta();
     const c = await crearGuion();
+    kits.get(c.id)!.originales = [2]; // rediseñar el 2 pide su original
     const antes = await previaCorregir.POST(pedir("POST", "/x", { cambio: "más grande" }), params({ id: c.id, n: "1" }));
     expect(antes.status).toBe(409);
     expect((await antes.json()).error.codigo).toBe("sin_imagenes");

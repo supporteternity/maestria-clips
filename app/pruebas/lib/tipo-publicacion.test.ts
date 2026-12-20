@@ -21,11 +21,11 @@ describe("tipo de publicación en Publicar", () => {
   it("cambiar el tipo invalida la vista previa (otra clave de pedido)", () => {
     expect(clavePedido({ ...base, tipo: "trial" })).not.toBe(clavePedido({ ...base, tipo: "normal" }));
   });
-  it("CPublicar ya no fija el tipo a «trial» y ofrece los dos", () => {
+  it("CPublicar ya no fija el tipo a «trial» y ofrece los dos (control segmentado, mejoras 19-dic)", () => {
     const src = readFileSync(join(__dirname, "../../src/componentes/CPublicar.tsx"), "utf8");
     expect(src).not.toMatch(/tipo: "trial"/);
-    expect(src).toContain('value="normal"');
-    expect(src).toContain('value="trial"');
+    expect(src).toContain('(["trial", "normal"] as const)');
+    expect(src).toContain("aria-pressed");
   });
   it("explica en es y en que el Trial Reel pide 200 seguidores", () => {
     expect(TEXTOS.es["c.pub_tipo_ayuda"]).toMatch(/200/);
