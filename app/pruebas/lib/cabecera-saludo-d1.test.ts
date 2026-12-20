@@ -81,3 +81,34 @@ describe("cargarEstadoCabecera lee el nombre del central", () => {
     expect((await cargarEstadoCabecera()).quien).toBeUndefined();
   });
 });
+
+// Prueba en navegador del Inicio central (19-dic): el clipper recibía 403 de GET /api/errores en cada carga.
+// Solo se pide con `ver_logs` (superadmin y admin) en modo central; en modo local, siempre, como antes.
+describe("cargarEstadoCabecera pide /api/errores solo si el rol puede verlos", () => {
+  const pedidasCon = async (sesion: Record<string, unknown>): Promise<string[]> => {
+    const pedidas: string[] = [];
+    vi.stubGlobal("localStorage", { getItem: () => null });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        pedidas.push(String(url));
+        return new Response(JSON.stringify(url === "/api/sesion" ? sesion : { nombre: "Hugo", errores: [] }), { status: 200 });
+      }),
+    );
+    await cargarEstadoCabecera();
+    return pedidas;
+  };
+  const central = { modo: "central", hay_cuenta: true, sesion_abierta: true, persona: { id: "P", email: "m@x.test" } };
+
+  it.each(["clipper", "director", "admin_clippers", "usuario"])("modo central, %s: no la pide", async (rol) => {
+    expect(await pedidasCon({ ...central, rol })).not.toContain("/api/errores?estado=pendientes");
+  });
+
+  it.each(["superadmin", "admin"])("modo central, %s: la pide", async (rol) => {
+    expect(await pedidasCon({ ...central, rol })).toContain("/api/errores?estado=pendientes");
+  });
+
+  it("modo local: la pide, como antes", async () => {
+    expect(await pedidasCon({ hay_cuenta: true, sesion_abierta: true, persona: { email: "a@x.test" } })).toContain("/api/errores?estado=pendientes");
+  });
+});

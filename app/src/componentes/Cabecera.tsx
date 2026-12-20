@@ -17,6 +17,7 @@ import { OnboardingV2 } from "./OnboardingV2";
 import { Buscador } from "./Buscador";
 import { SelectorCliente } from "./EqClientes";
 import { ROLES, type Rol } from "@/lib/central/tipos";
+import { puede } from "@/lib/permisos";
 
 /** Aviso de Mi marca a la cabecera para que vuelva a pedir el logo al subirlo o quitarlo (regla 23) y el nombre al guardarlo (FR-006). */
 export const EVENTO_LOGO = "mclips:logo";
@@ -229,14 +230,17 @@ export async function cargarEstadoCabecera(): Promise<EstadoCabecera> {
   if (s.error || (!s.datos.sesion_abierta && !s.datos.hay_cuenta)) return { sesion: false, nombre: null, email: null, errores: 0 };
   // Sin sesión, el nombre sale de GET /api/marca/publica (regla 39), que no pide sesión.
   const sesion = s.datos.sesion_abierta;
+  const central = s.datos.modo === "central";
+  const rol = sesion && central && ROLES.includes(s.datos.rol as Rol) ? (s.datos.rol as Rol) : undefined;
+  // En modo central, /api/errores solo responde a quien tiene `ver_logs`: sin él daría 403 en cada carga.
+  const pideErrores = sesion && (!central || puede(rol ?? null, "ver_logs"));
   const [m, e] = await Promise.all([
     llamar<{ nombre?: string | null }>(sesion ? "/api/marca" : "/api/marca/publica"),
-    sesion ? llamar<{ errores?: unknown }>("/api/errores?estado=pendientes") : null,
+    pideErrores ? llamar<{ errores?: unknown }>("/api/errores?estado=pendientes") : null,
   ]);
   const nombre = !m.error && typeof m.datos.nombre === "string" && m.datos.nombre.trim() ? m.datos.nombre.trim() : null;
   const email = sesion && typeof s.datos.persona?.email === "string" ? s.datos.persona.email : null;
   const errores = e && !e.error && Array.isArray(e.datos.errores) ? e.datos.errores.length : 0;
-  const rol = sesion && s.datos.modo === "central" && ROLES.includes(s.datos.rol as Rol) ? (s.datos.rol as Rol) : undefined;
   const quien = sesion && s.datos.modo === "central" && typeof s.datos.nombre === "string" && s.datos.nombre.trim() ? s.datos.nombre.trim() : undefined;
   return { sesion, nombre, email, errores, ...(rol ? { rol } : {}), ...(quien ? { quien } : {}) };
 }
