@@ -4,6 +4,8 @@
 import { ok, fallo, leerJson, exigirPeticionLocal, ErrorApiLocal } from "@/lib/api";
 import { hayCentral } from "@/lib/central/config";
 import { ponerContrasenaNueva } from "@/lib/central/perfil";
+import { guardarVerificador } from "@/lib/central/sesion-central";
+import { obtenerBase } from "@/lib/base";
 import { dentroDelLimite } from "@/lib/limite";
 
 export const runtime = "nodejs";
@@ -20,7 +22,10 @@ export async function POST(req: Request): Promise<Response> {
     });
   }
   try {
-    await ponerContrasenaNueva(await leerJson(req));
+    const cuerpo = await leerJson(req);
+    const quien = await ponerContrasenaNueva(cuerpo);
+    // Sin red, en este equipo abre la nueva y ya no la antigua (si esa persona ya entró aquí).
+    if (quien) guardarVerificador(obtenerBase(), quien.id, quien.email, cuerpo.contrasena as string);
     return ok({ cambiada: true });
   } catch (e) {
     if (e instanceof ErrorApiLocal) return fallo(e.codigo, e.message, e.estado, {}, { mensaje_en: e.mensaje_en, campo: e.campo });

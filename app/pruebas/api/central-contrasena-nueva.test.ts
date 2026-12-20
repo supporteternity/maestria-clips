@@ -7,6 +7,7 @@ import { prepararApp, peticion } from "../ayuda";
 import { DobleCentral, MATEO, activarModoCentral, desactivarModoCentral } from "../doble-central";
 import * as ruta from "@/app/api/central/contrasena-nueva/route";
 import { reiniciarLimites } from "@/lib/limite";
+import { entrarCentral } from "@/lib/central/sesion-central";
 
 const ACCESO = "acceso-de-recuperacion";
 const REFRESCO = "refresco-de-recuperacion";
@@ -69,6 +70,14 @@ describe("POST /api/central/contrasena-nueva", () => {
     expect(await r.json()).toEqual({ cambiada: true });
     expect(doble.contrasenas).toEqual(["nueva-contrasena-1"]);
     expect(doble.salidas).toBe(1);
+  });
+
+  it("tras cambiarla con el enlace, sin red abre la nueva y ya no la antigua", async () => {
+    await entrarCentral(MATEO.email, MATEO.contrasena);
+    expect((await poner(bien)).status).toBe(200);
+    doble.caido = true;
+    expect((await entrarCentral(MATEO.email, MATEO.contrasena).catch((x) => x)).codigo).toBe("credenciales");
+    expect((await entrarCentral(MATEO.email, bien.contrasena)).sin_red).toBe(true);
   });
 
   it("enlace caducado o ya usado: 400 enlace_caducado (es y en)", async () => {

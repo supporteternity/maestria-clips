@@ -4,7 +4,7 @@
 import { ok, fallo, leerJson } from "@/lib/api";
 import { conSesionCentral } from "@/lib/central/ruta";
 import { cambiarContrasena, pedirCambioContrasena, urlContrasenaNueva, validarCambioContrasena } from "@/lib/central/perfil";
-import { sesionCentralDe } from "@/lib/central/sesion-central";
+import { guardarVerificador, sesionCentralDe } from "@/lib/central/sesion-central";
 import { dentroDelLimite } from "@/lib/limite";
 
 export const runtime = "nodejs";
@@ -43,5 +43,7 @@ export const PUT = conSesionCentral(async (req, s) => {
     });
   }
   await cambiarContrasena(email, datos);
+  // Sin red, en este equipo abre la nueva y ya no la antigua.
+  guardarVerificador(s.db, s.persona_id, email, datos.nueva);
   return ok({ cambiada: true });
 });

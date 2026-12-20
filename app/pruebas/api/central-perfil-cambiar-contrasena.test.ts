@@ -7,6 +7,7 @@ import { DobleCentral, MATEO, FERNANDO, ID_HUGO, activarModoCentral, desactivarM
 import * as sesion from "@/app/api/sesion/route";
 import * as contrasena from "@/app/api/central/perfil/contrasena/route";
 import { reiniciarLimites } from "@/lib/limite";
+import { entrarCentral } from "@/lib/central/sesion-central";
 
 /** El doble con updateUser/signOut: updateUser solo vale en un cliente que ha entrado, y cambia la contraseña del usuario. */
 class DobleCambio extends DobleCentral {
@@ -69,6 +70,13 @@ describe("PUT /api/central/perfil/contrasena", () => {
   it("sin sesión, 401 y no cambia nada", async () => {
     expect((await cambiar(undefined, { actual: MATEO.contrasena, nueva: "nueva-segura-1" })).status).toBe(401);
     expect(contrasenaDe(MATEO.id)).toBe(MATEO.contrasena);
+  });
+
+  it("tras cambiarla, sin red abre la nueva y ya no la antigua", async () => {
+    expect((await cambiar(await entrar(), { actual: MATEO.contrasena, nueva: "nueva-segura-1" })).status).toBe(200);
+    doble.caido = true;
+    expect((await entrarCentral(MATEO.email, MATEO.contrasena).catch((x) => x)).codigo).toBe("credenciales");
+    expect((await entrarCentral(MATEO.email, "nueva-segura-1")).sin_red).toBe(true);
   });
 
   it("con la actual bien, cambia la contraseña de quien tiene la sesión y cierra la sesión auxiliar", async () => {

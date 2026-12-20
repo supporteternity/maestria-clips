@@ -90,6 +90,9 @@ describe("CFichaReel", () => {
     expect(marco.getAttribute("src")).toBe("https://www.instagram.com/reel/abc/embed");
     expect(marco.getAttribute("loading")).toBe("lazy");
     expect(marco.getAttribute("title")).toBe("Reel de @rival");
+    // Prueba real 20-dic: Instagram pide al menos 326 px; con 260 cortaba el nombre de la cuenta.
+    expect(marco.parentElement!.className).toContain("max-w-[340px]");
+    expect(marco.parentElement!.className).not.toContain("max-w-[260px]");
     expect(texto()).toContain("mediana de vistas de la cuenta");
     expect(texto()).toContain("Viral");
     expect(texto()).toContain("4× su media");

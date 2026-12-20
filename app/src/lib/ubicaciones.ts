@@ -80,3 +80,19 @@ export function ubicacionParaCuenta(db: Database.Database, marca_id: string, cue
   const u = db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL`).get(fila.id, marca_id) as Ubicacion | undefined;
   return u && u.latitud !== null && u.longitud !== null ? u : null;
 }
+
+/**
+ * Prueba real 20-dic: quita una ubicación del cliente (borrado suave). Las cuentas que la usaban y la marca se quedan sin
+ * ella: la cuenta pasa a la de la marca y, si tampoco hay, el vídeo sale sin GPS. 404 si no existe, ya se quitó o es de otro.
+ */
+export function borrarUbicacion(db: Database.Database, marca_id: string, id: string): Ubicacion {
+  const u = db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL`).get(id, marca_id) as Ubicacion | undefined;
+  if (!u) throw new ErrorApiLocal("no_encontrado", "No existe esa ubicación.", 404, { mensaje_en: "That location does not exist." });
+  const ahora = ahoraIso();
+  db.transaction(() => {
+    db.prepare("UPDATE ubicacion SET eliminado_en = ?, actualizado_en = ? WHERE id = ?").run(ahora, ahora, id);
+    db.prepare("UPDATE cuenta_social SET ubicacion_id = NULL, actualizado_en = ? WHERE ubicacion_id = ? AND marca_id = ?").run(ahora, id, marca_id);
+    db.prepare("UPDATE marca SET ubicacion_defecto_id = NULL, actualizado_en = ? WHERE ubicacion_defecto_id = ? AND id = ?").run(ahora, id, marca_id);
+  })();
+  return u;
+}

@@ -103,7 +103,7 @@ const ENLACE_CADUCADO = () =>
  * vuelve con #access_token=…&refresh_token=…&type=recovery). Abre esa sesión en un cliente de usar y tirar, llama a
  * updateUser y la cierra (scope local: solo esa sesión).
  */
-export async function ponerContrasenaNueva(cuerpo: Record<string, unknown>): Promise<void> {
+export async function ponerContrasenaNueva(cuerpo: Record<string, unknown>): Promise<{ id: string; email: string } | null> {
   const { access_token, refresh_token, contrasena } = cuerpo;
   if (typeof contrasena !== "string" || contrasena.length < CONTRASENA_MIN || contrasena.length > CONTRASENA_MAX) {
     throw new ErrorApiLocal("datos_invalidos", `La contraseña tiene que tener entre ${CONTRASENA_MIN} y ${CONTRASENA_MAX} caracteres.`, 400, {
@@ -115,7 +115,7 @@ export async function ponerContrasenaNueva(cuerpo: Record<string, unknown>): Pro
     throw ENLACE_CADUCADO();
   }
   const c = crearClienteCentral(null);
-  let r: { error: unknown };
+  let r: { data?: { session?: { user?: { id?: string; email?: string } } | null }; error: unknown };
   try {
     r = await c.auth.setSession({ access_token, refresh_token });
   } catch (e) {
@@ -126,6 +126,8 @@ export async function ponerContrasenaNueva(cuerpo: Record<string, unknown>): Pro
     throw ENLACE_CADUCADO();
   }
   await actualizarContrasena(c, contrasena, "contrasena", ENLACE_CADUCADO);
+  const u = r.data?.session?.user;
+  return u?.id && u.email ? { id: u.id, email: u.email.trim().toLowerCase() } : null;
 }
 
 /**

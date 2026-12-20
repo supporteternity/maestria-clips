@@ -117,6 +117,16 @@ describe("entrar sin red", () => {
     const e2 = await entrarCentral(MATEO.email, viejo).catch((x) => x);
     expect(e2.codigo).toBe("sin_conexion");
   });
+  it("si el central dice que la cuenta está bloqueada, esa contraseña deja de abrir sin red", async () => {
+    await entrarCentral(MATEO.email, MATEO.contrasena);
+    doble.tabla("persona").set(MATEO.id, { id: MATEO.id, estado: "bloqueada" });
+    const e = await entrarCentral(MATEO.email, MATEO.contrasena).catch((x) => x);
+    expect(e.codigo).toBe("cuenta_bloqueada");
+    expect(hashDe()).toBe("central");
+    doble.caido = true;
+    const e2 = await entrarCentral(MATEO.email, MATEO.contrasena).catch((x) => x);
+    expect(e2.codigo).toBe("sin_conexion");
+  });
 });
 
 describe("POST /api/sesion sin red", () => {

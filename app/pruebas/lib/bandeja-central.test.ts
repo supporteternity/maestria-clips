@@ -128,6 +128,19 @@ describe("modo central", () => {
     expect(doble.filas("metrica")[0].vistas).toBe(5);
   });
 
+  it("un estado viejo que falló no pisa luego al nuevo: al encolar, la copia pendiente del mismo id se cambia por la nueva", async () => {
+    const pub = { id: "01JPUB0000000000000000000B", cliente_id: ID_HUGO, persona_id: MATEO.id, estado: "pendiente" };
+    encolarCentral(db, "publicacion", pub);
+    encolarCentral(db, "publicacion", { ...pub, estado: "fallida" });
+    expect(bandeja()).toHaveLength(1);
+    // Aunque la primera subida falle una vez, en la central acaba la última.
+    doble.fallarUpsert.set("publicacion", "timeout");
+    await vaciarBandeja(db, await token());
+    await vaciarBandeja(db, await token());
+    expect(bandeja()).toEqual([]);
+    expect(doble.filas("publicacion")[0].estado).toBe("fallida");
+  });
+
   it("si el central rechaza una fila (p. ej. RLS), esa se queda y las demás pasan", async () => {
     encolarCentral(db, "error_app", { id: "01JERR0000000000000000000A", cliente_id: ID_HUGO, persona_id: MATEO.id, sitio: "s", texto: "t" });
     encolarCentral(db, "actividad", { id: "01JACT0000000000000000000C", cliente_id: ID_HUGO, persona_id: MATEO.id, quien: "persona", tipo: "x", donde: "y", resultado: "ok" });

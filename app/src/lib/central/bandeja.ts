@@ -12,7 +12,13 @@ import type { TablaBandeja } from "./tipos";
 export function encolarCentral(db: Database.Database, tabla: TablaBandeja, fila: Record<string, unknown>): void {
   if (!hayCentral()) return;
   const ahora = ahoraIso();
-  db.prepare("INSERT INTO bandeja_central (id, tabla, fila, intentos, creado_en, actualizado_en) VALUES (?, ?, ?, 0, ?, ?)").run(nuevoId(), tabla, JSON.stringify(fila), ahora, ahora);
+  db.transaction(() => {
+    // Upsert: solo vale la última copia. Si una vieja quedara pendiente (falló por la red), al reintentarla pisaría a la nueva.
+    if (!SOLO_INSERTAR.has(tabla) && typeof fila.id === "string") {
+      db.prepare("DELETE FROM bandeja_central WHERE tabla = ? AND json_valid(fila) AND json_extract(fila, '$.id') = ?").run(tabla, fila.id);
+    }
+    db.prepare("INSERT INTO bandeja_central (id, tabla, fila, intentos, creado_en, actualizado_en) VALUES (?, ?, ?, 0, ?, ?)").run(nuevoId(), tabla, JSON.stringify(fila), ahora, ahora);
+  })();
 }
 
 /** Rol de la persona en ese cliente según su sesión central abierta (para `actividad.rol`); null si no lo sabemos. */

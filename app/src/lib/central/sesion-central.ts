@@ -88,7 +88,8 @@ function verificadas(db: Database.Database, correo: string, contrasena: string):
     .map((f) => ({ id: f.id }));
 }
 
-function guardarVerificador(db: Database.Database, persona_id: string, correo: string, contrasena: string): void {
+/** Verificador para entrar sin red con esta contraseña (también al cambiarla: la antigua deja de abrir sin red). */
+export function guardarVerificador(db: Database.Database, persona_id: string, correo: string, contrasena: string): void {
   db.prepare("UPDATE persona SET hash_contrasena = ?, actualizado_en = ? WHERE id = ? AND hash_contrasena LIKE 'central%'").run(
     PREFIJO + hashear(textoVerificador(correo, contrasena)),
     ahoraIso(),
@@ -191,6 +192,8 @@ export async function entrarCentral(email: string, contrasena: string): Promise<
     data: { estado: string; nombre?: string | null } | null;
   };
   if (p && p.estado !== "activa") {
+    // Bloqueada o sin aprobar: tampoco entra sin red en este equipo.
+    db.prepare("UPDATE persona SET hash_contrasena = 'central', actualizado_en = ? WHERE id = ? AND hash_contrasena LIKE 'central%'").run(ahoraIso(), s.user.id);
     const bloqueada = p.estado === "bloqueada";
     throw new ErrorApiLocal(
       bloqueada ? "cuenta_bloqueada" : "cuenta_pendiente",

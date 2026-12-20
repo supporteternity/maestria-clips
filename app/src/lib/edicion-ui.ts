@@ -49,6 +49,12 @@ export function estilosParaEditar<T extends { id: string; estado: string }>(esti
   return menu ? validados.filter((e) => menu.has(e.id)) : validados;
 }
 
+/** Prueba real 20-dic: cuántos estilos salen marcados al editar, y cuáles: los más recientes (id ULID mayor = más nuevo). */
+export const ESTILOS_POR_DEFECTO = 5;
+export function estilosPorDefecto(validados: readonly { id: string }[]): string[] {
+  return validados.map((e) => e.id).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)).slice(0, ESTILOS_POR_DEFECTO);
+}
+
 const ERRORES_EDITAR: Record<string, "e.err_no_validado" | "e.err_sin_transcripcion" | "e.err_incompleto" | "e.err_en_curso" | "app.error_red"> = {
   estilo_no_validado: "e.err_no_validado",
   edicion_en_curso: "e.err_en_curso", // H45

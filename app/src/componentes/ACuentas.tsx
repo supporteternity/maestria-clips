@@ -43,6 +43,8 @@ export function ACuentas() {
   const marca = useCarga<{ ubicacion_defecto_id: string | null; nombre?: string }>("/api/marca");
   const [campos, setCampos] = useState<CamposUbicacion>(CAMPOS_VACIOS);
   const [guardandoUbi, setGuardandoUbi] = useState(false);
+  /** La ubicación que se va a quitar: se pide confirmar en la propia fila. */
+  const [quitando, setQuitando] = useState<string | null>(null);
 
   const mensaje = (r: { error: { codigo: string; mensaje: string } }) => (r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje);
 
@@ -59,6 +61,18 @@ export function ACuentas() {
     setHecha(t("a.cue_ubi_hecha", { nombre: textoUbicacion(r.datos.ubicacion) }));
     setCampos(CAMPOS_VACIOS);
     ubicaciones.recargar();
+  }
+
+  async function quitarUbicacion(u: Ubicacion) {
+    setFallo(null);
+    setHecha(null);
+    setQuitando(null);
+    const r = await llamar(`/api/ubicaciones/${encodeURIComponent(u.id)}`, { metodo: "DELETE" });
+    if (r.error) return setFallo(mensaje(r));
+    setHecha(t("a.cue_ubi_quitada", { nombre: textoUbicacion(u) }));
+    ubicaciones.recargar();
+    marca.recargar();
+    cuentas.refrescar();
   }
 
   async function elegirDeMarca(valor: string) {
@@ -268,6 +282,27 @@ export function ACuentas() {
             </select>
             {ubis.length === 0 && !ubicaciones.carga.cargando && <span className="sub">{t("a.cue_ubi_vacio")}</span>}
           </label>
+        )}
+        {ubis.length > 0 && (
+          <div className="mb-4">
+            <h3 className="titulo-seccion mb-2">{t("a.cue_ubi_lista")}</h3>
+            <ul className="flex flex-col gap-2">
+              {ubis.map((u) => (
+                <li key={u.id} className="fila flex-wrap">
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{textoUbicacion(u)}</span>
+                  {quitando === u.id ? (
+                    <>
+                      <span className="sub w-full sm:w-auto">{t("a.cue_ubi_quitar_seguro", { nombre: textoUbicacion(u) })}</span>
+                      <button type="button" className="btn btn-peligro btn-peq" onClick={() => void quitarUbicacion(u)}>{t("a.cue_ubi_quitar_si")}</button>
+                      <button type="button" className="btn btn-borde btn-peq" onClick={() => setQuitando(null)}>{t("b.vid.cancelar")}</button>
+                    </>
+                  ) : (
+                    <button type="button" className="btn btn-borde btn-peq" aria-label={`${t("a.cue_ubi_quitar")} ${textoUbicacion(u)}`} onClick={() => setQuitando(u.id)}>{t("a.cue_ubi_quitar")}</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         <div className="border-t border-[var(--borde)] pt-4">
           <h3 className="titulo-seccion mb-3">{t("a.cue_ubi_anadir")}</h3>

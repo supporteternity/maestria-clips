@@ -22,7 +22,7 @@ import { useIdioma } from "./Idioma";
 import { AvisoGanchosVersiones } from "./AjGanchos";
 import { useCarga } from "./useCarga";
 import { ArrowLeft, Film, Palette, Sparkles } from "lucide-react";
-import { estilosParaEditar, idsDelMenu, claveErrorEditar, clipDeEdicion, type EstiloLista } from "@/lib/edicion-ui";
+import { estilosParaEditar, estilosPorDefecto, idsDelMenu, claveErrorEditar, clipDeEdicion, type EstiloLista } from "@/lib/edicion-ui";
 import { VGaleria } from "./VGaleria";
 import { VClipCabecera, VMigas, VVersiones } from "./VClip";
 import { VEstudio } from "./VEstudio";
@@ -48,8 +48,6 @@ import {
 
 interface ClipLista { id: string; inicio_s: number; fin_s: number; puntuacion: number | null; bruto_id: string; creado_en?: string; estado?: string }
 interface VersionLeida extends VersionClip { gancho?: string | null; descripcion?: string | null; gancho_pantalla?: string | null; gancho_origen?: string | null }
-/** Mejoras 19-dic (decisión 3): cuántos estilos salen marcados al editar (o todos si hay menos). */
-const ESTILOS_POR_DEFECTO = 5;
 const FORMATOS_CONOCIDOS = ["base", "vertical_completo", "franjas_titulo", "titulo_subrayado", "titulo_desaparece"];
 
 /** Todos los clips de la marca en una sola petición (GET /api/clips, regla 42). */
@@ -164,7 +162,7 @@ export function BVersiones() {
   }, [claveEstilos]);
   const menuListo = menu !== null && menu.clave === claveEstilos;
   const validados = estilos.carga.cargando || estilos.carga.fallo || !menuListo ? [] : estilosParaEditar(estilos.carga.datos.estilos, menu.ids);
-  // Mejoras 19-dic: varios estilos a la vez (una edición por estilo). null = los de por defecto (los 5 primeros, o todos).
+  // Mejoras 19-dic: varios estilos a la vez (una edición por estilo). null = los de por defecto (los 5 más recientes, o todos).
   const [marcados, setMarcados] = useState<string[] | null>(null);
   // Regla 48: la palabra del cierre («Comenta: PALABRA…»); vacía, el estilo usa la suya.
   const [palabra, setPalabra] = useState("");
@@ -172,7 +170,9 @@ export function BVersiones() {
   const [falloEd, setFalloEd] = useState<string | null>(null);
   const [trabajoEd, setTrabajoEd] = useState<string | null>(null);
   const [finEd, setFinEd] = useState<TrabajoVisto | null>(null);
-  const elegidos = marcados === null ? validados.slice(0, ESTILOS_POR_DEFECTO).map((e) => e.id) : marcados.filter((id) => validados.some((e) => e.id === id));
+  const porDefecto = estilosPorDefecto(validados);
+  // En el orden de la lista (el de la cola de ediciones); solo cambia cuáles salen marcados.
+  const elegidos = marcados === null ? validados.filter((e) => porDefecto.includes(e.id)).map((e) => e.id) : marcados.filter((id) => validados.some((e) => e.id === id));
   const estilosElegidos = validados.filter((e) => elegidos.includes(e.id));
   /** Mejoras 19-dic: el lote de ediciones (una por estilo) que se sigue, y las que ya terminaron. */
   const [lote, setLote] = useState<{ trabajo_id: string; estilo: string }[]>([]);

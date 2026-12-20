@@ -211,7 +211,8 @@ export function CFichaReel({ video, alCerrar, empezarGuion = false }: { video: V
           </button>
         </h2>
 
-        <div className="relative mx-auto aspect-[9/16] w-full max-w-[260px] flex-none overflow-hidden rounded-2xl vidrio">
+        {/* El reproductor de Instagram pide al menos 326 px de ancho y lleva cabecera y pie: más ancho y más alto que la imagen. */}
+        <div className={`relative mx-auto w-full flex-none overflow-hidden rounded-2xl vidrio ${incrustada ? "h-[620px] max-w-[340px]" : "aspect-[9/16] max-w-[260px]"}`}>
           {incrustada ? (
             // El reproductor de la red: si no carga (sin red, reel borrado), la propia red lo dice dentro; el enlace sigue debajo.
             <iframe src={incrustada} title={t("b.comp2.reproductor", { usuario: video.usuario })} loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" className="h-full w-full border-0 bg-black" />
