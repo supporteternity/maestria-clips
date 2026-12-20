@@ -332,20 +332,63 @@ describe("recortar y versiones", () => {
     // El trabajo auxiliar de limpieza queda dentro de la carpeta del trabajo, no suelto en datos/trabajos
     const trabajos = fs.readdirSync(path.join(datos, "trabajos"));
     expect(trabajos.length).toBe(db.prepare("SELECT COUNT(*) n FROM trabajo").pluck().get());
+    // Lo que pasa en una segunda pasada de versiones lo prueba «otra pasada de versiones…», con un motor falso.
+  }, 300_000); // una pasada de versiones de verdad: ~70 s con carga 40 (19-dic); el margen es para el Mac muy cargado
 
-    // Otra pasada sustituye a las versiones anteriores, salvo la que ya está en una publicación.
-    const idPublicada = (db.prepare("SELECT id FROM version WHERE clip_id = ? ORDER BY ruta LIMIT 1").get(clip.id) as { id: string }).id;
-    const cuenta = nuevoId();
-    const ahora = new Date().toISOString();
-    const marca = (db.prepare("SELECT id FROM marca").get() as { id: string }).id;
-    const persona = (db.prepare("SELECT id FROM persona").get() as { id: string }).id;
-    db.prepare("INSERT INTO cuenta_social (id, marca_id, persona_id, red, usuario, creado_en, actualizado_en) VALUES (?, ?, ?, 'instagram', 'x', ?, ?)").run(cuenta, marca, persona, ahora, ahora);
-    db.prepare("INSERT INTO publicacion (id, marca_id, persona_id, version_id, cuenta_social_id, tipo, estado, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 'trial', 'publicada', ?, ?)").run(nuevoId(), marca, persona, idPublicada, cuenta, ahora, ahora);
-    await hecho(await versiones.POST(peticion("POST", `/api/clips/${clip.id}/versiones`, { cookie }), params({ id: clip.id })));
-    const activas = db.prepare("SELECT id FROM version WHERE clip_id = ? AND eliminado_en IS NULL").all(clip.id) as { id: string }[];
-    expect(activas).toHaveLength(6); // 5 nuevas + la publicada
-    expect(activas.map((a) => a.id)).toContain(idPublicada);
-  }, 300_000); // ~100 s con carga 7 en 10 núcleos (12-dic): margen de 3× para cuando la máquina va más cargada
+  // La regla va en el gancho de la app, no en el motor: con un «versiones» falso (copia el clip 5 veces) no hace falta
+  // renderizar otra vez las 5 versiones de verdad (~65 s), que ya prueba «recorta».
+  it("otra pasada de versiones sustituye a las anteriores, salvo la que está en una publicación", async () => {
+    const real = path.resolve(process.cwd(), "..", "motores");
+    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), "mclips-tub-raiz-"));
+    fs.mkdirSync(path.join(raiz, "motores", "versiones"), { recursive: true });
+    for (const m of ["comun", "recortar", "limpiar"]) fs.symlinkSync(path.join(real, m), path.join(raiz, "motores", m));
+    fs.writeFileSync(
+      path.join(raiz, "motores", "versiones", "ejecutar.py"),
+      [
+        "import shutil, sys",
+        `sys.path.insert(0, ${JSON.stringify(real)})`,
+        "from comun import motor",
+        "def trabajo(ctx):",
+        "    vs = []",
+        '    for n, f in enumerate(["base", "vertical_completo", "franjas_titulo", "titulo_subrayado", "titulo_desaparece"], 1):',
+        '        d = ctx.salida / f"v{n}.mp4"',
+        '        shutil.copyfile(ctx.ruta_entrada("video"), d)',
+        '        ctx.anadir_archivo(d, "video")',
+        '        vs.append({"numero": n, "formato": f, "archivo": ctx.archivos[-1]["ruta"], "huella_dhash": [f"{n}a", f"{n}b"]})',
+        '    ctx.datos["versiones"] = vs',
+        'sys.exit(motor.ejecutar("versiones", trabajo))',
+        "",
+      ].join("\n"),
+    );
+    process.env.MCLIPS_RAIZ = raiz;
+    try {
+      const b = await brutoConTranscripcion();
+      await hecho(await recortar.POST(peticion("POST", `/api/brutos/${b.id}/recortar`, { cookie, cuerpo: { max_clips: 1 } }), params({ id: b.id })));
+      const clip = (await (await clipsDe.GET(peticion("GET", `/api/brutos/${b.id}/clips`, { cookie }), params({ id: b.id }))).json()).clips[0];
+      const pasada = async () => {
+        const v = await hecho(await versiones.POST(peticion("POST", `/api/clips/${clip.id}/versiones`, { cookie }), params({ id: clip.id })));
+        expect(v.estado, v.resultado_json).toBe("hecho");
+        return (db.prepare("SELECT id FROM version WHERE clip_id = ? AND eliminado_en IS NULL").all(clip.id) as { id: string }[]).map((f) => f.id);
+      };
+      const primera = await pasada();
+      expect(primera).toHaveLength(5);
+
+      const idPublicada = primera[0];
+      const ahora = new Date().toISOString();
+      const marca = (db.prepare("SELECT id FROM marca").get() as { id: string }).id;
+      const persona = (db.prepare("SELECT id FROM persona").get() as { id: string }).id;
+      const cuenta = nuevoId();
+      db.prepare("INSERT INTO cuenta_social (id, marca_id, persona_id, red, usuario, creado_en, actualizado_en) VALUES (?, ?, ?, 'instagram', 'x', ?, ?)").run(cuenta, marca, persona, ahora, ahora);
+      db.prepare("INSERT INTO publicacion (id, marca_id, persona_id, version_id, cuenta_social_id, tipo, estado, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 'trial', 'publicada', ?, ?)").run(nuevoId(), marca, persona, idPublicada, cuenta, ahora, ahora);
+
+      const segunda = await pasada();
+      expect(segunda).toHaveLength(6); // 5 nuevas + la publicada
+      expect(segunda).toContain(idPublicada);
+      expect(segunda.filter((id) => primera.includes(id))).toEqual([idPublicada]); // las otras 4 viejas, borradas
+    } finally {
+      delete process.env.MCLIPS_RAIZ;
+    }
+  });
 
   // H7 (con el sí del dueño, 12-dic): una pasada nueva de «recortar» sustituye solo a los clips sin trabajo hecho. El clip
   // con una edición terminada (POST /api/clips/:id/editar) y el que tiene una versión en una publicación se quedan.

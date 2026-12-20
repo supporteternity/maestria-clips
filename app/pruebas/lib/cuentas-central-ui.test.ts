@@ -19,7 +19,7 @@ vi.mock("@/componentes/Idioma", async (original) => {
 const MATEO = "00000000-0000-4000-a000-000000000005";
 const LUCIA = "00000000-0000-4000-a000-000000000006";
 const CUENTAS = [
-  { id: "C1", red: "instagram", usuario: "hugo.clips.mateo", zernio_cuenta_id: "zr1", estado: "activa", ubicacion_id: null, clipper_id: MATEO, compartida: false },
+  { id: "C1", red: "instagram", usuario: "hugo.clips.mateo", zernio_cuenta_id: "zr1", estado: "activa", ubicacion_id: null, clipper_id: MATEO, compartida: false, meta_reels_dia: 3, meta_trials_dia: null },
   { id: "C2", red: "tiktok", usuario: "hugo.clips.lucia", zernio_cuenta_id: null, estado: "activa", ubicacion_id: "U1", clipper_id: LUCIA, compartida: false },
   { id: "C3", red: "youtube", usuario: "hugodigital", zernio_cuenta_id: "zr3", estado: "activa", ubicacion_id: null, clipper_id: null, compartida: true },
 ];
@@ -100,6 +100,20 @@ describe("Cuentas en modo central (V.cuentas)", () => {
     expect(b.textContent).toContain("Solo lectura");
     expect(b.querySelectorAll("form")).toHaveLength(0);
     expect(b.querySelectorAll("tbody button, tbody select")).toHaveLength(0);
+  });
+
+  it("metas al día (20261229000100): admin y director las editan; admin de clippers, clipper y usuario solo las ven", () => {
+    for (const rol of ["admin", "director", "superadmin"]) {
+      const b = pantalla({ rol });
+      expect(b.querySelector("thead")!.textContent).toContain("Metas al día");
+      expect(b.querySelectorAll("tbody [data-metas] input")).toHaveLength(6);
+      expect(b.querySelector('input[aria-label="Reels normales al día de @hugo.clips.mateo"]')!.getAttribute("value")).toBe("3");
+    }
+    for (const rol of ["admin_clippers", "clipper", "usuario"]) {
+      const b = pantalla({ rol });
+      expect(b.querySelectorAll("tbody [data-metas] input")).toHaveLength(0);
+      expect(b.querySelector("tbody [data-metas]")!.textContent).toMatch(/3.*Reels normales al día.*—.*Trial Reels al día/);
+    }
   });
 
   it("ubicación global: sin selector por cuenta y con el aviso de que es la misma para todas", () => {

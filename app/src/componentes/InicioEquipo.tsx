@@ -17,6 +17,7 @@ import type { Panel, FilaDesglose, PortadaPanel } from "@/lib/central/panel";
 import { puede } from "@/lib/permisos";
 import { diaCorto, numero } from "@/lib/formato-graficos";
 import { useIdioma } from "./Idioma";
+import { InicioHoyCentral } from "./Inicio";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 import { consultaUrl, FiltrosPortada, GraficoVistasDia, normalizar, notaCambio, PodioClippers, TablaClippersHoy, textoFuente, type Consulta } from "./InicioEquipoPortada";
 
@@ -356,8 +357,27 @@ function diaLocal(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** Pantalla: lee GET /api/central/panel y la pinta; sin sesión, a la entrada; si falla, aviso con Reintentar. */
+/**
+ * Pantalla (19-dic, opción A): arriba los bloques de hoy del Inicio nuevo con todas las cuentas del cliente; el panel de
+ * siempre (filtros, KPI, pestañas, Clippers hoy), dentro de «Más datos», plegado.
+ */
 export function InicioEquipo() {
+  const { t } = useIdioma();
+  return (
+    <>
+      <InicioHoyCentral />
+      <details className="mas-datos flex flex-col gap-4">
+        <summary className="tarjeta vidrio cursor-pointer font-semibold">{t("ini.hoy_mas_datos")}</summary>
+        <div className="mt-4 flex flex-col gap-4">
+          <PanelEquipo />
+        </div>
+      </details>
+    </>
+  );
+}
+
+/** Lee GET /api/central/panel y la pinta; sin sesión, a la entrada; si falla, aviso con Reintentar. */
+function PanelEquipo() {
   const { t } = useIdioma();
   const router = useRouter();
   const falloRed = useFalloRed();

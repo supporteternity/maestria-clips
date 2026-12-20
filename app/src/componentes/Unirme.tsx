@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { ArrowRight, Link2 } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { CampoContrasena } from "./CampoContrasena";
 import { useIdioma } from "./Idioma";
 import { guardarCodigoAcceso } from "./EqPedirAcceso";
 
@@ -165,9 +166,9 @@ export function FormContrasenaInvitacion({ tokens, alHecho }: { tokens: TokensIn
       <h2 className="text-lg font-semibold">{t("v2.f2.unirme_cn_titulo")}</h2>
       <p className="sub mt-1">{t("v2.f2.unirme_cn_texto")}</p>
       <label className="et" htmlFor="inv-contrasena">{t("v2.f2.unirme_cn_contrasena")}</label>
-      <input id="inv-contrasena" name="contrasena" type="password" required autoComplete="new-password" minLength={MIN} maxLength={MAX} value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
+      <CampoContrasena id="inv-contrasena" name="contrasena" required autoComplete="new-password" minLength={MIN} maxLength={MAX} value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
       <label className="et" htmlFor="inv-repetir">{t("v2.f2.unirme_cn_repetir")}</label>
-      <input id="inv-repetir" name="repetir" type="password" required autoComplete="new-password" minLength={MIN} maxLength={MAX} value={repetir} onChange={(e) => setRepetir(e.target.value)} />
+      <CampoContrasena id="inv-repetir" name="repetir" required autoComplete="new-password" minLength={MIN} maxLength={MAX} value={repetir} onChange={(e) => setRepetir(e.target.value)} />
       {error && <p role="alert" className="aviso-caja mt-3 [overflow-wrap:anywhere]">{error}</p>}
       <button type="submit" className={PRIMARIO} disabled={enviando}>
         {enviando ? t("v2.f2.enviando") : t("v2.f2.unirme_cn_guardar")}

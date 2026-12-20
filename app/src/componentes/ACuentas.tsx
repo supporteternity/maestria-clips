@@ -132,6 +132,7 @@ export function ACuentas() {
           central={central}
           cliente={marca.carga.cargando ? null : (marca.carga.datos?.nombre ?? null)}
           soloLectura={soloLectura}
+          metas={(c, editable) => <MetasCuenta cuenta={c} alGuardar={editable ? (campo, v) => void guardarMeta(c, campo, v) : undefined} />}
           opciones={opciones}
           ubicaciones={ubis}
           alAvisar={(f, h) => {
@@ -304,9 +305,14 @@ export function ACuentas() {
 }
 
 /** Las dos metas diarias de una cuenta (enteros 0–50; vacío = sin meta). La `key` rehace los campos si la API cambia el valor. */
-function MetasCuenta({ cuenta: c, alGuardar }: { cuenta: Cuenta; alGuardar: (campo: "meta_reels_dia" | "meta_trials_dia", valor: string) => void }) {
+function MetasCuenta({ cuenta: c, alGuardar }: { cuenta: Cuenta; alGuardar?: (campo: "meta_reels_dia" | "meta_trials_dia", valor: string) => void }) {
   const { t } = useIdioma();
-  const campo = (clave: "meta_reels_dia" | "meta_trials_dia", rotulo: ClaveTexto) => (
+  const campo = (clave: "meta_reels_dia" | "meta_trials_dia", rotulo: ClaveTexto) => !alGuardar ? (
+    <span className="flex items-center gap-2">
+      <b className="w-16 text-center">{c[clave] ?? "—"}</b>
+      <span className="sub">{t(rotulo)}</span>
+    </span>
+  ) : (
     <label className="flex items-center gap-2">
       <input
         key={`${c.id}-${clave}-${c[clave] ?? ""}`}
@@ -337,6 +343,7 @@ function CuentasCentral({
   central,
   cliente,
   soloLectura,
+  metas,
   opciones,
   ubicaciones,
   alAvisar,
@@ -347,6 +354,8 @@ function CuentasCentral({
   /** Nombre del cliente activo (su marca local se llama igual); null si no se sabe. */
   cliente: string | null;
   soloLectura: boolean;
+  /** Las metas al día de una cuenta (20261229000100): editables solo para la dirección del cliente. */
+  metas: (c: Cuenta, editable: boolean) => React.ReactNode;
   opciones: React.ReactNode;
   ubicaciones: Ubicacion[];
   alAvisar: (fallo: string | null, hecha: string | null) => void;
@@ -362,6 +371,8 @@ function CuentasCentral({
   const [zernioDe, setZernioDe] = useState<Record<string, string>>({});
   const gestiona = !soloLectura && puede(central.rol, "conectar_cuentas");
   const nombres = new Map(central.clippers.map((c) => [c.id, c.nombre]));
+  // Como cuenta_social_proteger del central: las metas las pone la dirección del cliente.
+  const fijaMetas = !!central.rol && ["superadmin", "admin", "director"].includes(central.rol);
   const visibles = filtro ? cuentas.filter((c) => c.red === filtro) : cuentas;
   // Quien conecta cuentas cambia cualquiera; el clipper, solo las suyas (como la RLS del central).
   const editable = (c: Cuenta) => !soloLectura && (gestiona || (!!central.yo && c.clipper_id === central.yo));
@@ -428,6 +439,8 @@ function CuentasCentral({
                   <th scope="col">{t("v2.f3a.col_seguidores")}</th>
                   <th scope="col">{t("v2.f3a.col_ubicacion")}</th>
                   <th scope="col">{t("v2.f3a.col_estado")}</th>
+                  {/* Después de las columnas de la maqueta v2 (20261229000100). */}
+                  <th scope="col">{t("a.cue_col_metas")}</th>
                   {!soloLectura && <th scope="col"><span className="sr-only">{t("v2.f3a.col_acciones")}</span></th>}
                 </tr>
               </thead>
@@ -506,6 +519,7 @@ function CuentasCentral({
                       </td>
                     )}
                     <td><span className={`chip ${c.estado === "activa" ? "ok" : "aviso"}`}>{t(`a.cue_estado_${c.estado}`)}</span></td>
+                    <td>{metas(c, fijaMetas)}</td>
                     {!soloLectura && (
                       <td>
                         {editable(c) && (

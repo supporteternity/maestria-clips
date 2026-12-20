@@ -134,14 +134,14 @@ isOneToOne: true
                   ]
                 },"cuenta_social": {
                   Row: {
-                    "cliente_id": string,"clipper_id": string | null,"compartida": boolean,"creado_en": string,"eliminado_en": string | null,"estado": string,"id": string,"red": string,"ubicacion": Json | null,"usuario": string,"zernio_cuenta_id": string | null
+                    "cliente_id": string,"clipper_id": string | null,"compartida": boolean,"creado_en": string,"eliminado_en": string | null,"estado": string,"id": string,"meta_reels_dia": number | null,"meta_trials_dia": number | null,"red": string,"ubicacion": Json | null,"usuario": string,"zernio_cuenta_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cliente_id": string,"clipper_id"?: string | null,"compartida"?: boolean,"creado_en"?: string,"eliminado_en"?: string | null,"estado"?: string,"id"?: string,"red": string,"ubicacion"?: Json | null,"usuario": string,"zernio_cuenta_id"?: string | null
+                    "cliente_id": string,"clipper_id"?: string | null,"compartida"?: boolean,"creado_en"?: string,"eliminado_en"?: string | null,"estado"?: string,"id"?: string,"meta_reels_dia"?: number | null,"meta_trials_dia"?: number | null,"red": string,"ubicacion"?: Json | null,"usuario": string,"zernio_cuenta_id"?: string | null
                   }
                   Update: {
-                    "cliente_id"?: string,"clipper_id"?: string | null,"compartida"?: boolean,"creado_en"?: string,"eliminado_en"?: string | null,"estado"?: string,"id"?: string,"red"?: string,"ubicacion"?: Json | null,"usuario"?: string,"zernio_cuenta_id"?: string | null
+                    "cliente_id"?: string,"clipper_id"?: string | null,"compartida"?: boolean,"creado_en"?: string,"eliminado_en"?: string | null,"estado"?: string,"id"?: string,"meta_reels_dia"?: number | null,"meta_trials_dia"?: number | null,"red"?: string,"ubicacion"?: Json | null,"usuario"?: string,"zernio_cuenta_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -883,6 +883,11 @@ isOneToOne: false
 "publicaciones_de_cuenta_con_feed":
 { Args: { "cuenta": string,"desde": string }; Returns: {
               "al_feed_en": string,"huella_dhash": string,"id": string,"publicada_en": string,"tipo": string
+            }[]
+                           },
+"publicaciones_hoy_cuentas":
+{ Args: { "cliente": string,"zona"?: string }; Returns: {
+              "cuenta_social_id": string,"id": string,"publicada_en": string,"tipo": string
             }[]
                            },
 "publicar_aprobado":

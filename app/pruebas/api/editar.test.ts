@@ -1,6 +1,6 @@
 // POST /api/clips/:id/editar y POST /api/estilos/:id/validar (contrato, reglas 14–15) con un kit de reelkit falso
 // y los motores Python y ffmpeg reales sobre un vídeo sintético.
-import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, onTestFinished, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -159,6 +159,17 @@ describe("POST /api/clips/:id/editar", () => {
   it("logo de Mi marca: el render lleva entradas.logo con el logo actual; sin logo propio o si no es imagen, no lleva", async () => {
     const entradaDe = (trabajo_id: string) => JSON.parse((db.prepare("SELECT entrada_json FROM trabajo WHERE id = ?").get(trabajo_id) as { entrada_json: string }).entrada_json);
     const e = estilo("validado");
+    // El logo se decide al encolar (editar-con-estilo.ts): el render no hace falta. Un reelkit falso que devuelve el vídeo
+    // en el acto evita 3 renders (~9 s cada uno; con el Mac muy cargado la prueba pasaba de los 90 s).
+    const real = path.resolve(process.cwd(), "..", "motores");
+    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), "mclips-edit-raiz-"));
+    fs.mkdirSync(path.join(raiz, "motores", "reelkit"), { recursive: true });
+    fs.writeFileSync(
+      path.join(raiz, "motores", "reelkit", "ejecutar.py"),
+      `import shutil, sys\nsys.path.insert(0, ${JSON.stringify(real)})\nfrom comun import motor\ndef trabajo(ctx):\n    d = ctx.salida / "video.mp4"\n    shutil.copyfile(ctx.ruta_entrada("video"), d)\n    ctx.anadir_archivo(d, "video")\nsys.exit(motor.ejecutar("reelkit", trabajo))\n`,
+    );
+    process.env.MCLIPS_RAIZ = raiz;
+    onTestFinished(() => void delete process.env.MCLIPS_RAIZ);
     const pedir = async () => {
       const r = await pedirEditar(clipConBruto().clip, { estilo_id: e });
       expect(r.status).toBe(202);

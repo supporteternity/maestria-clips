@@ -78,7 +78,8 @@ describe("CGaleria", () => {
   it("etiquetas en inglés: Viral, Good, Normal", async () => {
     localStorage.setItem("mclips_idioma", "en");
     pintar([video("a", 4), video("b", 2), video("c", 1)]);
-    await new Promise((r) => setTimeout(r, 0)); // el idioma guardado entra en un efecto
+    // El idioma guardado entra en un efecto y repinta cuando React quiera: con el Mac cargado, un tic no basta.
+    await vi.waitFor(() => expect(boton("See all (3)")).toBeDefined());
     pulsar(boton("See all (3)"));
     const t = tarjetas().map((b) => b.textContent);
     expect(t[0]).toContain("Viral");

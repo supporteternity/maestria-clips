@@ -8,6 +8,7 @@ import type { ConexionPublica, Servicio } from "@/contratos/tipos";
 import { llamar } from "@/lib/llamar";
 import { cuerpoUbicacion, textoUbicacion, type CamposUbicacion } from "@/lib/cuentas-ui";
 import { enIdioma, type ErrorApi } from "@/lib/errores-ui";
+import { CampoContrasena } from "./CampoContrasena";
 import { useIdioma } from "./Idioma";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 import { anotarEntradaSinRed, avisarSesion, LogoMaestria, LogoPropio } from "./Cabecera";
@@ -167,9 +168,8 @@ export function FormCuenta({ alEntrar, alOlvidar, central = false }: { alEntrar:
       <label className="et" htmlFor="email">{t("onb.email")}</label>
       <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
       <label className="et" htmlFor="contrasena">{t("onb.contrasena")}</label>
-      <input
+      <CampoContrasena
         id="contrasena"
-        type="password"
         autoComplete="current-password"
         required
         minLength={8}
@@ -266,7 +266,7 @@ function FormRecuperar({ alVolver, alRecuperar }: { alVolver: () => void; alRecu
       <label className="et" htmlFor="rec-clave">{t("onb.rec_clave")}</label>
       <input id="rec-clave" required autoComplete="off" spellCheck={false} value={clave} onChange={(e) => setClave(e.target.value)} />
       <label className="et" htmlFor="rec-nueva">{t("onb.rec_nueva")}</label>
-      <input id="rec-nueva" type="password" autoComplete="new-password" required minLength={8} value={nueva} onChange={(e) => setNueva(e.target.value)} />
+      <CampoContrasena id="rec-nueva" autoComplete="new-password" required minLength={8} value={nueva} onChange={(e) => setNueva(e.target.value)} />
       {error && <Aviso texto={error} />}
       <button className={PRIMARIO_ANCHO} disabled={enviando}>
         {t("onb.rec_boton")}
@@ -367,8 +367,7 @@ export function FilaConexion({ c, alCambiar }: { c: ConexionPublica; alCambiar: 
             void guardar();
           }}
         >
-          <input
-            type="password"
+          <CampoContrasena
             autoComplete="off"
             spellCheck={false}
             placeholder={t("onb.con_clave")}

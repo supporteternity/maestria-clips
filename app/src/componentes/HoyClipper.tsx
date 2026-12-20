@@ -14,6 +14,7 @@ import { dinero, numero } from "@/lib/pagos-ui";
 import { Kpi } from "./CMetricas";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 import { useIdioma } from "./Idioma";
+import { InicioHoyCentral } from "./Inicio";
 
 const RED: Record<string, [string, string]> = { instagram: ["ig", "IG"], tiktok: ["tt", "TT"], youtube: ["yt", "YT"], facebook: ["fb", "FB"] };
 const NOMBRE_RED: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", facebook: "Facebook" };
@@ -168,8 +169,18 @@ export function HoyClipperVista({ datos }: { datos: DatosHoyClipper }) {
   );
 }
 
-/** Pantalla: lee GET /api/central/hoy con la zona del navegador; sin sesión, a la entrada; si falla, aviso con Reintentar. */
+/** Pantalla (19-dic, opción A): arriba los bloques de hoy del Inicio nuevo con sus cuentas asignadas; debajo, lo de siempre. */
 export function HoyClipper() {
+  return (
+    <>
+      <InicioHoyCentral />
+      <HoyClipperDatos />
+    </>
+  );
+}
+
+/** Lee GET /api/central/hoy con la zona del navegador; sin sesión, a la entrada; si falla, aviso con Reintentar. */
+function HoyClipperDatos() {
   const { t } = useIdioma();
   const router = useRouter();
   const falloRed = useFalloRed();

@@ -71,7 +71,16 @@ export function crearCuenta(db: Database.Database, ids: { marca_id: string; pers
   return leerCuenta(db, id);
 }
 
-const METAS = ["meta_reels_dia", "meta_trials_dia"] as const;
+export const METAS = ["meta_reels_dia", "meta_trials_dia"] as const;
+
+/** Una meta diaria (0037; en el central, 20261229000100): entero 0–50 o null. */
+export function exigirMeta(datos: Record<string, unknown>, m: (typeof METAS)[number]): number | null {
+  const v = datos[m];
+  if (v !== null && !(Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 50)) {
+    throw new ErrorApiLocal("datos_invalidos", "La meta diaria es un número entero de 0 a 50, o vacía.", 400, { mensaje_en: "The daily goal is a whole number from 0 to 50, or empty.", campo: m });
+  }
+  return v as number | null;
+}
 
 /** Regla 20: `{ ubicacion_id: "<id>" | null }`; y las metas diarias (0037): `meta_reels_dia` y `meta_trials_dia`, enteros 0–50 o null. */
 export function cambiarCuentaLocal(db: Database.Database, marca_id: string, id: string, datos: Record<string, unknown>): CuentaPublica {
@@ -82,12 +91,7 @@ export function cambiarCuentaLocal(db: Database.Database, marca_id: string, id: 
   if (!("ubicacion_id" in datos) && !metas.length) {
     throw new ErrorApiLocal("datos_invalidos", "Manda la ubicación o una meta diaria.", 400, { mensaje_en: "Send the location or a daily goal." });
   }
-  for (const m of metas) {
-    const v = datos[m];
-    if (v !== null && !(Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 50)) {
-      throw new ErrorApiLocal("datos_invalidos", "La meta diaria es un número entero de 0 a 50, o vacía.", 400, { mensaje_en: "The daily goal is a whole number from 0 to 50, or empty.", campo: m });
-    }
-  }
+  for (const m of metas) exigirMeta(datos, m);
   const u = datos.ubicacion_id;
   if ("ubicacion_id" in datos && u !== null && !existeUbicacion(db, u, marca_id)) {
     throw new ErrorApiLocal("datos_invalidos", "Elige una ubicación que exista, o null para usar la de la marca.", 400, {

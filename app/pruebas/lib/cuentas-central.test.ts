@@ -215,6 +215,45 @@ describe("crear y asignar en el central primero", () => {
   });
 });
 
+describe("metas por cuenta en el central (20261229000100)", () => {
+  it("bajan con la cuenta; sin ellas en el central, null", async () => {
+    cuentaCentral("CA", { meta_reels_dia: 3, meta_trials_dia: 1 });
+    cuentaCentral("CB");
+    await sincronizarCuentas(db, token, ID_HUGO);
+    expect(local("CA")).toMatchObject({ meta_reels_dia: 3, meta_trials_dia: 1 });
+    expect(local("CB")).toMatchObject({ meta_reels_dia: null, meta_trials_dia: null });
+  });
+
+  it("un central aún sin la migración (42703) sigue bajando las cuentas, sin tocar las metas", async () => {
+    cuentaCentral("CA");
+    const original = doble.clienteCon.bind(doble);
+    doble.clienteCon = (t) => {
+      const c = original(t) as unknown as { from: (n: string) => { select: (cols: string) => unknown } };
+      const from = c.from;
+      c.from = (n: string) => {
+        const q = from(n);
+        const select = q.select.bind(q);
+        q.select = (cols: string) => (cols.includes("meta_") ? { eq: () => Promise.resolve({ data: null, error: { code: "42703", message: "column does not exist" } }) } : select(cols));
+        return q;
+      };
+      return c as unknown as SupabaseClient;
+    };
+    expect(await sincronizarCuentas(db, token, ID_HUGO)).toBe(1);
+    expect(local("CA")).toMatchObject({ meta_reels_dia: null });
+  });
+
+  it("admin y director las cambian en el central y bajan; el clipper y el admin de clippers no (403)", async () => {
+    cuentaCentral("CA");
+    const c = await cambiarCuentaCentral(db, token, ID_HUGO, "CA", { meta_reels_dia: 2, meta_trials_dia: null }, { rol: "admin" });
+    expect(doble.tabla("cuenta_social").get("CA")).toMatchObject({ meta_reels_dia: 2, meta_trials_dia: null });
+    expect(c).toMatchObject({ meta_reels_dia: 2, meta_trials_dia: null });
+    for (const rol of ["clipper", "admin_clippers"] as const) {
+      await expect(cambiarCuentaCentral(db, token, ID_HUGO, "CA", { meta_reels_dia: 1 }, { rol })).rejects.toMatchObject({ codigo: "sin_permiso", estado: 403 });
+    }
+    await expect(cambiarCuentaCentral(db, token, ID_HUGO, "CA", { meta_reels_dia: 51 }, { rol: "director" })).rejects.toMatchObject({ codigo: "datos_invalidos", campo: "meta_reels_dia" });
+  });
+});
+
 describe("rutas /api/cuentas en modo central", () => {
   it("GET baja las cuentas del central y dice el modo de ubicación", async () => {
     cuentaCentral("CTT", { red: "tiktok" });

@@ -6,7 +6,7 @@ import type Database from "better-sqlite3";
 import { ErrorApiLocal } from "../api";
 import { ahoraIso } from "../fechas";
 import { nuevoId } from "../ulid";
-import { leerCuenta, normalizarUsuario, REDES, type CuentaPublica, type Red } from "../cuentas";
+import { exigirMeta, leerCuenta, METAS, normalizarUsuario, REDES, type CuentaPublica, type Red } from "../cuentas";
 import { existeUbicacion } from "../ubicaciones";
 import { tokenDe } from "../sesion";
 import { hayCentral } from "./config";
@@ -41,6 +41,9 @@ interface FilaCuentaCentral {
   ubicacion: UbicacionCentral | null;
   zernio_cuenta_id: string | null;
   eliminado_en: string | null;
+  /** 20261229000100; undefined si el central aún no la tiene (entonces no se tocan las de la SQLite). */
+  meta_reels_dia?: number | null;
+  meta_trials_dia?: number | null;
 }
 
 const SIN_CONEXION = () =>
@@ -114,9 +117,16 @@ export const CADA_CUENTAS_MS = 5 * 60_000;
 export async function sincronizarCuentas(db: Database.Database, token: string, cliente: string): Promise<number> {
   const persona = personaDelToken(token);
   const { modo, global } = await ajusteUbicacion(token);
-  const filas = await consulta<FilaCuentaCentral[]>(
-    crearClienteCentral(token).from("cuenta_social").select("id, red, usuario, clipper_id, compartida, ubicacion, zernio_cuenta_id, eliminado_en").eq("cliente_id", cliente),
-  );
+  const leer = (extra: string) =>
+    crearClienteCentral(token).from("cuenta_social").select(`id, red, usuario, clipper_id, compartida, ubicacion, zernio_cuenta_id, eliminado_en${extra}`).eq("cliente_id", cliente);
+  // Un central sin la migración de las metas (42703) sigue bajando las cuentas: las metas se quedan como estaban.
+  let filas: FilaCuentaCentral[];
+  try {
+    filas = await consulta<FilaCuentaCentral[]>(leer(", meta_reels_dia, meta_trials_dia"));
+  } catch (e) {
+    if (!(e instanceof ErrorApiLocal && e.message.includes("(42703)"))) throw e;
+    filas = await consulta<FilaCuentaCentral[]>(leer(""));
+  }
   const vivas = (filas ?? []).filter((f) => !f.eliminado_en && REDES.includes(f.red));
   const ahora = ahoraIso();
   db.transaction(() => {
@@ -151,6 +161,9 @@ export async function sincronizarCuentas(db: Database.Database, token: string, c
            ubicacion_id = excluded.ubicacion_id, clipper_id = excluded.clipper_id, compartida = excluded.compartida,
            sincronizada_en = excluded.sincronizada_en, actualizado_en = excluded.actualizado_en, eliminado_en = NULL`,
       ).run(f.id, cliente, persona, f.red, f.usuario, f.zernio_cuenta_id, u?.id ?? null, f.clipper_id, f.compartida ? 1 : 0, ahora, ahora, ahora);
+      if ("meta_reels_dia" in f) {
+        db.prepare("UPDATE cuenta_social SET meta_reels_dia = ?, meta_trials_dia = ? WHERE id = ?").run(f.meta_reels_dia ?? null, f.meta_trials_dia ?? null, f.id);
+      }
     }
   })();
   let porCliente = ultimas.get(db);
@@ -271,6 +284,14 @@ export async function cambiarCuentaCentral(
       });
     }
     cambios.ubicacion = u === null ? null : db.prepare("SELECT id, ciudad, estado, pais, codigo, latitud, longitud FROM ubicacion WHERE id = ? AND marca_id = ?").get(u, cliente);
+  }
+  for (const m of METAS) {
+    if (!(m in datos)) continue;
+    cambios[m] = exigirMeta(datos, m);
+    // Como cuenta_social_proteger en el central: las metas las pone la dirección del cliente.
+    if (!opciones.rol || !["superadmin", "admin", "director"].includes(opciones.rol)) {
+      throw new ErrorApiLocal("sin_permiso", "Las metas de la cuenta las pone el admin o el director.", 403, { mensaje_en: "The account goals are set by the admin or the director." });
+    }
   }
   if (!Object.keys(cambios).length) throw new ErrorApiLocal("datos_invalidos", "No hay nada que cambiar.", 400, { mensaje_en: "There is nothing to change." });
   const filas = await consulta<unknown>(crearClienteCentral(token).from("cuenta_social").update(cambios).eq("id", id).eq("cliente_id", cliente).select("id"));

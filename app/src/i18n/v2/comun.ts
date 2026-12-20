@@ -1,6 +1,8 @@
 // Textos comunes de la v2 (Tarea 0 de la oleada 2): menú por rol y pantallas «en preparación».
 // Cada fase tiene su archivo (f2.ts, f3a.ts…) con claves «v2.<fase>.*»; textos.ts los une. Toda clave en los dos idiomas.
 export const es = {
+  "v2.contrasena.mostrar": "Mostrar contraseña",
+  "v2.contrasena.ocultar": "Ocultar contraseña",
   "v2.nav.clientes": "Clientes",
   "v2.nav.equipo": "Equipo y roles",
   "v2.nav.clippers": "Clippers",
@@ -23,6 +25,8 @@ export const es = {
   "v2.aj_onboarding_repetir": "Repetir onboarding",
 };
 export const en: typeof es = {
+  "v2.contrasena.mostrar": "Show password",
+  "v2.contrasena.ocultar": "Hide password",
   "v2.nav.clientes": "Clients",
   "v2.nav.equipo": "Team and roles",
   "v2.nav.clippers": "Clippers",

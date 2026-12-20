@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, KeyRound, RotateCcw } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { CampoContrasena } from "./CampoContrasena";
 import { useIdioma } from "./Idioma";
 
 const ET = "text-[12px] font-semibold text-[var(--texto-2)]";
@@ -92,12 +93,12 @@ export function ContrasenaNueva() {
             <p className="sub">{t("v2.e4.cn_sub")}</p>
             <label className="flex flex-col gap-1.5">
               <span className={ET}>{t("v2.e4.cn_contrasena")}</span>
-              <input name="contrasena" type="password" autoComplete="new-password" value={contrasena} onChange={(e) => setContrasena(e.target.value)} maxLength={MAX} aria-invalid={mal("contrasena")} aria-describedby={mal("contrasena") ? "cn-aviso cn-ayuda" : "cn-ayuda"} />
+              <CampoContrasena name="contrasena" autoComplete="new-password" value={contrasena} onChange={(e) => setContrasena(e.target.value)} maxLength={MAX} aria-invalid={mal("contrasena")} aria-describedby={mal("contrasena") ? "cn-aviso cn-ayuda" : "cn-ayuda"} />
               <span id="cn-ayuda" className="sub">{t("v2.e4.cn_ayuda")}</span>
             </label>
             <label className="flex flex-col gap-1.5">
               <span className={ET}>{t("v2.e4.cn_repetir")}</span>
-              <input name="repetir" type="password" autoComplete="new-password" value={repetir} onChange={(e) => setRepetir(e.target.value)} maxLength={MAX} aria-invalid={mal("repetir")} aria-describedby={mal("repetir") ? "cn-aviso" : undefined} />
+              <CampoContrasena name="repetir" autoComplete="new-password" value={repetir} onChange={(e) => setRepetir(e.target.value)} maxLength={MAX} aria-invalid={mal("repetir")} aria-describedby={mal("repetir") ? "cn-aviso" : undefined} />
             </label>
             <div className="fila"><span className="sp" /><button type="submit" className="btn btn-primario" disabled={guardando}><KeyRound />{guardando ? t("v2.e4.cn_guardando") : t("v2.e4.cn_guardar")}</button></div>
             {aviso && <p id="cn-aviso" role="alert" className="aviso-caja [overflow-wrap:anywhere]">{aviso.texto}</p>}

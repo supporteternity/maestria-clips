@@ -50,7 +50,10 @@ beforeAll(() => {
   execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:size=360x640:rate=15:d=3", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", video]);
   motorFalso("descargar", `    d = ctx.salida / "video.mp4"\n    shutil.copyfile(${JSON.stringify(video)}, d)\n    ctx.anadir_archivo(d, "video")`);
   motorFalso("transcribir", `    ctx.ruta_entrada("video")\n    d = ctx.salida / "transcripcion.json"\n    d.write_text(json.dumps({"palabras": [{"texto": "hola", "inicio": 0.2, "fin": 0.6}]}))\n    ctx.anadir_archivo(d, "json")`);
-  fs.symlinkSync(path.join(RAIZ_REAL, "motores", "reelkit"), path.join(raiz, "motores", "reelkit"));
+  // De reelkit la app lee la documentación y el spec de serie (kit/, estilos/). La validación de la muestra es un render
+  // de HyperFrames (25–50 s por prueba) que aquí nadie mira: el falso devuelve el vídeo como si lo hubiera renderizado.
+  motorFalso("reelkit", `    d = ctx.salida / "video.mp4"\n    shutil.copyfile(${JSON.stringify(video)}, d)\n    ctx.anadir_archivo(d, "video")`);
+  for (const sub of ["kit", "estilos"]) fs.symlinkSync(path.join(RAIZ_REAL, "motores", "reelkit", sub), path.join(raiz, "motores", "reelkit", sub));
 });
 
 beforeEach(async () => {
@@ -165,6 +168,9 @@ describe("analizarReel desde Competencia (video_competencia_id)", () => {
     expect(v.dominio).toEqual({ validar_estilo_id: estilo_id });
     expect(v.entradas.logo).toBe(path.join(datos, "marca/logo.limpio.png"));
     expect(JSON.parse(fs.readFileSync(v.entradas.spec, "utf8")).brand).toEqual({ ...DE_LA_MARCA, font: "Poppins", estilo_accent: DEL_REEL.accent }); // aplicarBranding guarda el acento del estilo (§2 de 2026-12-18)
+    // La validación (reelkit falso) acaba: estilo validado y su render de prueba en la carpeta (regla 49).
+    expect(fila(estilo_id)?.estado).toBe("validado");
+    expect(fs.existsSync(path.join(dir, "prueba.mp4"))).toBe(true);
   });
 
   it("un clip cortado de un bruto propio vale como muestra", async () => {

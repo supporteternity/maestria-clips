@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { Mail, Send, UserPlus } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { CampoContrasena } from "./CampoContrasena";
 import { useIdioma } from "./Idioma";
 import { VentanaF2 } from "./EqInvitar";
 
@@ -93,7 +94,7 @@ export function FormPedirAcceso({ alCancelar, codigo = null }: { alCancelar: () 
       <label className="et" htmlFor="f2-pide-email">{t("v2.f2.email")}</label>
       <input id="f2-pide-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <label className="et" htmlFor="f2-pide-contrasena">{t("v2.f2.contrasena")}</label>
-      <input id="f2-pide-contrasena" type="password" required minLength={8} autoComplete="new-password" value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
+      <CampoContrasena id="f2-pide-contrasena" required minLength={8} autoComplete="new-password" value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
       {error && <p role="alert" className="aviso-caja mt-3">{error}</p>}
       <div className="fila mt-[18px]">
         <span className="sp" />

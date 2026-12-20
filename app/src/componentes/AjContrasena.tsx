@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { KeyRound, Mail } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { CampoContrasena } from "./CampoContrasena";
 import { useIdioma } from "./Idioma";
 
 /** Etiqueta de campo como `label.et` de la maqueta. */
@@ -61,16 +62,16 @@ export function AjContrasenaVista() {
       <form className="flex flex-col gap-3" onSubmit={(e) => void cambiar(e)} noValidate>
         <label className="flex flex-col gap-1.5">
           <span className={ET}>{t("v2.e4.cc_actual")}</span>
-          <input name="actual" type="password" value={actual} onChange={(e) => setActual(e.target.value)} maxLength={MAX} autoComplete="current-password" aria-invalid={mal("actual")} aria-describedby={ayuda("actual")} />
+          <CampoContrasena name="actual" value={actual} onChange={(e) => setActual(e.target.value)} maxLength={MAX} autoComplete="current-password" aria-invalid={mal("actual")} aria-describedby={ayuda("actual")} />
         </label>
         <label className="flex flex-col gap-1.5">
           <span className={ET}>{t("v2.e4.cn_contrasena")}</span>
-          <input name="nueva" type="password" value={nueva} onChange={(e) => setNueva(e.target.value)} maxLength={MAX} autoComplete="new-password" aria-invalid={mal("nueva")} aria-describedby={ayuda("nueva", "contrasena-ayuda")} />
+          <CampoContrasena name="nueva" value={nueva} onChange={(e) => setNueva(e.target.value)} maxLength={MAX} autoComplete="new-password" aria-invalid={mal("nueva")} aria-describedby={ayuda("nueva", "contrasena-ayuda")} />
           <span id="contrasena-ayuda" className="sub">{t("v2.e4.cn_ayuda")}</span>
         </label>
         <label className="flex flex-col gap-1.5">
           <span className={ET}>{t("v2.e4.cn_repetir")}</span>
-          <input name="repetir" type="password" value={repetir} onChange={(e) => setRepetir(e.target.value)} maxLength={MAX} autoComplete="new-password" aria-invalid={mal("repetir")} aria-describedby={ayuda("repetir")} />
+          <CampoContrasena name="repetir" value={repetir} onChange={(e) => setRepetir(e.target.value)} maxLength={MAX} autoComplete="new-password" aria-invalid={mal("repetir")} aria-describedby={ayuda("repetir")} />
         </label>
         <div className="fila mt-1 flex-wrap gap-2">
           <button type="button" className="btn btn-borde" onClick={() => void pedirEmail()} disabled={enviando}>

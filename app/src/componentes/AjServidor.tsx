@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowUpFromLine, Database, ExternalLink, KeyRound, RefreshCw, Server, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { llamar } from "@/lib/llamar";
+import { CampoContrasena } from "./CampoContrasena";
 import { AvisoFallo, falloAvisable, type Fallo } from "./Estados";
 import { puede } from "@/lib/permisos";
 import { ROLES, type Rol } from "@/lib/central/tipos";
@@ -303,7 +304,7 @@ export function AjServidor() {
                 <div className="rejilla g2 !gap-3">
                   <label className="flex flex-col gap-1.5">
                     <span className={ET}>{t("v2.f1b.token")}</span>
-                    <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby="ayuda-token-sb" />
+                    <CampoContrasena value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby="ayuda-token-sb" />
                     <span id="ayuda-token-sb" className="sub">{t("v2.f1b.token_ayuda")}</span>
                   </label>
                   <label className="flex flex-col gap-1.5">
@@ -395,7 +396,7 @@ export function AjServidor() {
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className={ET}>{t("v2.f1b.contrasena")}</span>
-                  <input type="password" value={cuenta.contrasena} onChange={(e) => setCuenta({ ...cuenta, contrasena: e.target.value })} autoComplete="new-password" minLength={10} />
+                  <CampoContrasena value={cuenta.contrasena} onChange={(e) => setCuenta({ ...cuenta, contrasena: e.target.value })} autoComplete="new-password" minLength={10} />
                 </label>
               </div>
               <div className="fila">
