@@ -214,6 +214,8 @@ export interface TrabajoPublico extends Trabajo {
   paso: string | null;
   /** H38: los ids del objeto del trabajo (clip_id, bruto_id, estilo_id, validar_estilo_id…); nunca rutas ni opciones. */
   dominio: Record<string, string> | null;
+  /** Prueba real 20-dic: el nombre del estilo de una edición (dominio.estilo_id), para nombrar su barra en el Inicio. */
+  estilo_nombre: string | null;
 }
 
 function dominioDe(tipo: string, entrada_json: unknown): Record<string, string> | null {
@@ -247,6 +249,7 @@ function publico(f: Record<string, unknown>): TrabajoPublico {
     resultado,
     paso: f.estado === "en_curso" ? pasoDe(f.id as string) : null,
     dominio: dominioDe(f.tipo as string, f.entrada_json),
+    estilo_nombre: typeof f.estilo_nombre === "string" ? f.estilo_nombre : null,
     creado_en: f.creado_en as string,
     actualizado_en: f.actualizado_en as string,
     eliminado_en: (f.eliminado_en as string) ?? null,
@@ -255,7 +258,14 @@ function publico(f: Record<string, unknown>): TrabajoPublico {
 
 export function listarTrabajos(db: Database.Database, marca_id: string, limite = 100): TrabajoPublico[] {
   return (
-    db.prepare("SELECT * FROM trabajo WHERE marca_id = ? AND eliminado_en IS NULL ORDER BY id DESC LIMIT ?").all(marca_id, limite) as Record<string, unknown>[]
+    db
+      .prepare(
+        `SELECT t.*, s.nombre AS estilo_nombre FROM trabajo t
+         LEFT JOIN estilo s ON s.marca_id = t.marca_id
+           AND s.id = CASE WHEN json_valid(t.entrada_json) THEN json_extract(t.entrada_json, '$.dominio.estilo_id') END
+         WHERE t.marca_id = ? AND t.eliminado_en IS NULL ORDER BY t.id DESC LIMIT ?`,
+      )
+      .all(marca_id, limite) as Record<string, unknown>[]
   ).map(publico);
 }
 

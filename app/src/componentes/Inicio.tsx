@@ -58,7 +58,7 @@ type Publicacion = { id: string; estado: string; publicada_en: string | null; ve
 /** Lo que da GET /api/metricas; Rendimiento y Metas lo usan si llega. */
 type Metrica = { publicacion_id: string; leida_en: string; vistas: number | null } & Partial<Omit<LecturaGrafico, "publicacion_id" | "leida_en" | "vistas">>;
 /** `dominio`: los ids del objeto del trabajo (clip_id, bruto_id, estilo_id, validar_estilo_id…), si la API los da. */
-type Trabajo = { id: string; tipo: string; estado: string; progreso: number; actualizado_en?: string; resultado?: unknown; dominio?: Record<string, unknown> | null };
+type Trabajo = { id: string; tipo: string; estado: string; progreso: number; actualizado_en?: string; resultado?: unknown; dominio?: Record<string, unknown> | null; estilo_nombre?: string | null };
 /** Lo que Inicio usa de GET /api/galeria (los vídeos con sus clips originales). */
 type BrutoGaleria = { id: string; nombre: string | null; creado_en: string; clips: { id: string; estado: string; ediciones: number }[] };
 
@@ -229,10 +229,13 @@ export function resumenInicio(d: DatosInicio, ahora: Date): ResumenInicio {
   const claude = d.conexiones?.find((c) => c.servicio === "claude");
   if (claude && !claude.configurada) pasos.push({ clave: "f6.paso_claude", href: "/ajustes" });
   if (d.brutos && d.brutos.length === 0) pasos.push({ clave: "f6.paso_subir", href: "/videos" });
-  const sinVersiones = d.clips?.filter((c) => c.estado === "sin_versiones").length ?? 0;
+  // Prueba real 20-dic: se cuentan los clips de la galería (los recortados), no las salidas de ediciones, que también son
+  // clips; uno con versiones en cualquiera de sus ediciones ya está hecho.
+  const tarjetas = d.galeria?.flatMap((b) => b.clips) ?? null;
+  const sinVersiones = tarjetas?.filter((c) => c.estado === "sin_editar" || c.estado === "editado").length ?? 0;
   if (sinVersiones) pasos.push({ clave: sinVersiones === 1 ? "f6.paso_versiones_1" : "f6.paso_versiones", href: "/versiones", n: sinVersiones });
   // Con metas diarias, lo dice «Toca publicar» (decisión 2 del dueño); sin ellas, el paso de siempre.
-  const porPublicar = d.clips?.filter((c) => c.estado === "con_versiones").length ?? 0;
+  const porPublicar = tarjetas?.filter((c) => c.estado === "versiones").length ?? 0;
   if (porPublicar && !objetivos?.length) pasos.push({ clave: porPublicar === 1 ? "f6.paso_publicar_1" : "f6.paso_publicar", href: "/publicar", n: porPublicar });
   if (d.competencia && d.competencia.length === 0) pasos.push({ clave: "f6.paso_competencia", href: "/competencia" });
 
@@ -243,6 +246,8 @@ export function resumenInicio(d: DatosInicio, ahora: Date): ResumenInicio {
         (t, _i, todos) =>
           activo(t) || (t.estado === "fallido" && !!t.actualizado_en && Date.parse(t.actualizado_en) >= ahora.getTime() - DIA_MS && !arregladoDespues(t, todos)),
       )
+      // El que está en marcha, primero; los demás, en el orden de la API (sort es estable).
+      .sort((a, b) => Number(b.estado === "en_curso") - Number(a.estado === "en_curso"))
       .map((t) => {
         const { bruto, href } = destinoTrabajo(t, brutos, d.clips ?? []);
         return { ...t, bruto: bruto ? { nombre: bruto.nombre, creado_en: bruto.creado_en } : null, href };
@@ -316,7 +321,7 @@ function TocaPublicarVista({ toca }: { toca: TocaPublicar }) {
           {toca.filas.map((f) => (
             <li key={`${f.cuenta_id}-${f.tipo}`} className="fila">
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                {t("ini.hoy_toca_fila", {
+                {t(f.faltan === 1 ? "ini.hoy_toca_fila_1" : "ini.hoy_toca_fila", {
                   usuario: f.usuario,
                   cuantas: cuantos(f.faltan, f.tipo),
                   versiones: f.versiones === 1 ? t("ini.hoy_versiones_listas_1") : t("ini.hoy_versiones_listas", { n: f.versiones }),
@@ -414,7 +419,11 @@ export function BloquesHoy({ resumen, reintentar }: { resumen: ResumenInicio; re
   const { t, idioma } = useIdioma();
   const { trabajos, avisos, pasos, error, incompleto } = resumen;
   const video = (b: BrutoNombre) => nombreBruto(b, idioma, t("v2.bruto_sin_nombre"));
-  const nombreTrabajo = (tr: TrabajoInicio) => (tr.bruto ? t("ini.hoy_trabajo_de", { trabajo: t(rotuloTrabajo(tr)), video: video(tr.bruto) }) : t(rotuloTrabajo(tr)));
+  const nombreTrabajo = (tr: TrabajoInicio) => {
+    const base = tr.bruto ? t("ini.hoy_trabajo_de", { trabajo: t(rotuloTrabajo(tr)), video: video(tr.bruto) }) : t(rotuloTrabajo(tr));
+    // Prueba real 20-dic: varias ediciones del mismo vídeo solo se distinguen por su estilo.
+    return tr.tipo === "reelkit" && tr.estilo_nombre ? `${base} · ${tr.estilo_nombre}` : base;
+  };
   const conEnlace = (href: string | null, texto: string, clase = "font-semibold") =>
     href ? <Link href={href} className={`${clase} ${ENLACE}`}>{texto}</Link> : <span className={clase}>{texto}</span>;
 

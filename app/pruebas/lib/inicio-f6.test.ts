@@ -11,6 +11,10 @@ afterEach(() => vi.unstubAllGlobals());
 
 const AHORA = new Date("2026-12-10T18:00:00Z");
 
+function galeriaDe(estados: string[]) {
+  return { id: "B1", nombre: null, creado_en: "2026-12-01T10:00:00Z", clips: estados.map((estado, i) => ({ id: `C${i + 1}`, estado, ediciones: 0 })) };
+}
+
 function datos(parcial: Partial<DatosInicio> = {}): DatosInicio {
   return {
     brutos: [{ id: "B1" }, { id: "B2" }, { id: "B3" }],
@@ -40,6 +44,8 @@ function datos(parcial: Partial<DatosInicio> = {}): DatosInicio {
     ],
     competencia: [{ id: "K1", usuario: "rival.ai" }, { id: "K2", usuario: "otra.agencia" }],
     conexiones: [{ servicio: "claude", configurada: true }],
+    // Los pasos cuentan los clips de la galería (prueba real 20-dic), no las salidas de ediciones de /api/clips.
+    galeria: [galeriaDe(["sin_editar", "editado", "versiones", "publicado"])],
     ...parcial,
   };
 }
@@ -61,7 +67,7 @@ describe("resumenInicio", () => {
     expect(resumenInicio(datos({ trabajos }), AHORA).trabajos.map((t) => t.id)).toEqual(["T1", "F1"]);
   });
 
-  it("siguiente paso a partir de los datos: versiones de los clips sin versiones y publicar los que ya las tienen", () => {
+  it("siguiente paso a partir de la galería: versiones de los clips sin versiones y publicar los que ya las tienen", () => {
     expect(resumenInicio(datos(), AHORA).pasos).toEqual([
       { clave: "f6.paso_versiones", href: "/versiones", n: 2 },
       { clave: "f6.paso_publicar_1", href: "/publicar", n: 1 },
@@ -70,7 +76,7 @@ describe("resumenInicio", () => {
 
   it("con un solo clip el paso va en singular (hallazgo 6 del ensayo)", () => {
     const r = resumenInicio(
-      datos({ clips: [{ id: "C1", estado: "sin_versiones" }, { id: "C2", estado: "con_versiones" }] as DatosInicio["clips"] }),
+      datos({ galeria: [galeriaDe(["sin_editar", "versiones"])] }),
       AHORA,
     );
     expect(r.pasos).toEqual([
@@ -80,12 +86,12 @@ describe("resumenInicio", () => {
   });
 
   it("sin Claude, sin vídeos y sin competencia: los pasos de empezar, en orden", () => {
-    const r = resumenInicio(datos({ conexiones: [{ servicio: "claude", configurada: false }], brutos: [], clips: [], competencia: [] }), AHORA);
+    const r = resumenInicio(datos({ conexiones: [{ servicio: "claude", configurada: false }], brutos: [], clips: [], galeria: [], competencia: [] }), AHORA);
     expect(r.pasos.map((p) => p.clave)).toEqual(["f6.paso_claude", "f6.paso_subir", "f6.paso_competencia"]);
   });
 
   it("si una fuente falla no se inventa un paso por ella", () => {
-    const r = resumenInicio(datos({ conexiones: null, brutos: null, clips: null, competencia: null }), AHORA);
+    const r = resumenInicio(datos({ conexiones: null, brutos: null, clips: null, galeria: null, competencia: null }), AHORA);
     expect(r.pasos).toEqual([]);
   });
 });
@@ -165,7 +171,7 @@ describe("InicioVista", () => {
   });
 
   it("sin nada que hacer ni trabajos: lo dice", () => {
-    const h = pintar(datos({ clips: [], trabajos: [] }));
+    const h = pintar(datos({ clips: [], galeria: [], trabajos: [] }));
     expect(h).toContain("Todo al día");
   });
 });
