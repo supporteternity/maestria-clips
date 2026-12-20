@@ -15,7 +15,7 @@ const JUN = '2025-06-01';
 const JUL = '2025-07-01';
 const sufijo = `${Date.now()}`.slice(-8);
 const id = (p: string) => `${p}${sufijo}`.padEnd(26, '0').slice(0, 26);
-const PUB = { mateo: id('01JPYBMAT'), lucia: id('01JPYBLUC'), cerrada: id('01JPYBCER'), borrar: id('01JPYBBOR') };
+const PUB = { mateo: id('01JPYBMAT'), lucia: id('01JPYBLUC'), luciaDir: id('01JPYBLDI'), cerrada: id('01JPYBCER'), borrar: id('01JPYBBOR') };
 const usuarios: string[] = [];
 
 const sb = () => clienteServicio();
@@ -70,7 +70,8 @@ describe('calcular_pagos pone a cero a quien deja de contar (hallazgo 7)', () =>
     expect(Number(f.importe)).toBe(0);
   });
 
-  it('un clipper que recalcula no pone a cero a los demás; si alguien deja de ser clipper, su fila queda a 0', async () => {
+  // 20-dic (dueño): se paga lo publicado SIENDO clipper (20261231000500). Antes, dejar de ser clipper ponía la fila a 0.
+  it('un clipper que recalcula no pone a cero a los demás; si alguien deja de ser clipper, cobra lo que publicó siendo clipper y nada más', async () => {
     await publicar(PUB.lucia, CUENTA_LUCIA, LUCIA, '2025-06-06T12:00:00Z', 2000);
     await calcular(JUN);
     expect((await fila(LUCIA, JUN)).vistas).toBe(2000);
@@ -79,10 +80,9 @@ describe('calcular_pagos pone a cero a quien deja de contar (hallazgo 7)', () =>
     expect((await fila(LUCIA, JUN)).vistas).toBe(2000);
 
     expect((await sb().from('membresia').update({ rol: 'director' }).eq('id', '01JMEMBLUCIA0000000000000')).error).toBeNull();
+    await publicar(PUB.luciaDir, CUENTA_LUCIA, LUCIA, '2025-06-07T12:00:00Z', 9000);
     await calcular(JUN);
-    const f = await fila(LUCIA, JUN);
-    expect(f).toMatchObject({ vistas: 0, publicaciones: 0, estado: 'abierto' });
-    expect(Number(f.importe)).toBe(0);
+    expect(await fila(LUCIA, JUN)).toMatchObject({ vistas: 2000, publicaciones: 1, estado: 'abierto' });
   });
 
   it('una fila cerrada no cambia', async () => {
