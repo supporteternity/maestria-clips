@@ -1,9 +1,12 @@
 // Menú de la barra lateral en modo central (v2): copia de `MENU` de docs/maqueta-v2.html, por rol.
 // En modo local (sin central) la barra sigue con NAVEGACION de la v1 (navegacion.ts).
 import {
+  BadgeCheck,
   Building2,
   ChartLine,
   CircleCheckBig,
+  Film,
+  FileText,
   Clapperboard,
   FlaskConical,
   GalleryHorizontal,
@@ -14,8 +17,10 @@ import {
   Link2,
   Palette,
   Pin,
+  Radar,
   Scissors,
   ScrollText,
+  Send,
   Settings,
   TriangleAlert,
   Users,
@@ -29,14 +34,22 @@ import type { EnlaceNav } from "./navegacion";
 export type ItemMenu = EnlaceNav | { grupo: ClaveTexto };
 
 type Pantalla =
-  | "inicio" | "clientes" | "equipo" | "clippers" | "cuentas"
+  | "inicio" | "competencia" | "guiones" | "publicar" | "metricas" | "reels" | "marca" | "clientes" | "equipo" | "clippers" | "cuentas"
   | "editar" | "estilos" | "carruseles" | "jugo" | "fijados" | "brutos"
   | "revision" | "trials" | "publicado"
   | "pagos" | "formacion" | "logs" | "errores" | "claves" | "ajustes";
-type Grupo = "|Crear" | "|Publicar" | "|Gestión" | "|Lo mío";
+type Grupo = "|Ideas" | "|Crear" | "|Publicar" | "|Gestión" | "|Lo mío";
 
 const PANTALLAS: Record<Pantalla, EnlaceNav> = {
   inicio: { href: "/", clave: "nav.bienvenida", icono: LayoutDashboard },
+  // 20-dic (dueño): las pantallas del menú local (v1) vuelven al menú central, en su grupo.
+  competencia: { href: "/competencia", clave: "nav.competencia", icono: Radar },
+  // «Guiones» abre /videos (los brutos y la biblioteca de guiones): no hace falta otro enlace «Vídeos» (dueño, 20-dic).
+  guiones: { href: "/videos#guiones", clave: "f1.guiones", icono: FileText },
+  publicar: { href: "/publicar", clave: "nav.publicar", icono: Send },
+  metricas: { href: "/metricas", clave: "nav.metricas", icono: ChartLine },
+  reels: { href: "/reels", clave: "nav.reels", icono: Film },
+  marca: { href: "/marca", clave: "nav.marca", icono: BadgeCheck },
   clientes: { href: "/clientes", clave: "v2.nav.clientes", icono: Building2 },
   equipo: { href: "/equipo", clave: "v2.nav.equipo", icono: Users },
   clippers: { href: "/clippers", clave: "v2.nav.clippers", icono: Scissors },
@@ -58,7 +71,11 @@ const PANTALLAS: Record<Pantalla, EnlaceNav> = {
   ajustes: { href: "/ajustes", clave: "nav.ajustes", icono: Settings },
 };
 
+/** Pantallas de la v1: otras pantallas las enlazan para cualquier rol, así que fueraDelRol no las bloquea. */
+const DE_LA_V1 = new Set<Pantalla>(["competencia", "guiones", "publicar", "metricas", "reels", "marca"]);
+
 const GRUPOS: Record<Grupo, ClaveTexto> = {
+  "|Ideas": "f1.grupo_ideas",
   "|Crear": "nav.grupo_crear",
   "|Publicar": "nav.grupo_publicar",
   "|Gestión": "v2.grupo_gestion",
@@ -66,11 +83,11 @@ const GRUPOS: Record<Grupo, ClaveTexto> = {
 };
 
 const MENU: Record<Rol, (Pantalla | Grupo)[]> = {
-  superadmin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "formacion", "logs", "errores", "claves", "ajustes"],
-  admin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "formacion", "logs", "errores", "ajustes"],
-  director: ["inicio", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "ajustes"],
+  superadmin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Ideas", "competencia", "guiones", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "publicar", "revision", "trials", "metricas", "reels", "|Gestión", "pagos", "formacion", "logs", "errores", "claves", "ajustes", "marca"],
+  admin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Ideas", "competencia", "guiones", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "publicar", "revision", "trials", "metricas", "reels", "|Gestión", "pagos", "formacion", "logs", "errores", "ajustes", "marca"],
+  director: ["inicio", "equipo", "clippers", "cuentas", "|Ideas", "competencia", "guiones", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "publicar", "revision", "trials", "metricas", "reels", "|Gestión", "pagos", "ajustes", "marca"],
   admin_clippers: ["inicio", "equipo", "clippers", "cuentas", "|Gestión", "pagos", "formacion", "ajustes"],
-  clipper: ["inicio", "|Crear", "editar", "carruseles", "jugo", "fijados", "|Lo mío", "revision", "cuentas", "pagos", "formacion", "ajustes"],
+  clipper: ["inicio", "|Ideas", "competencia", "guiones", "|Crear", "editar", "carruseles", "jugo", "fijados", "|Lo mío", "publicar", "revision", "cuentas", "pagos", "formacion", "ajustes"],
   usuario: ["inicio", "publicado", "brutos", "cuentas", "ajustes"],
 };
 
@@ -108,5 +125,6 @@ function entre(ruta: string, enlaces: EnlaceNav[]): boolean {
  * Solo mira las pantallas de la tabla v2: las de la v1 (/publicar, /videos, /marca…) las enlazan otras pantallas.
  */
 export function fueraDelRol(rol: Rol, ruta: string): boolean {
-  return entre(ruta, Object.values(PANTALLAS)) && !entre(ruta, enlacesDe(menuDe(rol)));
+  const v2 = Object.entries(PANTALLAS).filter(([k]) => !DE_LA_V1.has(k as Pantalla)).map(([, e]) => e);
+  return entre(ruta, v2) && !entre(ruta, enlacesDe(menuDe(rol)));
 }

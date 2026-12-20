@@ -13,16 +13,17 @@ const forma = (items: ItemMenu[]) => items.map((i) => ("grupo" in i ? `|${TEXTOS
 
 describe("menuDe(rol): el MENU de la maqueta v2", () => {
   const esperado: Record<Rol, string[]> = {
-    superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes"],
-    admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes"],
+    superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Ideas", "/competencia", "/videos#guiones", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/publicar", "/revision", "/trials", "/metricas", "/reels", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes", "/marca"],
+    admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Ideas", "/competencia", "/videos#guiones", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/publicar", "/revision", "/trials", "/metricas", "/reels", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes", "/marca"],
     // 19-dic (decisión del dueño): el director tiene Equipo, para fijar la meta diaria de los clippers.
-    director: ["/", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/ajustes"],
+    director: ["/", "/equipo", "/clippers", "/cuentas", "|Ideas", "/competencia", "/videos#guiones", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/publicar", "/revision", "/trials", "/metricas", "/reels", "|Gestión", "/pagos", "/ajustes", "/marca"],
     admin_clippers: ["/", "/equipo", "/clippers", "/cuentas", "|Gestión", "/pagos", "/formacion", "/ajustes"],
     // Auditoría 20-dic §6.4: «Mis envíos» (/revision) en «Lo mío»; antes solo se llegaba desde la campana.
-    clipper: ["/", "|Crear", "/versiones", "/carruseles", "/jugo", "/fijados", "|Lo mío", "/revision", "/cuentas", "/pagos", "/formacion", "/ajustes"],
+    clipper: ["/", "|Ideas", "/competencia", "/videos#guiones", "|Crear", "/versiones", "/carruseles", "/jugo", "/fijados", "|Lo mío", "/publicar", "/revision", "/cuentas", "/pagos", "/formacion", "/ajustes"],
     // Auditoría 18-dic: el usuario comparte su bruto en «Mis brutos» (/brutos).
     usuario: ["/", "/publicado", "/brutos", "/cuentas", "/ajustes"],
   };
+  // 20-dic (dueño): vuelven las pantallas del menú local (Competencia, Guiones —que abre la página de Vídeos—, Publicar, Métricas, Reels y Mi marca).
   for (const rol of ROLES) it(rol, () => expect(forma(menuDe(rol))).toEqual(esperado[rol]));
 
   it("nombres propios del clipper (Hoy, Mis cuentas, Mis pagos) y del usuario (Mi panel)", () => {
@@ -69,6 +70,7 @@ describe("fueraDelRol: pantallas del menú v2 que el rol no tiene (auditoría 20
     expect(fueraDelRol("clipper", "/logs")).toBe(true);
   });
   it("las rutas de la v1 que enlazan las pantallas (publicar, vídeos, marca…) no se bloquean", () => {
-    for (const r of ["/publicar", "/videos", "/marca", "/competencia", "/bienvenida", "/contrasena-nueva"]) expect(fueraDelRol("clipper", r)).toBe(false);
+    for (const rol of ["clipper", "usuario", "admin_clippers"] as const)
+      for (const r of ["/publicar", "/videos", "/marca", "/competencia", "/metricas", "/reels", "/bienvenida", "/contrasena-nueva"]) expect(fueraDelRol(rol, r)).toBe(false);
   });
 });
