@@ -2,11 +2,12 @@
 // F5b · aviso emergente de la meta diaria (V2-FR-042, avisoMeta() de la maqueta). Se monta en toda la app (layout.tsx) y
 // decide solo: modo central, rol clipper, por debajo de la meta, y una vez por sesión del navegador (sessionStorage).
 // En modo local solo lee GET /api/sesion (como la cabecera) y no hace nada más.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { Clapperboard, Target, X } from "lucide-react";
 import { useIdioma } from "./Idioma";
 import { useVentanaModal } from "./useVentanaModal";
+import { onboardingALaVista, oirOnboarding } from "./OnboardingV2";
 
 export interface MetasAviso {
   mostrar: true;
@@ -107,6 +108,8 @@ export function AvisoMetaVista({ metas, alCerrar }: { metas: MetasAviso; alCerra
 export function AvisoMeta() {
   const ruta = usePathname();
   const [metas, setMetas] = useState<MetasAviso | null>(null);
+  // Con la bienvenida a la vista, espera a que se cierre: no salen dos ventanas a la vez.
+  const bienvenida = useSyncExternalStore(oirOnboarding, onboardingALaVista, () => false);
   useEffect(() => {
     if (metas || modoLocal) return;
     let vivo = true;
@@ -118,5 +121,5 @@ export function AvisoMeta() {
       vivo = false;
     };
   }, [ruta, metas]);
-  return metas ? <AvisoMetaVista metas={metas} alCerrar={() => setMetas(null)} /> : null;
+  return metas && !bienvenida ? <AvisoMetaVista metas={metas} alCerrar={() => setMetas(null)} /> : null;
 }

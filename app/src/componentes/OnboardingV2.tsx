@@ -141,6 +141,17 @@ interface RespuestaOnboarding {
   mostrar: boolean;
 }
 
+/** Si la ventana del onboarding está a la vista: el aviso de la meta (AvisoMeta) espera a que se cierre, para no salir las dos a la vez. */
+let aLaVista = 0;
+const oyentes = new Set<() => void>();
+export function onboardingALaVista(): boolean {
+  return aLaVista > 0;
+}
+export function oirOnboarding(f: () => void): () => void {
+  oyentes.add(f);
+  return () => void oyentes.delete(f);
+}
+
 /**
  * La ventana del onboarding. `automatico`: se abre sola si el central dice `mostrar` (no lo ha acabado ni ha dicho
  * «Luego»); si no, se abre al montarla (botón «Repetir onboarding»). `alCerrar` avisa al que la abrió.
@@ -185,6 +196,17 @@ export function OnboardingV2({ automatico = false, alCerrar, alCambiar }: { auto
   useEffect(() => {
     if (abierta && progreso) cerrarRef.current?.focus();
   }, [abierta, progreso]);
+
+  const visible = abierta && !!progreso;
+  useEffect(() => {
+    if (!visible) return;
+    aLaVista += 1;
+    oyentes.forEach((f) => f());
+    return () => {
+      aLaVista -= 1;
+      oyentes.forEach((f) => f());
+    };
+  }, [visible]);
 
   const guardar = useCallback(
     async (cambio: Partial<ProgresoOnboarding>) => {
