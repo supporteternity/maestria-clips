@@ -75,6 +75,24 @@ function Pasos({ actual }: { actual: Paso }) {
   );
 }
 
+/**
+ * Subtítulo y pasos de arriba. Los pasos (cuenta, clave, conexiones, ubicación) son los de la v1: en modo central no hay
+ * cuenta local ni clave de recuperación, así que solo se dice con qué se entra. Mientras no se sabe el modo, nada.
+ */
+export function IntroEntrada({ paso, central }: { paso: Paso; central: boolean | null }) {
+  const { t } = useIdioma();
+  if (central === null) return null;
+  if (central) return <p className="sub mt-1 text-center">{t("onb.sub_central")}</p>;
+  return (
+    <>
+      <p className="sub mt-1 text-center">{t("onb.sub")}</p>
+      <div className="mt-4">
+        <Pasos actual={paso} />
+      </div>
+    </>
+  );
+}
+
 function Aviso({ texto, tipo = "error" }: { texto: string; tipo?: "error" | "info" }) {
   return (
     <p role={tipo === "error" ? "alert" : "status"} className={`aviso-caja mt-3 ${tipo === "info" ? "info" : ""}`}>
@@ -177,7 +195,7 @@ export function FormCuenta({ alEntrar, alOlvidar, central = false }: { alEntrar:
         onChange={(e) => setContrasena(e.target.value)}
         aria-describedby="ayuda-contrasena"
       />
-      <p id="ayuda-contrasena" className="sub mt-1">{t("onb.contrasena_ayuda")}</p>
+      <p id="ayuda-contrasena" className="sub mt-1">{t(central ? "onb.contrasena_ayuda_central" : "onb.contrasena_ayuda")}</p>
       {central === false && <p className="sub mt-3">{t("onb.primera_vez")}</p>}
       {error && <Aviso texto={error} />}
       <button className={PRIMARIO_ANCHO} disabled={enviando}>
@@ -725,10 +743,7 @@ export function Onboarding() {
     <section ref={caja} className="entrar" inert={capa !== "no" || undefined}>
       <div className={`caja vidrio${ancha ? " !w-[min(760px,100%)]" : ""}`}>
       <EncabezadoBienvenida marca={marca} />
-      <p className="sub mt-1 text-center">{t("onb.sub")}</p>
-      <div className="mt-4">
-        <Pasos actual={paso} />
-      </div>
+      <IntroEntrada paso={paso} central={central} />
       <div className="mt-4 border-t border-[var(--borde)] pt-2 text-left">
         {paso === "cuenta" && avisoEntrada && <Aviso tipo="info" texto={avisoEntrada} />}
         {paso === "cuenta" && (

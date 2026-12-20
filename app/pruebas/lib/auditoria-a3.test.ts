@@ -21,7 +21,7 @@ import { leerCarga, type Carga } from "@/componentes/useCarga";
 import { textoFalloLimpieza } from "@/componentes/GSistema";
 import { CabeceraVista, urlLogoCabecera } from "@/componentes/Cabecera";
 import { ProveedorIdioma } from "@/componentes/Idioma";
-import { Onboarding } from "@/componentes/Onboarding";
+import { IntroEntrada } from "@/componentes/Onboarding";
 
 afterEach(() => {
   idiomaPrueba.actual = "es";
@@ -108,7 +108,8 @@ describe("A3 · etiquetas accesibles en el idioma de la interfaz", () => {
 
   it("la lista de pasos del onboarding no dice «Pasos» en inglés", () => {
     idiomaPrueba.actual = "en";
-    const h = renderToStaticMarkup(createElement(Onboarding));
+    // Los pasos solo salen en modo local (en central no hay cuenta local ni clave): la entrada espera a saber el modo.
+    const h = renderToStaticMarkup(createElement(IntroEntrada, { paso: "cuenta", central: false }));
     expect(h).toContain(`aria-label="${traducir("en", "a3.pasos")}"`);
     expect(h).not.toContain('aria-label="Pasos"');
   });

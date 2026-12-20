@@ -168,7 +168,9 @@ describe("InicioCentral: quién ve «Hoy»", () => {
     expect((await InicioCentral()).type).toBe(InicioEquipo);
   });
 
-  it("sin sesión, InicioEquipo (que manda a la entrada)", async () => {
-    expect((await InicioCentral()).type).toBe(InicioEquipo);
+  it("sin sesión (o con una cookie que ya no vale), a la entrada desde el servidor: sin pedir el panel y sin 401", async () => {
+    await expect(InicioCentral()).rejects.toMatchObject({ digest: expect.stringContaining("/bienvenida") });
+    galletas.token = "una-cookie-que-no-vale";
+    await expect(InicioCentral()).rejects.toMatchObject({ digest: expect.stringContaining("/bienvenida") });
   });
 });

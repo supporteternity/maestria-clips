@@ -3,13 +3,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { traducir } from "@/i18n/textos";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { prepararApp, peticion } from "../ayuda";
 import { DobleCentral, MATEO, activarModoCentral, desactivarModoCentral } from "../doble-central";
 import * as recuperar from "@/app/api/sesion/recuperar/route";
 import { reiniciarLimites } from "@/lib/limite";
 import { ProveedorIdioma } from "@/componentes/Idioma";
-import { FormCuenta, FormOlvideCentral, pedirEmailContrasena } from "@/componentes/Onboarding";
+import { FormCuenta, FormOlvideCentral, IntroEntrada, pedirEmailContrasena } from "@/componentes/Onboarding";
 
 class DobleConCorreo extends DobleCentral {
   restablecer: string[] = [];
@@ -85,6 +86,19 @@ describe("la entrada en modo central", () => {
     const nada = () => {};
     expect(pintar(createElement(FormCuenta, { central: true, alEntrar: nada, alOlvidar: nada }))).not.toContain("cuenta local");
     expect(pintar(createElement(FormCuenta, { central: false, alEntrar: nada, alOlvidar: nada }))).toContain("cuenta local");
+  });
+
+  it("en central, la entrada no enseña los pasos de la v1 ni «Se guarda solo en este equipo»; en local, sí", () => {
+    const nada = () => {};
+    const central = pintar(createElement("div", null, createElement(IntroEntrada, { paso: "cuenta", central: true }), createElement(FormCuenta, { central: true, alEntrar: nada, alOlvidar: nada })));
+    expect(central).not.toContain("Clave de recuperación");
+    expect(central).not.toContain("Ubicación");
+    expect(central).not.toContain("Se guarda solo en este equipo");
+    expect(central).toContain("tu cuenta de Maestria");
+    const local = pintar(createElement("div", null, createElement(IntroEntrada, { paso: "cuenta", central: false }), createElement(FormCuenta, { central: false, alEntrar: nada, alOlvidar: nada })));
+    expect(local).toContain("Clave de recuperación");
+    expect(local).toContain("Se guarda solo en este equipo");
+    expect(traducir("en", "onb.sub_central")).not.toBe(traducir("es", "onb.sub_central"));
   });
 
   it("«¿Olvidaste tu contraseña?» en central pide solo el email (sin clave de recuperación)", () => {
