@@ -39,8 +39,13 @@ export const POST = conSesion<{ id: string }>("error.arreglado", async (req, ctx
   const quien = quienArreglo(por, ctx.quien);
   if (hayCentral() && ctx.quien === "persona") {
     const enCentral = await arreglarErrorCentral(await exigirTokenCentral(req), id);
+    if (enCentral === "sin_permiso") {
+      throw new ErrorApiLocal("sin_permiso", "Tu rol en el cliente de ese error no puede marcarlo como arreglado.", 403, {
+        mensaje_en: "Your role in that error's client cannot mark it as fixed.",
+      });
+    }
     const local = marcarArreglado(ctx.db, ctx.marca_id, id, quien);
-    if (!enCentral && !local) throw new ErrorApiLocal("no_encontrado", "Ese error no existe.", 404);
+    if (enCentral === "no_encontrado" && !local) throw new ErrorApiLocal("no_encontrado", "Ese error no existe.", 404);
     return ok(local ?? { id, arreglado_en: new Date().toISOString(), arreglado_por: quien });
   }
   const e = marcarArreglado(ctx.db, ctx.marca_id, id, quien);

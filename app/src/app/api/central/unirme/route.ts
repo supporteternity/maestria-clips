@@ -10,6 +10,7 @@ import { obtenerBase } from "@/lib/base";
 import { hayCuenta, leerSesion, tokenDe } from "@/lib/sesion";
 import { hayCentral, leerEnlaceUnirme, leerServidorGuardado, validarServidorUnirme, type ServidorUnirme } from "@/lib/central/config";
 import { guardarServidor } from "@/lib/central/servidor";
+import { iniciarCentral } from "@/lib/central/fondo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -83,6 +84,8 @@ export async function POST(req: Request): Promise<Response> {
       activo: true,
       primera_cuenta_pendiente: false,
     });
+    // Sin esperar al próximo reinicio: la bandeja y los encargos arrancan ya (no arranca dos veces).
+    iniciarCentral({ db: obtenerBase });
     return ok({ activo: true, url: s.url });
   } catch (e) {
     if (e instanceof ErrorApiLocal) return fallo(e.codigo, e.message, e.estado, {}, { mensaje_en: e.mensaje_en, campo: e.campo });

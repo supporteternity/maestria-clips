@@ -225,7 +225,14 @@ export async function leerMetricasHora(o: { central: Central; fetch: typeof fetc
   try {
     vencidas = (await o.central.programadasVencidas?.(leida_en, desdeCentral)) ?? [];
   } catch (e) {
-    console.error(`[metricas-hora] no pude leer las programadas vencidas: ${(e as Error).message}`);
+    const texto = `No pude leer las programadas vencidas: ninguna pasa a publicada esta hora (${(e as Error).message}).`;
+    console.error(`[metricas-hora] ${texto}`);
+    // Hallazgo 16: que salga en Errores (sin persona, como tope_tiempo: es de toda la lectura). Si ni eso se puede, se sigue.
+    try {
+      await o.central.anotarError({ persona_id: null, cliente_id: null, sitio: 'metricas-hora', codigo: 'programadas', texto });
+    } catch {
+      /* lo importante es leer las publicadas igual */
+    }
   }
   const programadas = new Set(vencidas.map((p) => p.id));
   const porPersona = new Map<string, PublicacionViva[]>();

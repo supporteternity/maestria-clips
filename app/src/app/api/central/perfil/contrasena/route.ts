@@ -1,5 +1,5 @@
 // E4 · POST /api/central/perfil/contrasena: «Cambiar contraseña» de Mi perfil. Pide a Supabase Auth el email de restablecer
-// para el email de la sesión (nunca uno del cuerpo), con el enlace de vuelta a /contrasena-nueva. Máximo 3 por hora y persona; la respuesta es siempre la misma.
+// para el email de la sesión (nunca uno del cuerpo), con el enlace de vuelta a /contrasena-nueva. Máximo 3 por hora y persona; si el central no lo manda, 502 email_no_enviado (no es neutro: es su propio email).
 // PUT { actual, nueva } (19-dic): la cambia sin email, comprobando la actual (spec 2026-12-19-cambiar-contrasena-design).
 import { ok, fallo, leerJson } from "@/lib/api";
 import { conSesionCentral } from "@/lib/central/ruta";
@@ -23,7 +23,7 @@ export const POST = conSesionCentral(async (req, s) => {
     });
   }
   // El enlace del email vuelve a /contrasena-nueva de esta app (Host ya validado como local por conSesionCentral).
-  await pedirCambioContrasena(email, urlContrasenaNueva(req));
+  await pedirCambioContrasena(email, urlContrasenaNueva(req), true);
   return ok({ enviado: true });
 });
 

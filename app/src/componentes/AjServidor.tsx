@@ -95,6 +95,7 @@ interface PreviaV1 {
   cuentas: number;
   publicaciones: number;
   metricas: number;
+  sin_cuenta: number;
 }
 
 /**
@@ -139,6 +140,7 @@ export function PasarV1() {
     <div className="flex flex-col gap-3 border-t border-[var(--borde)] pt-3" data-pasar-v1>
       <span className="titulo-seccion flex items-center gap-2"><ArrowUpFromLine className="i14" />{t("v2.f1b.v1_titulo")}</span>
       <span className="sub">{t("v2.f1b.v1_previa", cifras)}</span>
+      {previa.sin_cuenta > 0 && <span className="sub">{t("v2.f1b.v1_sin_cuenta", { n: previa.sin_cuenta })}</span>}
       <span className="sub">{t("v2.f1b.v1_nota")}</span>
       <label className="flex items-start gap-2">
         <input type="checkbox" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} />

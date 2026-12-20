@@ -162,7 +162,9 @@ class Consulta implements PromiseLike<{ data: unknown; error: unknown }> {
     private uid: string | null = null,
   ) {}
 
+  private conSelect = false;
   select(): this {
+    this.conSelect = true;
     return this;
   }
   eq(col: string, v: unknown): this {
@@ -238,7 +240,8 @@ class Consulta implements PromiseLike<{ data: unknown; error: unknown }> {
     const elegidas = [...t.values()].filter((f) => this.filtros.every((g) => g(f)));
     if (this.op === "update") {
       for (const f of elegidas) Object.assign(f, this.valores);
-      return { data: null, error: null };
+      // Como supabase-js: con .select() tras el update devuelve las filas cambiadas; sin él, null.
+      return { data: this.conSelect ? elegidas.map((f) => ({ ...f })) : null, error: null };
     }
     const copia = elegidas.map((f) => ({ ...f }));
     if (this.uno === "no") return { data: copia, error: null };

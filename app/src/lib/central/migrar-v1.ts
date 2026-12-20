@@ -57,6 +57,9 @@ function marcaV1(db: Database.Database, marca_id?: string): { id: string; nombre
   return { id: f.id as string, nombre: f.nombre as string, datos };
 }
 
+// Solo las publicaciones de cuentas vivas: el central exige su cuenta, y las cuentas borradas no se suben (hallazgo 18).
+const CUENTA_VIVA = "cuenta_social_id IN (SELECT id FROM cuenta_social WHERE marca_id = publicacion.marca_id AND eliminado_en IS NULL)";
+
 export interface PreviaMigrado {
   /** ¿Hay en este equipo una cuenta local de la v1? (las del central llevan hash «central»). Si no, nada que pasar. */
   de_v1: boolean;
@@ -64,6 +67,8 @@ export interface PreviaMigrado {
   cuentas: number;
   publicaciones: number;
   metricas: number;
+  /** Publicaciones vivas que no se suben porque su cuenta está borrada. */
+  sin_cuenta: number;
 }
 
 /** V2-FR-005: lo que `migrarV1` subiría, sin encolar ni enviar nada. Solo el superadmin. */
@@ -74,7 +79,7 @@ export async function previaMigrarV1(db: Database.Database, token: string, opcio
   try {
     marca = marcaV1(db, opciones.marca_id);
   } catch (e) {
-    if (e instanceof ErrorApiLocal && e.estado === 404 && !opciones.marca_id) return { de_v1: false, marca: null, cuentas: 0, publicaciones: 0, metricas: 0 };
+    if (e instanceof ErrorApiLocal && e.estado === 404 && !opciones.marca_id) return { de_v1: false, marca: null, cuentas: 0, publicaciones: 0, metricas: 0, sin_cuenta: 0 };
     throw e;
   }
   const n = (sql: string) => (db.prepare(sql).get(marca.id) as { n: number }).n;
@@ -82,10 +87,11 @@ export async function previaMigrarV1(db: Database.Database, token: string, opcio
     de_v1: hayV1,
     marca: { id: marca.id, nombre: marca.nombre },
     cuentas: n("SELECT COUNT(*) AS n FROM cuenta_social WHERE marca_id = ? AND eliminado_en IS NULL"),
-    publicaciones: n("SELECT COUNT(*) AS n FROM publicacion WHERE marca_id = ? AND eliminado_en IS NULL"),
+    publicaciones: n(`SELECT COUNT(*) AS n FROM publicacion WHERE marca_id = ? AND eliminado_en IS NULL AND ${CUENTA_VIVA}`),
     metricas: n(
-      "SELECT COUNT(*) AS n FROM metrica m JOIN publicacion p ON p.id = m.publicacion_id WHERE m.marca_id = ? AND m.eliminado_en IS NULL AND p.eliminado_en IS NULL",
+      `SELECT COUNT(*) AS n FROM metrica m JOIN publicacion ON publicacion.id = m.publicacion_id WHERE m.marca_id = ? AND m.eliminado_en IS NULL AND publicacion.eliminado_en IS NULL AND ${CUENTA_VIVA}`,
     ),
+    sin_cuenta: n(`SELECT COUNT(*) AS n FROM publicacion WHERE marca_id = ? AND eliminado_en IS NULL AND NOT ${CUENTA_VIVA}`),
   };
 }
 
@@ -106,13 +112,13 @@ export async function migrarV1(db: Database.Database, token: string, opciones: {
       "UPDATE publicacion SET persona_id = ? WHERE marca_id = ? AND persona_id IN (SELECT id FROM persona WHERE hash_contrasena NOT LIKE 'central%')",
     ).run(uid, marca.id);
   }
-  const pubs = db.prepare("SELECT id FROM publicacion WHERE marca_id = ? AND eliminado_en IS NULL ORDER BY id").all(marca.id) as { id: string }[];
+  const pubs = db.prepare(`SELECT id FROM publicacion WHERE marca_id = ? AND eliminado_en IS NULL AND ${CUENTA_VIVA} ORDER BY id`).all(marca.id) as { id: string }[];
   for (const p of pubs) encolarCentral(db, "publicacion", { ...filaPublicacion(db, p.id)!, persona_id: uid });
   const metricas = db
     .prepare(
       `SELECT m.id, m.publicacion_id, m.leida_en, m.vistas, m.likes, m.comentarios, m.compartidos, m.guardados, m.retencion
-         FROM metrica m JOIN publicacion p ON p.id = m.publicacion_id
-        WHERE m.marca_id = ? AND m.eliminado_en IS NULL AND p.eliminado_en IS NULL ORDER BY m.id`,
+         FROM metrica m JOIN publicacion ON publicacion.id = m.publicacion_id
+        WHERE m.marca_id = ? AND m.eliminado_en IS NULL AND publicacion.eliminado_en IS NULL AND ${CUENTA_VIVA} ORDER BY m.id`,
     )
     .all(marca.id) as Record<string, number | string | null>[];
   for (const m of metricas) {

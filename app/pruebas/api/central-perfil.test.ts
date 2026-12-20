@@ -174,12 +174,15 @@ describe("POST /api/central/perfil/contrasena", () => {
     expect(doble.restablecer).toEqual([]);
   });
 
-  it("si el central dice que no (p. ej. su propio límite), la respuesta es la misma", async () => {
+  it("si el central no manda el email (p. ej. su propio límite o sin SMTP), 502 email_no_enviado en es y en (con sesión no es neutro)", async () => {
     const cookie = await entrar();
     doble.errorRestablecer = { name: "AuthApiError", message: "email rate limit exceeded", status: 429 };
     const r = await pedir(cookie);
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ enviado: true });
+    expect(r.status).toBe(502);
+    const e = ((await r.json()) as { error: { codigo: string; mensaje: string; mensaje_en: string } }).error;
+    expect(e.codigo).toBe("email_no_enviado");
+    expect(e.mensaje).toMatch(/email/i);
+    expect(e.mensaje_en).toMatch(/email/i);
   });
 
   it("sin red, 503 sin_conexion", async () => {

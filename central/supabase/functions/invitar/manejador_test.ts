@@ -19,7 +19,7 @@ const CODIGO_FIJO = 'eyJ1cmwiOiJodHRwOi8vMTI3LjAuMC4xOjU0MzIxIiwiYW5vbiI6ImV5Smh
 
 type Vista = { metodo: string; url: string; cabeceras: Headers; cuerpo: unknown };
 
-function mundo(o: { puede?: boolean; invite?: { status: number; cuerpo: unknown }; rpcStatus?: number } = {}) {
+function mundo(o: { puede?: boolean; invite?: { status: number; cuerpo: unknown }; rpcStatus?: number; solicitud?: boolean } = {}) {
   const vistas: Vista[] = [];
   const f = (async (entrada: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(entrada));
@@ -30,6 +30,8 @@ function mundo(o: { puede?: boolean; invite?: { status: number; cuerpo: unknown 
       if (o.rpcStatus) return Response.json({ message: 'JWT expired' }, { status: o.rpcStatus });
       return Response.json(o.puede ?? true);
     }
+    // Hallazgo 17: la invitación guardada (solicitud_acceso aprobada y viva) que la función busca antes de mandar el email.
+    if (url.pathname === '/rest/v1/solicitud_acceso') return Response.json(o.solicitud === false ? [] : [{ id: 'S-1' }]);
     if (url.pathname === '/auth/v1/invite') {
       const r = o.invite ?? { status: 200, cuerpo: { id: 'u-nuevo' } };
       return Response.json(r.cuerpo, { status: r.status });
@@ -77,8 +79,8 @@ Deno.test('comprueba con el JWT de quien llama (puede_dar_rol) y luego invita co
   const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo()));
   igual(r.status, 200);
   igual(await r.json(), { enviado: true });
-  igual(m.vistas.length, 2);
-  const [rpc, inv] = m.vistas;
+  igual(m.vistas.length, 3);
+  const [rpc, , inv] = m.vistas;
   igual([rpc.metodo, rpc.url], ['POST', `${CENTRAL}/rest/v1/rpc/puede_dar_rol`]);
   igual(rpc.cabeceras.get('Authorization'), `Bearer ${JWT}`);
   igual(rpc.cabeceras.get('apikey'), ANON);
@@ -108,7 +110,7 @@ Deno.test('la clave de servicio nunca va en el enlace, aunque llegue como apikey
   const m3 = mundo();
   const r3 = await crearManejador({ env: { SUPABASE_URL: CENTRAL, SUPABASE_SERVICE_ROLE_KEY: SERVICIO }, fetch: m3.f })(pedir(cuerpo()));
   igual(r3.status, 200);
-  const enlace = new URL(new URL(m3.vistas[1].url).searchParams.get('redirect_to')!);
+  const enlace = new URL(new URL(m3.vistas[2].url).searchParams.get('redirect_to')!);
   igual(leerCodigoUnirme(enlace.searchParams.get('unirme')!)?.anon, ANON);
   for (const v of [...m.vistas, ...m2.vistas, ...m3.vistas]) igual(v.url.includes(SERVICIO), false);
 });
@@ -118,6 +120,34 @@ Deno.test('si no puede dar ese rol: 403 y no invita', async () => {
   const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo({ rol: 'admin' })));
   igual(r.status, 403);
   igual(m.vistas.map((v) => new URL(v.url).pathname), ['/rest/v1/rpc/puede_dar_rol']);
+});
+
+Deno.test('hallazgo 17: busca con la clave de servicio una solicitud_acceso aprobada y viva de ese email, cliente y rol', async () => {
+  const m = mundo();
+  const r = await crearManejador({ env: env(), fetch: m.f, ahora: () => new Date('2026-12-20T12:00:00Z') })(pedir(cuerpo()));
+  igual(r.status, 200);
+  const sol = m.vistas[1];
+  const u = new URL(sol.url);
+  igual([sol.metodo, u.pathname], ['GET', '/rest/v1/solicitud_acceso']);
+  igual(sol.cabeceras.get('Authorization'), `Bearer ${SERVICIO}`);
+  igual(Object.fromEntries(u.searchParams), {
+    select: 'id',
+    email: 'eq.nuevo@prueba.local',
+    cliente_id: 'eq.C-HUGO',
+    rol: 'eq.clipper',
+    estado: 'eq.aprobada',
+    eliminado_en: 'is.null',
+    creado_en: 'gt.2026-12-06T12:00:00.000Z',
+    limit: '1',
+  });
+});
+
+Deno.test('hallazgo 17: sin invitación guardada (aprobada y viva) responde 403 sin_invitacion y no llama a invite', async () => {
+  const m = mundo({ solicitud: false });
+  const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo()));
+  igual(r.status, 403);
+  igual((await r.json()).error, 'sin_invitacion');
+  igual(m.vistas.some((v) => v.url.includes('/auth/v1/invite')), false);
 });
 
 Deno.test('JWT caducado o falso (PostgREST 401): 401 y no invita', async () => {
@@ -149,7 +179,7 @@ Deno.test('S2-8: el servidor del cuerpo no cuenta; sin MCLIPS_URL_PUBLICA, SUPAB
   const { MCLIPS_URL_PUBLICA: _, ...sinPublica } = env();
   const r = await crearManejador({ env: sinPublica, fetch: m.f })(pedir(cuerpo({ servidor: 'https://central-del-atacante.es' })));
   igual(r.status, 200);
-  const enlace = new URL(new URL(m.vistas[1].url).searchParams.get('redirect_to')!);
+  const enlace = new URL(new URL(m.vistas[2].url).searchParams.get('redirect_to')!);
   igual(leerCodigoUnirme(enlace.searchParams.get('unirme')!)?.url, CENTRAL);
 });
 
@@ -157,6 +187,6 @@ Deno.test('S2-8: un servidor ajeno en el cuerpo no entra en el enlace del email'
   const m = mundo();
   const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo({ servidor: 'https://central-del-atacante.es' })));
   igual(r.status, 200);
-  const enlace = new URL(new URL(m.vistas[1].url).searchParams.get('redirect_to')!);
+  const enlace = new URL(new URL(m.vistas[2].url).searchParams.get('redirect_to')!);
   igual(leerCodigoUnirme(enlace.searchParams.get('unirme')!)?.url, PUBLICO);
 });

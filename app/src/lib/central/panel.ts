@@ -302,10 +302,13 @@ function juntar(filas: FilaDesglose[], clave: (f: FilaDesglose) => string | null
 
 /** De qué clipper y de qué cliente es cada publicación (la RLS de `publicacion` decide qué se ve). */
 async function personasDe(access: string, ids: string[]): Promise<{ persona: Map<string, string>; cliente: Map<string, string> }> {
-  if (!ids.length) return { persona: new Map(), cliente: new Map() };
-  const r = await crearClienteCentral(access).from("publicacion").select("id, persona_id, cliente_id").in("id", ids);
-  if (r.error) throw falloCentral(r.error);
-  const filas = (r.data ?? []) as { id: string; persona_id: string; cliente_id: string }[];
+  const filas: { id: string; persona_id: string; cliente_id: string }[] = [];
+  // Por trozos de 200 ids: miles de ids en una sola URL pasan del tope de la pasarela de Supabase.
+  for (let i = 0; i < ids.length; i += 200) {
+    const r = await crearClienteCentral(access).from("publicacion").select("id, persona_id, cliente_id").in("id", ids.slice(i, i + 200));
+    if (r.error) throw falloCentral(r.error);
+    filas.push(...((r.data ?? []) as typeof filas));
+  }
   return { persona: new Map(filas.map((x) => [x.id, String(x.persona_id)])), cliente: new Map(filas.map((x) => [x.id, String(x.cliente_id)])) };
 }
 

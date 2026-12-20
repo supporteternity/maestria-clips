@@ -10,6 +10,8 @@ import { huella, hashear, comprobarHash, type PersonaPublica } from "../sesion";
 import { ErrorApiLocal } from "../api";
 import { crearClienteCentral } from "./cliente";
 import { misClientes, fijarClienteActivo } from "./clientes";
+import { vaciarBandeja } from "./bandeja";
+import { hayCentral } from "./config";
 import type { Rol } from "./tipos";
 
 const MARGEN_REFRESCO_MS = 5 * 60 * 1000;
@@ -411,11 +413,20 @@ async function tokenDeFila(db: Database.Database, f: FilaSesion): Promise<string
   return p;
 }
 
-/** Sale: avisa al central (si responde) y borra la sesión local siempre. */
+/** Sale: sube lo suyo que quede en la bandeja, avisa al central (si responde) y borra la sesión local siempre. */
 export async function salirCentral(tokenLocal: string): Promise<void> {
   const db = obtenerBase();
   const f = filaDe(db, tokenLocal);
   if (!f) return;
+  // Hallazgo 15: sin su sesión, lo suyo esperaría a que vuelva a entrar en este Mac. Mejor esfuerzo: si falla, sale igual.
+  if (hayCentral()) {
+    try {
+      const token = await tokenDeFila(db, f);
+      if (token) await vaciarBandeja(db, token);
+    } catch {
+      /* sin red o rechazo: la fila sigue en la bandeja */
+    }
+  }
   guardarUltimo(db, f.token_local_hash);
   db.prepare("DELETE FROM sesion_central WHERE token_local_hash = ?").run(f.token_local_hash);
   nombres.delete(f.token_local_hash);

@@ -51,6 +51,16 @@ describe("migrarV1", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM bandeja_central").get()).toEqual({ n: 0 });
   });
 
+  it("no sube las publicaciones (ni sus métricas) de cuentas borradas: el central las rechazaría (hallazgo 18)", async () => {
+    db.prepare("UPDATE cuenta_social SET eliminado_en = ? WHERE usuario = 'dos'").run(new Date().toISOString());
+    const { tokenLocal } = await entrarComo(FERNANDO);
+    const r = await migrarV1(db, (await tokenCentralDe(tokenLocal))!);
+    expect(r).toEqual({ cliente_id: v1.marca_id, cuentas: 1, publicaciones: 2, metricas: 4 });
+    expect(cifras()).toEqual({ cliente: 1, cuentas: 1, publicaciones: 2, metricas: 4 });
+    const vivas = new Set(doble.filas("cuenta_social").map((c) => c.id));
+    expect(doble.filas("publicacion").every((p) => vivas.has(p.cuenta_social_id))).toBe(true);
+  });
+
   it("dos pasadas dejan las mismas cifras en el central (upsert por id)", async () => {
     const { tokenLocal } = await entrarComo(FERNANDO);
     const t = (await tokenCentralDe(tokenLocal))!;

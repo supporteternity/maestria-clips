@@ -24,6 +24,8 @@ function mundo() {
       if (h.get('apikey') !== SERVICIO || h.get('Authorization') !== `Bearer ${SERVICIO}`) return new Response('{}', { status: 401 });
       if (url.pathname === '/rest/v1/publicacion') {
         igual(url.searchParams.get('zernio_post_id'), 'not.is.null');
+        // T4: las programadas vencidas (ninguna aquí). Antes caían en el assert de abajo y el catch se lo tragaba (hallazgo 16).
+        if (url.searchParams.get('estado') === 'eq.pendiente') return Response.json([]);
         igual(url.searchParams.get('estado'), 'eq.publicada');
         return Response.json([
           { id: 'PUB-M', cliente_id: 'C', persona_id: 'P-M', zernio_post_id: POST, publicada_en: '2026-12-10T00:00:00Z', cuenta_social: { red: 'instagram' } },

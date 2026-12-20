@@ -21,12 +21,14 @@ export async function pasadaBandeja(db: Database.Database): Promise<{ enviadas: 
   return vaciarBandeja(db, sesion.token, await tokensCentralPorPersona(db));
 }
 
-/** Una pasada de encargos con la sesión abierta (solo los de su persona); null si no toca. */
+/** Una pasada de encargos por cada persona con sesión en este equipo (cada una, los suyos); null si no toca. */
 export async function pasadaEncargos(db: Database.Database): Promise<number | null> {
   if (!hayCentral()) return null;
-  const sesion = await tokenCentralDeAlguna(db);
-  if (!sesion) return null;
-  return atenderEncargos(db, sesion.token);
+  const tokens = await tokensCentralPorPersona(db);
+  if (!tokens.size) return null;
+  let atendidos = 0;
+  for (const token of tokens.values()) atendidos += await atenderEncargos(db, token);
+  return atendidos;
 }
 
 let temporizadores: NodeJS.Timeout[] = [];

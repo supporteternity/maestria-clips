@@ -41,9 +41,16 @@ describe("con una instalación v1", () => {
   it("previaMigrarV1 cuenta la marca, 2 cuentas, 3 publicaciones y 6 métricas y no encola ni sube nada", async () => {
     const { tokenLocal } = await entrarComo(FERNANDO);
     const p = await previaMigrarV1(db, (await tokenCentralDe(tokenLocal))!);
-    expect(p).toEqual({ de_v1: true, marca: { id: v1.marca_id, nombre: "Maestria" }, cuentas: 2, publicaciones: 3, metricas: 6 });
+    expect(p).toEqual({ de_v1: true, marca: { id: v1.marca_id, nombre: "Maestria" }, cuentas: 2, publicaciones: 3, metricas: 6, sin_cuenta: 0 });
     expect(enCola()).toBe(0);
     expect(doble.filas("cliente")).toEqual([]);
+  });
+
+  it("con una cuenta borrada, sus publicaciones (y sus métricas) no cuentan y se dice cuántas se quedan fuera (hallazgo 18)", async () => {
+    db.prepare("UPDATE cuenta_social SET eliminado_en = ? WHERE usuario = 'dos'").run(new Date().toISOString());
+    const { tokenLocal } = await entrarComo(FERNANDO);
+    const p = await previaMigrarV1(db, (await tokenCentralDe(tokenLocal))!);
+    expect(p).toMatchObject({ cuentas: 1, publicaciones: 2, metricas: 4, sin_cuenta: 1 });
   });
 
   it("GET /api/central/migrar: el superadmin ve la vista previa", async () => {

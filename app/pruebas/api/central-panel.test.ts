@@ -43,6 +43,7 @@ function rpcDoble(nombre: string, args: Record<string, unknown>) {
       if (!conPorCliente) return { data: null, error: { message: "Desglose desconocido: cliente", code: "22023" } };
       return { data: [fila(ID_HUGO, { nombre: "Hugo · Digital Guidance", publicados: 2, vistas: 16000 }), fila("CLI-CRIS", { nombre: "Fernando Ortiz", vistas: 5000 })], error: null };
     }
+    if (muchosTrials) return { data: Array.from({ length: muchosTrials }, (_, i) => fila(`T-${i}`, { nombre: "hugo.clips.mateo", red: "instagram", tipo: "trial", vistas: 1 })), error: null };
     return {
       data: [
         fila("PUB-1", { nombre: "hugo.clips.mateo", red: "instagram", tipo: "trial", publicada_en: new Date().toISOString(), vistas: 11000 }),
@@ -58,6 +59,10 @@ function rpcDoble(nombre: string, args: Record<string, unknown>) {
   }
   return { data: null, error: { message: `función desconocida ${nombre}`, code: "42883" } };
 }
+/** >0: metricas_por «publicacion» da tantos trials (hallazgo 19). */
+let muchosTrials = 0;
+/** Cuántos ids lleva cada `.in` a `publicacion` (hallazgo 19). */
+let inPublicacion: number[] = [];
 /** false: un central sin la migración de vistas_por_dia (la app vuelve a una metricas_por por día). */
 let conVistasPorDia = true;
 /** false: un central sin la migración 20261222000100 (metricas_por no admite por = 'cliente'). */
@@ -69,6 +74,8 @@ beforeEach(() => {
   pedidas = [];
   conVistasPorDia = true;
   conPorCliente = true;
+  muchosTrials = 0;
+  inPublicacion = [];
   doble = new DobleCentral();
   doble.usuario(MATEO);
   doble.cliente(ID_HUGO, "Hugo · Digital Guidance");
@@ -76,8 +83,15 @@ beforeEach(() => {
   doble.poner("ajuste_global", { id: "global", umbral_pegando: 10000, meta_clips_dia: 5, meta_trials_dia: 10 });
   // El doble común no conoce kpis ni metricas_por: se añaden aquí sin tocarlo.
   fijarFabricaCentral((t) => {
-    const c = doble.clienteCon(t) as unknown as Record<string, unknown>;
-    return { ...c, rpc: async (n: string, a: Record<string, unknown>) => rpcDoble(n, a) } as unknown as SupabaseClient;
+    const c = doble.clienteCon(t) as unknown as Record<string, unknown> & { from: (n: string) => { in: (col: string, vs: unknown[]) => unknown } };
+    const from = (n: string) => {
+      const q = c.from(n);
+      if (n !== "publicacion") return q;
+      const original = q.in.bind(q);
+      q.in = (col: string, vs: unknown[]) => (inPublicacion.push(vs.length), original(col, vs));
+      return q;
+    };
+    return { ...c, from, rpc: async (n: string, a: Record<string, unknown>) => rpcDoble(n, a) } as unknown as SupabaseClient;
   });
 });
 
@@ -221,6 +235,14 @@ describe("GET /api/central/panel · portada C1", () => {
     expect((d.por_clipper as unknown as { clave: string; nombre: string; vistas: number }[]).map((f) => [f.nombre, f.vistas])).toEqual([["Mateo", 11000]]);
     expect((d.vistas_dia as unknown as { vistas: number }[]).every((x) => x.vistas === 11000)).toBe(true);
     expect(d.top_clippers).toEqual([{ clave: MATEO.id, nombre: "Mateo", vistas: 11000 }]);
+  });
+
+  it("«Solo Trial Reels» con 450 trials: pide quién es cada uno en trozos de ≤200 ids y los junta todos (hallazgo 19)", async () => {
+    muchosTrials = 450;
+    for (let i = 0; i < 450; i++) doble.poner("publicacion", { id: `T-${i}`, persona_id: MATEO.id, cliente_id: ID_HUGO });
+    const { d } = await pedir("?trial=1");
+    expect(inPublicacion).toEqual([200, 200, 50]);
+    expect((d.por_clipper as unknown as { nombre: string; publicados: number }[]).map((f) => [f.nombre, f.publicados])).toEqual([["Mateo", 450]]);
   });
 
   it("director: «Clippers hoy» con las metas del día (resumen_clippers de hoy)", async () => {

@@ -6,9 +6,9 @@
 // las demás salen igual y la respuesta dice `incompleto` (la campana no debe romper la cabecera).
 import type Database from "better-sqlite3";
 import { puede } from "../permisos";
-import { listarErrores } from "../registro";
 import { obtenerConexion } from "../conexiones";
 import { crearClienteCentral } from "./cliente";
+import { leerErroresCentral } from "./logs-central";
 import { metasHoy } from "./pagos";
 import type { Rol } from "./tipos";
 
@@ -111,7 +111,8 @@ export async function leerAvisos(
   }
   if (puede(rol, "ver_logs")) {
     fuentes.push(async () => {
-      const n = listarErrores(db, cliente_id, { soloPendientes: true }).length;
+      // Los mismos que enseña el menú Errores en modo central (hallazgo 13), no los de la base de este Mac.
+      const n = (await leerErroresCentral(access, { soloPendientes: true })).length;
       return n ? { tipo: "errores", n, href: "/logs?pestana=errores" } : null;
     });
   }

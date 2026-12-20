@@ -10,6 +10,8 @@ import { entrarComo } from "../central-fixtura";
 import { crearClaveCli } from "@/lib/claves-cli";
 import { reiniciarLimites } from "@/lib/limite";
 import { esDeAccion } from "@/lib/central/logs-central";
+import { fijarFabricaCentral } from "@/lib/central/cliente";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import * as actividad from "@/app/api/actividad/route";
 import * as errores from "@/app/api/errores/route";
 import * as arreglado from "@/app/api/errores/[id]/arreglado/route";
@@ -135,6 +137,21 @@ describe("Errores en modo central", () => {
     expect(doble.filas("error_app").find((e) => e.id === "01E1")!.arreglado_en).toEqual(expect.any(String));
     const no = await arreglado.POST(peticion("POST", "/api/errores/01NOEXISTE/arreglado", { cookie, cuerpo: {} }), params({ id: "01NOEXISTE" }));
     expect(no.status).toBe(404);
+  });
+
+  it("hallazgo 12: si el central no cambia ninguna fila (la RLS no le deja), 403 y sigue pendiente", async () => {
+    // Como la RLS del central: ve el error, pero el update no toca ninguna fila.
+    fijarFabricaCentral((t) => {
+      const c = doble.clienteCon(t);
+      const from = c.from.bind(c);
+      const sinFilas = { eq: () => sinFilas, select: () => sinFilas, then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok) };
+      return { ...c, from: (n: string) => Object.assign(from(n), { update: () => sinFilas }) } as unknown as SupabaseClient;
+    });
+    const { cookie } = await entrarComo(MATEO);
+    const r = await arreglado.POST(peticion("POST", "/api/errores/01E1/arreglado", { cookie, cuerpo: {} }), params({ id: "01E1" }));
+    expect(r.status).toBe(403);
+    expect((await r.json()).error.codigo).toBe("sin_permiso");
+    expect(doble.filas("error_app").find((e) => e.id === "01E1")!.arreglado_en).toBeNull();
   });
 });
 

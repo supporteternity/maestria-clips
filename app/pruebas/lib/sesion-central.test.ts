@@ -10,6 +10,7 @@ import * as sesion from "@/app/api/sesion/route";
 import * as recuperar from "@/app/api/sesion/recuperar/route";
 import { ErrorApiLocal } from "@/lib/api";
 import { fijarClienteActivo } from "@/lib/central/clientes";
+import { encolarCentral } from "@/lib/central/bandeja";
 
 let db: Database.Database;
 let doble: DobleCentral;
@@ -161,6 +162,37 @@ describe("salirCentral", () => {
     doble.caido = true;
     await salirCentral(token);
     expect(leerSesion(token)).toBeNull();
+  });
+
+  const actividad = { id: "01JACT0000000000000000000S", cliente_id: "01JCJ0HN000000000000000000", persona_id: MATEO.id, quien: "persona", tipo: "x", donde: "y", resultado: "ok" };
+
+  it("hallazgo 15: antes de salir sube lo que esa persona dejó en la bandeja", async () => {
+    const { token } = await entrarCentral(MATEO.email, MATEO.contrasena);
+    encolarCentral(db, "actividad", actividad);
+    await salirCentral(token);
+    expect(doble.filas("actividad").map((f) => f.id)).toEqual([actividad.id]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM bandeja_central").get()).toEqual({ n: 0 });
+    expect(leerSesion(token)).toBeNull();
+  });
+
+  it("hallazgo 15: con el access caducado lo refresca para vaciar la bandeja", async () => {
+    const { token } = await entrarCentral(MATEO.email, MATEO.contrasena);
+    db.prepare("UPDATE sesion_central SET caduca_en = '2000-01-01T00:00:00.000Z'").run();
+    encolarCentral(db, "actividad", actividad);
+    await salirCentral(token);
+    expect(doble.llamadas.refrescar).toBe(1);
+    expect(doble.filas("actividad")).toHaveLength(1);
+    expect(leerSesion(token)).toBeNull();
+  });
+
+  it("hallazgo 15: si la pasada de la bandeja falla, sale igual y la fila espera", async () => {
+    const { token } = await entrarCentral(MATEO.email, MATEO.contrasena);
+    encolarCentral(db, "actividad", actividad);
+    doble.fallarUpsert.set("actividad", "timeout");
+    await salirCentral(token);
+    expect(leerSesion(token)).toBeNull();
+    expect(doble.filas("actividad")).toHaveLength(0);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM bandeja_central").get()).toEqual({ n: 1 });
   });
 });
 

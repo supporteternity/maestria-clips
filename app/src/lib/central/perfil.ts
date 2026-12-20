@@ -76,8 +76,9 @@ export function urlContrasenaNueva(req: Request): string {
 /**
  * Pide a Supabase Auth el email de restablecer la contraseña, con el enlace de vuelta a `redirectTo`. Neutro: si el central
  * dice que no (su propio límite, etc.), se anota sin el email y se responde igual; solo un fallo de red se dice.
+ * Con `conSesion` (el email es el de la propia persona) no es neutro: si no sale, 502 `email_no_enviado` (hallazgo 14).
  */
-export async function pedirCambioContrasena(email: string, redirectTo: string): Promise<void> {
+export async function pedirCambioContrasena(email: string, redirectTo: string, conSesion = false): Promise<void> {
   let error: unknown = null;
   try {
     ({ error } = await crearClienteCentral(null).auth.resetPasswordForEmail(email, { redirectTo }));
@@ -87,6 +88,11 @@ export async function pedirCambioContrasena(email: string, redirectTo: string): 
   if (!error) return;
   if (esErrorDeRed(error)) throw SIN_CONEXION();
   console.error("[mclips] perfil/contrasena: el central no envió el email:", (error as { message?: string }).message ?? String(error));
+  if (conSesion) {
+    throw new ErrorApiLocal("email_no_enviado", "El servidor central no ha podido enviar el email. Vuelve a probar más tarde o cámbiala con la contraseña actual.", 502, {
+      mensaje_en: "The central server could not send the email. Try again later or change it with your current password.",
+    });
+  }
 }
 
 /** Mínimo 8: el central pide 6 (config.jsonc), pero la entrada de la app pide 8; máximo 72 (bcrypt de Supabase Auth). */

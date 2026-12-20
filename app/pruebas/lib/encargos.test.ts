@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import type Database from "better-sqlite3";
 import { prepararApp } from "../ayuda";
-import { DobleCentral, MATEO, ID_HUGO, activarModoCentral, desactivarModoCentral, jwtDePrueba } from "../doble-central";
+import { DobleCentral, MATEO, ANA, ID_HUGO, activarModoCentral, desactivarModoCentral, jwtDePrueba } from "../doble-central";
 import { crearCuenta, crearVersion, entrarComo, type Ids } from "../central-fixtura";
 import { atenderEncargos, horaLibreParaEncargo } from "@/lib/central/encargos";
 import { tokenCentralDe } from "@/lib/central/sesion-central";
@@ -400,6 +400,18 @@ describe("pasada de fondo (cada 30 s con sesión abierta)", () => {
     expect(enCentral(id).estado).toBe("fallido");
   });
 
+  it("con dos personas en este Mac, atiende los encargos de las dos (no solo los de la sesión más reciente)", async () => {
+    const { pasadaEncargos } = await import("@/lib/central/fondo");
+    doble.usuario(ANA);
+    doble.membresia(ANA.id, ID_HUGO, "clipper");
+    await entrarComo(ANA); // Ana entra después: su sesión es la más reciente
+    const deMateo = encargo("publicar", { version_id: "01JNOEXISTE000000000000000", cuenta_social_id: cuenta });
+    const deAna = encargo("publicar", { version_id: "01JNOEXISTE000000000000001", cuenta_social_id: cuenta }, ANA.id);
+    expect(await pasadaEncargos(db)).toBe(2);
+    expect(enCentral(deMateo).estado).toBe("fallido");
+    expect(enCentral(deAna).estado).toBe("fallido");
+  });
+
   it("en modo local no hace nada", async () => {
     desactivarModoCentral();
     const { pasadaEncargos } = await import("@/lib/central/fondo");
@@ -513,7 +525,7 @@ describe("atenderEncargos · encargos del MCP remoto", () => {
     const r = enCentral(id).resultado as { aviso?: string; trabajo_id: string; version_ids: string[] };
     expect(r.trabajo_id).toBeTruthy();
     expect(r.aviso).toBeUndefined();
-    expect(r.version_ids).toHaveLength(1); // la de crearVersion (el motor de mentira no crea ninguna)
+    expect(r.version_ids).toEqual([]); // el motor de mentira no crea ninguna, y la de antes (crearVersion) no se devuelve
   });
 
   it("un bruto que no está en este equipo falla con un error claro", async () => {

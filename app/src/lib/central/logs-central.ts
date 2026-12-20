@@ -163,11 +163,14 @@ export async function leerErroresCentral(token: string, opciones: { soloPendient
   }));
 }
 
-/** Marca un error como arreglado en el central (la RLS solo deja al superadmin y al admin de su cliente). ¿Lo encontró? */
-export async function arreglarErrorCentral(token: string, id: string): Promise<boolean> {
+/**
+ * Marca un error como arreglado en el central (la RLS solo deja al superadmin y al admin de su cliente).
+ * «no_encontrado» si no lo ve; «sin_permiso» si lo ve pero el update no cambió ninguna fila (hallazgo 12).
+ */
+export async function arreglarErrorCentral(token: string, id: string): Promise<"arreglado" | "no_encontrado" | "sin_permiso"> {
   const c = crearClienteCentral(token);
   const visto = await consultar(c.from("error_app").select("id").eq("id", id).is("eliminado_en", null) as unknown as PromiseLike<Respuesta>);
-  if (visto.length === 0) return false;
-  await consultar(c.from("error_app").update({ arreglado_en: new Date().toISOString() }).eq("id", id) as unknown as PromiseLike<Respuesta>);
-  return true;
+  if (visto.length === 0) return "no_encontrado";
+  const cambiadas = await consultar(c.from("error_app").update({ arreglado_en: new Date().toISOString() }).eq("id", id).select("id") as unknown as PromiseLike<Respuesta>);
+  return cambiadas.length > 0 ? "arreglado" : "sin_permiso";
 }

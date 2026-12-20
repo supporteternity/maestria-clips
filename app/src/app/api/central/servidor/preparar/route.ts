@@ -5,6 +5,8 @@ import { leerServidorGuardado } from "@/lib/central/config";
 import { carpetaPaquete, clienteGestionPara, guardarServidor, hayPersonas, leerPaquete, preparar } from "@/lib/central/servidor";
 import { conSuperadminServidor } from "../guardia";
 import { exigirToken } from "../token";
+import { iniciarCentral } from "@/lib/central/fondo";
+import { obtenerBase } from "@/lib/base";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,5 +25,7 @@ export const POST = conSuperadminServidor("central.servidor.preparar", async (re
   // Ya en uso (actualizar) o con personas dadas de alta: se usa tal cual. Si está vacío, falta la primera cuenta.
   const yaEnUso = !!antes?.activo || (await hayPersonas(c, ref));
   guardarServidor({ ref, url: r.url, anon: r.anon, activo: yaEnUso, primera_cuenta_pendiente: !yaEnUso });
+  // Sin esperar al próximo reinicio: la bandeja y los encargos arrancan ya (no arranca dos veces).
+  iniciarCentral({ db: obtenerBase });
   return ok({ migraciones: r.migraciones, funciones: r.funciones, url: r.url, lectura_horaria: r.lectura_horaria, activo: yaEnUso, primera_cuenta_pendiente: !yaEnUso });
 });

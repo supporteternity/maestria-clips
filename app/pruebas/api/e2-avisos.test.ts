@@ -109,10 +109,15 @@ describe("GET /api/central/avisos", () => {
     expect(Date.parse(r.args.hasta as string) - Date.parse(r.args.desde as string)).toBe(24 * 3_600_000);
   });
 
-  it("admin: además los errores sin arreglar de Logs → Errores", async () => {
+  it("admin: además los errores sin arreglar de Logs → Errores, contados en el central como el menú (hallazgo 13)", async () => {
+    const error = (id: string, arreglado_en: string | null) =>
+      doble.poner("error_app", { id, cliente_id: ID_HUGO, persona_id: MATEO.id, rol: "clipper", quien: "persona", sitio: "POST /api/publicaciones", texto: "Zernio respondió 500", codigo: null, arreglado_en, creado_en: "2026-12-15T10:00:00Z" });
+    error("01E1", null);
+    error("01E2", null);
+    error("01E3", "2026-12-15T11:00:00Z");
+    // Uno de la base de este Mac: el menú no lo ve en modo central, la campana tampoco.
     const d = await leer(FERNANDO, "", (persona) => {
-      registrarError(db, { marca_id: ID_HUGO, persona_id: persona, sitio: "POST /api/publicaciones", texto: "Zernio respondió 500" });
-      registrarError(db, { marca_id: ID_HUGO, persona_id: persona, sitio: "GET /api/x", texto: "otro" });
+      registrarError(db, { marca_id: ID_HUGO, persona_id: persona, sitio: "GET /api/x", texto: "solo en local" });
     });
     expect(tipos(d)).toContain("errores");
     expect(d.avisos.find((a) => a.tipo === "errores")).toEqual({ tipo: "errores", n: 2, href: "/logs?pestana=errores" });

@@ -120,6 +120,26 @@ Deno.test('un fallo de red con un clipper no para a los demás', async () => {
   deepStrictEqual(d.errores.map((e) => [e.persona_id, e.codigo]), [[LUCIA, 'sin_conexion']]);
 });
 
+Deno.test('hallazgo 16: si no se pueden leer las programadas, se anota en error_app y las publicadas se leen igual', async () => {
+  const d = centralDoble([pub('PUB-M', MATEO, 'z-m')], { [MATEO]: 'clave-mateo' });
+  d.central.programadasVencidas = () => Promise.reject(new Error('PostgREST 503'));
+  const z = zernioGrabado({ 'clave-mateo': [{ id: 'z-m', vistas: 9 }] });
+  await leerMetricasHora({ central: d.central, fetch: z.fetch, ahora: AHORA });
+  deepStrictEqual(d.metricas.map((m) => m.publicacion_id), ['PUB-M']);
+  deepStrictEqual(d.errores.map((e) => [e.persona_id, e.cliente_id, e.sitio, e.codigo]), [[null, null, 'metricas-hora', 'programadas']]);
+  ok(d.errores[0].texto.includes('PostgREST 503'), `el texto dice el fallo: ${d.errores[0].texto}`);
+});
+
+Deno.test('hallazgo 16: el aviso de las programadas sale aunque no haya publicadas, y si anotarlo falla no para', async () => {
+  const d = centralDoble([], {});
+  d.central.programadasVencidas = () => Promise.reject(new Error('caído'));
+  await leerMetricasHora({ central: d.central, fetch: zernioGrabado({}).fetch, ahora: AHORA });
+  deepStrictEqual(d.errores.map((e) => e.codigo), ['programadas']);
+  d.central.anotarError = () => Promise.reject(new Error('tampoco'));
+  const r = await leerMetricasHora({ central: d.central, fetch: zernioGrabado({}).fetch, ahora: AHORA });
+  strictEqual(r.leidas, 0);
+});
+
 Deno.test('casa por latePostId y no guarda lecturas vacías', async () => {
   const d = centralDoble([pub('PUB-1', MATEO, analiticasGrabadas.cuerpo.posts[0].latePostId), pub('PUB-2', MATEO, 'no-esta')], { [MATEO]: 'k' });
   const f = (async () => new Response(JSON.stringify(analiticasGrabadas.cuerpo), { status: 200 })) as typeof fetch;

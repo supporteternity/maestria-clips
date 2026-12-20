@@ -8,6 +8,8 @@ import { prepararApp, peticion, cookieDe } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as unirme from "@/app/api/central/unirme/route";
 import { ARCHIVO_SERVIDOR, modoCentral, leerServidorGuardado } from "@/lib/central/config";
+import { iniciarCentral, pararCentral } from "@/lib/central/fondo";
+import { obtenerBase } from "@/lib/base";
 
 const URL_LOCAL = "http://127.0.0.1:54321";
 const ANON = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.firma";
@@ -33,6 +35,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  pararCentral();
 });
 
 const pedir = (cuerpo: unknown, cookie?: string) => unirme.POST(peticion("POST", "/api/central/unirme", { cuerpo, cookie }));
@@ -47,6 +50,14 @@ describe("POST /api/central/unirme", () => {
     expect(vistas).toEqual([{ url: `${URL_LOCAL}/auth/v1/user`, apikey: ANON, auth: "Bearer AT-INVITACION" }]);
     expect(guardado()).toMatchObject({ url: URL_LOCAL, anon: ANON, activo: true, primera_cuenta_pendiente: false, token_cifrado: null });
     expect(modoCentral()).toEqual({ url: URL_LOCAL, anon: ANON });
+  });
+
+  it("al quedar puesto, la bandeja y los encargos arrancan ya, sin reiniciar la app", async () => {
+    pararCentral();
+    expect((await pedir({ enlace: ENLACE, access_token: "AT-INVITACION" })).status).toBe(200);
+    // Ya estaban en marcha: no se arrancan otra vez.
+    expect(iniciarCentral({ db: obtenerBase })).toBe(false);
+    expect(modoCentral()).not.toBeNull();
   });
 
   it("instalación nueva sin token ni sesión: 401 sin_sesion (contrato A8) y no llama a nada", async () => {

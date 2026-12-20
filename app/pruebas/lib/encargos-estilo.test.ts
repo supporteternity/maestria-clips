@@ -136,6 +136,18 @@ describe("crear_versiones con estilo (MCP/CLI)", () => {
     expect(vivas(r.clip_editado_id)).toEqual(r.version_ids);
   });
 
+  it("`cuantas` = 2 en un clip que ya tenía una versión: devuelve 2 de las NUEVAS y no toca la de antes", async () => {
+    const { clip } = clipConVideo();
+    const [antigua] = vivas(clip);
+    motores();
+    const id = encargo({ bruto: "charla.mp4", estilo: null, cuantas: 2, origen: "mcp", clave: "k" });
+    await atenderEncargos(db, token);
+    const r = enCentral(id).resultado as { version_ids: string[] };
+    expect(r.version_ids).toHaveLength(2);
+    expect(r.version_ids).not.toContain(antigua);
+    expect(vivas(clip)).toEqual([antigua, ...r.version_ids]);
+  });
+
   it("sin estilo: las versiones del clip tal cual, con sus ids; sin `cuantas`, las 5", async () => {
     const { clip } = clipConVideo();
     const { versionesDe } = motores();

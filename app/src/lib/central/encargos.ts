@@ -322,6 +322,8 @@ async function crearVersionesEncargo(db: Database.Database, e: EncargoCentral): 
   if (!video) return { estado: "fallido", resultado: { ...resultado, motivo: "No encuentro el vídeo de este clip.", codigo: "archivo_falta" } };
   const titulo = typeof d.titulo === "string" && d.titulo.trim() ? d.titulo.trim().slice(0, 120) : null;
   const opciones = opcionesDeVersiones(db, e.cliente_id, clip, titulo);
+  // Las de antes (publicadas o no) no se tocan ni se devuelven: solo cuentan las que hace este trabajo.
+  const antes = new Set(idsVivos(db, e.cliente_id, clip.id));
   const t = cola.encolar({
     marca_id: e.cliente_id,
     persona_id: e.ejecuta,
@@ -332,14 +334,14 @@ async function crearVersionesEncargo(db: Database.Database, e: EncargoCentral): 
   resultado.trabajo_id = t.id;
   const fin = await esperarTrabajo(cola, db, t.id);
   if (fin.estado !== "hecho") return { estado: "fallido", resultado: { ...resultado, motivo: String(fin.resultado?.error ?? "El motor de versiones falló.") } };
-  const vivas = idsVivos(db, e.cliente_id, clip.id);
-  const sobran = vivas.slice(cuantas);
+  const nuevas = idsVivos(db, e.cliente_id, clip.id).filter((id) => !antes.has(id));
+  const sobran = nuevas.slice(cuantas);
   if (sobran.length) {
     const ahora = ahoraIso();
     const borrar = db.prepare("UPDATE version SET eliminado_en = ?, actualizado_en = ? WHERE id = ? AND marca_id = ? AND id NOT IN (SELECT version_id FROM publicacion WHERE version_id IS NOT NULL AND eliminado_en IS NULL)");
     db.transaction(() => sobran.forEach((id) => borrar.run(ahora, ahora, id, e.cliente_id)))();
   }
-  resultado.version_ids = idsVivos(db, e.cliente_id, clip.id);
+  resultado.version_ids = nuevas.slice(0, cuantas);
   return { estado: "hecho", resultado };
 }
 

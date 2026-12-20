@@ -4,6 +4,8 @@
 import { ok, leerJson, ErrorApiLocal } from "@/lib/api";
 import { leerServidorGuardado } from "@/lib/central/config";
 import { guardarServidor, registrarPrimeraCuenta } from "@/lib/central/servidor";
+import { iniciarCentral } from "@/lib/central/fondo";
+import { obtenerBase } from "@/lib/base";
 import { conSuperadminServidor } from "../guardia";
 
 export const runtime = "nodejs";
@@ -31,5 +33,7 @@ export const POST = conSuperadminServidor("central.servidor.primera_cuenta", asy
   }
   const deVerdad = await registrarPrimeraCuenta({ url: g.url, anon: g.anon, email, contrasena, nombre });
   if (deVerdad) guardarServidor({ activo: true, primera_cuenta_pendiente: false });
+  // Sin esperar al próximo reinicio: la bandeja y los encargos arrancan ya (no arranca dos veces).
+  iniciarCentral({ db: obtenerBase });
   return ok({ activo: deVerdad, simulado: !deVerdad });
 });
