@@ -120,7 +120,7 @@ describe('mclips carrusel (crear)', () => {
     expect(r.salida).toContain('VISTA PREVIA');
     expect(r.salida).toMatch(/1 crédito de ScrapeCreators/);
     expect(r.salida).toMatch(/1 llamada a Claude/);
-    expect(r.salida).toContain('mclips carrusel --enlace https://www.instagram.com/p/X1/ --confirmar tok-car');
+    expect(r.salida).toContain("mclips carrusel --enlace 'https://www.instagram.com/p/X1/' --confirmar tok-car");
   });
 
   it('«--enlace <url> --confirmar <token>» lo lanza', async () => {
@@ -465,8 +465,17 @@ describe('mclips: el comando para confirmar y el tope, en todo lo que gasta', ()
       cuerpo: { que_pasara: 'Copiar el estilo', coste_creditos: 1, token_confirmacion: 'tok-e' },
     }));
     expect(r.codigo, r.errores).toBe(0);
-    expect(r.salida).toContain('mclips estilos desde-enlace https://www.instagram.com/reel/A/ --nombre "Mi estilo" --confirmar tok-e');
+    expect(r.salida).toContain(`mclips estilos desde-enlace 'https://www.instagram.com/reel/A/' --nombre "Mi estilo" --confirmar tok-e`);
     expect(r.salida).not.toContain('mclips publicar');
+  });
+
+  it('la URL del comando va entre comillas simples: zsh no se traga «?igsh=» ni una comilla simple de la URL', async () => {
+    const url = "https://www.instagram.com/reel/A/?igsh=x&l=it's";
+    const vista = { cuerpo: { que_pasara: 'Copiar el estilo', coste_creditos: 1, token_confirmacion: 'tok-e' } };
+    const e = await correr(['estilos', 'desde-enlace', url, '--nombre', 'Mi estilo'], () => vista);
+    expect(e.salida).toContain(`mclips estilos desde-enlace 'https://www.instagram.com/reel/A/?igsh=x&l=it'\\''s' --nombre`);
+    const c = await correr(['carrusel', '--enlace', url], () => ({ cuerpo: VISTA }));
+    expect(c.salida).toContain(`mclips carrusel --enlace 'https://www.instagram.com/reel/A/?igsh=x&l=it'\\''s' --confirmar`);
   });
 
   it('tope_alcanzado en carrusel y en estilos desde-enlace: «--confirmar-tope si»', async () => {

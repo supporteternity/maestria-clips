@@ -62,10 +62,11 @@ def cmd_example(dest):
 
 # ------------------------------------------------------------------ prep: silence cut + speed + transcript
 def detect_speech(src, noise=-35, min_sil=0.2, pad=0.06):
-    p = subprocess.run(["ffmpeg", "-hide_banner", "-i", src, "-af", f"silencedetect=noise={noise}dB:d={min_sil}", "-f", "null", "-"],
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-i", src, "-vn", "-af", f"silencedetect=noise={noise}dB:d={min_sil}", "-f", "null", "-"],
                        capture_output=True, text=True)
     # PARCHE Maestria Clips: el original ignoraba las horas de «Duration», rompía con «Duration: N/A» y no leía un
-    # silence_start negativo (desemparejaba inicios y finales). Sin duración se usa el último «time=» de ffmpeg.
+    # silence_start negativo (desemparejaba inicios y finales). Sin duración se usa el último «time=» de ffmpeg. Con -vn
+    # no se decodifica la imagen: silencedetect solo mira el audio.
     starts = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", p.stderr)]
     ends = [float(x) for x in re.findall(r"silence_end: (-?[\d.]+)", p.stderr)]
     hms = re.search(r"Duration: (\d+):(\d+):([\d.]+)", p.stderr) or \

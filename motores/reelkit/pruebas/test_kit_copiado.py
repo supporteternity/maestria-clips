@@ -3,7 +3,7 @@
 Reglas: sin efectos de sonido (assets/sfx, no tenemos derechos), sin ejemplos pesados (examples/apinex) y sin la
 ruta personal de quien hizo el ejemplo. El kit se parchea solo en estos sitios: `cmd_init` (ya no copia sfx), los inicios de los subtítulos (`caption_scene`: ver su prueba, R3-11), la persona a pantalla completa cuando el spec no tiene escenas (`build`, R3-11), `build_audio` (no pone etiquetas <audio> de
 archivos que no existen), el pill del DM de la escena CTA (`data-layout-ignore`: ver su prueba), los textos de la escena CTA (escapados: ver su prueba), los textos normales de las capas de `layers.py` (escapados salvo los campos HTML de spec.md: ver test_textos_de_escenas.py; sus valores de etiqueta, cadenas de la animación y números: ver test_valores_de_escenas.py; los campos HTML de spec.md solo admiten <b> y <span>: `core.html_limitado`, ver test_campos_html.py), el vocabulario de réplica de los estilos copiados (`engine/estilo.py`, 2026-12-14: ver test_estilo_replica.py) y `detect_speech`
-(horas, «Duration: N/A» y silence_start negativo: ver sus pruebas, A4 del 2026-12-10) las letras locales en la página (`build`, assets/fonts/letras.css, regla 2: ver test_letras_locales.py) y `_programa` (F10 · Windows: npx.cmd con su ruta completa; ver comun/pruebas/test_windows.py).
+(horas, «Duration: N/A», silence_start negativo y `-vn`: ver sus pruebas, A4 del 2026-12-10 y auditoría del 20-dic) las letras locales en la página (`build`, assets/fonts/letras.css, regla 2: ver test_letras_locales.py) y `_programa` (F10 · Windows: npx.cmd con su ruta completa; ver comun/pruebas/test_windows.py).
 """
 from __future__ import annotations
 
@@ -174,6 +174,29 @@ def test_detect_speech_lee_un_silence_start_negativo(monkeypatch):
               "[silencedetect @ 0x1] silence_start: 6\n[silencedetect @ 0x1] silence_end: 7 | silence_duration: 1\n")
     # Sin leer el negativo, los inicios y los finales se desemparejaban y el primer tramo empezaba en el segundo 0.
     assert _detectar(monkeypatch, stderr) == [[1.44, 6.06], [6.94, 10.0]]
+
+
+@pytest.fixture(scope="module")
+def voz_con_silencio(tmp_path_factory):
+    """3 s de tono, 1 s de silencio y 2 s de tono, con imagen (la que ya no hace falta decodificar)."""
+    hace_falta("ffmpeg")
+    ruta = tmp_path_factory.mktemp("voz") / "voz.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=6",
+                    "-f", "lavfi", "-i", "sine=frequency=300:duration=6",
+                    "-af", "volume='if(between(t,3,4),0,1)':eval=frame", "-shortest", "-c:v", "libx264", "-c:a", "aac",
+                    str(ruta)], check=True)
+    return ruta
+
+
+def test_detect_speech_no_decodifica_la_imagen_y_da_lo_mismo(monkeypatch, voz_con_silencio):
+    """Auditoría 20-dic §6.12: silencedetect solo mira el audio; con `-vn` ffmpeg no decodifica el vídeo entero."""
+    rk = cargar(KIT / "reelkit.py", "kit_detect_vn")
+    comandos = []
+    real = rk.subprocess.run
+    monkeypatch.setattr(rk.subprocess, "run", lambda cmd, *a, **k: (comandos.append(cmd), real(cmd, *a, **k))[1])
+    segs = rk.detect_speech(str(voz_con_silencio))
+    assert "-vn" in comandos[0]
+    assert segs == [[0, 3.08], [3.96, 6.0]], segs  # lo mismo que sin -vn (medido antes del cambio)
 
 
 def test_la_caida_del_confeti_no_toca_su_salida(tmp_path):

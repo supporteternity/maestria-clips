@@ -23,6 +23,8 @@ export const es = {
   "v2.aj_onboarding": "Onboarding",
   "v2.aj_onboarding_sub": "Vuelve a ver los pasos para conectar tus cuentas y herramientas.",
   "v2.aj_onboarding_repetir": "Repetir onboarding",
+  "v2.sin_pantalla": "Tu rol no tiene esta pantalla.",
+  "v2.sin_pantalla_inicio": "Ir a Inicio",
 };
 export const en: typeof es = {
   "v2.contrasena.mostrar": "Show password",
@@ -47,4 +49,6 @@ export const en: typeof es = {
   "v2.aj_onboarding": "Onboarding",
   "v2.aj_onboarding_sub": "See the steps to connect your accounts and tools again.",
   "v2.aj_onboarding_repetir": "Repeat onboarding",
+  "v2.sin_pantalla": "Your role doesn't have this screen.",
+  "v2.sin_pantalla_inicio": "Go to Home",
 };

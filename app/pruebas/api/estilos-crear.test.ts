@@ -246,4 +246,14 @@ describe("POST /api/estilos: errores sin dejar nada", () => {
   it("401 sin sesión", async () => {
     await error(await crear(base(), false), 401, "sin_sesion");
   });
+  it("413 por la cabecera Content-Length antes de leer el cuerpo (auditoría 20-dic §6.8)", async () => {
+    let leido = false;
+    const req = new Request("http://127.0.0.1:3000/api/estilos", { method: "POST", headers: { cookie, "content-type": "multipart/form-data; boundary=x", "content-length": String(400 * 1024 * 1024) }, body: "x" });
+    req.formData = async () => {
+      leido = true;
+      return new FormData();
+    };
+    await error(await estilos.POST(req), 413, "archivo_demasiado_grande");
+    expect(leido).toBe(false);
+  });
 });

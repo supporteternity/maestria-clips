@@ -22,11 +22,14 @@ export function listarUbicaciones(db: Database.Database, marca_id: string): Ubic
   return db.prepare(`SELECT ${COLUMNAS} FROM ubicacion WHERE marca_id = ? AND eliminado_en IS NULL ORDER BY creado_en, id`).all(marca_id) as Ubicacion[];
 }
 
+/** Saltos de línea y caracteres de control: estos textos acaban como argumentos de adaptar.sh (kit de carruseles). */
+export const CONTROL = /[\u0000-\u001f\u007f]/;
+
 function textoValido(v: unknown, max: number, obligatorio: boolean): string | null | undefined {
   if (v === undefined || v === null || (typeof v === "string" && !v.trim() && !obligatorio)) return obligatorio ? undefined : null;
   if (typeof v !== "string") return undefined;
   const t = v.trim();
-  return t && t.length <= max ? t : undefined;
+  return t && t.length <= max && !CONTROL.test(t) ? t : undefined;
 }
 
 const numero = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;

@@ -24,6 +24,8 @@ interface Opciones {
   storageEn?: 'start' | 'reset'; // la primera vez falla con «supabase_storage_admin»
   fallaApp?: string; // archivo de app/pruebas/central que falla
   api?: string;
+  sinModulos?: boolean; // falta app/node_modules
+  fallaNpm?: boolean; // y npm ci falla
 }
 
 function correr(o: Opciones = {}) {
@@ -62,6 +64,9 @@ if [ "$3" = "pruebas/central/${o.fallaApp ?? '-'}" ]; then echo "      Tests  1 
 echo "      Tests  3 passed | 1 skipped (4)"
 `,
   );
+  // La app de mentira (MCLIPS_TODAS_APP): con node_modules salvo que se pida lo contrario.
+  fs.mkdirSync(path.join(dir, 'app', o.sinModulos ? '' : 'node_modules'), { recursive: true });
+  escribir('npm', `apuntar() { ${apuntar}; }\napuntar "npm $(basename "$PWD") $*"\n${o.fallaNpm ? 'exit 1' : 'exit 0'}\n`);
   const deno = escribir('deno-todas', `apuntar() { ${apuntar}; }\napuntar deno-todas\necho "ok | 5 passed | 0 failed (1s)"\necho "ok | 4 passed | 0 failed | 1 ignored (1s)"\n`);
   const h1 = escribir(
     'historia1',
@@ -79,6 +84,7 @@ echo "      Tests  3 passed | 1 skipped (4)"
     MCLIPS_TODAS_HISTORIA1: h1,
     MCLIPS_TODAS_OLEADA2: o2,
     MCLIPS_TODAS_PAUSA: '0',
+    MCLIPS_TODAS_APP: path.join(dir, 'app'),
   };
   delete env.MCLIPS_CANDADO_DENTRO;
   delete env.MCLIPS_CENTRAL_URL;
@@ -157,6 +163,26 @@ describe('todas.sh', () => {
     expect(r.status, r.salida).toBe(0);
     const pasos = r.lineas.map((l) => l.replace(/ #candado$/, '')).filter((l) => /supabase (start|stop)/.test(l));
     expect(pasos).toEqual(['supabase start', 'supabase stop --no-backup', 'supabase start', 'supabase stop']);
+  });
+
+  it('sin app/node_modules, primero npm ci en app/ (bajo el candado) y luego lo de siempre', () => {
+    const r = correr({ sinModulos: true });
+    expect(r.status, r.salida).toBe(0);
+    const pasos = r.lineas.filter((l) => !l.startsWith('supabase status'));
+    expect(pasos[0]).toBe('npm app ci #candado');
+    expect(pasos[1]).toMatch(/^supabase db reset/);
+  });
+
+  it('con app/node_modules no llama a npm', () => {
+    expect(correr().lineas.some((l) => l.startsWith('npm'))).toBe(false);
+  });
+
+  it('si falta app/node_modules y npm ci falla, para antes de tocar la base y dice la causa', () => {
+    const r = correr({ sinModulos: true, fallaNpm: true });
+    expect(r.status).not.toBe(0);
+    expect(r.salida).toMatch(/app\/node_modules/);
+    expect(r.salida).toMatch(/npm ci/);
+    expect(r.lineas.some((l) => l.startsWith('supabase db') || l.startsWith('npx'))).toBe(false);
   });
 
   it('solo contra el local: con otra URL no corre las pruebas de la app', () => {

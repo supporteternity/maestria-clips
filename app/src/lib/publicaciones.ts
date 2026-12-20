@@ -353,6 +353,8 @@ export function prepararPublicacion(
     programada = typeof cuerpo.programada_para === "string" ? new Date(cuerpo.programada_para) : new Date(NaN);
     if (Number.isNaN(programada.getTime())) throw new ErrorApiLocal("datos_invalidos", "La fecha para programar no es válida (usa el formato 2026-12-31T18:00:00Z).", 400, { mensaje_en: "The scheduling date is not valid (use the format 2026-12-31T18:00:00Z).", campo: "programada_para" });
     if (programada.getTime() <= ahora.getTime()) throw new ErrorApiLocal("datos_invalidos", "La fecha para programar ya pasó.", 400, { mensaje_en: "The scheduling date has already passed.", campo: "programada_para" });
+    // El mismo tope que el central (publicacion_proteger, 20261230000100).
+    if (programada.getTime() > ahora.getTime() + 60 * 24 * 60 * MIN) throw new ErrorApiLocal("datos_invalidos", "La fecha para programar no puede pasar de 60 días desde hoy.", 400, { mensaje_en: "The scheduling date cannot be more than 60 days from today.", campo: "programada_para" });
   }
 
   const cuenta = db

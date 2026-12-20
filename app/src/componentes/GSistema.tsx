@@ -206,7 +206,24 @@ function LimpiarPublicado({ alLimpiar }: { alLimpiar: () => void }) {
   );
 }
 
-function ClaveNueva({ nombre, clave, alCerrar }: { nombre: string; clave: string; alCerrar: () => void }) {
+/** §6.10: el `claude mcp add` del MCP local (docs/INSTALAR.md). La clave solo si se acaba de crear; si no, un hueco. La
+ *  carpeta de la app no la sabe la pantalla: va de ejemplo y la ayuda dice cómo ponerla. */
+export function comandoMcpLocal(clave?: string): string {
+  return `claude mcp add --scope user maestria-clips -e MCLIPS_CLAVE=${clave ?? "PEGA_AQUI_TU_CLAVE"} -- node "/Users/tu-usuario/Maestria Clips/cli/mcp.ts"`;
+}
+
+function ComandoMcp({ clave }: { clave?: string }) {
+  const { t } = useIdioma();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <b className="text-[13px]">{t("g.cla_mcp_titulo")}</b>
+      <code className="codigo block whitespace-pre-wrap [overflow-wrap:anywhere]">{comandoMcpLocal(clave)}</code>
+      <p className="sub">{t(clave ? "g.cla_mcp_ayuda_nueva" : "g.cla_mcp_ayuda")}</p>
+    </div>
+  );
+}
+
+function ClaveNueva({ nombre, clave, alCerrar, mcpLocal }: { nombre: string; clave: string; alCerrar: () => void; mcpLocal?: boolean }) {
   const { t } = useIdioma();
   const [copiada, setCopiada] = useState<boolean | null>(null);
   return (
@@ -233,6 +250,7 @@ function ClaveNueva({ nombre, clave, alCerrar }: { nombre: string; clave: string
         <button type="button" className="btn btn-primario btn-peq" onClick={alCerrar}>{t("g.cla_guardada")}</button>
       </div>
       {copiada === false && <p role="alert" className="aviso-caja">{t("g.cla_copiar_fallo")}</p>}
+      {mcpLocal && <ComandoMcp clave={clave} />}
     </div>
   );
 }
@@ -518,7 +536,7 @@ function ClavesCli() {
         </label>
         <button type="submit" className="btn btn-primario" disabled={creando || !nombre.trim()}><Plus />{creando ? t("g.cla_creando") : t("g.cla_crear")}</button>
       </form>
-      {nueva && <ClaveNueva nombre={nueva.nombre} clave={nueva.clave} alCerrar={() => setNueva(null)} />}
+      {nueva ? <ClaveNueva nombre={nueva.nombre} clave={nueva.clave} alCerrar={() => setNueva(null)} mcpLocal /> : <div className="mt-3"><ComandoMcp /></div>}
       {fallo && <p role="alert" className="aviso-caja mt-3 [overflow-wrap:anywhere]">{fallo}</p>}
 
       <h3 className="titulo-seccion mt-5 border-t border-[var(--borde)] pt-4">{t("g.cla_lista")}</h3>

@@ -97,7 +97,8 @@ export async function marcarGanadorCentral(
   }
   const id = publicacion_id.trim();
   const antes = await leerCrudo(token, ids.marca_id);
-  const pub = antes.publicaciones.find((p) => p.id === id);
+  // ganadores() solo lista los últimos 90 días (20261231000300): una más antigua se lee de la tabla, con su RLS.
+  const pub = antes.publicaciones.find((p) => p.id === id) ?? (await publicacionAntigua(token, ids.marca_id, id));
   if (!pub) {
     throw new ErrorApiLocal("no_encontrado", "No existe esa publicación en el servidor central (si es nueva, aún no ha subido: prueba en un momento).", 404, {
       mensaje_en: "That post is not on the central server (if it is new, it has not been uploaded yet: try again in a moment).",
@@ -120,4 +121,14 @@ export async function marcarGanadorCentral(
   }
   const g = (await leerGanadoresCentral(token, ids.marca_id)).ganadores.find((x) => x.publicaciones.includes(id));
   return g ?? { publicacion_id: id, huella_dhash: pub.huella_dhash, motivo: "manual", vistas: pub.vistas, pegando: pub.pegando, publicaciones: [id] };
+}
+
+/** Una publicación fuera de la ventana de ganadores(): solo lo que hace falta para marcarla (sin vistas ni «pegando»). */
+async function publicacionAntigua(token: string, cliente: string, id: string): Promise<Pick<PubCentral, "huella_dhash" | "vistas" | "pegando"> | null> {
+  const r = (await crearClienteCentral(token).from("publicacion").select("id, huella_dhash").eq("id", id).eq("cliente_id", cliente).maybeSingle()) as {
+    data: { huella_dhash: string } | null;
+    error: { message?: string } | null;
+  };
+  if (r.error) throw sinConexion(r.error.message);
+  return r.data ? { huella_dhash: r.data.huella_dhash, vistas: null, pegando: false } : null;
 }

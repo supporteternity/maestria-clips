@@ -384,18 +384,6 @@ def keyframes(times: list[float], positions: list[float], hard: list[bool], eps:
             hard = [False] * len(times)
 
 
-def position_at(points: list[list[float]], t: float) -> float:
-    """Posición interpolada (la misma regla que la expresión de ffmpeg)."""
-    if not points:
-        return 0.5
-    if t <= points[0][0]:
-        return points[0][1]
-    for (t0, x0), (t1, x1) in zip(points, points[1:]):
-        if t < t1:
-            return x0 + (x1 - x0) * (t - t0) / (t1 - t0) if t1 > t0 else x1
-    return points[-1][1]
-
-
 def crop_x_expression(points: list[list[float]], offset: float, src_w: int, crop_w: int) -> str:
     """Expresión de `crop` (x en píxeles, en función de t desde `offset`) lineal entre los puntos clave."""
     if not points:

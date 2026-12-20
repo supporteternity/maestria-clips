@@ -184,6 +184,14 @@ describe("POST /api/ganadores en modo central", () => {
     expect((await r.json()).ganador).toMatchObject({ publicacion_id: "PUB-A2", motivo: "p80" });
   });
 
+  it("una publicación de hace más de 90 días (fuera de la lista de ganadores()) se puede marcar igual: se lee de la tabla", async () => {
+    doble.poner("publicacion", { id: "PUB-VIEJA", cliente_id: ID_HUGO, huella_dhash: H_C, persona_id: MATEO.id });
+    const cookie = await entrar(NAVARRO);
+    const r = await ganadores.POST(peticion("POST", "/api/ganadores", { cookie, cuerpo: { publicacion_id: "PUB-VIEJA" } }));
+    expect(r.status, JSON.stringify(await r.clone().json())).toBe(201);
+    expect(doble.filas("ganador")[0]).toMatchObject({ publicacion_id: "PUB-VIEJA", huella_dhash: H_C, persona_id: NAVARRO.id });
+  });
+
   it("una publicación que el central no tiene (o no deja ver): 404", async () => {
     const cookie = await entrar(MATEO);
     const r = await ganadores.POST(peticion("POST", "/api/ganadores", { cookie, cuerpo: { publicacion_id: "PUB-X" } }));

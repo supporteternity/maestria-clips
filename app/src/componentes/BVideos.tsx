@@ -68,7 +68,7 @@ const COMPLETO_MAX_S = 90;
 
 type PedidoBruto = "transcribir" | "recortar" | "completo";
 
-function FilaBruto({ b, alPedir, alBorrado, claveClips, resaltado }: { b: Bruto; alPedir: (tipo: PedidoBruto, id: string, cuerpo?: { max_clips?: number }) => void; alBorrado: () => void; claveClips: number; resaltado?: boolean }) {
+function FilaBruto({ b, alPedir, alBorrado, claveClips, resaltado, pidiendo }: { b: Bruto; alPedir: (tipo: PedidoBruto, id: string, cuerpo?: { max_clips?: number }) => void; alBorrado: () => void; claveClips: number; resaltado?: boolean; pidiendo?: boolean }) {
   const { t, idioma } = useIdioma();
   const textoError = useTextoError();
   const titulo = tituloBruto(b, idioma);
@@ -116,11 +116,11 @@ function FilaBruto({ b, alPedir, alBorrado, claveClips, resaltado }: { b: Bruto;
         </div>
       </div>
       <div className="mt-2.5 flex flex-wrap gap-2">
-        {!transcrito && <button className="btn btn-primario btn-peq" onClick={() => alPedir("transcribir", b.id)}><FileAudio className="i14" />{t("b.vid.transcribir")}</button>}
+        {!transcrito && <button className="btn btn-primario btn-peq" disabled={pidiendo} onClick={() => alPedir("transcribir", b.id)}><FileAudio className="i14" />{t("b.vid.transcribir")}</button>}
         {transcrito && (
           <>
-            <button className="btn btn-primario btn-peq" disabled={largo} aria-describedby={`completo-ayuda-${b.id}`} onClick={() => alPedir("completo", b.id)}><Film className="i14" />{t("b.vid.completo")}</button>
-            <button className="btn btn-borde btn-peq" disabled={!cuerpoCuantos} onClick={() => cuerpoCuantos && alPedir("recortar", b.id, cuerpoCuantos)}><Scissors className="i14" />{t("b.vid.recortar")}</button>
+            <button className="btn btn-primario btn-peq" disabled={largo || pidiendo} aria-describedby={`completo-ayuda-${b.id}`} onClick={() => alPedir("completo", b.id)}><Film className="i14" />{t("b.vid.completo")}</button>
+            <button className="btn btn-borde btn-peq" disabled={!cuerpoCuantos || pidiendo} onClick={() => cuerpoCuantos && alPedir("recortar", b.id, cuerpoCuantos)}><Scissors className="i14" />{t("b.vid.recortar")}</button>
           </>
         )}
         <button className="btn btn-borde btn-peq" aria-expanded={verClips} onClick={() => setVerClips(!verClips)}>{verClips ? <ChevronUp className="i14" /> : <ChevronDown className="i14" />}{verClips ? t("b.vid.ocultar_clips") : t("b.vid.ver_clips")}</button>
@@ -133,7 +133,7 @@ function FilaBruto({ b, alPedir, alBorrado, claveClips, resaltado }: { b: Bruto;
         <div role="group" aria-label={t("b.vid.retranscribir")} className="aviso-caja info mt-2 flex flex-col gap-2">
           <span>{t("b.vid.retranscribir_pregunta")}</span>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-primario btn-peq" onClick={() => { setConfirmar(null); alPedir("transcribir", b.id); }}>{t("b.vid.retranscribir_si")}</button>
+            <button type="button" className="btn btn-primario btn-peq" disabled={pidiendo} onClick={() => { setConfirmar(null); alPedir("transcribir", b.id); }}>{t("b.vid.retranscribir_si")}</button>
             <button type="button" className="btn btn-borde btn-peq" onClick={() => setConfirmar(null)}>{t("b.vid.cancelar")}</button>
           </div>
         </div>
@@ -470,6 +470,8 @@ export function BVideos() {
   const [subiendo, setSubiendo] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [seguidos, setSeguidos] = useState<Seguido[]>([]);
+  /** §6.5: brutos con un POST en marcha; sus botones de pedir se desactivan (un doble clic no manda dos). */
+  const [pidiendo, setPidiendo] = useState<string[]>([]);
   const [fallidos, setFallidos] = useState<Record<string, string>>({});
   const [claveClips, setClaveClips] = useState(0);
   /** Mejoras 19-dic: el clip que dejó «Vídeo completo» (por trabajo), para ir a editarlo con estilos. */
@@ -521,10 +523,12 @@ export function BVideos() {
 
   async function pedir(tipo: PedidoBruto, id: string, cuerpoRecorte: { max_clips?: number } = {}) {
     setFallo(null);
+    setPidiendo((p) => [...p, id]);
     const r =
       tipo === "transcribir"
         ? await llamar<{ trabajo_id: string }>("/api/transcripciones", { metodo: "POST", cuerpo: { video: id } })
         : await llamar<{ trabajo_id: string }>(`/api/brutos/${id}/recortar`, { metodo: "POST", cuerpo: tipo === "completo" ? { completo: true } : cuerpoRecorte });
+    setPidiendo((p) => p.filter((x) => x !== id));
     if (r.error) return setFallo(textoError(r.error));
     const etiqueta = tipo === "transcribir" ? "b.vid.transcripcion" : tipo === "completo" ? "b.vid.completo_trabajo" : "b.vid.recorte";
     setSeguidos((s) => [{ id: r.datos.trabajo_id, etiqueta, bruto: id }, ...s]);
@@ -625,7 +629,7 @@ export function BVideos() {
           ) : (
             <ul className="flex flex-col">
               {brutos.carga.datos.brutos.map((b) => (
-                <FilaBruto key={b.id} b={b} alPedir={(tipo, id, cuerpo) => void pedir(tipo, id, cuerpo)} alBorrado={brutos.recargar} claveClips={claveClips} resaltado={brutoPedido === b.id} />
+                <FilaBruto key={b.id} b={b} alPedir={(tipo, id, cuerpo) => void pedir(tipo, id, cuerpo)} alBorrado={brutos.recargar} claveClips={claveClips} resaltado={brutoPedido === b.id} pidiendo={pidiendo.includes(b.id)} />
               ))}
             </ul>
           )}

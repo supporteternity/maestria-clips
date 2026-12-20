@@ -126,6 +126,15 @@ def test_reelkit_captura_que_no_es_imagen_da_captura_ilegible(crear_trabajo, arc
     assert proc.returncode == 1 and res["error"]["codigo"] == "captura_ilegible", res["error"]
 
 
+@pytest.mark.parametrize("nombre", ["../../../../fuera", "a/b", "..", "", "con espacio"])
+def test_reelkit_captura_con_nombre_raro_da_error_y_no_escribe_fuera(crear_trabajo, archivos, kit, tmp_path, nombre):
+    """Auditoría 20-dic §6.12: `captura_<nombre>` acaba en assets/shots/<nombre>.jpg; el nombre no puede salir de ahí."""
+    entrada = crear_trabajo("reelkit", dict(archivos, **{f"captura_{nombre}": archivos["captura_producto"]}))
+    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit)})
+    assert proc.returncode == 1 and res["error"]["codigo"] == "entrada_invalida", (proc.stderr, res)
+    assert not (entrada.parent / "fuera.jpg").exists()
+
+
 def test_reelkit_sin_kit_da_error_claro(crear_trabajo, archivos, tmp_path):
     proc, res = ejecutar_motor("reelkit", crear_trabajo("reelkit", archivos),
                                {"MCLIPS_REELKIT": str(tmp_path / "no-existe")})

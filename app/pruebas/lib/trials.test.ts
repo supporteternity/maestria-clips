@@ -177,4 +177,13 @@ describe("Pantalla Trial Reels (V.trials de la maqueta)", () => {
     expect(Object.keys(textosEs).every((k) => k.startsWith("v2.f4b."))).toBe(true);
     expect(Object.keys(textosEs).length).toBeGreaterThan(10);
   });
+
+  it("§6.5: mientras se pide «Al feed», el botón de esa fila sale desactivado; el de las demás, no", () => {
+    const datos = { ...datosPantalla, activos: [...datosPantalla.activos, { ...datosPantalla.activos[0], publicacion_id: "P3", titulo: "Otro" }] };
+    const h = renderToStaticMarkup(createElement(TrLista, { datos, pestana: "activos", soloPegan: false, onPestana: () => {}, onSoloPegan: () => {}, onAlFeed: () => {}, enviando: "P1" }));
+    const alFeed = [...h.matchAll(/<button[^>]*btn-primario[^>]*>/g)].map((m) => m[0]);
+    expect(alFeed).toHaveLength(2);
+    expect(alFeed[0]).toContain("disabled");
+    expect(alFeed[1]).not.toContain("disabled");
+  });
 });

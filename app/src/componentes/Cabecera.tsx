@@ -12,7 +12,7 @@ import { SelectorIdioma, useIdioma } from "./Idioma";
 import { BotonTema } from "./Tema";
 import { Campana } from "./Campana";
 import { GRUPOS_NAVEGACION, NAVEGACION, SUELTOS, claveTitulo, enlaceActivo, tituloDocumento, type EnlaceNav } from "./navegacion";
-import { enlacesDe, menuDe, type ItemMenu } from "./navegacion-v2";
+import { enlacesDe, fueraDelRol, menuDe, type ItemMenu } from "./navegacion-v2";
 import { OnboardingV2 } from "./OnboardingV2";
 import { Buscador } from "./Buscador";
 import { SelectorCliente } from "./EqClientes";
@@ -545,7 +545,16 @@ export function CabeceraVista({
           </header>
         )}
         {sesion && estado && <AvisoEntradaSinRed />}
-        {children}
+        {/* §6.3: una pantalla de otro rol escrita a mano no se monta (su API daría 403, «fallo de red»). */}
+        {estado?.rol && fueraDelRol(estado.rol, ruta) ? (
+          <main id="contenido" className="contenido" tabIndex={-1}>
+            <p role="alert" className="aviso-caja info">
+              {t("v2.sin_pantalla")} <Link href="/">{t("v2.sin_pantalla_inicio")}</Link>
+            </p>
+          </main>
+        ) : (
+          children
+        )}
       </div>
     </div>
   );

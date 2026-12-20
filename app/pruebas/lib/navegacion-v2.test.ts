@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { menuDe, enlacesDe, type ItemMenu } from "@/componentes/navegacion-v2";
+import { menuDe, enlacesDe, fueraDelRol, type ItemMenu } from "@/componentes/navegacion-v2";
 import { rutaDe } from "@/componentes/navegacion";
 import { TEXTOS } from "@/i18n/textos";
 import { ROLES, type Rol } from "@/lib/central/tipos";
@@ -18,7 +18,8 @@ describe("menuDe(rol): el MENU de la maqueta v2", () => {
     // 19-dic (decisión del dueño): el director tiene Equipo, para fijar la meta diaria de los clippers.
     director: ["/", "/equipo", "/clippers", "/cuentas", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/revision", "/trials", "|Gestión", "/pagos", "/ajustes"],
     admin_clippers: ["/", "/equipo", "/clippers", "/cuentas", "|Gestión", "/pagos", "/formacion", "/ajustes"],
-    clipper: ["/", "|Crear", "/versiones", "/carruseles", "/jugo", "/fijados", "|Lo mío", "/cuentas", "/pagos", "/formacion", "/ajustes"],
+    // Auditoría 20-dic §6.4: «Mis envíos» (/revision) en «Lo mío»; antes solo se llegaba desde la campana.
+    clipper: ["/", "|Crear", "/versiones", "/carruseles", "/jugo", "/fijados", "|Lo mío", "/revision", "/cuentas", "/pagos", "/formacion", "/ajustes"],
     // Auditoría 18-dic: el usuario comparte su bruto en «Mis brutos» (/brutos).
     usuario: ["/", "/publicado", "/brutos", "/cuentas", "/ajustes"],
   };
@@ -29,6 +30,8 @@ describe("menuDe(rol): el MENU de la maqueta v2", () => {
     expect(nombre("clipper", "/")).toBe("Hoy");
     expect(nombre("clipper", "/cuentas")).toBe("Mis cuentas");
     expect(nombre("clipper", "/pagos")).toBe("Mis pagos");
+    expect(nombre("clipper", "/revision")).toBe("Mis envíos");
+    expect(nombre("director", "/revision")).toBe("Revisión");
     expect(nombre("usuario", "/")).toBe("Mi panel");
     expect(nombre("usuario", "/brutos")).toBe("Mis brutos");
     expect(nombre("director", "/")).toBe("Inicio");
@@ -49,5 +52,23 @@ describe("menuDe(rol): el MENU de la maqueta v2", () => {
 
   it("«Errores» lleva el contador", () => {
     expect(enlacesDe(menuDe("admin")).find((e) => e.href === "/logs?pestana=errores")?.contador).toBe("errores");
+  });
+});
+
+describe("fueraDelRol: pantallas del menú v2 que el rol no tiene (auditoría 20-dic §6.3)", () => {
+  it("lo que está en el menú del rol (y su detalle) no está fuera", () => {
+    expect(fueraDelRol("clipper", "/")).toBe(false);
+    expect(fueraDelRol("clipper", "/carruseles/abc")).toBe(false);
+    expect(fueraDelRol("clipper", "/revision")).toBe(false);
+    expect(fueraDelRol("superadmin", "/logs")).toBe(false);
+  });
+  it("pantallas del menú de otro rol, sí", () => {
+    expect(fueraDelRol("clipper", "/clientes")).toBe(true);
+    expect(fueraDelRol("usuario", "/versiones/x")).toBe(true);
+    expect(fueraDelRol("admin", "/sistema")).toBe(true);
+    expect(fueraDelRol("clipper", "/logs")).toBe(true);
+  });
+  it("las rutas de la v1 que enlazan las pantallas (publicar, vídeos, marca…) no se bloquean", () => {
+    for (const r of ["/publicar", "/videos", "/marca", "/competencia", "/bienvenida", "/contrasena-nueva"]) expect(fueraDelRol("clipper", r)).toBe(false);
   });
 });

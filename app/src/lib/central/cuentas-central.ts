@@ -7,7 +7,7 @@ import { ErrorApiLocal } from "../api";
 import { ahoraIso } from "../fechas";
 import { nuevoId } from "../ulid";
 import { exigirMeta, leerCuenta, METAS, normalizarUsuario, REDES, type CuentaPublica, type Red } from "../cuentas";
-import { existeUbicacion } from "../ubicaciones";
+import { CONTROL, existeUbicacion } from "../ubicaciones";
 import { tokenDe } from "../sesion";
 import { hayCentral } from "./config";
 import { crearClienteCentral } from "./cliente";
@@ -90,7 +90,7 @@ async function ajusteUbicacion(token: string): Promise<{ modo: ModoUbicacion; gl
   return { modo, global: modo === "global" ? ubicacionLocal(f?.ubicacion_global ?? null, "global") : null };
 }
 
-const texto = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
+const texto = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() && v.length <= max && !CONTROL.test(v.trim()) ? v.trim() : null);
 const numero = (v: unknown, min: number, max: number): number | null => (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : null);
 
 /** La ubicación del central (de una cuenta o la global) como fila local (misma id); null si no es válida. */

@@ -1,9 +1,11 @@
-// H42 · limpieza a petición de archivos que nada borra (ediciones huérfanas, trabajos fallidos o sin fila, versiones borradas).
+// H42 · limpieza a petición de archivos que nada borra (ediciones huérfanas, trabajos fallidos o sin fila, versiones borradas, papelera de carruseles).
 // Nunca automática: GET /api/sistema/limpieza simula y POST con confirmar:true borra. Solo entra lo que es seguro sin duda:
 //   1. ediciones/<id>/ que no nombra NINGUNA fila (trabajo en cualquier estado, clip, versión…) y con más de 24 h.
 //   2. trabajos/<id>/ de trabajos `fallido` con más de 7 días, o de ids sin fila (con más de 24 h), si nada más los nombra.
 //   3. Archivos de versiones borradas (eliminado_en) que no usan ninguna publicación no borrada, ninguna versión viva,
 //      ningún clip vivo ni ningún trabajo en cola o en curso. Solo dentro de trabajos/ o versiones/.
+//   4. Lo de la papelera del kit de carruseles (carruseles/_papelera/<carrusel>_<fecha>/, carrusel.sh al cerrar) con más de
+//      30 días: el kit lo aparta en vez de borrarlo y nada lo vuelve a leer.
 // «Nombrar» = el id aparece como palabra (separada por lo que no es letra o número) en cualquier valor de texto de la base,
 // salvo los registros (actividad, error_app), las sesiones y las migraciones. Si no se puede demostrar que no se usa, no entra.
 // Nada fuera de carpetaDatos(), nunca brutos/, estilos/, modelos/ ni la base, y no se siguen enlaces simbólicos.
@@ -15,18 +17,19 @@ import { tamanoCarpeta } from "./sistema";
 
 export const HUERFANA_MIN_MS = 24 * 60 * 60_000; // decisión mía: lo recién creado puede estar naciendo
 export const FALLIDO_MIN_MS = 7 * 24 * 60 * 60_000;
+export const PAPELERA_MIN_MS = 30 * 24 * 60 * 60_000;
 
 const ID = /^[0-9A-Za-z]+$/;
 const TABLAS_QUE_NO_CUENTAN = new Set(["actividad", "error_app", "sesion", "migracion"]);
 const RAICES_DE_VERSIONES = new Set(["trabajos", "versiones"]);
 const NUNCA = new Set(["brutos", "estilos", "modelos"]);
 
-export type TipoLimpieza = "ediciones" | "trabajos" | "versiones";
+export type TipoLimpieza = "ediciones" | "trabajos" | "versiones" | "carruseles";
 
 export interface ElementoLimpieza {
   ruta: string; // relativa a la carpeta de datos, con «/»
   bytes: number;
-  motivo: "edicion_huerfana" | "trabajo_fallido" | "trabajo_sin_fila" | "version_borrada";
+  motivo: "edicion_huerfana" | "trabajo_fallido" | "trabajo_sin_fila" | "version_borrada" | "papelera_carrusel";
 }
 
 export interface GrupoLimpieza {
@@ -136,7 +139,7 @@ function grupo(elementos: ElementoLimpieza[]): GrupoLimpieza {
 
 /** Lo que se borraría ahora. No borra nada. */
 export function planDeLimpieza(db: Database.Database, ahora: number = Date.now()): PlanLimpieza {
-  const vacio = (): PlanLimpieza => ({ simulacion: true, por_tipo: { ediciones: grupo([]), trabajos: grupo([]), versiones: grupo([]) }, total_elementos: 0, total_bytes: 0 });
+  const vacio = (): PlanLimpieza => ({ simulacion: true, por_tipo: { ediciones: grupo([]), trabajos: grupo([]), versiones: grupo([]), carruseles: grupo([]) }, total_elementos: 0, total_bytes: 0 });
   const raiz = raizReal();
   if (!raiz) return vacio();
   const refs = referencias(db);
@@ -197,8 +200,28 @@ export function planDeLimpieza(db: Database.Database, ahora: number = Date.now()
     versiones.push({ ruta: rel, bytes: st.size, motivo: "version_borrada" });
   }
 
-  const por_tipo = { ediciones: grupo(ediciones), trabajos: grupo(trabajos), versiones: grupo(versiones) };
-  const todos = [...ediciones, ...trabajos, ...versiones];
+  // 4. Papelera del kit de carruseles con más de 30 días.
+  const carruseles: ElementoLimpieza[] = [];
+  const papelera = path.join(raiz, "carruseles", "_papelera");
+  let apartados: fs.Dirent[] = [];
+  try {
+    if (fs.realpathSync(papelera) === papelera) apartados = fs.readdirSync(papelera, { withFileTypes: true });
+  } catch {
+    /* sin papelera */
+  }
+  for (const e of apartados.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!e.isDirectory() || e.isSymbolicLink()) continue;
+    const abs = path.join(papelera, e.name);
+    try {
+      if (ahora - fs.lstatSync(abs).mtimeMs < PAPELERA_MIN_MS || !borrableEnDatos(raiz, abs)) continue;
+    } catch {
+      continue;
+    }
+    carruseles.push({ ruta: relativa(raiz, abs), bytes: tamanoCarpeta(abs), motivo: "papelera_carrusel" });
+  }
+
+  const por_tipo = { ediciones: grupo(ediciones), trabajos: grupo(trabajos), versiones: grupo(versiones), carruseles: grupo(carruseles) };
+  const todos = [...ediciones, ...trabajos, ...versiones, ...carruseles];
   return { simulacion: true, por_tipo, total_elementos: todos.length, total_bytes: todos.reduce((s, e) => s + e.bytes, 0) };
 }
 
@@ -215,7 +238,7 @@ export function ejecutarLimpieza(db: Database.Database, ahora: number = Date.now
   const raiz = raizReal();
   const borrados: ElementoLimpieza[] = [];
   const fallos: { ruta: string; error: string }[] = [];
-  for (const tipo of ["ediciones", "trabajos", "versiones"] as const) {
+  for (const tipo of ["ediciones", "trabajos", "versiones", "carruseles"] as const) {
     for (const e of plan.por_tipo[tipo].elementos) {
       const abs = raiz ? path.join(raiz, ...e.ruta.split("/")) : null;
       if (!raiz || !abs || !borrableEnDatos(raiz, abs)) {

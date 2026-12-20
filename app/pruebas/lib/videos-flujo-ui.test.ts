@@ -22,6 +22,8 @@ let raiz: Root;
 let caja: HTMLDivElement;
 let pedidos: { url: string; metodo: string; cuerpo: unknown }[];
 let brutos: unknown[];
+/** Si está, los POST esperan a que se llame (para ver el botón mientras se pide). */
+let soltarPost: Promise<void> | null = null;
 
 async function esperar(condicion: () => unknown, que: string) {
   for (let i = 0; i < 200; i++) {
@@ -50,7 +52,10 @@ beforeEach(async () => {
         return json({ borrado: "B2" });
       }
       if (url === "/api/brutos") return json({ brutos });
-      if (metodo === "POST") return json({ trabajo_id: "T1" }, 202);
+      if (metodo === "POST") {
+        if (soltarPost) await soltarPost;
+        return json({ trabajo_id: "T1" }, 202);
+      }
       if (url === "/api/trabajos/T1") return json({ id: "T1", tipo: "recortar", estado: "en_cola", progreso: 0, paso: null, resultado: null });
       if (url === "/api/videos-competencia") return json({ videos: [] });
       return json({ error: { codigo: "no_encontrado", mensaje: url } }, 404);
@@ -67,6 +72,7 @@ afterEach(() => {
   act(() => raiz.unmount());
   caja.remove();
   vi.unstubAllGlobals();
+  soltarPost = null;
 });
 
 describe("tarjeta del bruto (mejoras 19-dic)", () => {
@@ -100,5 +106,21 @@ describe("tarjeta del bruto (mejoras 19-dic)", () => {
     await act(async () => boton(ES("b.vid.borrar_si"), fila("B2"))!.click());
     await esperar(() => !caja.querySelector("#bruto-B2"), "el bruto fuera de la lista");
     expect(pedidos[0]).toMatchObject({ url: "/api/brutos/B2", metodo: "DELETE" });
+  });
+
+  it("auditoría 20-dic §6.5: mientras se pide, «Transcribir», «Vídeo completo» y «En clips» se desactivan (un doble clic no manda dos POST)", async () => {
+    let soltar = () => {};
+    soltarPost = new Promise<void>((r) => (soltar = r));
+    await act(async () => boton(ES("b.vid.transcribir"), fila("B1"))!.click());
+    expect(boton(ES("b.vid.transcribir"), fila("B1"))!.disabled).toBe(true);
+    await act(async () => boton(ES("b.vid.transcribir"), fila("B1"))!.click());
+    await act(async () => boton(ES("b.vid.completo"), fila("B2"))!.click());
+    expect(boton(ES("b.vid.completo"), fila("B2"))!.disabled).toBe(true);
+    expect(boton(ES("b.vid.recortar"), fila("B2"))!.disabled).toBe(true);
+    await act(async () => boton(ES("b.vid.recortar"), fila("B2"))!.click());
+    expect(pedidos).toHaveLength(2);
+    await act(async () => soltar());
+    await esperar(() => !boton(ES("b.vid.transcribir"), fila("B1"))!.disabled, "el botón de nuevo activo");
+    expect(boton(ES("b.vid.recortar"), fila("B2"))!.disabled).toBe(false);
   });
 });

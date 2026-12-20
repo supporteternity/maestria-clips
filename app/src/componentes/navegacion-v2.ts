@@ -70,13 +70,13 @@ const MENU: Record<Rol, (Pantalla | Grupo)[]> = {
   admin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "formacion", "logs", "errores", "ajustes"],
   director: ["inicio", "equipo", "clippers", "cuentas", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "revision", "trials", "|Gestión", "pagos", "ajustes"],
   admin_clippers: ["inicio", "equipo", "clippers", "cuentas", "|Gestión", "pagos", "formacion", "ajustes"],
-  clipper: ["inicio", "|Crear", "editar", "carruseles", "jugo", "fijados", "|Lo mío", "cuentas", "pagos", "formacion", "ajustes"],
+  clipper: ["inicio", "|Crear", "editar", "carruseles", "jugo", "fijados", "|Lo mío", "revision", "cuentas", "pagos", "formacion", "ajustes"],
   usuario: ["inicio", "publicado", "brutos", "cuentas", "ajustes"],
 };
 
 /** Nombres propios por rol, como `nombre()` de la maqueta: el clipper ve «Hoy», «Mis cuentas», «Mis pagos»; el usuario, «Mi panel». */
 const NOMBRE_PROPIO: Partial<Record<Rol, Partial<Record<Pantalla, ClaveTexto>>>> = {
-  clipper: { inicio: "v2.nav.hoy", cuentas: "v2.nav.mis_cuentas", pagos: "v2.nav.mis_pagos" },
+  clipper: { inicio: "v2.nav.hoy", revision: "v2.f4a.mis_envios", cuentas: "v2.nav.mis_cuentas", pagos: "v2.nav.mis_pagos" },
   usuario: { inicio: "v2.nav.mi_panel" },
 };
 
@@ -93,4 +93,20 @@ export function menuDe(rol: Rol): ItemMenu[] {
 /** Solo los enlaces de un menú (sin las cabeceras de grupo). */
 export function enlacesDe(menu: ItemMenu[]): EnlaceNav[] {
   return menu.filter((i): i is EnlaceNav => !("grupo" in i));
+}
+
+/** ¿Está `ruta` (o su detalle) entre estos enlaces? Inicio («/») no cuenta; «?pestana=» y «#» se ignoran. */
+function entre(ruta: string, enlaces: EnlaceNav[]): boolean {
+  return enlaces.some(({ href }) => {
+    const h = href.replace(/[?#].*$/, "");
+    return h !== "/" && (ruta === h || ruta.startsWith(`${h}/`));
+  });
+}
+
+/**
+ * Auditoría 20-dic §6.3: ¿es `ruta` una pantalla del menú v2 que este rol no tiene? Su API daría 403 («fallo de red»).
+ * Solo mira las pantallas de la tabla v2: las de la v1 (/publicar, /videos, /marca…) las enlazan otras pantallas.
+ */
+export function fueraDelRol(rol: Rol, ruta: string): boolean {
+  return entre(ruta, Object.values(PANTALLAS)) && !entre(ruta, enlacesDe(menuDe(rol)));
 }

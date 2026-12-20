@@ -99,7 +99,7 @@ def crear_trabajo(tmp_path):
     return _crear
 
 
-def ejecutar_motor(nombre: str, entrada: Path, entorno: dict | None = None):
+def ejecutar_motor(nombre: str, entrada: Path, entorno: dict | None = None, timeout: float = 600):
     """Lanza motores/<nombre>/ejecutar.py como lo hará el servidor y devuelve (proceso, resultado)."""
     import os
     env = dict(os.environ)
@@ -107,7 +107,7 @@ def ejecutar_motor(nombre: str, entrada: Path, entorno: dict | None = None):
         env.update(entorno)
     proc = subprocess.run(
         [sys.executable, str(MOTORES / nombre / "ejecutar.py"), "--entrada", str(entrada)],
-        capture_output=True, text=True, env=env, timeout=600,
+        capture_output=True, text=True, env=env, timeout=timeout,
     )
     ruta = entrada.parent / "resultado.json"
     resultado = json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else None

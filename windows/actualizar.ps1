@@ -13,6 +13,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'comun.ps1')
 
 $Raiz = $Script:Raiz
+Assert-CarpetaDatos
 $Datos = Get-CarpetaDatos
 $Base = Join-Path $Datos 'maestria.db'
 $Instalado = @('app\node_modules', 'app\.next', 'cli\node_modules')

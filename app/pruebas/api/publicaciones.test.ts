@@ -672,10 +672,12 @@ describe("regla 32: que_pasara_en (vista previa de publicar en inglés)", () => 
   it("programada y con la ubicación de la marca: la misma fecha, ciudad y país que en español", async () => {
     db.prepare("INSERT INTO ubicacion (id, marca_id, ciudad, pais, latitud, longitud, creado_en, actualizado_en) VALUES ('U1', (SELECT id FROM marca), 'Valencia', 'España', 39.47, -0.38, 'a', 'a')").run(); // S1-4: de esta marca
     db.prepare("UPDATE marca SET ubicacion_defecto_id = 'U1'").run();
-    const futura = "2031-05-04T18:30:00.000Z";
+    // Dentro de los 60 días que se pueden programar; a las 18:30 UTC son las 11:30 en Mazatlán (UTC-7, sin horario de verano).
+    const dia = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    const futura = `${dia}T18:30:00.000Z`;
     const v = await (await pedir(version, { programada_para: futura, tipo: "normal" })).json();
-    expect(v.que_pasara).toContain("2031-05-04 11:30 (hora de Mazatlán)");
-    expect(v.que_pasara_en).toContain("2031-05-04 11:30 (Mazatlán time)");
+    expect(v.que_pasara).toContain(`${dia} 11:30 (hora de Mazatlán)`);
+    expect(v.que_pasara_en).toContain(`${dia} 11:30 (Mazatlán time)`);
     expect(v.que_pasara_en).toMatch(/scheduled for/);
     expect(v.que_pasara_en).toMatch(/a regular Reel/);
     expect(v.que_pasara).toContain("Ubicación: Valencia, España.");

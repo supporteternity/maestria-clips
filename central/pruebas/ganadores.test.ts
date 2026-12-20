@@ -256,3 +256,31 @@ describe('ganadores por red y con ventana de 30 días', () => {
     expect(g.publicaciones.find((p) => p.id === 'GAN200V1')).toMatchObject({ elegible: false, ganadora_p80: false });
   });
 });
+
+// B3 (auditoría 20-dic, §6): la lista de publicaciones ya no es todo el historial del cliente: 90 días (por la fecha de
+// publicación o, sin ella, de creación), más las que tienen un ganador manual vigente (su fila no se pierde).
+describe('ganadores: la lista de publicaciones, de los últimos 90 días', () => {
+  beforeAll(async () => {
+    const s = clienteServicio();
+    const r1 = await s.from('publicacion').insert([
+      pub('GAN300V1', HUGO, CUENTA_MATEO, MATEO, 'h-300v1', hace(100 * 24)),
+      pub('GAN300V2', HUGO, CUENTA_MATEO, MATEO, 'h-300v2', hace(100 * 24)),
+      pub('GAN300V3', HUGO, CUENTA_MATEO, MATEO, 'h-300v3', hace(80 * 24)),
+    ]);
+    if (r1.error) throw new Error(r1.error.message);
+    const r2 = await s.from('ganador').insert({ id: 'GAN300MAN1', cliente_id: HUGO, publicacion_id: 'GAN300V2', huella_dhash: 'h-300v2', persona_id: NAVARRO });
+    if (r2.error) throw new Error(r2.error.message);
+  });
+  afterAll(async () => {
+    const s = clienteServicio();
+    await s.from('ganador').delete().like('id', 'GAN300%');
+    await s.from('publicacion').delete().like('id', 'GAN300%');
+  });
+
+  it('la de hace 100 días no sale; la de hace 80, sí; la de hace 100 marcada a mano, también', async () => {
+    const g = await ganadoresComo('navarro@prueba.local', HUGO);
+    const de300 = g.publicaciones.filter((p) => p.id.startsWith('GAN300')).map((p) => p.id).sort();
+    expect(de300).toEqual(['GAN300V2', 'GAN300V3']);
+    expect(g.manuales.map((m) => m.id)).toContain('GAN300MAN1');
+  });
+});

@@ -48,7 +48,16 @@ function textoDePdf(ruta: string): Promise<string | null> {
   });
 }
 
+const DEMASIADO_GRANDE = () =>
+  new ErrorApiLocal("archivo_demasiado_grande", "El archivo pasa de 50 MB. Sube uno más pequeño o pega el texto en Mi marca.", 413, {
+    mensaje_en: "The file is larger than 50 MB. Upload a smaller one or paste the text in My brand.",
+    campo: "archivo",
+  });
+
 export const POST = conSesion("marca.subir_archivo", async (req, ctx) => {
+  // formData() lee el cuerpo entero: uno que ya dice ser enorme se rechaza antes (1 MB de margen para el formulario).
+  const largo = Number(req.headers.get("content-length"));
+  if (Number.isFinite(largo) && largo > MAXIMO_ARCHIVO_MARCA_BYTES + 1024 * 1024) throw DEMASIADO_GRANDE();
   let form: FormData;
   try {
     form = await req.formData();
@@ -59,14 +68,7 @@ export const POST = conSesion("marca.subir_archivo", async (req, ctx) => {
   const archivo = form.get("archivo");
   if (typeof tipo !== "string" || !TIPOS.includes(tipo)) throw new ErrorApiLocal("datos_invalidos", "Tipo no válido: cliente_ideal, oferta, competencia o tono.");
   if (!(archivo instanceof File)) throw new ErrorApiLocal("datos_invalidos", "Falta el archivo.");
-  if (archivo.size > MAXIMO_ARCHIVO_MARCA_BYTES) {
-    throw new ErrorApiLocal(
-      "archivo_demasiado_grande",
-      "El archivo pasa de 50 MB. Sube uno más pequeño o pega el texto en Mi marca.",
-      413,
-      { mensaje_en: "The file is larger than 50 MB. Upload a smaller one or paste the text in My brand.", campo: "archivo" },
-    );
-  }
+  if (archivo.size > MAXIMO_ARCHIVO_MARCA_BYTES) throw DEMASIADO_GRANDE();
   const ext = path.extname(archivo.name).toLowerCase();
   if (!EXTENSIONES.includes(ext)) throw new ErrorApiLocal("datos_invalidos", "Formato no admitido: usa PDF, DOCX, TXT o MD.");
 

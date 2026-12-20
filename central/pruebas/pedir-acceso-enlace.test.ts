@@ -6,7 +6,7 @@
 //   S2-4 (20261224000200): ya no dice «invitado» (era un oráculo para anon de qué emails tienen invitación).
 // - aprobar_solicitud no cambia el cliente de una solicitud que ya lo trae.
 // Migración: 20261219000100_pedir_acceso_con_enlace.sql.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { clienteAnonimo, clienteServicio, CONTRASENA_PRUEBA, CRIS, entrarComo, HUGO } from './ayuda.ts';
 
 const marca = `${Date.now()}`;
@@ -103,4 +103,48 @@ describe('estado_pedir_acceso con invitaciones', () => {
     expect((await anon.rpc('estado_pedir_acceso', { email, codigo })).data).toBe('con_enlace');
   });
 
+});
+
+// B4 (auditoría 20-dic, §6): pedir_acceso se llama sin sesión. No repite una solicitud pendiente del mismo email en el
+// mismo cliente (responde igual, sin decir si ya estaba) y tiene un tope de 20 solicitudes por cliente en 24 h.
+describe('pedir_acceso con freno', () => {
+  const TOPE = `PAETOPE${marca}`.slice(0, 26);
+  let codigo = '';
+  beforeAll(async () => {
+    const s = clienteServicio();
+    const c = await s.from('cliente').insert({ id: TOPE, nombre: 'Tope' });
+    if (c.error) throw new Error(c.error.message);
+    const e = await s.from('enlace_acceso').insert({ cliente_id: TOPE }).select('codigo').single();
+    if (e.error) throw new Error(e.error.message);
+    codigo = (e.data as { codigo: string }).codigo;
+  });
+  afterAll(async () => {
+    const s = clienteServicio();
+    await s.from('solicitud_acceso').delete().eq('cliente_id', TOPE);
+    await s.from('cliente').delete().eq('id', TOPE);
+  });
+
+  it('la misma solicitud pendiente (mismo email y cliente) no se repite, y responde igual', async () => {
+    const anon = clienteAnonimo();
+    const email = correo('doble');
+    expect((await anon.rpc('pedir_acceso', { codigo, email, nombre: 'Doble' })).error).toBeNull();
+    expect((await anon.rpc('pedir_acceso', { codigo, email: email.toUpperCase(), nombre: 'Doble otra vez' })).error).toBeNull();
+    const { data } = await clienteServicio().from('solicitud_acceso').select('id').eq('email', email);
+    expect(data).toHaveLength(1);
+  });
+
+  it('tope de 20 por cliente y día: luego, error claro para cualquier email (también uno ya pendiente)', async () => {
+    const anon = clienteAnonimo();
+    for (let i = 2; i <= 20; i++) {
+      const r = await anon.rpc('pedir_acceso', { codigo, email: correo(`tope${i}`), nombre: `Tope ${i}` });
+      expect(r.error).toBeNull();
+    }
+    const nueva = await anon.rpc('pedir_acceso', { codigo, email: correo('tope21'), nombre: 'Tope 21' });
+    expect(nueva.error?.code).toBe('22023');
+    expect(nueva.error?.message).toMatch(/demasiadas solicitudes/i);
+    const repetida = await anon.rpc('pedir_acceso', { codigo, email: correo('doble'), nombre: 'Doble' });
+    expect(repetida.error).toEqual(nueva.error);
+    const { count } = await clienteServicio().from('solicitud_acceso').select('id', { count: 'exact', head: true }).eq('cliente_id', TOPE);
+    expect(count).toBe(20);
+  });
 });

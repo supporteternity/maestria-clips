@@ -97,3 +97,18 @@ describe("POST /api/ubicaciones · marca_id (regla 43)", () => {
     expect(db.prepare("SELECT marca_id FROM ubicacion WHERE id = ?").get(ubicacion.id)).toEqual({ marca_id });
   });
 });
+
+describe("POST /api/marca/archivos · tamaño antes de leer (auditoría 20-dic §6.8)", () => {
+  it("413 por la cabecera Content-Length (> 50 MB) sin leer el cuerpo", async () => {
+    let leido = false;
+    const req = new Request("http://127.0.0.1:3000/api/marca/archivos", { method: "POST", headers: { cookie, "content-length": String(MAXIMO_ARCHIVO_MARCA_BYTES + 2 * 1024 * 1024) }, body: "x" });
+    req.formData = async () => {
+      leido = true;
+      return new FormData();
+    };
+    const r = await archivos.POST(req);
+    expect(r.status).toBe(413);
+    expect((await r.json()).error).toMatchObject({ codigo: "archivo_demasiado_grande", campo: "archivo" });
+    expect(leido).toBe(false);
+  });
+});

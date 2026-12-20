@@ -361,3 +361,16 @@ describe("H42 · token de confirmación para la CLI y el MCP (como limpiar lo pu
     expect((await pedirPost({ confirmar: true, token_confirmacion })).status).toBe(400);
   });
 });
+
+describe("papelera del kit de carruseles (auditoría 20-dic §6.7)", () => {
+  it("entra lo de más de 30 días de carruseles/_papelera y se borra al confirmar; lo reciente se queda", async () => {
+    const vieja = carpeta("carruseles/_papelera/c_01abc_2026-10-01-10-00-00", 400, 31);
+    const nueva = carpeta("carruseles/_papelera/c_01abc_2026-12-10-10-00-00", 9, 10);
+    const j = (await (await pedirGet()).json()) as { por_tipo: Record<string, { elementos: Elemento[]; bytes: number }> };
+    expect(j.por_tipo.carruseles.elementos.map((e) => e.ruta)).toEqual(["carruseles/_papelera/c_01abc_2026-10-01-10-00-00"]);
+    expect(j.por_tipo.carruseles.bytes).toBe(400);
+    expect((await pedirPost({ confirmar: true })).status).toBe(200);
+    expect(fs.existsSync(vieja)).toBe(false);
+    expect(fs.existsSync(nueva)).toBe(true);
+  });
+});

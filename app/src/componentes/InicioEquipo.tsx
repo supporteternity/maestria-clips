@@ -20,6 +20,7 @@ import { useIdioma } from "./Idioma";
 import { InicioHoyCentral } from "./Inicio";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 import { consultaUrl, FiltrosPortada, GraficoVistasDia, normalizar, notaCambio, PodioClippers, TablaClippersHoy, textoFuente, type Consulta } from "./InicioEquipoPortada";
+import { fueraDelRol } from "./navegacion-v2";
 
 export type DatosPanel = Panel & PortadaPanel & { rol: Rol | null };
 export type Filtro = "resumen" | "cliente" | "plataforma" | "clipper" | "cuenta" | "objetivos";
@@ -275,10 +276,13 @@ export function InicioEquipoVista({
                   {t("v2.f5a.crear_versiones")}
                 </Link>
               )}
-              <Link href={soloLectura ? "/publicado" : "/trials"} className="btn btn-borde">
-                <FlaskConical aria-hidden="true" />
-                {t("v2.f5a.ver_trials")}
-              </Link>
+              {/* Solo si el destino está en su menú: si no, la guarda de rol lo pararía (admin de clippers). */}
+              {!(rol && fueraDelRol(rol, soloLectura ? "/publicado" : "/trials")) && (
+                <Link href={soloLectura ? "/publicado" : "/trials"} className="btn btn-borde">
+                  <FlaskConical aria-hidden="true" />
+                  {t("v2.f5a.ver_trials")}
+                </Link>
+              )}
             </div>
           </section>
           <section className="tarjeta vidrio" aria-labelledby="inicio-equipo-top">

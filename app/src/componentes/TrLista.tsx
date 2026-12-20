@@ -38,6 +38,7 @@ export function TrLista({
   onPestana,
   onSoloPegan,
   onAlFeed,
+  enviando = null,
 }: {
   datos: DatosTrials;
   pestana: PestanaTrials;
@@ -45,6 +46,8 @@ export function TrLista({
   onPestana: (p: PestanaTrials) => void;
   onSoloPegan: (v: boolean) => void;
   onAlFeed: (f: FilaTrial) => void;
+  /** §6.5: la publicación cuyo «Al feed» está en marcha (su botón se desactiva). */
+  enviando?: string | null;
 }) {
   const { t, idioma } = useIdioma();
   const todas = pestana === "activos" ? datos.activos : datos.ganadores;
@@ -105,7 +108,7 @@ export function TrLista({
                       <td>{formatoMetrica(f.comentarios, idioma) ?? nd}</td>
                       <td className="text-right">
                         {pestana === "activos" && datos.puede_pasar_feed && (
-                          <button type="button" className="btn btn-primario btn-peq" aria-label={t("v2.f4b.al_feed_aria", { titulo: f.titulo })} onClick={() => onAlFeed(f)}>
+                          <button type="button" className="btn btn-primario btn-peq" disabled={enviando === f.publicacion_id} aria-label={t("v2.f4b.al_feed_aria", { titulo: f.titulo })} onClick={() => onAlFeed(f)}>
                             <ArrowUp className="i14" aria-hidden="true" />{t("v2.f4b.al_feed")}</button>
                         )}
                         {pestana === "ganadores" && f.version_id && (

@@ -252,15 +252,18 @@ def dibujar(texto: str, ancho: int, carpeta: Path, destino: Path, aspecto: str =
                                "--quiet"], cwd=proyecto, capture_output=True, text=True, env=entorno, timeout=TIEMPO_MAX_S)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise motor.fallo_externo("titulo_fallido", "No se pudo dibujar el título (HyperFrames no respondió).", str(e), e)
-    fotogramas = sorted((proyecto / "fotogramas").glob("*.png")) if (proyecto / "fotogramas").is_dir() else []
-    if proc.returncode != 0 or not fotogramas:
-        todo = (proc.stderr or "") + (proc.stdout or "")
-        raise motor.fallo_externo("titulo_fallido", "No se pudo dibujar el título. Comprueba que HyperFrames está instalado.",
-                                  f"hyperframes salió con {proc.returncode}: {todo.strip()[-2500:]}", todo)
-    w, h, x, y = _caja_del_texto(fotogramas[0])
-    x0, y0 = max(0, x - RELLENO), max(0, y - RELLENO)
-    w2, h2 = min(ancho - x0, w + 2 * RELLENO), min(ancho - y0, h + 2 * RELLENO)
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    motor.correr(["ffmpeg", "-v", "error", "-y", "-i", str(fotogramas[0]), "-vf", f"crop={w2}:{h2}:{x0}:{y0},format=rgba",
-                  "-frames:v", "1", str(destino)], "titulo_fallido", "No se pudo recortar el título.")
-    return destino
+    try:
+        fotogramas = sorted((proyecto / "fotogramas").glob("*.png")) if (proyecto / "fotogramas").is_dir() else []
+        if proc.returncode != 0 or not fotogramas:
+            todo = (proc.stderr or "") + (proc.stdout or "")
+            raise motor.fallo_externo("titulo_fallido", "No se pudo dibujar el título. Comprueba que HyperFrames está instalado.",
+                                      f"hyperframes salió con {proc.returncode}: {todo.strip()[-2500:]}", todo)
+        w, h, x, y = _caja_del_texto(fotogramas[0])
+        x0, y0 = max(0, x - RELLENO), max(0, y - RELLENO)
+        w2, h2 = min(ancho - x0, w + 2 * RELLENO), min(ancho - y0, h + 2 * RELLENO)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        motor.correr(["ffmpeg", "-v", "error", "-y", "-i", str(fotogramas[0]), "-vf", f"crop={w2}:{h2}:{x0}:{y0},format=rgba",
+                      "-frames:v", "1", str(destino)], "titulo_fallido", "No se pudo recortar el título.")
+        return destino
+    finally:  # solo hace falta el primer fotograma: la secuencia entera (~15 PNG por gancho) no se queda en la salida
+        shutil.rmtree(proyecto / "fotogramas", ignore_errors=True)

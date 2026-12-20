@@ -18,9 +18,12 @@ export default function PaginaTrials() {
   const [pestana, setPestana] = useState<PestanaTrials>("activos");
   const [soloPegan, setSoloPegan] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [enviando, setEnviando] = useState<string | null>(null);
 
   async function alFeed(f: FilaTrial) {
+    setEnviando(f.publicacion_id);
     const r = await llamar<{ como: string; como_en: string }>("/api/trials/al-feed", { metodo: "POST", cuerpo: { publicacion_id: f.publicacion_id } });
+    setEnviando(null);
     if (r.error) return setAviso({ ok: false, texto: r.error.mensaje });
     setAviso({ ok: true, texto: `${t("v2.f4b.hecho_feed")} ${idioma === "en" ? r.datos.como_en : r.datos.como}` });
     refrescar();
@@ -35,7 +38,7 @@ export default function PaginaTrials() {
       ) : carga.fallo ? (
         <AvisoFallo tipo={carga.fallo} reintentar={recargar} />
       ) : (
-        <TrLista datos={carga.datos} pestana={pestana} soloPegan={soloPegan} onPestana={setPestana} onSoloPegan={setSoloPegan} onAlFeed={(f) => void alFeed(f)} />
+        <TrLista datos={carga.datos} pestana={pestana} soloPegan={soloPegan} onPestana={setPestana} onSoloPegan={setSoloPegan} onAlFeed={(f) => void alFeed(f)} enviando={enviando} />
       )}
       <TrReglas />
     </Pantalla>

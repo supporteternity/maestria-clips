@@ -129,6 +129,12 @@ describe("InicioEquipo (modo central)", () => {
     expect(html).toContain('href="/publicado"');
   });
 
+  it("el admin de clippers no ve «Ver Trial Reels»: ni /trials ni /publicado están en su menú (guarda de rol)", () => {
+    const html = pintar(createElement(InicioEquipoVista, { datos: { ...PANEL, rol: "admin_clippers" } }));
+    expect(html).not.toContain('href="/publicado"');
+    expect(html).not.toContain('href="/trials"');
+  });
+
   it("el director sí tiene «Crear versiones» y no ve el aviso", () => {
     const html = pintar(createElement(InicioEquipoVista, { datos: PANEL }));
     expect(html).toContain("Crear versiones");

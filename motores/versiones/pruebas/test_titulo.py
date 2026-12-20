@@ -80,6 +80,16 @@ def test_dibujar_recorta_el_png_al_texto(tmp_path, falso, monkeypatch):
     assert pixel(destino, w // 2, h // 2) == (255, 255, 255, 255)
 
 
+def test_dibujar_no_deja_los_png_intermedios(tmp_path, falso, monkeypatch):
+    """Auditoría 20-dic §6.7: la secuencia de PNG de HyperFrames (unos 15 por gancho) se quedaba en la salida."""
+    hace_falta("ffmpeg", "ffprobe")
+    monkeypatch.setenv("MCLIPS_HYPERFRAMES", str(falso))
+    destino = tmp_path / "titulo.png"
+    titulo.dibujar("Tres errores", 864, tmp_path / "trabajo", destino)
+    assert destino.is_file()
+    assert list((tmp_path / "trabajo").rglob("*.png")) == []
+
+
 def test_hyperframes_va_sin_telemetria_ni_comprobar_versiones(tmp_path, monkeypatch):
     """Regla 2 de contracts/motores.md: un motor no abre red. HyperFrames 0.10 manda telemetría (PostHog) y busca
     versiones nuevas salvo que se le diga que no (visto en la prueba real del 12-dic)."""

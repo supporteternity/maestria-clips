@@ -509,6 +509,18 @@ MARGEN_MUSICA = 15.0  # segundos de música de más tras la voz: el kit alarga e
 MUSICA_POR_DEFECTO = {"bed": 0.2, "intro": 0.2, "media_start": 0}  # 20 % todo el rato (diseño 2026-12-14, parte B)
 
 
+def musica_suena(origen: Path) -> bool:
+    """False si ffprobe abre la pista pero no le ve duración (> 0). Si ni la abre, True: ffmpeg dará `musica_fallida`."""
+    proc = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(origen)],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        return True
+    try:
+        return float(proc.stdout.strip()) > 0
+    except ValueError:
+        return False
+
+
 def preparar_musica(ctx: motor.Contexto, spec: dict, proyecto: Path, duracion_s: float) -> dict:
     """Música de la marca. Con `entradas.musica`, la pasa a AAC en assets/music.m4a, en bucle (`-stream_loop -1`) hasta
     cubrir `duracion_s` + 15 s, y el spec apunta a ella (si el spec no trae `music`, va al 20 %). Sin `entradas.musica`,
@@ -520,6 +532,11 @@ def preparar_musica(ctx: motor.Contexto, spec: dict, proyecto: Path, duracion_s:
         del s["music"]
         return s
     origen = ctx.ruta_entrada("musica")
+    if not musica_suena(origen):  # con duración 0, `-stream_loop -1` deja a ffmpeg en bucle para siempre
+        ctx.aviso("La pista de música está vacía (no dura nada): el reel sale sin música. Sube otra pista.")
+        s = copy.deepcopy(spec)
+        s.pop("music", None)
+        return s
     destino = proyecto / MUSICA_SRC
     destino.parent.mkdir(parents=True, exist_ok=True)
     motor.correr(["ffmpeg", "-v", "error", "-y", "-stream_loop", "-1", "-i", str(origen), "-map", "0:a:0", "-vn",
@@ -664,7 +681,11 @@ def trabajo(ctx: motor.Contexto) -> None:
     (proyecto / "assets" / "shots").mkdir(parents=True, exist_ok=True)
     for clave in ctx.entrada["entradas"]:
         if clave.startswith("captura_"):
-            copiar_captura(ctx.ruta_entrada(clave), proyecto / "assets" / "shots" / f"{clave[len('captura_'):]}.jpg")
+            nombre = clave[len("captura_"):]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", nombre):  # acaba en una ruta: nunca fuera de assets/shots
+                raise motor.ErrorMotor("entrada_invalida", "Una de las capturas del estilo tiene un nombre no válido.",
+                                       f"entradas.{clave}: solo letras, números, _ y -")
+            copiar_captura(ctx.ruta_entrada(clave), proyecto / "assets" / "shots" / f"{nombre}.jpg")
     copiar_broll({c: ctx.ruta_entrada(c) for c in ctx.entrada["entradas"] if c.startswith("broll_")}, proyecto)
     copiar_objetos3d({c: ctx.ruta_entrada(c) for c in ctx.entrada["entradas"] if c.startswith("obj3d_")}, proyecto)
     transcript = {"words": [{"text": p["texto"], "start": p["inicio"], "end": p["fin"]} for p in palabras]}

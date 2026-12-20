@@ -53,9 +53,10 @@ def archivos(tmp_path, clip, spec: dict, musica=None):
     return a
 
 
-def correr(crear_trabajo, a, kit, opciones=None):
+def correr(crear_trabajo, a, kit, opciones=None, timeout=600):
     entrada = crear_trabajo("reelkit", a, {"velocidad": 1.0, **(opciones or {})})
-    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit), "MCLIPS_REELKIT_CONSERVAR": "1"})
+    proc, res = ejecutar_motor("reelkit", entrada, {"MCLIPS_REELKIT": str(kit), "MCLIPS_REELKIT_CONSERVAR": "1"},
+                               timeout=timeout)
     return entrada.parent / "salida" / "proyecto", proc, res
 
 
@@ -104,6 +105,20 @@ def test_musica_ilegible_da_musica_fallida(tmp_path, crear_trabajo, clip_sinteti
     assert res["estado"] == "error", (proc.stderr, res)
     assert res["error"]["codigo"] == "musica_fallida"
     assert "música" in res["error"]["mensaje"]
+
+
+def test_pista_sin_muestras_sigue_sin_musica_y_avisa_sin_colgarse(tmp_path, crear_trabajo, clip_sintetico, kit):
+    """Con `-stream_loop -1`, una pista de duración 0 deja a ffmpeg en bucle para siempre (auditoría 20-dic §6.6)."""
+    hace_falta("ffmpeg", "ffprobe")
+    vacia = tmp_path / "vacia.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-frames:a", "0",
+                    str(vacia)], check=True)
+    proyecto, proc, res = correr(crear_trabajo, archivos(tmp_path, clip_sintetico, {"music": MUSIC}, vacia), kit,
+                                 timeout=120)
+    assert res["estado"] == "ok", (proc.stderr, res)
+    assert "music" not in json.loads((proyecto / "spec.json").read_text(encoding="utf-8"))
+    assert not (proyecto / "assets" / "music.m4a").exists()
+    assert any("música" in a for a in res["avisos"]), res["avisos"]
 
 
 def test_los_avisos_del_kit_sobre_la_musica_ya_no_se_tapan(tmp_path, crear_trabajo, clip_sintetico, pista):

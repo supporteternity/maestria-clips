@@ -155,6 +155,15 @@ def test_si_el_archivo_no_sigue_el_patron_ggml_se_anota_el_modelo_pedido(crear_t
     assert res["datos"]["modelo"] == "medium"
 
 
+@pytest.mark.parametrize("malo", ["../../etc/passwd", "gigante", "small/../x", 3, ["small"]])
+def test_un_modelo_desconocido_da_error_claro(crear_trabajo, clip_sintetico, whisper_falso, malo):
+    """Auditoría 20-dic §6.12: `opciones.modelo` acaba en el nombre de un archivo: solo vale un modelo conocido."""
+    entrada = crear_trabajo("transcribir", {"video": clip_sintetico}, {"modelo": malo})
+    proc, res = ejecutar_motor("transcribir", entrada, whisper_falso)
+    assert proc.returncode == 1 and res["error"]["codigo"] == "opciones_invalidas", (proc.stderr, res)
+    assert "small" in res["error"]["mensaje"]
+
+
 def test_transcribir_sin_modelo_da_error_claro(crear_trabajo, clip_sintetico, tmp_path):
     entorno = {"MCLIPS_WHISPER_MODELO": str(tmp_path / "no-existe.bin")}
     proc, res = ejecutar_motor("transcribir", crear_trabajo("transcribir", {"video": clip_sintetico}), entorno)

@@ -17,6 +17,7 @@ import { olvidarTokens } from "@/lib/confirmacion";
 import { reiniciarLimites } from "@/lib/limite";
 import { guardarClave } from "@/lib/conexiones";
 import { prepararPublicacion, publicar } from "@/lib/publicaciones";
+import { ubicacionLocal } from "@/lib/central/cuentas-central";
 import { fetchFalso } from "@/integraciones/comun/fetch-falso";
 import type Database from "better-sqlite3";
 
@@ -95,6 +96,11 @@ describe("/api/ubicaciones", () => {
     [{ ...PV, codigo: "x".repeat(21) }],
     // Diseño 2026-12-19: sin coordenadas vale (ciudad y país bastan); con una sola, no.
     [{ ciudad: "A", pais: "B", latitud: 20 }],
+    // Auditoría 20-dic §6.12: acaban como argumentos de adaptar.sh; ni saltos de línea ni caracteres de control.
+    [{ ...PV, ciudad: "Puerto\n--sin-gps" }],
+    [{ ...PV, estado: "Jal\risco" }],
+    [{ ...PV, pais: "Mé\u0000xico" }],
+    [{ ...PV, codigo: "48\t300" }],
   ])("rechaza con 400 datos_invalidos: %j", async (cuerpo) => {
     const r = await crear(cuerpo);
     expect(r.status).toBe(400);
@@ -178,5 +184,13 @@ describe("publicar con ubicación", () => {
     expect(f.llamadas).toHaveLength(0);
     expect((db.prepare("SELECT COUNT(*) n FROM publicacion").get() as { n: number }).n).toBe(0);
     expect((db.prepare("SELECT COUNT(*) n FROM error_app WHERE sitio = 'publicar.ubicacion'").get() as { n: number }).n).toBe(1);
+  });
+});
+
+describe("ubicación que baja del central (auditoría 20-dic §6.12)", () => {
+  it("con un salto de línea o un carácter de control no vale (obligatorio) o queda vacía (opcional)", () => {
+    const base = { ciudad: "Mazatlán", pais: "México", latitud: 23.2, longitud: -106.4 };
+    expect(ubicacionLocal({ ...base, ciudad: "Maz\natlán" }, "c1")).toBeNull();
+    expect(ubicacionLocal({ ...base, estado: "Sina\u0007loa", codigo: "82\n000" }, "c1")).toMatchObject({ estado: null, codigo: null });
   });
 });

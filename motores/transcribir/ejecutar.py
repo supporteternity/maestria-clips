@@ -34,6 +34,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from comun import motor  # noqa: E402
 
 MODELO_POR_DEFECTO = "small"  # P8, decisión del dueño (2026-12-09)
+# Los modelos de whisper.cpp (ggml-<modelo>.bin): el nombre acaba en una ruta, así que no vale cualquiera.
+MODELOS = {"tiny", "tiny.en", "base", "base.en", "small", "small.en", "medium", "medium.en",
+           "large-v1", "large-v2", "large-v3", "large-v3-turbo"}
 CARPETA_ANTIGUA = Path("~/.cache/hyperframes/whisper/models")
 RAIZ_REPO = Path(__file__).resolve().parents[2]
 PROGRESO = re.compile(r"progress\s*=\s*(\d+)%")
@@ -141,7 +144,11 @@ def tiene_audio(video: Path) -> bool:
 def trabajo(ctx: motor.Contexto) -> None:
     video = ctx.ruta_entrada("video")
     idioma = idioma_whisper(ctx.opciones.get("idioma"))
-    nombre_modelo = str(ctx.opciones.get("modelo") or MODELO_POR_DEFECTO)
+    nombre_modelo = ctx.opciones.get("modelo") or MODELO_POR_DEFECTO
+    if not isinstance(nombre_modelo, str) or nombre_modelo not in MODELOS:
+        raise motor.ErrorMotor("opciones_invalidas", f"El modelo de transcripción no existe. Usa uno de estos: "
+                               f"{', '.join(sorted(MODELOS))} (el normal es «{MODELO_POR_DEFECTO}»).",
+                               f"opciones.modelo={nombre_modelo!r}")
     modelo = buscar_modelo(nombre_modelo)
     if os.environ.get("MCLIPS_WHISPER_MODELO"):
         # Manda el archivo que se usa de verdad: ggml-small.bin → «small» (si no sigue ese patrón, se anota el pedido).

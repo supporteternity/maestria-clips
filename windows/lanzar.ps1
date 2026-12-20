@@ -35,6 +35,7 @@ if (-not $Simular) {
 }
 
 # Datos y Python de los motores, para la app (y, a través de ella, para los motores).
+Assert-CarpetaDatos
 $env:MCLIPS_DATOS = Get-CarpetaDatos
 $py = Get-PythonMotores
 if ($py) { $env:MCLIPS_PYTHON = $py }

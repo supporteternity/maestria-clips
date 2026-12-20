@@ -9,7 +9,8 @@
 # proyecto), `supabase start` y lo repite. Uso, desde la raíz del repo o del worktree:
 #   MCLIPS_CANDADO_ESPERA=3600 bash central/scripts/todas.sh
 # Para su prueba (central/pruebas/todas.test.ts): MCLIPS_TODAS_DENO, MCLIPS_TODAS_HISTORIA1, MCLIPS_TODAS_OLEADA2 y
-# MCLIPS_TODAS_PAUSA.
+# MCLIPS_TODAS_PAUSA, y MCLIPS_TODAS_APP (la carpeta de la app; por defecto app/ del repo).
+# Si falta app/node_modules (un worktree recién creado), primero npm ci en app/; si falla, para sin tocar la base.
 set -uo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
@@ -23,11 +24,21 @@ DENO="${MCLIPS_TODAS_DENO:-$RAIZ/central/scripts/deno-todas.sh}"
 HISTORIA1="${MCLIPS_TODAS_HISTORIA1:-$RAIZ/app/pruebas/central/historia1.sh}"
 OLEADA2="${MCLIPS_TODAS_OLEADA2:-$RAIZ/app/pruebas/central/oleada2-historias.sh}"
 PAUSA="${MCLIPS_TODAS_PAUSA:-10}"
+APP="${MCLIPS_TODAS_APP:-$RAIZ/app}"
 REGISTRO="$(mktemp -t mclips-todas)"
 SALIDA="$(mktemp -t mclips-todas-salida)"
 ARRANCADO=0
 
 cd "$RAIZ/central" || exit 1
+
+# Sin app/node_modules, las pruebas de la app fallarían todas sin decir por qué.
+if [ ! -d "$APP/node_modules" ]; then
+  echo "todas: falta app/node_modules; hago npm ci en app/." >&2
+  if ! (cd "$APP" && npm ci); then
+    echo "todas: falta app/node_modules y npm ci en app/ falló: arréglalo (cd app && npm ci) y vuelve a lanzar." >&2
+    exit 1
+  fi
+fi
 
 # Arranca el local; si choca con supabase_storage_admin, lo para sin copia (solo este proyecto) y vuelve a arrancar.
 arrancar() {
@@ -112,7 +123,7 @@ for ruta in "$RAIZ"/app/pruebas/central/*.test.ts; do
   echo "== app/pruebas/central/$archivo"
   if reset; then
     # MCLIPS_PRUEBA_SERVIDOR_VACIO=1: servidor-integracion vacía public, y el reset de después la deja como estaba.
-    (cd "$RAIZ/app" && MCLIPS_CENTRAL_URL="$API" MCLIPS_CENTRAL_ANON="$ANON" MCLIPS_PRUEBA_SERVIDOR_VACIO=1 \
+    (cd "$APP" && MCLIPS_CENTRAL_URL="$API" MCLIPS_CENTRAL_ANON="$ANON" MCLIPS_PRUEBA_SERVIDOR_VACIO=1 \
       npx vitest run "pruebas/central/$archivo") 2>&1 | tee "$SALIDA"
     codigo="${PIPESTATUS[0]}"
   else

@@ -171,6 +171,24 @@ describe('datos y registros en %LOCALAPPDATA%', () => {
     expect(lanzar).toContain('$env:MCLIPS_PYTHON = $py');
   });
 
+  // Auditoría 20-dic §6.9, como mac/lanzar.sh y mac/actualizar.sh (3cdc6d8b): datos movidos a un disco sin conectar no
+  // se crean vacíos (la app empezaría de cero) ni se actualiza sin copia de la base.
+  it('lanzar.ps1 y actualizar.ps1 se paran si la carpeta de .mclips-datos no existe, antes de usarla (y también al simular)', () => {
+    const comun = leer('comun.ps1');
+    const guarda = comun.slice(comun.indexOf('function Assert-CarpetaDatos'));
+    expect(guarda).toContain('Test-Path -LiteralPath $datos -PathType Container');
+    expect(guarda).toContain('No encuentro la carpeta de datos');
+    expect(guarda).toContain('conecta el disco');
+    expect(guarda.slice(0, guarda.indexOf('\r\n}'))).toContain('exit 1');
+    for (const [f, uso] of [['lanzar.ps1', '$env:MCLIPS_DATOS = Get-CarpetaDatos'], ['actualizar.ps1', '$Datos = Get-CarpetaDatos']]) {
+      const texto = leer(f);
+      expect(texto.indexOf('Assert-CarpetaDatos'), f).toBeGreaterThan(-1);
+      expect(texto.indexOf('Assert-CarpetaDatos'), f).toBeLessThan(texto.indexOf(uso));
+      // Fuera de cualquier bloque (sin sangría): se para también con -Simular.
+      expect(texto, f).toMatch(/\r\nAssert-CarpetaDatos\r\n/);
+    }
+  });
+
   it('lanzar.ps1: next start solo en 127.0.0.1, puerto 4317 por defecto (como mac/lanzar.sh) y abre el navegador', () => {
     const lanzar = leer('lanzar.ps1');
     expect(lanzar).toContain("@('next', 'start', '--hostname', '127.0.0.1', '--port', \"$Puerto\")");

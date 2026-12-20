@@ -25,6 +25,19 @@ function Get-CarpetaDatos {
   return (Join-Path $Script:CarpetaUsuario 'datos')
 }
 
+# Datos movidos (.mclips-datos) a una carpeta que no está (disco sin conectar, carpeta renombrada): se para, como
+# mac/lanzar.sh y mac/actualizar.sh. Crearla vacía haría que la app empezara de cero; actualizar seguiría sin copia.
+function Assert-CarpetaDatos {
+  if ($env:MCLIPS_DATOS) { return }
+  $datos = Get-CarpetaDatos
+  if ($datos -eq (Join-Path $Script:CarpetaUsuario 'datos')) { return }
+  if (-not (Test-Path -LiteralPath $datos -PathType Container)) {
+    Write-Host "No encuentro la carpeta de datos: $datos"
+    Write-Host 'Si está en un disco externo, conecta el disco y vuelve a intentarlo. No se ha cambiado nada.'
+    exit 1
+  }
+}
+
 # Puerto de la app: 4317 o MCLIPS_PUERTO (1024-65535), como mac/lanzar.sh.
 function Get-Puerto {
   $texto = if ($env:MCLIPS_PUERTO) { $env:MCLIPS_PUERTO } else { '4317' }

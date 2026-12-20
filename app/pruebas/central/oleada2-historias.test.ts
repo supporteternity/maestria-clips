@@ -213,7 +213,7 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
       admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "/revision", "/trials", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes"],
       director: ["/", "/equipo", "/clippers", "/cuentas", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "/revision", "/trials", "/pagos", "/ajustes"],
       admin_clippers: ["/", "/equipo", "/clippers", "/cuentas", "/pagos", "/formacion", "/ajustes"],
-      clipper: ["/", "/versiones", "/carruseles", "/jugo", "/fijados", "/cuentas", "/pagos", "/formacion", "/ajustes"],
+      clipper: ["/", "/versiones", "/carruseles", "/jugo", "/fijados", "/revision", "/cuentas", "/pagos", "/formacion", "/ajustes"],
       usuario: ["/", "/publicado", "/brutos", "/cuentas", "/ajustes"],
     };
 

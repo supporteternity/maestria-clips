@@ -117,6 +117,9 @@ function formatear(v: unknown, sangria = ''): string {
     .join('');
 }
 
+/** Un valor para pegar en la shell tal cual: entre comillas simples (una URL con «?igsh=» falla sin ellas en zsh). */
+const comillas = (v: string): string => `'${String(v).replaceAll("'", `'\\''`)}'`;
+
 function comandoConfirmar(h: Herramienta, args: Record<string, string>, tokenConf: string, extra: boolean): string {
   const tope = extra ? ' --confirmar-tope si' : '';
   switch (h.nombre) {
@@ -131,13 +134,13 @@ function comandoConfirmar(h: Herramienta, args: Record<string, string>, tokenCon
     case 'clonar_edicion_competencia':
       return `mclips competencia clonar ${args.video_competencia_id} --confirmar ${tokenConf}${tope}`;
     case 'crear_estilo_desde_enlace':
-      return `mclips estilos desde-enlace ${args.url} --nombre ${JSON.stringify(args.nombre ?? '')} --confirmar ${tokenConf}${tope}`;
+      return `mclips estilos desde-enlace ${comillas(args.url)} --nombre ${JSON.stringify(args.nombre ?? '')} --confirmar ${tokenConf}${tope}`;
     case 'vista_previa_limpieza':
       return `mclips limpiar --confirmar ${tokenConf}`;
     case 'vista_previa_restos':
       return `mclips restos --confirmar ${tokenConf}`;
     case 'crear_carrusel':
-      return `mclips carrusel --enlace ${args.enlace} --confirmar ${tokenConf}${tope}`;
+      return `mclips carrusel --enlace ${comillas(args.enlace)} --confirmar ${tokenConf}${tope}`;
     case 'generar_carrusel':
       return `mclips carrusel generar ${args.carrusel_id} --confirmar ${tokenConf}`;
     case 'corregir_slide':

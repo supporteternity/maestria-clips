@@ -27,4 +27,17 @@ describe("lista de trabajos · dominio (H38)", () => {
     expect(JSON.stringify(l)).not.toContain("/secreto/");
     expect(leerTrabajo(db, marca, "T1")?.dominio).toEqual({ validar_estilo_id: "S1" });
   });
+
+  it("M12 del 13-dic: el resultado no lleva rutas absolutas del disco (solo la ruta dentro del trabajo)", async () => {
+    const { db } = prepararApp();
+    await sesion.POST(peticion("POST", "/api/sesion", { cuerpo: { email: "ana@ejemplo.com", contrasena: "contrasena-larga" } }));
+    const marca = (db.prepare("SELECT id FROM marca").get() as { id: string }).id;
+    const persona = (db.prepare("SELECT id FROM persona").get() as { id: string }).id;
+    const resultado = { datos: { clip_id: "C1" }, archivos: [{ ruta: "salida.mp4", ruta_absoluta: "/Users/x/datos/trabajos/T1/salida.mp4", tipo: "video", bytes: 9 }] };
+    db.prepare("INSERT INTO trabajo (id, marca_id, persona_id, tipo, pesado, estado, entrada_json, resultado_json, creado_en, actualizado_en) VALUES ('T1', ?, ?, 'reelkit', 1, 'hecho', '{}', ?, '2026-12-10T12:00:00Z', '2026-12-10T12:00:00Z')")
+      .run(marca, persona, JSON.stringify(resultado));
+    const t = leerTrabajo(db, marca, "T1");
+    expect(t?.resultado).toEqual({ datos: { clip_id: "C1" }, archivos: [{ ruta: "salida.mp4", tipo: "video", bytes: 9 }] });
+    expect(JSON.stringify(listarTrabajos(db, marca))).not.toContain("/Users/x/");
+  });
 });

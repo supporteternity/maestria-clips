@@ -71,4 +71,18 @@ describe("barra lateral por rol", () => {
   it("C3: fuera del menú del rol no se marca ningún enlace como activo", () => {
     expect(pintar({ ...base, rol: "admin" }, "/sistema")).not.toContain('aria-current="page"');
   });
+
+  it("§6.3: una pantalla fuera del menú del rol dice «Tu rol no tiene esta pantalla» con enlace a Inicio, sin montar la pantalla", () => {
+    const html = pintar({ ...base, rol: "clipper" }, "/clientes");
+    expect(html).toContain("Tu rol no tiene esta pantalla");
+    expect(html).not.toContain("<p>C</p>");
+    expect(html.slice(html.indexOf("</nav>"))).toContain('href="/"');
+  });
+
+  it("§6.3: dentro del menú, y sin modo central, la pantalla sale como siempre", () => {
+    expect(pintar({ ...base, rol: "clipper" }, "/revision")).toContain("<p>C</p>");
+    const local = pintar(base, "/clientes");
+    expect(local).toContain("<p>C</p>");
+    expect(local).not.toContain("Tu rol no tiene esta pantalla");
+  });
 });

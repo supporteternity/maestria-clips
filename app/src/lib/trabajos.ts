@@ -239,6 +239,11 @@ function publico(f: Record<string, unknown>): TrabajoPublico {
       resultado = null;
     }
   }
+  // M12 del 13-dic: la ruta absoluta del disco no sale de la app (nadie la lee del resultado guardado); queda `ruta`.
+  const archivos = (resultado as { archivos?: unknown } | null)?.archivos;
+  if (Array.isArray(archivos)) {
+    resultado = { ...(resultado as object), archivos: archivos.map((a) => (a && typeof a === "object" ? (({ ruta_absoluta: _, ...resto }) => resto)(a as Record<string, unknown>) : a)) };
+  }
   return {
     id: f.id as string,
     marca_id: f.marca_id as string,

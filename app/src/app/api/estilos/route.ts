@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
-import { crearEstilo, deshacerEstilo, asegurarEstiloDeSerie, tieneMuestra } from "@/lib/estilos";
+import { crearEstilo, deshacerEstilo, asegurarEstiloDeSerie, tieneMuestra, SPEC_MAXIMO_BYTES, MUESTRA_MAXIMA_BYTES, CAPTURAS_MAXIMAS, CAPTURA_MAXIMA_BYTES } from "@/lib/estilos";
 import { colaDeLaApp } from "@/lib/trabajos";
 import { huecosDeEstilo } from "@/lib/capturas";
 import { aparienciaDeEstilo } from "@/lib/apariencia";
@@ -44,6 +44,14 @@ export const POST = conSesion("estilo.crear", async (req, ctx) => {
   exigirCrearEstilos(ctx);
   if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/form-data")) {
     throw new ErrorApiLocal("datos_invalidos", "Envía el estilo como formulario (multipart/form-data).", 400, { mensaje_en: "Send the style as a form (multipart/form-data)." });
+  }
+  // formData() lee el cuerpo entero: uno que ya dice pasar de lo máximo que cabe (spec, muestra y 10 capturas, más 5 MB
+  // para la transcripción y las cabeceras del formulario) se rechaza antes, como en marca/musica.
+  const largo = Number(req.headers.get("content-length"));
+  if (Number.isFinite(largo) && largo > SPEC_MAXIMO_BYTES + MUESTRA_MAXIMA_BYTES + CAPTURAS_MAXIMAS * CAPTURA_MAXIMA_BYTES + 5 * 1024 * 1024) {
+    throw new ErrorApiLocal("archivo_demasiado_grande", "El estilo pesa demasiado: la muestra hasta 200 MB y cada captura hasta 5 MB.", 413, {
+      mensaje_en: "The style is too large: the sample up to 200 MB and each screenshot up to 5 MB.",
+    });
   }
   let form: FormData;
   try {
