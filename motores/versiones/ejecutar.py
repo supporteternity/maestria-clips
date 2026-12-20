@@ -509,6 +509,11 @@ def _acortar(plantilla: str, t: str, aspecto: str) -> str:
             return g
     maximo = dibujo_titulo.MAX_CLASSIC if aspecto == "classic" else dibujo_titulo.MAX_CARACTERES
     hueco = max(1, maximo - len(plantilla.replace("{t}", "")))
+    # Classic: una palabra más larga que la línea (22) no se parte nunca; se corta por letras hasta que quepa
+    for n in range(hueco - 1, 0, -1):
+        g = plantilla.format(t=t[:n].rstrip() + "…")
+        if _cabe(g, aspecto):
+            return g
     return plantilla.format(t=t[:hueco - 1].rstrip() + "…")
 
 

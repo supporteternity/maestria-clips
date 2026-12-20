@@ -105,6 +105,7 @@ describe('archivos .command', () => {
 
   it('respetan .mclips-datos (regla 21): «Abrir» usa la carpeta de datos movida', () => {
     const nueva = path.join(path.dirname(raiz), 'disco');
+    mkdirSync(nueva);
     writeFileSync(path.join(raiz, '.mclips-datos'), `${nueva}\n`);
     expect(correr(ABRIR, ['--simular']).stdout).toContain(`Carpeta de datos: ${nueva}`);
   });

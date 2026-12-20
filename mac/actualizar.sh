@@ -19,6 +19,10 @@ RAIZ="${MCLIPS_RAIZ:-${0:A:h:h}}"
 # Carpeta de datos, como mac/lanzar.sh (regla 21): MCLIPS_DATOS manda; si no está puesta, .mclips-datos
 # (la escribe mac/mover-datos.sh al llevar los datos a otro disco); si no, datos/.
 if [ -z "${MCLIPS_DATOS:-}" ] && [ -s "$RAIZ/.mclips-datos" ]; then DATOS="$(head -n 1 "$RAIZ/.mclips-datos")"; else DATOS="${MCLIPS_DATOS:-$RAIZ/datos}"; fi
+# Datos movidos (.mclips-datos) a una carpeta que no está (disco sin conectar): se para; seguir sería actualizar sin copia.
+if [ -z "${MCLIPS_DATOS:-}" ] && [ -s "$RAIZ/.mclips-datos" ] && [ ! -d "$DATOS" ]; then
+  echo "No encuentro la carpeta de datos: $DATOS"; echo "Si está en un disco externo, conecta el disco y vuelve a intentarlo. No se ha cambiado nada."; exit 1
+fi
 # Para los mensajes: «datos/…» si está dentro del proyecto; la ruta entera si está en otro sitio.
 DATOS_VER="${DATOS#$RAIZ/}"
 

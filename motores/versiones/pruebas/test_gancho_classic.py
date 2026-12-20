@@ -98,3 +98,12 @@ def test_sin_gancho_el_aspecto_es_null(crear_trabajo, clip):
     proc, res = ejecutar_motor("versiones", entrada)
     assert proc.returncode == 0, (proc.stderr, res)
     assert all(x["gancho"] is None and x["gancho_aspecto"] is None for x in res["datos"]["versiones"])
+
+
+@pytest.mark.parametrize("idioma", ["es", "en"])
+@pytest.mark.parametrize("texto", ["Inteligenciaartificialgenerativa hoy", "#inteligenciaartificialgenerativa",
+                                   "Supercalifragilisticoespialidosoymas"])
+def test_una_palabra_mas_larga_que_la_linea_cabe_en_classic(idioma, texto):
+    # Una palabra de más de 22 letras no se parte (break_long_words=False): los 5 ganchos fallaban con titulo_invalido.
+    gs = v.ganchos_de_titulo(texto, idioma, "classic")
+    assert all(len(g) <= titulo.MAX_CLASSIC and titulo.partir_gancho(g) for g in gs), gs

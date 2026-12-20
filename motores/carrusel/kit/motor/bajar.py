@@ -53,9 +53,12 @@ def bajar(u, p):
     if os.environ.get("SC_SIN_IMAGENES") == "1":
         prueba = "video_prueba.mp4" if p.endswith(".mp4") else "slide_prueba.jpg"
         shutil.copy(os.path.join(AQUI, "pruebas", prueba), p); return
+    # PARCHE Maestria Clips: los src vienen de ScrapeCreators; solo https (nunca file:// ni la red local por http)
+    if urllib.parse.urlsplit(u).scheme != "https":
+        raise ValueError(f"enlace que no es https: {u[:100]}")
     rq = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(rq, timeout=120) as s, open(p, "wb") as f:
-        f.write(s.read())
+        shutil.copyfileobj(s, f)  # por trozos: un vídeo no entra entero en memoria
 
 
 NO_ES_CARRUSEL = 6  # código de salida: el link es de un reel o de una foto suelta (la app lo enseña en una ventana)

@@ -78,3 +78,26 @@ def test_las_pruebas_propias_del_kit_pasan():
     permitidas = set() if _tiene_drawtext() else NECESITAN_DRAWTEXT
     assert fallan - permitidas == set(), salida[-3000:]
     assert re.search(r"Pasan (\d+)", salida) and int(re.search(r"Pasan (\d+)", salida).group(1)) >= 70
+
+
+def test_claude_del_carrusel_va_sin_mcp_ni_mas_herramientas():
+    # La ficha mira slides de un Instagram ajeno (texto que puede llevar instrucciones): Claude solo con Read y sin los
+    # MCP de ~/.claude (Blender execute_code, mclips…), que -p carga por defecto.
+    llamadas = [l for l in (KIT / "mac/motor/carrusel.sh").read_text(encoding="utf-8").splitlines() if '"$CLAUDE" -p' in l]
+    assert len(llamadas) == 3
+    for l in llamadas:
+        assert "--strict-mcp-config" in l and ('--tools "Read"' in l or '--tools ""' in l), l
+
+
+@pytest.mark.parametrize("url", ["file:///etc/hosts", "http://192.168.1.1/x.jpg", "ftp://x/y.jpg"])
+def test_bajar_solo_abre_https(url, tmp_path, monkeypatch):
+    # Los src vienen de la respuesta de ScrapeCreators: un file:// copiaba un archivo del equipo como slide (y de ahí a
+    # Claude y Codex); un http:// iba a la red local.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bajar_kit", KIT / "motor" / "bajar.py")
+    bajar = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bajar)
+    monkeypatch.delenv("SC_SIN_IMAGENES", raising=False)
+    with pytest.raises(ValueError):
+        bajar.bajar(url, str(tmp_path / "slide_01.jpg"))
+    assert not (tmp_path / "slide_01.jpg").exists()

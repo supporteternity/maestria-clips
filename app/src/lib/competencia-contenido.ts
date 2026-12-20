@@ -132,6 +132,25 @@ export async function asegurarTexto(db: Database.Database, ids: Ids, video: Vide
     throw new ErrorApiLocal("sin_texto", "Este vídeo no tiene texto que se pueda leer.", 409, { mensaje_en: "This video has no text that can be read." });
   };
   if (video.transcripcion != null || usaElPie(video)) return pie();
+  // Dos confirmaciones a la vez del mismo vídeo: la segunda espera a la transcripción en curso en vez de pagar otra.
+  // Se aparta sin ningún await antes (auditoría 20-dic).
+  const enCurso = transcripcionesEnCurso();
+  const ya = enCurso.get(video.id);
+  if (ya) return ya;
+  const p = transcribirPagando(db, ids, video, pie).finally(() => enCurso.delete(video.id));
+  enCurso.set(video.id, p);
+  return p;
+}
+
+type TextoReel = { texto: string; de: "transcripcion" | "pie" };
+
+/** En globalThis, como la base: las rutas pueden empaquetarse en módulos distintos. */
+function transcripcionesEnCurso(): Map<string, Promise<TextoReel>> {
+  const g = globalThis as { [k: symbol]: Map<string, Promise<TextoReel>> | undefined };
+  return (g[Symbol.for("mclips.transcripciones-competencia")] ??= new Map());
+}
+
+async function transcribirPagando(db: Database.Database, ids: Ids, video: VideoContenido, pie: () => TextoReel): Promise<TextoReel> {
   exigirClaveScrapeCreators(db, ids.marca_id);
   const cliente = crearClienteScrapeCreators({
     clave: () => leerSecreto(db, ids.marca_id, "scrapecreators"),

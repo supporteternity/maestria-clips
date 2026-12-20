@@ -24,6 +24,7 @@ while [ $# -gt 0 ]; do
     --codigo) CODIGO="$2"; shift 2 ;;
     --lat)    LAT="$2";    shift 2 ;;
     --lon)    LON="$2";    shift 2 ;;
+    --sin-gps) LAT=""; LON=""; shift ;;  # PARCHE Maestria Clips: ubicación sin coordenadas
     *) ENTRADAS+=("$1"); shift ;;
   esac
 done
@@ -34,7 +35,13 @@ command -v exiftool >/dev/null || { echo "Falta exiftool (brew install exiftool)
 LAT_ABS="${LAT#-}"; LON_ABS="${LON#-}"
 LAT_REF="N"; [ "${LAT:0:1}" = "-" ] && LAT_REF="S"
 LON_REF="E"; [ "${LON:0:1}" = "-" ] && LON_REF="W"
-ISO6709=$(python3 -c "print(f'{float(\"$LAT\"):+08.4f}{float(\"$LON\"):+09.4f}/')")
+# PARCHE Maestria Clips: --sin-gps (ubicación sin coordenadas) = sin GPS ni ©xyz, solo ciudad, estado y país
+ISO6709=""; GPS=(); UBI_VIDEO=()
+if [ -n "$LAT" ] && [ -n "$LON" ]; then
+  ISO6709=$(python3 -c "print(f'{float(\"$LAT\"):+08.4f}{float(\"$LON\"):+09.4f}/')")
+  GPS=(-GPSLatitude="$LAT_ABS" -GPSLatitudeRef="$LAT_REF" -GPSLongitude="$LON_ABS" -GPSLongitudeRef="$LON_REF")
+  UBI_VIDEO=(-metadata location="$ISO6709" -metadata location-eng="$ISO6709")
+fi
 
 PATRON='c2pa|jumb|openai|chatgpt|gpt-image|dall-e|sora|trainedAlgorithmic|watermark|midjourney|stable ?diffusion|gemini|imagen'
 
@@ -71,7 +78,7 @@ adaptar_imagen() {
   sips -s format jpeg -s formatOptions 92 -z "$nh" 1080 "$in" --out "$out" >/dev/null
   exiftool -q -overwrite_original -all= "$out"
   exiftool -q -q -overwrite_original \
-    -GPSLatitude="$LAT_ABS" -GPSLatitudeRef="$LAT_REF" -GPSLongitude="$LON_ABS" -GPSLongitudeRef="$LON_REF" \
+    ${GPS[@]+"${GPS[@]}"} \
     -XMP:City="$CIUDAD" -XMP:State="$ESTADO" -XMP:Country="$PAIS" -XMP:CountryCode="$CODIGO" \
     -IPTC:City="$CIUDAD" -IPTC:Province-State="$ESTADO" -IPTC:Country-PrimaryLocationName="$PAIS" -IPTC:Country-PrimaryLocationCode="$CODIGO" \
     "$out"
@@ -83,7 +90,7 @@ adaptar_video() {
   local in="$1" out="$2"
   command -v ffmpeg >/dev/null || { echo "Falta ffmpeg para videos" >&2; return 1; }
   ffmpeg -v error -y -i "$in" -map 0:v -map 0:a? -map_metadata -1 -map_chapters -1 -c copy -fflags +bitexact -flags +bitexact \
-    -metadata location="$ISO6709" -metadata location-eng="$ISO6709" -movflags +faststart "$out"
+    ${UBI_VIDEO[@]+"${UBI_VIDEO[@]}"} -movflags +faststart "$out"
   echo "reempaquetado mp4 sin metadatos"
 }
 

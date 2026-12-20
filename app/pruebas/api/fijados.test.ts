@@ -450,6 +450,18 @@ describe("fijados en Zernio (P4-3)", () => {
     expect(() => prepararPublicacion(db, marca_id, { version_id: version, cuenta_social_id: cuenta, tipo: "trial" })).toThrow(/menos de 30 minutos/);
   });
 
+  it("dos «Publicar» a la vez con el mismo fijado (doble clic, CLI): se envía una sola vez y el otro da 409 en_envio", async () => {
+    const id = await unFijado();
+    const pedir = () => publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids: [id], cuenta_social_id: cuenta, confirmar: true } }));
+    const [a, b] = await Promise.all([pedir(), pedir()]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect((await (a.status === 409 ? a : b).json()).error.codigo).toBe("en_envio");
+    expect(envios()).toHaveLength(1);
+    // Al terminar el primero se puede volver a pedir (no queda bloqueado).
+    expect((await pedir()).status).toBe(200);
+    expect(envios()).toHaveLength(1);
+  });
+
   it("al abrir Fijados se mira en Zernio (solo GET) cada «en_zernio»: si ya salió, queda publicado", async () => {
     crear = () => g(201, { post: { _id: "PEND2", status: "pending", platforms: [{ platform: "instagram", status: "pending" }] } });
     const id = await unFijado();

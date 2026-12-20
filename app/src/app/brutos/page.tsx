@@ -5,7 +5,7 @@ import { BrutosCliente } from "@/componentes/BVideos";
 export default function PaginaBrutos() {
   return (
     <Pantalla titulo="v2.nav.brutos">
-      <BrutosCliente />
+      <BrutosCliente pantallaPropia />
     </Pantalla>
   );
 }

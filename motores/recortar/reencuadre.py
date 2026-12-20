@@ -378,6 +378,10 @@ def keyframes(times: list[float], positions: list[float], hard: list[bool], eps:
         if len(out) <= MAX_KEYFRAMES:
             return out
         eps *= 2
+        if eps > 1:
+            # Las posiciones van de 0 a 1: con eps > 1 solo quedan los puntos de los cortes secos, y con muchos cortes
+            # nunca bajarían del tope (bucle sin fin). Se renuncia a los cortes: un solo tramo, que sí cabe.
+            hard = [False] * len(times)
 
 
 def position_at(points: list[list[float]], t: float) -> float:

@@ -79,3 +79,14 @@ def test_detector_real_si_esta_el_modelo():
     det = r.FaceFinder(Path(modelo))
     import numpy as np
     assert det.detect(np.zeros((360, 640, 3), dtype=np.uint8)) == []
+
+
+def test_muchos_cortes_de_plano_no_cuelgan_los_puntos_clave():
+    # Cada corte seco añade 2-3 puntos fijos: con ~60 cortes nunca se bajaba de MAX_KEYFRAMES y el bucle no acababa.
+    n = 300
+    tiempos = [i / 10 for i in range(n)]
+    posiciones = [0.2 if (i // 5) % 2 else 0.8 for i in range(n)]
+    cortes = [i > 0 and i % 5 == 0 for i in range(n)]
+    puntos = r.keyframes(tiempos, posiciones, cortes)
+    assert 2 <= len(puntos) <= r.MAX_KEYFRAMES
+    assert puntos[0][0] == 0.0 and puntos[-1][0] == round(tiempos[-1], 3)

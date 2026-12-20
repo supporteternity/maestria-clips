@@ -95,6 +95,7 @@ describe('mac/mover-datos.sh', () => {
   });
 
   it('lanzar.sh usa la carpeta de .mclips-datos si MCLIPS_DATOS no está puesta (y MCLIPS_DATOS manda)', () => {
+    mkdirSync(destino, { recursive: true });
     writeFileSync(path.join(raiz, '.mclips-datos'), `${destino}\n`);
     const env = { PATH: `${falsos}:/usr/bin:/bin`, HOME: base, MCLIPS_RAIZ: raiz };
     const r = spawnSync('/bin/zsh', [LANZAR, '--simular'], { encoding: 'utf8', input: '', env });
@@ -102,4 +103,23 @@ describe('mac/mover-datos.sh', () => {
     const manda = spawnSync('/bin/zsh', [LANZAR, '--simular'], { encoding: 'utf8', input: '', env: { ...env, MCLIPS_DATOS: '/otra' } });
     expect(manda.stdout).toContain('Carpeta de datos: /otra');
   });
+
+  // Datos movidos a un disco que no está conectado (o carpeta renombrada): arrancar crearía una carpeta vacía y la app
+  // empezaría de cero (parecería que se han perdido los datos), y actualizar seguiría sin copia de la base.
+  for (const [nombre, script] of [['lanzar.sh', LANZAR], ['actualizar.sh', path.join(MAC, 'actualizar.sh')]] as const) {
+    for (const args of [[], ['--simular']]) {
+      it(`${nombre} ${args.join(' ')} se para si la carpeta de .mclips-datos no existe, sin crearla`, () => {
+        writeFileSync(path.join(raiz, '.mclips-datos'), `${destino}\n`);
+        // Sin simular, lanzar.sh antes mira que haya node y dependencias: se le dan unos de mentira.
+        mkdirSync(path.join(raiz, 'app', 'node_modules'), { recursive: true });
+        writeFileSync(path.join(falsos, 'node'), '#!/bin/sh\nexit 0\n');
+        chmodSync(path.join(falsos, 'node'), 0o755);
+        const r = spawnSync('/bin/zsh', [script, ...args], { encoding: 'utf8', input: '', env: { PATH: `${falsos}:/usr/bin:/bin`, HOME: base, MCLIPS_RAIZ: raiz } });
+        expect(r.status, r.stdout + r.stderr).toBe(1);
+        expect(r.stdout).toContain(`No encuentro la carpeta de datos: ${destino}`);
+        expect(r.stdout).toMatch(/conecta el disco/i);
+        expect(existsSync(destino)).toBe(false);
+      });
+    }
+  }
 });

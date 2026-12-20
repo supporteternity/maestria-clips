@@ -75,6 +75,19 @@ function claudeFalso(responder: (prompt: string) => unknown, esperar?: Promise<v
 }
 
 describe("accion: texto (Transcribir de Vídeos, sin Claude)", () => {
+  it("dos confirmaciones a la vez del mismo vídeo pagan una sola transcripción (auditoría 20-dic)", async () => {
+    const id = reel();
+    const a = await pedirPrevia(id, "texto");
+    const b = await pedirPrevia(id, "texto");
+    const [ra, rb] = await Promise.all([
+      pedir(id, { accion: "texto", confirmar: true, token_confirmacion: a.cuerpo.token_confirmacion }),
+      pedir(id, { accion: "texto", confirmar: true, token_confirmacion: b.cuerpo.token_confirmacion }),
+    ]);
+    expect([ra.status, rb.status], JSON.stringify([ra.cuerpo, rb.cuerpo])).toEqual([200, 200]);
+    expect(fila(id).creditos_gastados).toBe(1);
+    expect(gastos("scrapecreators")).toBe(1);
+  });
+
   it("sin transcripción: vista previa con coste 1 y 0 llamadas; sin token 409; con token guarda la transcripción", async () => {
     const id = reel();
     const v = await pedirPrevia(id, "texto");

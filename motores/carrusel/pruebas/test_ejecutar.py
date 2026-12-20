@@ -387,6 +387,19 @@ def test_cerrar_con_ubicacion_sin_estado_ni_codigo_no_rompe(car):
     assert perfil["ubicacion"]["ciudad"] == "Madrid"
 
 
+def test_cerrar_con_ubicacion_sin_coordenadas_no_rompe(car):
+    """Las coordenadas son opcionales (ubicaciones.ts): lat/lon en null daban «--lat None» y adaptar.sh fallaba en
+    float('None') después de mover _sin_pie a la papelera: el carrusel no se podía cerrar nunca. Sin coordenadas, sin GPS."""
+    con_herramientas()
+    sin = {**UBICACION, "lat": None, "lon": None}
+    generado(car, ubicacion=sin)
+    d = car.ok("cerrar", ubicacion=sin)
+    assert d["estado_carrusel"]["fase"] == "cerrado"
+    jpg = car.salida / "1.jpg"
+    gps = subprocess.run(["exiftool", "-s", "-GPSLatitude", "-XMP:City", str(jpg)], capture_output=True, text=True).stdout
+    assert "GPSLatitude" not in gps and "Madrid" in gps
+
+
 def test_guion_con_el_texto_en_la_misma_linea_que_slide(car):
     d = car.ok("guion", guion="SLIDE 1: Tres errores\nSLIDE 2: El primero\nSLIDE 3 - Sígueme", titulo="x")
     e = d["estado_carrusel"]

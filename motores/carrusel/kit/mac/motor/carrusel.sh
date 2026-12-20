@@ -144,7 +144,7 @@ cmd_ficha_ia() {  # <nombre>: Claude Code (con la sesión del usuario) redacta l
   if [ "${ENSAYO:-0}" = "1" ]; then echo "ENSAYO: no se llama a Claude. Prompt: $V/_prompt_ficha_enviado.txt"; exit 0; fi
   # pruebas sin gasto: CLAUDE_SIMULADO=<respuesta guardada> hace de Claude
   if [ -n "${CLAUDE_SIMULADO:-}" ]; then cp "$CLAUDE_SIMULADO" "$LOG"; : > "$LOG.err"; local RC=0
-  else "$CLAUDE" -p --allowedTools "Read" --output-format text < "$V/_prompt_ficha_enviado.txt" > "$LOG" 2>"$LOG.err"; local RC=$?; fi
+  else "$CLAUDE" -p --tools "Read" --allowedTools "Read" --strict-mcp-config --output-format text < "$V/_prompt_ficha_enviado.txt" > "$LOG" 2>"$LOG.err"; local RC=$?; fi
   [ $RC -eq 0 ] || { fallo_claude $RC "$LOG"; exit 1; }
   python3 - "$LOG" "$F" "$V/texto_original.md" "$V" <<'PY'
 import sys,re
@@ -344,7 +344,7 @@ for p in sys.argv[1:]:
   if os.path.isfile(p):
     u=json.load(open(p)).get('ubicacion') or {}
     if u: break
-print('\\n'.join(['--ciudad',u.get('ciudad','Newark'),'--estado',u.get('estado','New Jersey'),'--pais',u.get('pais','United States'),'--codigo',u.get('codigo','US'),'--lat',str(u.get('lat',40.7357)),'--lon',str(u.get('lon',-74.1724))]))" "$DATOS_PERFIL/perfil.json" "$DATOS/ajustes.json"
+print('\\n'.join(['--ciudad',u.get('ciudad','Newark'),'--estado',u.get('estado','New Jersey'),'--pais',u.get('pais','United States'),'--codigo',u.get('codigo','US'),*(['--sin-gps'] if u.get('lat',0)=='' or u.get('lon',0)=='' else ['--lat',str(u.get('lat',40.7357)),'--lon',str(u.get('lon',-74.1724))])]))" "$DATOS_PERFIL/perfil.json" "$DATOS/ajustes.json"
 }
 
 cmd_cerrar() {  # <nombre>: solo tras el ok del usuario. Usa la skill adaptar-para-subir para dejar los JPG listos.
@@ -382,7 +382,7 @@ cmd_descripcion() {  # <nombre>: Claude Code (con la sesión del usuario) escrib
   if [ "${ENSAYO:-0}" = "1" ]; then echo "ENSAYO: no se llama a Claude. Prompt: $P"; exit 0; fi
   local LOG=$(siguiente_log "$OUT" descripcion)
   # sin herramientas: todo lo que necesita va en el prompt
-  "$CLAUDE" -p --tools "" --output-format text < "$P" > "$LOG" 2>"$LOG.err"; local RC=$?
+  "$CLAUDE" -p --tools "" --strict-mcp-config --output-format text < "$P" > "$LOG" 2>"$LOG.err"; local RC=$?
   [ $RC -eq 0 ] || { fallo_claude $RC "$LOG"; exit 1; }
   python3 - "$LOG" "$OUT/_descripcion_nueva.txt" <<'PY'
 import sys,re
@@ -410,7 +410,7 @@ cmd_variaciones() {  # <nombre>: 5 variaciones de la descripción, para probar c
   python3 "$COMUN/ficha.py" prompt_variaciones "$F" "$OUT/descripcion.txt" "$P" || exit 1
   if [ "${ENSAYO:-0}" = "1" ]; then echo "ENSAYO: no se llama a Claude. Prompt: $P"; exit 0; fi
   local LOG=$(siguiente_log "$OUT" variaciones)
-  "$CLAUDE" -p --tools "" --output-format text < "$P" > "$LOG" 2>"$LOG.err"; local RC=$?
+  "$CLAUDE" -p --tools "" --strict-mcp-config --output-format text < "$P" > "$LOG" 2>"$LOG.err"; local RC=$?
   [ $RC -eq 0 ] || { fallo_claude $RC "$LOG"; exit 1; }
   python3 - "$LOG" "$OUT/_variaciones_nuevas.txt" <<'PY'
 import sys,re

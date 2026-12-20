@@ -31,7 +31,11 @@ export async function pasadaEncargos(db: Database.Database): Promise<number | nu
   return atendidos;
 }
 
-let temporizadores: NodeJS.Timeout[] = [];
+// En globalThis, como la base: instrumentation y las rutas (unirme, preparar…) pueden llevar cada una su copia del módulo
+// y, con la lista en el módulo, la segunda arrancaba otro juego de pasadas (auditoría 20-dic).
+const g = globalThis as { [k: symbol]: NodeJS.Timeout[] | undefined };
+const CLAVE = Symbol.for("mclips.central.temporizadores");
+const temporizadores = (g[CLAVE] ??= []);
 
 /** Arranca las pasadas de fondo (una vez). Devuelve false en modo local. */
 export function iniciarCentral(o: { db: () => Database.Database }): boolean {
@@ -47,5 +51,5 @@ export function iniciarCentral(o: { db: () => Database.Database }): boolean {
 /** Solo para pruebas. */
 export function pararCentral(): void {
   for (const t of temporizadores) clearInterval(t);
-  temporizadores = [];
+  temporizadores.length = 0;
 }

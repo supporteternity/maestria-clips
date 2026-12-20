@@ -386,11 +386,13 @@ export function ListaBrutosCliente({ brutos, bajando, alDescargar }: { brutos: B
 /** F4a · sección «Brutos del cliente» (solo en modo central: en local la ruta da 404 y la sección no sale). Cualquiera
  *  con acceso al cliente comparte un enlace; «Descargar» lo baja con POST /api/brutos { url } (motor descargar).
  *  Sin `alBajar` («Mis brutos» del usuario, auditoría 18-dic) solo se comparte y se ve: sin «Descargar». */
-export function BrutosCliente({ alBajar }: { alBajar?: (trabajo: string, url: string) => void }) {
+export function BrutosCliente({ alBajar, pantallaPropia }: { alBajar?: (trabajo: string, url: string) => void; pantallaPropia?: boolean }) {
   const { t } = useIdioma();
   const textoError = useTextoError();
   const [lista, setLista] = useState<BrutoCompartidoVisto[] | null | "fallo">(null);
   const [visible, setVisible] = useState(false);
+  /** Por qué no sale la sección (404: sin central; 409: sin cliente elegido): en «Mis brutos» se explica en vez de quedar en blanco. */
+  const [oculta, setOculta] = useState<404 | 409 | null>(null);
   const [url, setUrl] = useState("");
   const [titulo, setTitulo] = useState("");
   const [compartiendo, setCompartiendo] = useState(false);
@@ -399,7 +401,11 @@ export function BrutosCliente({ alBajar }: { alBajar?: (trabajo: string, url: st
 
   async function cargar() {
     const r = await llamar<{ brutos: BrutoCompartidoVisto[] }>("/api/central/brutos-enlace");
-    if (r.error && (r.estado === 404 || r.estado === 409)) return setVisible(false);
+    if (r.error && (r.estado === 404 || r.estado === 409)) {
+      setOculta(r.estado);
+      return setVisible(false);
+    }
+    setOculta(null);
     setVisible(true);
     setLista(r.error ? "fallo" : r.datos.brutos);
   }
@@ -428,7 +434,7 @@ export function BrutosCliente({ alBajar }: { alBajar?: (trabajo: string, url: st
     alBajar?.(r.datos.trabajo_id, b.url);
   }
 
-  if (!visible) return null;
+  if (!visible) return pantallaPropia && oculta ? <p className="sub">{t(oculta === 409 ? "v2.f4a.brutos_sin_cliente" : "v2.f4a.brutos_solo_central")}</p> : null;
   return (
     <section className="vidrio tarjeta" aria-labelledby="brutos-cliente">
       <h2 id="brutos-cliente" className="titulo-seccion">{t("v2.f4a.brutos")}</h2>

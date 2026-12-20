@@ -181,8 +181,9 @@ class Espacio:
             carpeta.mkdir(parents=True, exist_ok=True)
         (self.datos / "CUENTA_ACTUAL.txt").write_text(CUENTA + "\n", encoding="utf-8")
         (self.marca / "marca.txt").write_text(texto_marca(marca), encoding="utf-8")
-        # estado y codigo pueden venir en null (tabla ubicacion): el kit hace '\n'.join con ellos y rompería el cierre
-        ubicacion = {k: ("" if v is None and k in ("ciudad", "estado", "pais", "codigo") else v)
+        # estado, codigo y las coordenadas pueden venir en null (tabla ubicacion): el kit hace '\n'.join con ellos y
+        # rompería el cierre; lat y lon vacías = sin GPS en adaptar.sh
+        ubicacion = {k: ("" if v is None and k in ("ciudad", "estado", "pais", "codigo", "lat", "lon") else v)
                      for k, v in (ubicacion or {}).items()}
         (self.perfil / "perfil.json").write_text(json.dumps({"ubicacion": ubicacion}, ensure_ascii=False),
                                                  encoding="utf-8")

@@ -40,7 +40,13 @@ if ! (( SIMULAR )); then
 fi
 
 # Si se movieron los datos con mac/mover-datos.sh, la ruta nueva está en .mclips-datos (MCLIPS_DATOS manda).
-if [ -z "${MCLIPS_DATOS:-}" ] && [ -s "$RAIZ/.mclips-datos" ]; then MCLIPS_DATOS="$(head -n 1 "$RAIZ/.mclips-datos")"; fi
+if [ -z "${MCLIPS_DATOS:-}" ] && [ -s "$RAIZ/.mclips-datos" ]; then
+  MCLIPS_DATOS="$(head -n 1 "$RAIZ/.mclips-datos")"
+  # Si no está (disco sin conectar, carpeta renombrada), no se crea vacía: la app empezaría de cero como si no hubiera datos.
+  if [ ! -d "$MCLIPS_DATOS" ]; then
+    echo "No encuentro la carpeta de datos: $MCLIPS_DATOS"; echo "Si está en un disco externo, conecta el disco y vuelve a intentarlo. No se ha cambiado nada."; exit 1
+  fi
+fi
 export MCLIPS_DATOS="${MCLIPS_DATOS:-$RAIZ/datos}"
 echo "  Carpeta de datos: $MCLIPS_DATOS"
 # Python de los motores: el de .venv/ (lo crea mac/instalar.sh con motores/requirements.txt). MCLIPS_PYTHON manda.

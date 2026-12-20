@@ -123,6 +123,16 @@ describe("fondo: pasadaCuentas cada 5 min", () => {
     expect(local()).toEqual({ marca_id: ID_CRIS });
   });
 
+  it("dos copias del módulo (instrumentation y las rutas van en paquetes distintos) no arrancan dos juegos de pasadas (auditoría 20-dic)", async () => {
+    const fondo = await import("@/lib/central/fondo");
+    fondo.pararCentral();
+    expect(fondo.iniciarCentral({ db: () => db })).toBe(true);
+    vi.resetModules();
+    const otra = await import("@/lib/central/fondo");
+    expect(otra).not.toBe(fondo);
+    expect(otra.iniciarCentral({ db: () => db })).toBe(false);
+  });
+
   it("pasadaCuentas sale de fondo.ts (como las demás pasadas)", async () => {
     const fondo = await import("@/lib/central/fondo");
     expect(typeof fondo.pasadaCuentas).toBe("function");
