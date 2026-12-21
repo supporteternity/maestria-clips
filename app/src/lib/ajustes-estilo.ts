@@ -17,7 +17,20 @@ export interface AjustesEstilo {
   modo: ModoEstilo;
   /** D3 (20-dic): «Limpiar ruido de fondo» (afftdn en el motor reelkit). Apagado por defecto. */
   limpiar_audio: boolean;
+  /** D4 (20-dic, spec.montaje): transiciones sin repetir la misma seguida (si no, la rueda fija de siempre). */
+  variar_transiciones: boolean;
+  /** D4: cuántos cortes llevan efecto de sonido (whoosh). */
+  efectos_cortes: EfectosCortes;
+  /** D4: cuánto antes de la voz entra cada subtítulo. */
+  adelanto_ms: number;
 }
+
+/** D4: los mismos valores que motores/reelkit/kit/engine/estilo.py (EFECTOS_CORTES, ADELANTOS_MS). */
+export const EFECTOS_CORTES = ["todos", "algunos", "ninguno"] as const;
+export type EfectosCortes = (typeof EFECTOS_CORTES)[number];
+export const ADELANTOS_MS = [0, 40, 80, 120] as const;
+const efectosValidos = (v: unknown): v is EfectosCortes => (EFECTOS_CORTES as readonly unknown[]).includes(v);
+const adelantoValido = (v: unknown): v is number => (ADELANTOS_MS as readonly unknown[]).includes(v);
 
 export const LIMITES = { tam_subtitulos: [40, 140], graficos_cada_s: [4, 15], broll_cada_s: [3, 20] } as const;
 /** Al encender los gráficos en un estilo que no los tenía: todos los tipos menos los que piden un dato concreto. */
@@ -31,6 +44,7 @@ export function leerAjustes(spec: Obj): AjustesEstilo {
   const caption = objeto(spec.look) && objeto(spec.look.caption) ? spec.look.caption : {};
   const g = objeto(spec.graficos) ? spec.graficos : null;
   const b = objeto(spec.broll) ? spec.broll : null;
+  const m = objeto(spec.montaje) ? spec.montaje : {};
   return {
     tam_subtitulos: numero(caption.size) ? caption.size : 86,
     graficos: !!g,
@@ -41,6 +55,9 @@ export function leerAjustes(spec: Obj): AjustesEstilo {
     broll_cada_s: b && numero(b.cada_s) ? b.cada_s : 5,
     modo: modoDeSpec(spec),
     limpiar_audio: spec.limpiar_audio === true,
+    variar_transiciones: m.variar === true,
+    efectos_cortes: efectosValidos(m.efectos_cortes) ? m.efectos_cortes : "todos",
+    adelanto_ms: adelantoValido(m.adelanto_ms) ? m.adelanto_ms : 40,
   };
 }
 
@@ -50,7 +67,7 @@ export interface ErrorAjuste {
   mensaje_en: string;
 }
 
-const CAMPOS = new Set(["tam_subtitulos", "graficos", "graficos_cada_s", "destacar", "broll", "broll_cada_s", "modo", "limpiar_audio"]);
+const CAMPOS = new Set(["tam_subtitulos", "graficos", "graficos_cada_s", "destacar", "broll", "broll_cada_s", "modo", "limpiar_audio", "variar_transiciones", "efectos_cortes", "adelanto_ms"]);
 
 /** Aplica los ajustes pedidos (todos opcionales) a una copia del spec. */
 export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } | { ok: false; errores: ErrorAjuste[] } {
@@ -67,7 +84,9 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
   rango("graficos_cada_s", false);
   rango("broll_cada_s", false);
   if (pedido.modo !== undefined && !(MODOS as readonly unknown[]).includes(pedido.modo)) mal("modo", "Tiene que ser «identico» o «marca».", 'It must be "identico" or "marca".');
-  for (const k of ["graficos", "broll", "limpiar_audio"]) if (pedido[k] !== undefined && typeof pedido[k] !== "boolean") mal(k, "Tiene que ser sí o no.", "It must be yes or no.");
+  if (pedido.efectos_cortes !== undefined && !efectosValidos(pedido.efectos_cortes)) mal("efectos_cortes", "Tiene que ser «todos», «algunos» o «ninguno».", 'It must be "todos", "algunos" or "ninguno".');
+  if (pedido.adelanto_ms !== undefined && !adelantoValido(pedido.adelanto_ms)) mal("adelanto_ms", "Tiene que ser 0, 40, 80 o 120 ms.", "It must be 0, 40, 80 or 120 ms.");
+  for (const k of ["graficos", "broll", "limpiar_audio", "variar_transiciones"]) if (pedido[k] !== undefined && typeof pedido[k] !== "boolean") mal(k, "Tiene que ser sí o no.", "It must be yes or no.");
 
   const s: Obj = JSON.parse(JSON.stringify(spec));
   const actual = leerAjustes(s);
@@ -85,6 +104,12 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
   if (pedido.modo !== undefined) s.modo = pedido.modo;
   if (pedido.limpiar_audio === true) s.limpiar_audio = true;
   else if (pedido.limpiar_audio === false) delete s.limpiar_audio;
+  if (pedido.variar_transiciones !== undefined || pedido.efectos_cortes !== undefined || pedido.adelanto_ms !== undefined) {
+    const m: Obj = objeto(s.montaje) ? s.montaje : (s.montaje = {});
+    if (pedido.variar_transiciones !== undefined) m.variar = pedido.variar_transiciones;
+    if (pedido.efectos_cortes !== undefined) m.efectos_cortes = pedido.efectos_cortes;
+    if (pedido.adelanto_ms !== undefined) m.adelanto_ms = pedido.adelanto_ms;
+  }
   if (!conGraficos) delete s.graficos;
   else {
     const g: Obj = objeto(s.graficos) ? s.graficos : { cada_s: actual.graficos_cada_s, tipos: [...TIPOS_POR_DEFECTO] };

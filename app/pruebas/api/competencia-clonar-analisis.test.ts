@@ -139,7 +139,7 @@ describe("nombreLibre", () => {
 });
 
 describe("analizarReel desde Competencia (video_competencia_id)", () => {
-  it("flujo completo: spec neutro, fila con el reel, sin reel.mp4 ni audio.wav, Claude contado y validación con la marca", async () => {
+  it("flujo completo: spec neutro, fila con el reel, guarda reel.mp4 para comparar (sin audio.wav), Claude contado y validación con la marca", async () => {
     guardarBranding(ids.marca_id, { ...DE_LA_MARCA, letra: "Poppins" });
     fs.mkdirSync(path.join(datos, "marca"), { recursive: true });
     fs.writeFileSync(path.join(datos, "marca/logo.limpio.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]));
@@ -154,7 +154,7 @@ describe("analizarReel desde Competencia (video_competencia_id)", () => {
     expect(trabajo.estado, JSON.stringify(trabajo.resultado)).toBe("hecho");
     expect(fila(estilo_id)).toMatchObject({ nombre: "Edición de @rival", video_competencia_id: vc, carpeta_menu: "Viral" });
     expect(JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8")).brand).toEqual(DEL_REEL); // sin la marca dentro
-    expect(fs.existsSync(path.join(dir, "referencia", "reel.mp4"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "referencia", "reel.mp4"))).toBe(true); // decisión del dueño 20-dic: lado a lado
     expect(fs.existsSync(path.join(dir, "referencia", "audio.wav"))).toBe(false);
     expect(mediosDelTrabajo(trabajo.id)).toEqual([]);
     expect(fs.readdirSync(path.join(dir, "referencia", "fotogramas")).length).toBeGreaterThan(0);

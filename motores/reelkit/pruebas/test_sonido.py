@@ -34,7 +34,7 @@ def test_manifiesto_con_sha256_licencia_y_tipos():
     tipos = {}
     for s in m["sonidos"]:
         assert sfx.sha256(BIB / s["archivo"]) == s["sha256"], s["archivo"]
-        assert s["licencia"] == "CC0-1.0" and s["origen"].startswith("propio: sintetizado")
+        assert s["licencia"] == "CC0-1.0" and (s["origen"].startswith("propio: sintetizado") or s["origen"].startswith("Kenney: https://kenney.nl/assets/"))
         assert 0 <= s["golpe_s"] < s["duracion_s"] <= 2.0
         assert abs(len(_muestras(BIB / s["archivo"])) / 44100 - s["duracion_s"]) < 0.002
         tipos[s["tipo"]] = tipos.get(s["tipo"], 0) + 1
@@ -46,8 +46,20 @@ def test_manifiesto_con_sha256_licencia_y_tipos():
 def test_la_biblioteca_se_rehace_igual(tmp_path):
     sfx.construir_biblioteca(tmp_path)
     for s in json.loads((BIB / "manifest.json").read_text(encoding="utf-8"))["sonidos"]:
+        if not s["origen"].startswith("propio"):
+            continue  # los de Kenney no se sintetizan: se conservan (test_rehacer_conserva_kenney)
         nueva, guardada = _muestras(tmp_path / s["archivo"]), _muestras(BIB / s["archivo"])
         assert len(nueva) == len(guardada) and np.max(np.abs(nueva - guardada)) <= 1, s["archivo"]
+
+
+def test_rehacer_conserva_kenney(tmp_path):
+    # Sonidos CC0 de Kenney (decisión del dueño, 20-dic): rehacer la biblioteca no los borra del manifiesto.
+    import shutil
+    shutil.copytree(BIB, tmp_path / "bib")
+    m = sfx.construir_biblioteca(tmp_path / "bib")
+    kenney = [s for s in m["sonidos"] if s["origen"].startswith("Kenney")]
+    assert len(kenney) == 9 and {s["tipo"] for s in kenney} == {"click", "pop", "impact"}
+    assert m == json.loads((BIB / "manifest.json").read_text(encoding="utf-8"))
 
 
 def test_copiar_biblioteca_salta_un_archivo_cambiado(tmp_path):

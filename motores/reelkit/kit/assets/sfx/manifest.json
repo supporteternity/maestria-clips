@@ -151,6 +151,96 @@
    "licencia": "CC0-1.0",
    "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «click-03»)",
    "sha256": "faa6c5c3c370c9348bd630ed3f2940e471bc77027af5b100568e305d8f60083a"
+  },
+  {
+   "archivo": "click-04.wav",
+   "nombre": "click-04",
+   "tipo": "click",
+   "duracion_s": 0.097,
+   "golpe_s": 0.001,
+   "licencia": "CC0-1.0",
+   "origen": "Kenney: https://kenney.nl/assets/interface-sounds (interface-sounds/Audio/click_001.ogg), convertido a wav mono",
+   "sha256": "fd804cf1fd5b195f129d0e1ca8f63a4798c19666c822d33a738f341354c4f559"
+  },
+  {
+   "archivo": "click-05.wav",
+   "nombre": "click-05",
+   "tipo": "click",
+   "duracion_s": 0.007,
+   "golpe_s": 0.0,
+   "licencia": "CC0-1.0",
+   "origen": "Kenney: https://kenney.nl/assets/interface-sounds (interface-sounds/Audio/click_003.ogg), convertido a wav mono",
+   "sha256": "cb5a07bfd54cab3f15cbcc09278a993be8b32d0100ed4261e4d01e5f128b7eab"
+  },
+  {
+   "archivo": "click-06.wav",
+   "nombre": "click-06",
+   "tipo": "click",
+   "duracion_s": 0.02,
+   "golpe_s": 0.001,
+   "licencia": "CC0-1.0",
+   "origen": "Kenney: https://kenney.nl/assets/interface-sounds (interface-sounds/Audio/tick_002.ogg), convertido a wav mono",
+   "sha256": "4357174b11cf490282f28978cc2545a8b4ac84a0b58253f6f42cab7122ffadea"
+  },
+  {
+   "archivo": "pop-04.wav",
+   "nombre": "pop-04",
+   "tipo": "pop",
+   "duracion_s": 0.1,
+   "golpe_s": 0.002,
+   "licencia": "CC0-1.0",
+   "origen": "Kenney: https://kenney.nl/assets/interface-sounds (interface-sounds/Audio/pluck_001.ogg), convertido a wav mono",
+   "sha256": "e4a9c5bc9bc051a7c5c2e1da1055ce2a53f315268b630d42e6ceafb4ff67356d"
+  },
+  {
+   "archivo": "pop-05.wav",
+   "nombre": "pop-05",
+   "tipo": "pop",
+   "duracion_s": 0.162,
+   "golpe_s": 0.001,
+   "licencia": "CC0-1.0",
+   "origen": "Kenney: https://kenney.nl/assets/interface-sounds (interface-sounds/Audio/pluck_002.ogg), convertido a wav mono",
+   "sha256": "d65ce062f02ba3dd47a62c4872f4ab5fc0a3362b4c98bbaf5f0fa99ab3345f33"
+  },
+  {
+   "archivo": "pop-06.wav",
+   "nombre": "pop-06",
+   "tipo": "pop",
+   "duracion_s": 0.188,
+   "golpe_s": 0.0,
+   "licencia": "CC0-1.0",
+   "origen": "Kenney: https://kenney.nl/assets/interface-sounds (interface-sounds/Audio/drop_002.ogg), convertido a wav mono",
+   "sha256": "7e18296dcb1ead0d49514fb3faedcb8de78a4103164fd1933fed63484bd17390"
+  },
+  {
+   "archivo": "impact-04.wav",
+   "nombre": "impact-04",
+   "tipo": "impact",
+   "duracion_s": 0.649,
+   "golpe_s": 0.024,
+   "licencia": "CC0-1.0",
+   "origen": "Kenney: https://kenney.nl/assets/impact-sounds (impact-sounds/Audio/impactPunch_heavy_000.ogg), convertido a wav mono",
+   "sha256": "ea4e9f1f5992932d803fee2c957fdeff3573bbb71e6ae2e8c2dfe5ec565a8b25"
+  },
+  {
+   "archivo": "impact-05.wav",
+   "nombre": "impact-05",
+   "tipo": "impact",
+   "duracion_s": 0.569,
+   "golpe_s": 0.006,
+   "licencia": "CC0-1.0",
+   "origen": "Kenney: https://kenney.nl/assets/impact-sounds (impact-sounds/Audio/impactSoft_heavy_001.ogg), convertido a wav mono",
+   "sha256": "802d2bf59060748900657fbf7abd05f39b189925eb7af7aee808b32b21c79cbc"
+  },
+  {
+   "archivo": "impact-06.wav",
+   "nombre": "impact-06",
+   "tipo": "impact",
+   "duracion_s": 0.494,
+   "golpe_s": 0.005,
+   "licencia": "CC0-1.0",
+   "origen": "Kenney: https://kenney.nl/assets/impact-sounds (impact-sounds/Audio/impactPlate_heavy_002.ogg), convertido a wav mono",
+   "sha256": "93ae1c252fe964576aeba19c5522aa61cea21d24a4a672df21807f63a799e417"
   }
  ]
 }

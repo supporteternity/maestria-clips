@@ -6,6 +6,7 @@ import { huecosDeSpec } from "./capturas";
 import { AUDIO_REPLICA, validarAudioReplica, validarReplica } from "./replica";
 import { validarGraficosEstilo } from "./graficos-reglas";
 import { validarBrollEstilo } from "./broll-reglas";
+import { ADELANTOS_MS, EFECTOS_CORTES } from "./ajustes-estilo";
 
 export type ResultadoSpec = { ok: true; spec: Record<string, unknown> } | { ok: false; errores: string[] };
 
@@ -13,7 +14,7 @@ export type ResultadoSpec = { ok: true; spec: Record<string, unknown> } | { ok: 
 export const ARCHIVOS_DE_PREP = { footage: "assets/talk_tight.mp4", segments: "segments.json", transcript: "transcript.json" } as const;
 
 // look, transitions y hook: vocabulario de réplica (diseño 2026-12-14 estilo-replica, lib/replica.ts).
-const ARRIBA = new Set(["_nota", "brand", "captions", "teaser", "presenter", "scenes", "cta", "audio", "look", "transitions", "hook", "graficos", "graficos_clip", "broll", "broll_clip", "loop", "modo", "ritmo", "limpiar_audio", ...Object.keys(ARCHIVOS_DE_PREP)]);
+const ARRIBA = new Set(["_nota", "brand", "captions", "teaser", "presenter", "scenes", "cta", "audio", "look", "transitions", "hook", "graficos", "graficos_clip", "broll", "broll_clip", "loop", "modo", "ritmo", "limpiar_audio", "montaje", ...Object.keys(ARCHIVOS_DE_PREP)]);
 const LISTAS_CAPTIONS = ["highlight", "green", "join_next", "no_break_after", "break_before"];
 const CAPTIONS = new Set(["max_words", "fix", "replace", "fix_after", ...LISTAS_CAPTIONS]);
 const TIEMPOS_CTA = ["t", "box_at", "type_at", "punch_at", "dm_at"];
@@ -34,6 +35,14 @@ export function validarSpecCopiado(spec: unknown): ResultadoSpec {
   if (spec.music !== undefined) e.push("«music» no se admite: no hay archivo de música. Va a no_copiado.");
   if (spec.loop !== undefined && typeof spec.loop !== "boolean") e.push("«loop» tiene que ser true o false (cierre en bucle).");
   if (spec.limpiar_audio !== undefined && typeof spec.limpiar_audio !== "boolean") e.push("«limpiar_audio» tiene que ser true o false (quitar el ruido de fondo).");
+  if (spec.montaje !== undefined) {
+    const m = spec.montaje;
+    const bien = objeto(m) && Object.keys(m).every((k) => ["variar", "efectos_cortes", "adelanto_ms"].includes(k)) &&
+      (m.variar === undefined || typeof m.variar === "boolean") &&
+      (m.efectos_cortes === undefined || (EFECTOS_CORTES as readonly unknown[]).includes(m.efectos_cortes)) &&
+      (m.adelanto_ms === undefined || (ADELANTOS_MS as readonly unknown[]).includes(m.adelanto_ms));
+    if (!bien) e.push(`«montaje» tiene que ser { variar: true/false, efectos_cortes: ${EFECTOS_CORTES.join(" | ")}, adelanto_ms: ${ADELANTOS_MS.join(" | ")} }.`);
+  }
 
   // brand
   if (!objeto(spec.brand)) e.push("Falta «brand» con accent, good, bad e ink (#rrggbb).");

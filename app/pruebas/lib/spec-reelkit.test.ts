@@ -41,6 +41,17 @@ describe("validarSpecCopiado", () => {
     expect(errores({ ...base(), limpiar_audio: "sí" }).join(" ")).toMatch(/limpiar_audio/);
   });
 
+  // D4 (20-dic): montaje = {variar, efectos_cortes, adelanto_ms}, con valores cerrados.
+  it("montaje: lo permitido vale; claves o valores raros no", () => {
+    expect(errores({ ...base(), montaje: { variar: true, efectos_cortes: "algunos", adelanto_ms: 80 } })).toEqual([]);
+    expect(errores({ ...base(), montaje: {} })).toEqual([]);
+    expect(errores({ ...base(), montaje: { variar: "sí" } }).join(" ")).toMatch(/montaje/);
+    expect(errores({ ...base(), montaje: { efectos_cortes: "pocos" } }).join(" ")).toMatch(/montaje/);
+    expect(errores({ ...base(), montaje: { adelanto_ms: 60 } }).join(" ")).toMatch(/montaje/);
+    expect(errores({ ...base(), montaje: { otra: 1 } }).join(" ")).toMatch(/montaje/);
+    expect(errores({ ...base(), montaje: [] }).join(" ")).toMatch(/montaje/);
+  });
+
   it("un spec que no es objeto no vale", () => {
     expect(errores([])).not.toEqual([]);
     expect(errores(null)).not.toEqual([]);

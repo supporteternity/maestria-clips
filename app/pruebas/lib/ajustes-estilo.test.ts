@@ -12,7 +12,7 @@ const SPEC = {
 
 describe("leerAjustes", () => {
   it("saca lo que se puede ajustar", () => {
-    expect(leerAjustes(SPEC)).toEqual({ tam_subtitulos: 84, graficos: true, graficos_cada_s: 8, tipos: ["objeto3d", "nota"], destacar: null, broll: true, broll_cada_s: 10, modo: "marca", limpiar_audio: false });
+    expect(leerAjustes(SPEC)).toEqual({ tam_subtitulos: 84, graficos: true, graficos_cada_s: 8, tipos: ["objeto3d", "nota"], destacar: null, broll: true, broll_cada_s: 10, modo: "marca", limpiar_audio: false, variar_transiciones: false, efectos_cortes: "todos", adelanto_ms: 40 });
   });
   it("modo: sin él, «marca» (los estilos de antes no cambian); con él, el suyo", () => {
     expect(leerAjustes({ modo: "identico" }).modo).toBe("identico");
@@ -77,5 +77,24 @@ describe("limpiar_audio", () => {
     expect(q.ok && "limpiar_audio" in q.spec).toBe(false);
     const mal = aplicarAjustes(SPEC, { limpiar_audio: 1 });
     expect(!mal.ok && mal.errores[0].campo).toBe("limpiar_audio");
+  });
+});
+
+// D4 (20-dic): montaje menos mecánico (spec.montaje). Sin él, lo de siempre.
+describe("montaje", () => {
+  it("se lee de spec.montaje; lo que no vale cuenta como lo de siempre", () => {
+    expect(leerAjustes({ montaje: { variar: true, efectos_cortes: "algunos", adelanto_ms: 80 } })).toMatchObject({ variar_transiciones: true, efectos_cortes: "algunos", adelanto_ms: 80 });
+    expect(leerAjustes({ montaje: { variar: "sí", efectos_cortes: "pocos", adelanto_ms: 60 } })).toMatchObject({ variar_transiciones: false, efectos_cortes: "todos", adelanto_ms: 40 });
+  });
+  it("se guarda en spec.montaje sin tocar lo demás", () => {
+    const r = aplicarAjustes(SPEC, { variar_transiciones: true, efectos_cortes: "ninguno", adelanto_ms: 120 });
+    expect(r.ok && r.spec.montaje).toEqual({ variar: true, efectos_cortes: "ninguno", adelanto_ms: 120 });
+    expect(r.ok && r.spec.cta).toEqual({ keyword: "PALABRA" });
+    const q = aplicarAjustes({ ...SPEC, montaje: { variar: true } }, { adelanto_ms: 0 });
+    expect(q.ok && q.spec.montaje).toEqual({ variar: true, adelanto_ms: 0 });
+  });
+  it("valores fuera de lo permitido dan error con su campo", () => {
+    const r = aplicarAjustes(SPEC, { variar_transiciones: 1, efectos_cortes: "pocos", adelanto_ms: 60 });
+    expect(!r.ok && r.errores.map((x) => x.campo).sort()).toEqual(["adelanto_ms", "efectos_cortes", "variar_transiciones"]);
   });
 });

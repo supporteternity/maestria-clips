@@ -1,6 +1,6 @@
 "use client";
 // Panel «Ajustes» en la tarjeta de un estilo copiado (14-dic): tamaño de los subtítulos, gráficos (sí/no, cada cuántos
-// segundos y cuál destacar), B-roll (sí/no y cada cuántos segundos) y, D3 (20-dic), limpiar el ruido de fondo. GET/PUT /api/estilos/:id/ajustes. Solo piezas y
+// segundos y cuál destacar), B-roll (sí/no y cada cuántos segundos) y, D3 y D4 (20-dic), limpiar el ruido de fondo y el montaje. GET/PUT /api/estilos/:id/ajustes. Solo piezas y
 // clases que ya existen (maqueta-v1).
 import { useEffect, useState } from "react";
 import { SlidersHorizontal, Save } from "lucide-react";
@@ -8,6 +8,7 @@ import { llamar } from "@/lib/llamar";
 import { traducirError } from "@/lib/errores-ui";
 import type { ClaveTexto } from "@/i18n/textos";
 import { useIdioma } from "./Idioma";
+import { ADELANTOS_MS, EFECTOS_CORTES, type EfectosCortes } from "@/lib/ajustes-estilo";
 
 interface Ajustes {
   tam_subtitulos: number;
@@ -18,6 +19,9 @@ interface Ajustes {
   broll: boolean;
   broll_cada_s: number;
   limpiar_audio: boolean;
+  variar_transiciones: boolean;
+  efectos_cortes: EfectosCortes;
+  adelanto_ms: number;
 }
 
 const ET = "text-[12px] font-semibold text-[var(--texto-2)]";
@@ -56,8 +60,8 @@ export function EAjustesEstilo({ estiloId, fijo = false }: { estiloId: string; f
     setOcupado(true);
     setFallo(null);
     setHecho(false);
-    const { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio } = a;
-    const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`, { metodo: "PUT", cuerpo: { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio } });
+    const { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms } = a;
+    const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`, { metodo: "PUT", cuerpo: { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms } });
     setOcupado(false);
     if (r.error) return setFallo(r.error.codigo === "error_red" ? t("app.error_red") : traducirError(r.error, idioma).mensaje);
     setA(r.datos.ajustes);
@@ -110,6 +114,27 @@ export function EAjustesEstilo({ estiloId, fijo = false }: { estiloId: string; f
             <span>{t("aj.limpiar_audio")}</span>
           </label>
           <p className="sub -mt-1">{t("aj.limpiar_audio_ayuda")}</p>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={a.variar_transiciones} onChange={(e) => setA({ ...a, variar_transiciones: e.target.checked })} />
+            <span>{t("aj.variar_transiciones")}</span>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className={ET}>{t("aj.efectos_cortes")}</span>
+            <select value={a.efectos_cortes} onChange={(e) => setA({ ...a, efectos_cortes: e.target.value as EfectosCortes })} className="max-w-full">
+              {EFECTOS_CORTES.map((x) => (
+                <option key={x} value={x}>{t(`aj.efectos_cortes.${x}` as ClaveTexto)}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className={ET}>{t("aj.adelanto_ms")}</span>
+            <select value={a.adelanto_ms} onChange={(e) => setA({ ...a, adelanto_ms: Number(e.target.value) })} className="max-w-full">
+              {ADELANTOS_MS.map((x) => (
+                <option key={x} value={x}>{x} ms</option>
+              ))}
+            </select>
+          </label>
+          <p className="sub -mt-1">{t("aj.montaje_ayuda")}</p>
           <p className="sub">{t("aj.ayuda")}</p>
           <button type="button" className="btn btn-primario self-start" disabled={ocupado} onClick={() => void guardar()}>
             <Save aria-hidden="true" />

@@ -6,6 +6,7 @@ entra crudo en el CSS ni en el JavaScript del render. Sin estas claves `leer` de
 antes.
 """
 import html
+import random
 import re
 
 # Letras OFL de motores/comun/letras (letras.json, mismo orden; test_letras): R5 (Fase 7, 20-dic) añade de Bebas Neue en adelante.
@@ -58,7 +59,8 @@ HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 # Zona segura (HyperFrames, types/vertical.md): todo el texto por encima de 1330 px, debajo van los botones de la red.
 ZONA_SEGURA = 1330
 VACIO = {"font": None, "titular": None, "caption": None, "video": None, "auto": None, "trans": None, "hook": None, "audio": None,
-         "sin_barra": False, "camara": None}
+         "sin_barra": False, "camara": None,
+         "montaje": {"variar": False, "efectos_cortes": "todos", "adelanto_s": 0.04}}  # D4: sin spec.montaje, lo de siempre
 
 
 def pieza(clave):
@@ -158,6 +160,7 @@ def leer(spec):
         E["audio"] = {k: _si(a.get(k), True) for k in ("whoosh", "pop", "impact")}
         E["audio"]["riser"] = _si(a.get("riser"), False)
         E["audio"] = {k: E["audio"][k] for k in ("whoosh", "pop", "riser", "impact")}
+    E["montaje"] = leer_montaje(spec)  # D4 (20-dic)
     return E
 
 
@@ -419,12 +422,56 @@ _GRANO = ("url(\"data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/sv
           "%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")")
 
 
+# D4 (20-dic, reglas de montaje de Cinetic): spec.montaje. Sin él, todo como antes (rueda fija, whoosh en cada corte y
+# el subtítulo 40 ms antes de la voz).
+EFECTOS_CORTES = ("todos", "algunos", "ninguno")
+ADELANTOS_MS = (0, 40, 80, 120)
+SEMILLA_TRANSICIONES = 7  # fija: el mismo reel sale siempre igual
+SEPARACION_TRANSICIONES_S = 0.8  # con «variar», dos transiciones más juntas que esto: la segunda se salta
+SEPARACION_EFECTOS_S = 0.5  # con «algunos», un corte a menos de esto del anterior va sin efecto
+
+
+def leer_montaje(spec):
+    m = _dic(_dic(spec).get("montaje"))
+    ms = m.get("adelanto_ms")
+    ms = ms if isinstance(ms, int) and not isinstance(ms, bool) and ms in ADELANTOS_MS else 40
+    return {"variar": m.get("variar") is True, "efectos_cortes": _uno(m.get("efectos_cortes"), EFECTOS_CORTES, "todos"),
+            "adelanto_s": ms / 1000}
+
+
 def tiempos_de_transicion(E, cortes, t_cta):
     T = E["trans"]
     if not T or not T["kinds"]:
         return []
     ts = sorted({round(t, 3) for t in cortes if 0.3 <= t <= t_cta - 0.3})
-    return [(t, T["kinds"][i % len(T["kinds"])]) for i, t in enumerate(ts[::T["every"]])]
+    if not (E.get("montaje") or {}).get("variar"):
+        return [(t, T["kinds"][i % len(T["kinds"])]) for i, t in enumerate(ts[::T["every"]])]
+    azar, salida = random.Random(SEMILLA_TRANSICIONES), []
+    for t in ts[::T["every"]]:
+        if salida and t - salida[-1][0] < SEPARACION_TRANSICIONES_S:
+            continue
+        previa = salida[-1][1] if salida else None
+        salida.append((t, azar.choice([k for k in T["kinds"] if k != previa] or T["kinds"])))
+    return salida
+
+
+def filtrar_efectos_cortes(eventos, modo):
+    """Efectos de sonido de cortes y transiciones según montaje.efectos_cortes: «todos» como antes; «algunos» quita uno
+    de cada tres y los que van a menos de 0,5 s del corte anterior; «ninguno» los quita. El resto de efectos y el
+    sonido del glitch (es parte de esa transición) se quedan."""
+    if modo == "todos":
+        return eventos
+    salida, n, anterior = [], 0, None
+    for e in sorted(eventos, key=lambda e: e[1]):
+        kind, t, kw = e
+        if kind not in ("cut", "trans") or kw.get("glitch"):
+            salida.append(e)
+            continue
+        cerca = anterior is not None and t - anterior < SEPARACION_EFECTOS_S
+        anterior, n = t, n + 1
+        if modo == "algunos" and not cerca and n % 3 != 0:
+            salida.append(e)
+    return salida
 
 
 def _js_transicion(kind, t, ctx):
@@ -618,7 +665,7 @@ PROPIOS = {"whoosh": [("whoosh_1.wav", .30, .6), ("whoosh_2.wav", .25, .6), ("wh
 def audio_propio(E, ctx, add):
     A = E["audio"]
     n = {}
-    for kind, t, kw in sorted(ctx.sfx_events, key=lambda e: e[1]):
+    for kind, t, kw in filtrar_efectos_cortes(sorted(ctx.sfx_events, key=lambda e: e[1]), E["montaje"]["efectos_cortes"]):
         k = n[kind] = n.get(kind, -1) + 1
         if kind in ("cut", "trans"):
             if t < 0.05 and kind == "cut":

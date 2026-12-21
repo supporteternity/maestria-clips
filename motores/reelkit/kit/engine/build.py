@@ -95,8 +95,9 @@ def caption_scene(ctx, groups, t_cta):
     # cortar los silencios. Con el mínimo de 0,1 s, un grupo acababa antes de empezar (data-duration negativa) y se
     # quedaba en pantalla. Los inicios no bajan del final mínimo del grupo anterior (0,3 s): duraciones > 0, sin encimarse.
     starts = []
+    adelanto = estilo.leer_montaje(ctx.spec)["adelanto_s"]  # PARCHE Maestria Clips (D4, 20-dic): 40 ms si no se dice
     for g in groups:
-        starts.append(max(0.1, g[0][1] - 0.04, starts[-1] + 0.3 if starts else 0.1))
+        starts.append(max(0.1, g[0][1] - adelanto, starts[-1] + 0.3 if starts else 0.1))
     fin_gancho = estilo.fin_del_gancho(E, [w for g in groups for w in g], t_cta)  # PARCHE: el gancho tapa estos
     for gi, g in enumerate(groups):
         start = starts[gi]
@@ -318,7 +319,9 @@ def build_audio(ctx):
                                                                     sonido.leer_biblioteca(ctx.path("assets/sfx")))):
             add(f"ev-{i}", f, hit, peak, vol / gain, dur)  # add() multiplica por sfx_gain
     E = estilo.leer(ctx.spec)  # PARCHE Maestria Clips: efectos propios (motores/reelkit/sfx.py) si el spec los pide
-    eventos = [] if E["audio"] else sorted(ctx.sfx_events, key=lambda e: e[1])
+    # PARCHE Maestria Clips (D4, 20-dic): montaje.efectos_cortes decide cuántos cortes suenan (sin él, todos).
+    eventos = [] if E["audio"] else estilo.filtrar_efectos_cortes(sorted(ctx.sfx_events, key=lambda e: e[1]),
+                                                                  E["montaje"]["efectos_cortes"])
     if E["audio"]:
         estilo.audio_propio(E, ctx, add)
     for kind, t, kw in eventos:

@@ -512,6 +512,7 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     ? (db.prepare("SELECT c.red FROM video_competencia v JOIN cuenta_competencia c ON c.id = v.cuenta_competencia_id WHERE v.id = ? AND v.marca_id = ? AND v.eliminado_en IS NULL").get(e.video_competencia_id, ids.marca_id) as { red: string } | undefined)
     : null;
   if (competencia === undefined) throw new ErrorApiLocal("no_encontrado", "Ese vídeo de la competencia ya no existe.", 404, { mensaje_en: "That competitor video no longer exists." });
+  let fallo = false;
   try {
     fs.mkdirSync(referencia, { recursive: true });
 
@@ -636,27 +637,27 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     if (competencia) await muestraAutomatica(db, ids, e.estilo_id);
     return { datos: { estilo_id: e.estilo_id, nombre } };
   } catch (err) {
+    fallo = true;
     if (!db.prepare("SELECT 1 FROM estilo WHERE id = ?").get(e.estilo_id)) fs.rmSync(dir, { recursive: true, force: true });
     throw err;
   } finally {
-    if (borrarReelDescargado(competencia)) quitarReelDescargado(referencia, ctx.trabajo_id);
+    if (competencia) quitarDescargaDelTrabajo(referencia, ctx.trabajo_id, borrarReelDescargado(fallo));
   }
 }
 
 /**
- * ¿Se borra el reel descargado (referencia/reel.mp4) al acabar? Los fotogramas (referencia/fotogramas), la transcripción y
- * analisis.json se quedan siempre. Desde Competencia sí se borra (derechos, diseño competencia §7.4; cola.ts hace lo mismo
- * tras un cierre). shortcut: «Estilo desde un enlace» aún guarda el mp4 porque la pantalla que compara el reel original
- * con tu vídeo puede necesitarlo; cuando esa pantalla esté unida, decidir si usa los fotogramas y borrarlo también aquí.
+ * ¿Se borra el reel descargado (referencia/reel.mp4) al acabar? Decisión del dueño (20-dic): se guarda para comparar el
+ * original con tu vídeo lado a lado (GET /api/estilos/:id/original); solo se borra si el análisis falla. Los fotogramas,
+ * la transcripción y analisis.json se quedan siempre.
  */
-export function borrarReelDescargado(competencia: { red: string } | null): boolean {
-  return competencia !== null;
+export function borrarReelDescargado(fallo: boolean): boolean {
+  return fallo;
 }
 
-/** Quita el reel y su audio y las carpetas de los motores (transcribir/entrada y analisis_reel/entrada tienen un enlace
- * duro o copia del reel). */
-function quitarReelDescargado(referencia: string, trabajo_id: string): void {
-  for (const a of ["reel.mp4", "audio.wav"]) fs.rmSync(path.join(referencia, a), { force: true });
+/** Desde Competencia: quita el audio y las carpetas de los motores (transcribir/entrada y analisis_reel/entrada tienen un
+ * enlace duro o copia del reel) y, si toca, el reel. */
+function quitarDescargaDelTrabajo(referencia: string, trabajo_id: string, conReel: boolean): void {
+  for (const a of conReel ? ["reel.mp4", "audio.wav"] : ["audio.wav"]) fs.rmSync(path.join(referencia, a), { force: true });
   for (const m of ["descargar", "transcribir", "analisis_reel"]) fs.rmSync(path.join(carpetaTrabajo(trabajo_id), m), { recursive: true, force: true });
 }
 

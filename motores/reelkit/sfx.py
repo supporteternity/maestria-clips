@@ -186,16 +186,22 @@ def sha256(ruta: Path) -> str:
 
 
 def construir_biblioteca(carpeta: Path = BIBLIOTECA) -> dict:
-    """Rehace los .wav y manifest.json de la biblioteca en `carpeta`. Devuelve el manifiesto."""
+    """Rehace los .wav propios y manifest.json de la biblioteca en `carpeta`; los de terceros con licencia (Kenney, CC0) que
+    ya estén en su manifiesto y en la carpeta se conservan tal cual. Devuelve el manifiesto."""
     carpeta = Path(carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
+    try:
+        previos = json.loads((carpeta / "manifest.json").read_text(encoding="utf-8"))["sonidos"]
+    except (OSError, ValueError, KeyError):
+        previos = []
+    terceros = [s for s in previos if not str(s.get("origen", "")).startswith("propio") and (carpeta / s["archivo"]).is_file()]
     sonidos = []
     for archivo, (tipo, golpe, x) in _biblioteca_recetas().items():
         _escribir_wav(carpeta / archivo, x)
         sonidos.append({"archivo": archivo, "nombre": archivo[:-4], "tipo": tipo,
                         "duracion_s": round(len(x) / FRECUENCIA, 3), "golpe_s": golpe, "licencia": LICENCIA,
                         "origen": ORIGEN.format(archivo[:-4]), "sha256": sha256(carpeta / archivo)})
-    manifiesto = {"version": 1, "formato": "wav mono 44,1 kHz 16 bits, pico −3 dBFS", "sonidos": sonidos}
+    manifiesto = {"version": 1, "formato": "wav mono 44,1 kHz 16 bits, pico −3 dBFS", "sonidos": sonidos + terceros}
     (carpeta / "manifest.json").write_text(json.dumps(manifiesto, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return manifiesto
 
