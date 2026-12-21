@@ -39,7 +39,10 @@ def video_cortes(carpeta: Path, audio: Path | None = None) -> Path:
     fotos = []
     for f in fuentes:
         foto = carpeta / f"{f}.png"
-        _ffmpeg("-f", "lavfi", "-i", f"{f}=s=360x640:r=30", "-frames:v", "1", str(foto))
+        # sierpinski y gradients sacan colores al azar: fijados el vídeo sale siempre igual (si no, a veces el
+        # degradado se parecía a las barras y el fundido no se veía).
+        fijo = {"sierpinski": ":seed=1", "gradients": ":c0=0xff4000:c1=0x0040ff:x0=0:y0=0:x1=360:y1=640:seed=1"}.get(f, "")
+        _ffmpeg("-f", "lavfi", "-i", f"{f}=s=360x640:r=30{fijo}", "-frames:v", "1", str(foto))
         fotos.append(foto)
     largos = [2.0, 2.0, 2.1, 3.2, 2.5, 2.5]  # A, B, B ampliado, C, D, E
     entradas: list[str] = []
