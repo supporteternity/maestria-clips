@@ -216,6 +216,14 @@ describe("control de calidad", () => {
     const largo = { ...calidad, medidas: Array.from({ length: 20 }, (_, i) => ({ ...calidad.medidas[2], id: `m${i}`, arreglo_es: "x".repeat(60) })) };
     expect(textoArreglarCalidad(largo).length).toBeLessThanOrEqual(500);
   });
+  it("D7: las informativas no cuentan en «verdes de N» ni en lo que se pide arreglar", () => {
+    const conInfo = { ...calidad, informativas: [
+      { id: "quietud", valor: 5, estado: "ambar" as const, texto_es: "Ventana más quieta: 1,0–6,0 s.", texto_en: "Stillest", t: 1 },
+      { id: "destellos", valor: 0, estado: "verde" as const, texto_es: "Sin destellos", texto_en: "No flashes", t: null },
+    ] };
+    expect(resumenCalidad(conInfo)).toEqual(resumenCalidad(calidad));
+    expect(textoArreglarCalidad(conInfo)).toBe(textoArreglarCalidad(calidad));
+  });
 });
 
 describe("leerDetalleEdicion", () => {
@@ -240,6 +248,15 @@ describe("leerDetalleEdicion", () => {
     expect(leerDetalleEdicion({ id: "E", pistas: [{ id: "P1", nombre: "Lo-fi", duracion_s: 30 }, { id: 3 }, "x"] })!.pistas).toEqual([{ id: "P1", nombre: "Lo-fi" }]);
     expect(leerDetalleEdicion({ id: "E" })!.pistas).toEqual([]);
     expect(leerDetalleEdicion({ id: "E", calidad: "x" })!.calidad).toBeNull();
+    expect(d.calidad?.informativas).toEqual([]); // calidades guardadas antes de D7 no las traen
+    const info = leerDetalleEdicion({ id: "E", calidad: { semaforo: "verde", medidas: [], informativas: [
+      { id: "quietud", valor: 4.2, estado: "ambar", texto_es: "Q", texto_en: "Q en", t: 1.5 }, { id: "x", estado: "rojo", texto_es: "no" }, "roto",
+      { id: "primer_vistazo", valor: null, estado: "verde", texto_es: "V" },
+    ] } })!.calidad!.informativas;
+    expect(info).toEqual([
+      { id: "quietud", valor: 4.2, estado: "ambar", texto_es: "Q", texto_en: "Q en", t: 1.5 },
+      { id: "primer_vistazo", valor: null, estado: "verde", texto_es: "V", texto_en: "V", t: null },
+    ]);
     expect(leerDetalleEdicion({ id: "E" })!.velocidad).toBe(1);
   });
 });

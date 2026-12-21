@@ -21,7 +21,7 @@ import { GSistema } from "@/componentes/GSistema";
 import { Logs } from "@/componentes/Logs";
 
 const pantallas: [string, ComponentType, ClaveTexto, ClaveTexto][] = [
-  ["Cuentas", ACuentas, "a.cue_titulo", "a.cue_sub"],
+  ["Cuentas", ACuentas, "a.cue_titulo", "cue.tus_cuentas_sub"],
   ["Publicar", CPublicar, "c.titulo_publicar", "c.pub_sub"],
   ["Métricas", CMetricas, "c.titulo_metricas", "c.met_sub"],
   ["Mi marca", GMarca, "g.mar_titulo", "g.mar_sub"],

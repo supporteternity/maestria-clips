@@ -11,6 +11,8 @@ import { colaDeLaApp } from "@/lib/trabajos";
 import { huecosDeEstilo } from "@/lib/capturas";
 import { aparienciaDeEstilo } from "@/lib/apariencia";
 import { rutaEnDatos } from "@/lib/brutos";
+import { archivoQueExiste } from "@/lib/servir-video";
+import { ENERGIAS } from "@/lib/replica";
 import { origenDeEstilo } from "@/lib/estilo-enlace";
 import { CARPETA_NO_VALE, normalizarCarpeta } from "@/lib/estilos-carpetas";
 
@@ -28,7 +30,7 @@ export const GET = conSesion("estilo.listar", async (_req, ctx) => {
   const filas = ctx.db
     .prepare("SELECT e.id, e.nombre, e.motor, e.estado, e.validado_en, e.creado_en, e.carpeta, e.cancion_original, p.id AS pista_id FROM estilo e LEFT JOIN pista_musica p ON p.id = e.pista_id AND p.eliminado_en IS NULL WHERE e.marca_id = ? AND e.eliminado_en IS NULL ORDER BY e.id")
     .all(ctx.marca_id) as { carpeta: string | null; pista_id: string | null }[];
-  return ok({ estilos: filas.map(({ carpeta, ...e }) => ({ ...e, pista_id: e.pista_id ?? pistaDelSpec(rutaEnDatos(carpeta)), bpm_original: bpmDelSpec(rutaEnDatos(carpeta)), huecos: huecosDeEstilo(rutaEnDatos(carpeta)), apariencia: aparienciaDeEstilo(rutaEnDatos(carpeta)), tiene_muestra: tieneMuestra(carpeta), origen: origenDeEstilo(rutaEnDatos(carpeta)) })) });
+  return ok({ estilos: filas.map(({ carpeta, ...e }) => ({ ...e, pista_id: e.pista_id ?? pistaDelSpec(rutaEnDatos(carpeta)), bpm_original: bpmDelSpec(rutaEnDatos(carpeta)), energia_original: energiaDelSpec(rutaEnDatos(carpeta)), tiene_poster: tienePoster(rutaEnDatos(carpeta)), huecos: huecosDeEstilo(rutaEnDatos(carpeta)), apariencia: aparienciaDeEstilo(rutaEnDatos(carpeta)), tiene_muestra: tieneMuestra(carpeta), origen: origenDeEstilo(rutaEnDatos(carpeta)) })) });
 });
 
 function pistaDelSpec(carpeta: string | null): string | null {
@@ -40,15 +42,31 @@ function pistaDelSpec(carpeta: string | null): string | null {
   }
 }
 
-/** Fase 7 · R3: el ritmo medido del reel original (`audio.musica.bpm` del spec), para proponer una pista parecida. */
-function bpmDelSpec(carpeta: string | null): number | null {
+/** `audio.musica` del spec (lo medido en el reel original), o null. */
+function musicaDelSpec(carpeta: string | null): { bpm?: unknown; energia?: unknown } | null {
   try {
-    const a = carpeta ? (JSON.parse(fs.readFileSync(path.join(carpeta, "spec.json"), "utf8")) as { audio?: { musica?: { bpm?: unknown } } }).audio : null;
-    const bpm = a?.musica?.bpm;
-    return typeof bpm === "number" && Number.isFinite(bpm) && bpm >= 30 && bpm <= 300 ? bpm : null;
+    return carpeta ? ((JSON.parse(fs.readFileSync(path.join(carpeta, "spec.json"), "utf8")) as { audio?: { musica?: { bpm?: unknown; energia?: unknown } } }).audio?.musica ?? null) : null;
   } catch {
     return null;
   }
+}
+
+/** Fase 7 · R3: el ritmo medido del reel original (`audio.musica.bpm` del spec), para proponer una pista parecida. */
+function bpmDelSpec(carpeta: string | null): number | null {
+  const bpm = musicaDelSpec(carpeta)?.bpm;
+  return typeof bpm === "number" && Number.isFinite(bpm) && bpm >= 30 && bpm <= 300 ? bpm : null;
+}
+
+/** Front fácil · S2: la energía de la música del original (`audio.musica.energia`: baja, media o alta), o null. */
+function energiaDelSpec(carpeta: string | null): (typeof ENERGIAS)[number] | null {
+  const e = musicaDelSpec(carpeta)?.energia;
+  return ENERGIAS.find((x) => x === e) ?? null;
+}
+
+/** Front fácil · S2: si GET /api/estilos/:id/poster tendrá foto (su mismo criterio: prueba.mp4 o muestra.mp4), así la
+ *  galería no pide una imagen que daría 404. */
+function tienePoster(carpeta: string | null): boolean {
+  return !!carpeta && !!(archivoQueExiste(path.join(carpeta, "prueba.mp4")) ?? archivoQueExiste(path.join(carpeta, "muestra.mp4")));
 }
 
 export const POST = conSesion("estilo.crear", async (req, ctx) => {

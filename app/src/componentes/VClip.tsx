@@ -196,6 +196,7 @@ export function VVersiones({ clipId, versiones, etiquetaFormato }: { clipId: str
                 fotograma
                 play={false}
                 inf={<span className="chip v2-osc">{v.numero}</span>}
+                respaldo={v.gancho ?? t("b.ver.version", { n: v.numero })}
               />
               <div className="v2-pie">
                 <span className="titulo-seccion !text-[10px]">{etiquetaFormato(v.formato)}</span>

@@ -48,14 +48,26 @@ const leer = (q = "", conSesion = true) => clips.GET(peticion("GET", `/api/clips
 const idsDe = async (r: Response) => ((await r.json()) as { clips: { id: string }[] }).clips.map((c) => c.id);
 
 describe("GET /api/clips", () => {
-  it("lista los clips de la marca con la misma forma que GET /api/brutos/:id/clips y un estado", async () => {
+  it("lista los clips de la marca con la misma forma que GET /api/brutos/:id/clips, un estado y si es salida de una edición", async () => {
     const b = brutoNuevo();
     const c = clipNuevo(b, 5, "2026-12-01T00:00:01Z", { puntuacion: 0.8 });
     const r = await leer();
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({
-      clips: [{ id: c, bruto_id: b, inicio_s: 5, fin_s: 15, puntuacion: 0.8, ruta: "clips/x.mp4", creado_en: "2026-12-01T00:00:01Z", estado: "sin_versiones" }],
+      clips: [{ id: c, bruto_id: b, inicio_s: 5, fin_s: 15, puntuacion: 0.8, ruta: "clips/x.mp4", creado_en: "2026-12-01T00:00:01Z", estado: "sin_versiones", editado: false, gancho: null }],
     });
+  });
+
+  it("front fácil P: cada clip trae el gancho de su versión más nueva con gancho (sin borradas); sin gancho, null", async () => {
+    const b = brutoNuevo();
+    const con = clipNuevo(b, 0, T), sin = clipNuevo(b, 20, T);
+    const gancho = (v: string, texto: string, creado: string) => db.prepare("UPDATE version SET gancho = ?, creado_en = ? WHERE id = ?").run(texto, creado, v);
+    gancho(versionNueva(con), "Nadie te cuenta esto", "2026-12-01T00:00:01Z");
+    gancho(versionNueva(con), "Así facturé 10K", "2026-12-01T00:00:02Z");
+    gancho(versionNueva(con, true), "Borrada", "2026-12-01T00:00:03Z");
+    versionNueva(sin);
+    const lista = ((await (await leer()).json()) as { clips: { id: string; gancho: string | null }[] }).clips;
+    expect(Object.fromEntries(lista.map((c) => [c.id, c.gancho]))).toEqual({ [con]: "Así facturé 10K", [sin]: null });
   });
 
   it("el más nuevo primero; los del mismo recorte, por su inicio", async () => {

@@ -25,6 +25,10 @@ export interface EstiloLista {
   pista_id?: string | null;
   /** Fase 7 · R3: ritmo del reel original (bpm medido en el análisis), si lo hay. */
   bpm_original?: number | null;
+  /** Front fácil · S2: energía de la música del reel original (`audio.musica.energia` del spec), si la hay. */
+  energia_original?: "baja" | "media" | "alta" | null;
+  /** Front fácil · S2: si tiene vídeo de prueba o muestra, es decir, si GET /api/estilos/:id/poster da foto. */
+  tiene_poster?: boolean;
 }
 
 /** Solo los estilos en estado `validado` se pueden usar para editar (regla 14). */

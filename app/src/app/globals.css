@@ -703,3 +703,17 @@ button.pub3-vid:disabled { opacity: .5; cursor: not-allowed; }
   .parecido-barras li[data-afinable] .parecido-barra > span { background: var(--aviso); }
   .parecido-barras li[data-cuenta="no"] .parecido-barra > span { background: var(--apagado); }
 }
+
+/* front-facil:S2 · galería «Tus estilos»: la foto y el vídeo de prueba (VMarco) tapan el dibujo del estilo, que se ve
+   debajo mientras la foto carga o si falla (sin el degradado de VMarco). */
+@layer components {
+  .est3-tarjeta .foto > .v2-marco { position: absolute; inset: 0; aspect-ratio: auto; background: transparent; }
+}
+
+/* front-facil:E2 · la foto del bruto (póster 9:16) en la cabecera de cada vídeo de Editar y en las filas de /videos; sin foto,
+   su nombre sobre color (VMarco con respaldo), nunca un hueco. */
+@layer components {
+  .ff-e2-mini { width: 40px; flex: none; border-radius: 10px; overflow: hidden; }
+  .ff-e2-mini .gui3-sin-foto { font-size: 7px; padding: 3px; line-height: 1.15; }
+  .ff-e2-mini .v2-marco::after { display: none; }
+}

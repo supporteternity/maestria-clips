@@ -38,6 +38,21 @@ describe("opcionesMuestra", () => {
   });
 });
 
+describe("opcionesMuestra sin clips editados ni vídeos ajenos", () => {
+  it("quita los clips que salen de una edición y los brutos que no son archivo o grabación", () => {
+    const brutos = [
+      { id: "B1", nombre: "charla.mp4", transcripcion_ruta: "t.json", origen: "archivo" },
+      { id: "B3", nombre: "ajeno", transcripcion_ruta: "t.json", origen: "url" },
+    ];
+    const clips = [
+      { id: "C1", bruto_id: "B1", inicio_s: 0, fin_s: 5, editado: true },
+      { id: "C2", bruto_id: "B1", inicio_s: 0, fin_s: 5, editado: false },
+      { id: "C3", bruto_id: "B3", inicio_s: 0, fin_s: 5 },
+    ];
+    expect(opcionesMuestra(clips, brutos).map((x) => x.valor)).toEqual(["clip:C2", "bruto:B1"]);
+  });
+});
+
 describe("colorValido", () => {
   it("#rrggbb", () => {
     expect(colorValido("#A1b2C3")).toBe(true);

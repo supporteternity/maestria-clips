@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 
 import cv2
@@ -67,6 +68,19 @@ def test_cortes_al_doble_de_ritmo_bajan_el_ritmo(videos):
     assert p["por_aspecto"]["ritmo"] < 60, p
     assert "ritmo" in p["afinable"]
     assert p["por_aspecto"]["subtitulos"] >= 85
+
+
+def test_ritmo_con_el_mismo_criterio_de_cortes_que_el_analisis(tmp_path):
+    """Prueba real del 20-dic: el análisis (30 fps) contó 62 cortes en el reel y el parecido (5 fps, umbral de todo el
+    cuadro) 27, con otros cortes: un plano medio de 1,11 s frente a 2,49 s del mismo vídeo. El parecido usa ahora los
+    cortes de analisis_reel: en pantalla partida, el cambio de plano de media pantalla cuenta y el scroll no."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analisis_reel" / "pruebas"))
+    import sinteticos
+    from analisis_reel import video
+
+    partido = sinteticos.video_partido(tmp_path)
+    ritmo = medir.medir_video(partido)["ritmo"]
+    assert ritmo["cortes"] == len(video.analizar(partido)[0].cortes) == 1, ritmo
 
 
 def test_texto_en_otra_posicion_baja_los_subtitulos(videos):

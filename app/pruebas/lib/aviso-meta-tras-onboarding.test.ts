@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, act, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+const ruta = vi.hoisted(() => ({ actual: "/" }));
+vi.mock("next/navigation", () => ({ usePathname: () => ruta.actual }));
 
 const { ProveedorIdioma } = await import("@/componentes/Idioma");
 const { OnboardingV2 } = await import("@/componentes/OnboardingV2");
@@ -26,6 +27,7 @@ afterEach(async () => {
   caja?.remove();
   window.sessionStorage.clear();
   vi.unstubAllGlobals();
+  ruta.actual = "/";
 });
 
 async function esperar(condicion: () => unknown, que: string) {
@@ -72,5 +74,34 @@ describe("aviso de la meta y bienvenida al entrar", () => {
     await act(async () => luego.click());
     await esperar(hayMeta, "el aviso de la meta, tras cerrar la bienvenida");
     expect(hayBienvenida()).toBe(false);
+  });
+});
+
+describe("aviso de la meta: solo tras entrar o en Inicio (QA)", () => {
+  it("en otra pantalla no sale ni pregunta; al llegar a Inicio, sí", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (entrada: RequestInfo | URL) => {
+        const url = String(entrada);
+        urls.push(url);
+        if (url === "/api/sesion") return json({ modo: "central", sesion_abierta: true, persona: { id: "P2" }, rol: "clipper" });
+        if (url.startsWith("/api/central/metas")) return json(META);
+        return json({});
+      }),
+    );
+    ruta.actual = "/publicar";
+    caja = document.createElement("div");
+    document.body.appendChild(caja);
+    raiz = createRoot(caja);
+    const pintar = () => raiz!.render(createElement(ProveedorIdioma, null, createElement(AvisoMeta)));
+    await act(async () => pintar());
+    for (let i = 0; i < 10; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+    expect(hayMeta()).toBe(false);
+    expect(urls.some((u) => u.startsWith("/api/central/metas"))).toBe(false);
+
+    ruta.actual = "/";
+    await act(async () => pintar());
+    await esperar(hayMeta, "el aviso de la meta en Inicio");
   });
 });

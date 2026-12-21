@@ -13,6 +13,7 @@ import { SeguirTrabajo } from "./SeguirTrabajo";
 import { EsqueletoFilas } from "./PBiblioteca";
 import { useCarga } from "./useCarga";
 import { useIdioma } from "./Idioma";
+import { VMarco } from "./VTarjetaVideo";
 
 /** F3 · Fila de una lista dentro de una tarjeta (separadas por una línea, como las filas de tabla de la maqueta). */
 const FILA = "border-t border-[var(--borde)] py-3.5 first:border-t-0 first:pt-0 last:pb-0";
@@ -42,7 +43,9 @@ function Clips({ brutoId }: { brutoId: string }) {
     <ul className="flex flex-col gap-2">
       {carga.datos.clips.map((c) => (
         <li key={c.id} className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--borde)] bg-[var(--solido)] px-3 py-2">
-          <Scissors className="i14 text-[var(--texto-3)]" />
+          <span className="ff-e2-mini" aria-hidden="true">
+            <VMarco poster={`/api/clips/${encodeURIComponent(c.id)}/poster`} video={null} vivo={false} play={false} respaldo={`${minutosSegundos(c.inicio_s)}–${minutosSegundos(c.fin_s)}`} />
+          </span>
           <span className="font-semibold tabular-nums">{minutosSegundos(c.inicio_s)}–{minutosSegundos(c.fin_s)}</span>
           <span className={`chip ${c.puntuacion === null ? "gris" : "ok"}`}>{c.puntuacion === null ? t("b.vid.sin_puntuacion") : t("b.vid.puntuacion", { n: Math.round(c.puntuacion * 100) / 100 })}</span>
           <Link className="btn btn-borde btn-peq ml-auto" href={`/versiones?clip=${encodeURIComponent(c.id)}`}><Clapperboard className="i14" />{t("b.vid.hacer_versiones")}</Link>
@@ -93,7 +96,9 @@ function FilaBruto({ b, alPedir, alBorrado, claveClips, resaltado, pidiendo }: {
   return (
     <li ref={fila} id={`bruto-${b.id}`} tabIndex={resaltado ? -1 : undefined} className={`${FILA} ${resaltado ? "rounded-xl outline-2 outline-offset-4 outline-[var(--primario)]" : ""}`}>
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="grid size-[38px] flex-none place-items-center rounded-xl bg-[var(--primario-suave)] text-[var(--primario)] [.dark_&]:text-[#a9c1ff]"><FileVideo /></span>
+        <span className="ff-e2-mini" aria-hidden="true">
+          <VMarco poster={`/api/brutos/${encodeURIComponent(b.id)}/poster`} video={null} vivo={false} play={false} respaldo={"texto" in titulo ? titulo.texto : t("b.vid.subido_el", { fecha: titulo.subido })} />
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="chip gris">{t(`b.vid.origen_${b.origen}`)}</span>
@@ -210,6 +215,12 @@ export function BrutosCliente({ alBajar, pantallaPropia }: { alBajar?: (trabajo:
   const [bajando, setBajando] = useState<Record<string, string>>({});
 
   async function cargar() {
+    // En local la ruta da 404 y ensuciaba la consola: si la sesión dice que no es central, se explica sin llamarla.
+    const s = await llamar<{ modo?: unknown }>("/api/sesion");
+    if (!s.error && s.datos.modo !== "central") {
+      setOculta(404);
+      return setVisible(false);
+    }
     const r = await llamar<{ brutos: BrutoCompartidoVisto[] }>("/api/central/brutos-enlace");
     if (r.error && (r.estado === 404 || r.estado === 409)) {
       setOculta(r.estado);

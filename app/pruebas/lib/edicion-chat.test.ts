@@ -101,6 +101,11 @@ describe("construirPromptChat", () => {
     expect(cap.no_sabe).toEqual(NO_SABE.map((n) => ({ ...n })));
   });
 
+  it("las medidas sin calibrar (D7, informativas) no llegan a Claude", () => {
+    const p = construirPromptChat(datos({ calidad: { semaforo: "ambar", medidas: [], informativas: [{ id: "quietud", estado: "ambar" }] } }));
+    expect(bloque(p, "calidad")).toEqual({ semaforo: "ambar", medidas: [] });
+  });
+
   it("sin branding ni calidad ni margen: null", () => {
     const p = construirPromptChat(datos({ branding: null, calidad: undefined, palabras_margen: undefined }));
     expect(bloque(p, "branding")).toBeNull();

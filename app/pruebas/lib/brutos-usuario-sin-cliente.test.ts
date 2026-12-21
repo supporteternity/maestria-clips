@@ -39,6 +39,20 @@ describe("«Mis brutos» sin cliente o sin central", () => {
   it("dentro de Vídeos (sin pantallaPropia) la sección sigue sin salir", async () => {
     expect(await pintar(409, "sin_cliente", {})).toBe("");
   });
+  it("en modo local no llama al central (sin 404 en la consola) y en su pantalla explica que hace falta", async () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      pedidas.push(String(url));
+      return new Response(JSON.stringify({ hay_cuenta: true, sesion_abierta: true }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    caja = document.createElement("div");
+    document.body.appendChild(caja);
+    raiz = createRoot(caja);
+    await act(async () => raiz!.render(createElement(ProveedorIdioma, null, createElement(BrutosCliente, { pantallaPropia: true }))));
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    expect(pedidas.some((u) => u.includes("/api/central/brutos-enlace"))).toBe(false);
+    expect(caja.textContent).toContain(TEXTOS.es["v2.f4a.brutos_solo_central"]);
+  });
   it("los textos nuevos están en español y en inglés", () => {
     for (const k of ["v2.f4a.brutos_sin_cliente", "v2.f4a.brutos_solo_central"] as const) {
       expect(TEXTOS.es[k]).toBeTruthy();

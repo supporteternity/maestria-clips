@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Link2, MonitorPlay, Radar, Video } from "lucide-react";
 import type { VideoCompetencia } from "@/lib/competencia";
-import { urlGrabar, videoDeEnlace } from "@/lib/guiones-ui";
+import { segundosDeGuion, urlGrabar, videoDeEnlace } from "@/lib/guiones-ui";
 import { CTarjetaReel } from "./CTarjetaReel";
 import { AvisoFallo, Vacio } from "./Estados";
 import { GSacarGuion } from "./GSacarGuion";
@@ -37,12 +37,14 @@ function TuGuion({ abierto, video, alRehacer }: { abierto: GuionAbierto; video: 
       <div className="vidrio tarjeta min-w-0">
         <div className="fila mb-3">
           <h2 className="titulo-seccion [overflow-wrap:anywhere]">{guion.tema}</h2>
+          <span className="chip ok">{t("gui3.duracion", { n: segundosDeGuion(texto) })}</span>
           <span className="chip gris">{t("p.reh_version", { n: guion.version })}</span>
         </div>
-        <label className="sr-only" htmlFor="gui3-texto">{t("gui3.texto")}</label>
-        <textarea id="gui3-texto" className="gui3-texto" value={texto} onChange={(e) => setTexto(e.target.value)} aria-describedby="gui3-texto-ayuda" />
-        <p id="gui3-texto-ayuda" className="sub mt-1">{t("gui3.texto_ayuda")}</p>
+        {/* Como la maqueta: rehacer arriba del texto, en pequeño (btn-peq). */}
         <PRehacerGuion guion={guion} alRehacer={(g) => alRehacer({ ...abierto, guion: { ...g, tema: g.tema ?? guion.tema } })} />
+        <label className="sr-only" htmlFor="gui3-texto">{t("gui3.texto")}</label>
+        <textarea id="gui3-texto" className="gui3-texto mt-3" value={texto} onChange={(e) => setTexto(e.target.value)} aria-describedby="gui3-texto-ayuda" />
+        <p id="gui3-texto-ayuda" className="sub mt-1">{t("gui3.texto_ayuda")}</p>
         <div className="fila mt-4">
           <Link className="btn btn-primario btn-grande" href={grabar} aria-describedby="gui3-grabar-ayuda"><Video />{t("gui3.grabar")}</Link>
           <button type="button" className="btn btn-borde btn-grande" onClick={() => setTeleprompter(true)}><MonitorPlay />{t("p.tel_abrir")}</button>
@@ -138,7 +140,7 @@ export function GGuiones() {
             <span className="sp" />
             <form onSubmit={usarEnlace} className="fila w-full sm:w-auto">
               <label className="sr-only" htmlFor="gui3-enlace">{t("gui3.enlace")}</label>
-              <input id="gui3-enlace" type="url" className="min-w-0 flex-1 sm:w-[300px]" placeholder={t("gui3.enlace")} value={enlace} onChange={(e) => { setEnlace(e.target.value); setEnlaceNo(false); }} autoComplete="off" />
+              <input id="gui3-enlace" type="url" className="min-w-0 flex-1 basis-full sm:basis-auto sm:w-[300px]" placeholder={t("gui3.enlace")} value={enlace} onChange={(e) => { setEnlace(e.target.value); setEnlaceNo(false); }} autoComplete="off" />
               <button className="btn btn-borde" disabled={!enlace.trim() || competencia.carga.cargando}><Link2 />{t("gui3.usar_enlace")}</button>
             </form>
           </div>
@@ -172,7 +174,7 @@ export function GGuiones() {
 
       {paso === 3 && abierto && <TuGuion key={abierto.guion.id} abierto={abierto} video={videoAbierto} alRehacer={nuevo} />}
 
-      <PBiblioteca videos={videos} grabados={grabados} abierto={abierto?.guion.id ?? null} alAbrir={abrir} />
+      <PBiblioteca videos={videos} grabados={grabados} abierto={abierto?.guion.id ?? null} alAbrir={abrir} alElegir={() => { setPaso(1); subir(); }} />
     </Pantalla>
   );
 }

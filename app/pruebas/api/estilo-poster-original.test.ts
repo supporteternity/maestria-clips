@@ -7,6 +7,7 @@ import path from "node:path";
 import { prepararApp, peticion, cookieDe, params } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as poster from "@/app/api/estilos/[id]/poster/route";
+import * as lista from "@/app/api/estilos/route";
 import * as original from "@/app/api/estilos/[id]/original/route";
 import * as foto from "@/app/api/estilos/[id]/original/foto/route";
 import { fijarEjecutorPosteres } from "@/lib/posteres";
@@ -81,6 +82,17 @@ describe("GET /api/estilos/:id/poster", () => {
     expect((await pedir(poster, "NO")).status).toBe(404);
     expect((await pedir(poster, estilo({ "prueba.mp4": "P" }, true))).status).toBe(404);
     expect((await pedir(poster, estilo({ "prueba.mp4": "P" }), { sinSesion: true })).status).toBe(401);
+  });
+});
+
+describe("GET /api/estilos · tiene_poster (S2: sin 404 del póster en la galería)", () => {
+  it("true con prueba.mp4 o muestra.mp4 (el criterio de /poster); false sin vídeo", async () => {
+    const [p, m, n] = [estilo({ "prueba.mp4": "P" }), estilo({ "muestra.mp4": "M" }), estilo({ "spec.json": "{}" })];
+    const r = await lista.GET(peticion("GET", "/api/estilos", { cookie }));
+    const de = new Map(((await r.json()).estilos as { id: string; tiene_poster: boolean }[]).map((e) => [e.id, e.tiene_poster]));
+    expect([de.get(p), de.get(m), de.get(n)]).toEqual([true, true, false]);
+    // Y coincide con lo que responde /poster.
+    expect((await pedir(poster, n)).status).toBe(404);
   });
 });
 

@@ -5,6 +5,8 @@ entre fotogramas seguidos, sobre su mediana móvil, marca los tramos «activos»
 de antes y el de después:
 - antes ≈ después y un pico de brillo dentro → flash (no es corte);
 - después = antes ampliado o reducido (ECC afín, correlación alta) → zoom dentro del plano;
+- lo que cambia no pasa de un cuarto del cuadro aunque se deje mover unos píxeles (subtítulo, mano, desplazamiento de
+  una pantalla grabada) → nada;
 - si no, es un corte y se clasifica por su forma: 1–2 fotogramas → duro; los intermedios son mezcla de antes y
   después → fundido; flujo óptico con desplazamiento → barrido; con flujo radial (o el tramo crece) → zoom.
 """
@@ -125,6 +127,24 @@ def _desplazamiento(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
     return float(np.hypot(dx, dy)), float(resp)
 
 
+def cobertura(antes: np.ndarray, despues: np.ndarray, umbral: float = 12.0, m: int = 4) -> float:
+    """Parte del cuadro (rejilla de 8 × 4) que cambia aunque se deje mover hasta m px: un subtítulo nuevo, una mano o
+    un desplazamiento de la pantalla grabada tapan poco; un cambio de plano, aunque sea de media pantalla, mucho."""
+    a, b = antes.astype(np.float32), despues.astype(np.float32)
+    h, w = a.shape[0] - 2 * m, a.shape[1] - 2 * m
+    h8, w4 = h // 8 * 8, w // 4 * 4
+    mejor = None
+    for dy in range(-m, m + 1):
+        for dx in range(-m, m + 1):
+            d = np.abs(a[m:m + h8, m:m + w4] - b[m + dy:m + dy + h8, m + dx:m + dx + w4])
+            d = d.reshape(8, h8 // 8, 4, w4 // 4).mean(axis=(1, 3))
+            mejor = d if mejor is None else np.minimum(mejor, d)
+    return float(np.mean(mejor > umbral))
+
+
+COBERTURA_CORTE = 0.25  # dos de las ocho franjas: lo más que tapa un subtítulo (prueba real del 20-dic)
+
+
 def _es_mezcla(antes: np.ndarray, despues: np.ndarray, medio: list[np.ndarray]) -> bool:
     """¿Los fotogramas intermedios son una mezcla lineal de antes y después (fundido)?"""
     a = antes.astype(np.float32).ravel()
@@ -155,6 +175,8 @@ def clasificar(f: Fotogramas, a: int, b: int) -> tuple[str, dict]:
     escala, corr = escala_ecc(antes, despues)
     if corr > 0.9 and abs(escala - 1) > 0.05:
         return "zoom_plano", {"escala": round(float(escala), 2)}
+    if cobertura(antes, despues) <= COBERTURA_CORTE:  # después del zoom: uno suave cambia poco cada trozo
+        return "nada", {}
     largo = b - a + 1
     extra = {"flash": pico > 40}
     if largo <= 2:

@@ -6,6 +6,7 @@ entra crudo en el CSS ni en el JavaScript del render. Sin estas claves `leer` de
 antes.
 """
 import html
+import math
 import random
 import re
 
@@ -44,7 +45,7 @@ TRANSICIONES = ("zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_p
                 "flash_blanco", "desenfoque_mov")
 ANIM_SUBTITULO = ("pop", "rise", "type", "none", "barrido", "golpe", "pildora", "resalte", "maquina", "crece", "rebote",
                   "enfoque")
-CAMARAS = ("punch_in", "paneo")
+CAMARAS = ("punch_in", "paneo", "inclinacion")
 PIEZAS = {"wipe": "directional-wipe", "whip_pan": "whip-pan-cut", "zoom_through": "zoom-through-transition",
           "barrido": "caption-clip-wipe", "golpe": "caption-kinetic-slam", "desenfoque": "blur-out-up",
           "camara": "yt-camera-move", "pildora": "caption-pill-karaoke", "resalte": "caption-highlight",
@@ -60,7 +61,8 @@ HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 ZONA_SEGURA = 1330
 VACIO = {"font": None, "titular": None, "caption": None, "video": None, "auto": None, "trans": None, "hook": None, "audio": None,
          "sin_barra": False, "camara": None,
-         "montaje": {"variar": False, "efectos_cortes": "todos", "adelanto_s": 0.04}}  # D4: sin spec.montaje, lo de siempre
+         "montaje": {"variar": False, "efectos_cortes": "todos", "adelanto_s": 0.04},  # D4: sin spec.montaje, lo de siempre
+         "trazo": "limpio"}  # D6: sin spec.trazo, los gráficos limpios de siempre
 
 
 def pieza(clave):
@@ -131,6 +133,8 @@ def leer(spec):
             if _hex(E["caption"]["color"]):
                 E["caption"]["color"] = "white" if es_claro(E["caption"]["color"]) else "ink"
             E["caption"].pop("resaltado", None)
+        elif spec.get("modo") == "identico" and "resaltado" in E["caption"]:
+            E["caption"]["verde"] = E["caption"]["resaltado"]  # el reel tiene un solo resaltado: el verde de la marca no entra
         E["caption"]["y"] = min(E["caption"]["y"], ZONA_SEGURA - alto_subtitulo(E["caption"]["size"], E["caption"]["lines"]))
     if isinstance(look.get("video"), dict):
         v = look["video"]
@@ -161,6 +165,7 @@ def leer(spec):
         E["audio"]["riser"] = _si(a.get("riser"), False)
         E["audio"] = {k: E["audio"][k] for k in ("whoosh", "pop", "riser", "impact")}
     E["montaje"] = leer_montaje(spec)  # D4 (20-dic)
+    E["trazo"] = _uno(spec.get("trazo"), TRAZOS, "limpio")  # D6 (20-dic)
     return E
 
 
@@ -214,6 +219,60 @@ def musica(spec):
 
 def _familia(E):
     return f"'{E['font']}', Inter, sans-serif"
+
+
+# ------------------------------------------------------------------ D6 (20-dic): trazos «a mano»
+# Adaptados de hw-callout-circle, hw-underline y hw-arrow (catálogo de HyperFrames, Apache-2.0): en vez de sus trazos
+# horneados, una línea quebrada con temblor que siempre sale igual para el mismo gráfico (semilla fija). Se dibuja con
+# pathLength=1 y strokeDashoffset 1 → 0; nace con opacity 0 para que la punta redonda no asome antes de tiempo.
+TRAZOS = ("limpio", "mano")
+LETRA_MANO = "'Caveat', cursive"  # motores/comun/letras/caveat (OFL), extra de letras.json
+
+
+def _puntos(pts):
+    return "M" + "L".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+
+
+def trazo_elipse(w, h, semilla):
+    """Óvalo a mano de w×h que da algo más de una vuelta (como quien rodea una cifra con rotulador)."""
+    r = random.Random(semilla)
+    a0, f1, f2 = r.uniform(3.6, 4.2), r.uniform(0, 6.3), r.uniform(0, 6.3)
+    pts = []
+    for i in range(49):
+        a = a0 + 2 * math.pi * 1.1 * i / 48
+        k = 1 + 0.035 * math.sin(3 * a + f1) + 0.02 * math.sin(5 * a + f2) + 0.04 * i / 48
+        pts.append((w / 2 + (w / 2 - 8) * k * math.cos(a) * 0.96, h / 2 + (h / 2 - 8) * k * math.sin(a) * 0.92))
+    return _puntos(pts)
+
+
+def trazo_linea(w, semilla, alto=14):
+    """Raya a mano de w de largo en una caja de alto `alto`: ondula un poco y sube al final."""
+    r = random.Random(semilla)
+    f, amp = r.uniform(0, 6.3), r.uniform(2.0, 3.5)
+    return _puntos([(4 + (w - 8) * i / 20, alto / 2 + amp * math.sin(i / 20 * 2 * math.pi * 1.3 + f) - 3 * (i / 20) ** 2)
+                    for i in range(21)])
+
+
+def trazo_flecha(w, h, semilla):
+    """(cuerpo, punta): curva de abajo a la izquierda hacia arriba a la derecha, y su punta en V."""
+    r = random.Random(semilla)
+    cx, cy = w * r.uniform(0.25, 0.4), h * r.uniform(0.05, 0.2)
+    pts = [((1 - s) ** 2 * 6 + 2 * (1 - s) * s * cx + s * s * (w - 8), (1 - s) ** 2 * (h - 6) + 2 * (1 - s) * s * cy + s * s * 10)
+           for s in (i / 16 for i in range(17))]
+    (x1, y1), (x2, y2) = pts[-2], pts[-1]
+    a = math.atan2(y2 - y1, x2 - x1)
+    punta = [(x2 + 26 * math.cos(a + d), y2 + 26 * math.sin(a + d)) for d in (2.6, -2.6)]
+    return _puntos(pts), _puntos([punta[0], (x2, y2), punta[1]])
+
+
+def path_mano(pid, d, color, grosor=7):
+    return (f'<path class="mano" id="{pid}" d="{d}" pathLength="1" fill="none" stroke="{color}" stroke-width="{grosor}" '
+            f'stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1" stroke-dashoffset="1" opacity="0"/>')
+
+
+def js_mano(pid, t, dur=0.45):
+    return (f'tl.set("#{pid}",{{opacity:1}},{t:.3f});'
+            f'tl.fromTo("#{pid}",{{strokeDashoffset:1}},{{strokeDashoffset:0,duration:{dur:.3f},ease:"power2.inOut"}},{t:.3f});')
 
 
 def familia_titular(E):
@@ -276,9 +335,11 @@ def css_subtitulos(E, ctx):
                    f"{trazo} text-shadow:{sombra}; }}")
         if c["hl"] == "text":
             out.append(f".cap .hl, .cap.solo .hl {{ background:none; color:{acento}; padding:0; text-shadow:{sombra}; }}")
-            out.append(f".cap .hl.g, .cap.solo .hl.g {{ background:none; color:{ctx.GREEN}; }}")
+            out.append(f".cap .hl.g, .cap.solo .hl.g {{ background:none; color:{c.get('verde') or ctx.GREEN}; }}")
         elif c.get("resaltado") and c["anim"] != "resalte":
             out.append(f".cap .hl, .cap.solo .hl {{ background:{acento}; color:{texto_sobre(acento)}; }}")
+            if c.get("verde"):
+                out.append(f".cap .hl.g, .cap.solo .hl.g {{ background:{c['verde']}; color:{texto_sobre(c['verde'])}; }}")
         out.extend(_css_anim(c, color, acento))
         if c["lines"] == 2:
             out.append(".cap .l1, .cap .l2 { display:block; }")
@@ -337,6 +398,27 @@ def juntar_sueltas(E, groups):
             out.append(g + groups[i + 1]); i += 2
         else:
             out.append(g); i += 1
+    return out
+
+
+def partir_largos(E, groups, t_cta):
+    """lines 1 (prueba real del 20-dic): un grupo que no cabe en un renglón (~960 px) saltaba a dos y parecían dos grupos a
+    la vez. Se parte por la palabra que deja las dos mitades más parejas, cada mitad con sus tiempos. El cierre va a 96 px."""
+    c = E["caption"]
+    if not c or c["lines"] != 1:
+        return groups
+    # shortcut: ancho medio por letra medido en el render (Montserrat 900 en mayúsculas ≈ 0,70 em); medir de verdad si falla
+    por_letra = 0.70 if c["upper"] else 0.60
+    largo = lambda g: len(" ".join(w[0].strip(",.;:¿?¡!") for w in g))
+    out, pend = [], list(groups)
+    while pend:
+        g = pend.pop(0)
+        cabe = 960 / ((96 if g[0][1] >= t_cta - 0.05 else c["size"]) * por_letra)
+        if len(g) < 2 or largo(g) <= cabe:
+            out.append(g)
+            continue
+        k = min(range(1, len(g)), key=lambda k: max(largo(g[:k]), largo(g[k:])))
+        pend[:0] = [g[:k], g[k:]]
     return out
 
 
@@ -549,19 +631,27 @@ def _js_pieza(kind, t, ctx):
 
 def camara(E, cortes, tf, fin):
     """presenter.camara (yt-camera-move): el zoom de cada corte llega con un movimiento de cámara en vez de saltar.
-    punch_in, rápido (0,35 s, como la pieza con una cara); paneo, lento hasta el corte siguiente (2,5 s como mucho).
-    Nunca pasa del corte siguiente ni del cierre. None si el spec no la pide."""
+    punch_in, rápido (0,35 s, como la pieza con una cara); paneo, lento hasta el corte siguiente (2,5 s como mucho);
+    inclinacion (R6), la receta de la pieza: acercar con una leve inclinación 3D (tilt 3°, pan −2°, 1,2 s) y volver recta
+    al zoom 1 (sin zoom, el giro dejaría ver el fondo). Nunca pasa del corte siguiente ni del cierre. None si el spec no
+    la pide."""
     if not E["camara"]:
         return None
-    largo, ease = (0.35, "power2.inOut") if E["camara"] == "punch_in" else (2.5, "sine.inOut")
+    largo, ease = {"punch_in": (0.35, "power2.inOut"), "inclinacion": (1.2, "power2.inOut")}.get(E["camara"],
+                                                                                              (2.5, "sine.inOut"))
     out = [pieza("camara")]
     for i, (t, z) in enumerate(cortes):
         hasta = min(cortes[i + 1][0] if i + 1 < len(cortes) else fin, fin)
         dur = min(largo, hasta - t - 0.01)
+        giro = ""
+        if E["camara"] == "inclinacion":
+            giro = ",rotationX:%d,rotationY:%d,transformPerspective:1200" % ((3, -2) if z > 1.0001 else (0, 0))
         if t < 0.05 or dur < 0.05:
-            out.append(f'tl.set("#pres-move",{tf(z)}}},{t:.3f});')
+            out.append(f'tl.set("#pres-move",{tf(z)}{giro}}},{t:.3f});')
         else:
-            out.append(f'tl.to("#pres-move",{tf(z)},duration:{dur:.2f},ease:"{ease}"}},{t:.3f});')
+            out.append(f'tl.to("#pres-move",{tf(z)}{giro},duration:{dur:.2f},ease:"{ease}"}},{t:.3f});')
+    if E["camara"] == "inclinacion":  # el cierre va a pantalla completa con zoom 1: recta a la vez, como su paso a 1
+        out.append(f'tl.to("#pres-move",{{rotationX:0,rotationY:0,duration:.3,ease:"power3.inOut"}},{fin:.3f});')
     return out
 
 
@@ -619,7 +709,8 @@ def index(E, ctx, cortes, t_cta, words):
     fin = fin_del_gancho(E, words, t_cta)
     if fin is not None:
         if True:
-            familia = familia_titular(E)
+            mano = E.get("trazo") == "mano"  # D6: el gancho con la letra a mano y un subrayado que se dibuja
+            familia = LETRA_MANO if mano else familia_titular(E)
             if H["style"] == "caption":
                 # Como el subtítulo de dos líneas: las primeras palabras pequeñas y blancas, el resto grande en el acento.
                 n = min(H["words"], len(words))
@@ -637,6 +728,9 @@ def index(E, ctx, cortes, t_cta, words):
                          else f"color:#fff;text-shadow:{SOMBRAS['hard']};")
                 dentro = (f'<span style="display:inline-block;font-family:{familia};font-size:88px;font-weight:900;'
                           f'line-height:1.05;letter-spacing:-.01em;{fondo}">{palabras_del_gancho(E, words)}</span>')
+            if mano:
+                dentro += (f'<svg aria-hidden="true" width="620" height="34" viewBox="0 0 620 34" style="display:block;margin:4px auto 0;'
+                           f'overflow:visible">{path_mano("hook-mano", trazo_linea(620, "hook", 34), ctx.BLUE, 9)}</svg>')
             body.append(f'<div id="hook" data-layout-ignore style="position:absolute;left:60px;top:{H["y"]}px;width:960px;'
                         f'text-align:center;z-index:22">{dentro}</div>')
             # 18-dic (retención): entero y opaco desde el fotograma 0, con un golpe de escala y sin fundido.
@@ -647,6 +741,8 @@ def index(E, ctx, cortes, t_cta, words):
                           f'ease:"power2.in"}},{sale:.3f});')
             else:
                 js[-1] += f'tl.to("#hook",{{opacity:0,duration:.15}},{fin - 0.15:.3f});'
+            if mano:
+                js.append(js_mano("hook-mano", 0.05, min(0.4, max(0.1, fin - 0.3))))
             ctx.sfx("impact", 0.0)
     A = E["audio"]
     if A and A["riser"] and t_cta > 1.5:

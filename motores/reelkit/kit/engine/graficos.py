@@ -10,12 +10,24 @@ Origen (npx hyperframes add …, hyperframes@0.10.10), recortadas y pasadas a 10
   versus <- success-check     (✗ y ✓ que aparecen con giro y desenfoque, el bueno se queda)
   objeto3d: vídeo de Blender (motores/objeto3d, fondo transparente) que salta sobre la cabeza, como el icono
 
+D6 (20-dic), spec.trazo = "mano" (estilo.TRAZOS): adaptadas de las hw-* del catálogo (Apache-2.0) con trazos de
+estilo.trazo_*: el dato va rodeado con un círculo (hw-callout-circle), el versus tacha y subraya (hw-underline), la nota y
+el golpe llevan un subrayado, el icono una flecha (hw-arrow) y los textos cortos van en Caveat. Un `dato` con €, $ o £
+en el sufijo cuenta dinero y suelta monedas (apple-money-count), con trazo limpio o a mano.
+
 Spec: `graficos_clip` = [{tipo, t (segundo del clip original), dur, …campos}]. Todo se sanea aquí: textos escapados,
 números acotados, tipos de una lista cerrada; lo que se pisa o cae en el gancho o en el cierre se descarta.
 """
 import html
+import math
 import os
+import random
 import re
+
+try:  # dentro del paquete reelkit (ejecutar.py) o con kit/engine en sys.path (build.py)
+    from . import estilo
+except ImportError:
+    import estilo
 
 TIPOS = ("nota", "dato", "lista", "golpe", "icono", "versus", "objeto3d")
 GANCHO_3D = 380  # alto del objeto 3D del gancho encima del texto (px)
@@ -28,6 +40,27 @@ CAMPOS = {"nota": {"titulo": 40, "texto": 90, "resalta": 30}, "dato": {"sufijo":
           "versus": {"malo": 24, "bueno": 24}, "objeto3d": {"texto": 24}}
 SONIDO = {"nota": "window", "lista": "window", "golpe": "impact", "icono": "hlpop", "versus": "hlpop", "dato": "hlpop",
           "objeto3d": "hlpop"}
+
+
+MONEDAS = "€$£"
+N_MONEDAS = 12
+TACHADO_MANO_MAX = 14  # letras que caben en una línea del versus a 60 px de Caveat (columna de ~416 px)
+
+
+def es_dinero(x):
+    return x["tipo"] == "dato" and any(c in x["sufijo"] for c in MONEDAS)
+
+
+def _golpe_dinero(D):
+    """Segundo de la escena en que la cuenta acaba y saltan las monedas (antes si el gráfico es corto)."""
+    return round(min(1.4, max(0.2, D - 1.0)), 3)
+
+
+def _svg(pid, d, color, w, h, estilo_css, grosor=7):
+    """SVG que se estira a su caja (preserveAspectRatio none) sin engordar el trazo."""
+    path = estilo.path_mano(pid, d, color, grosor).replace("/>", ' vector-effect="non-scaling-stroke"/>')
+    return (f'<svg aria-hidden="true" viewBox="0 0 {w} {h}" preserveAspectRatio="none" style="{estilo_css};overflow:visible">'
+            f'{path}</svg>')
 
 
 def _txt(v, n):
@@ -142,6 +175,8 @@ def escena(x, cid, ctx, E):
     """(html de la escena) del gráfico x. Los colores salen de la marca (ctx.BLUE/GREEN/RED)."""
     t, D, F = x["tipo"], x["dur"], _familia(E)
     fin = D - 0.4
+    mano = bool(E) and E.get("trazo") == "mano"
+    FM = estilo.LETRA_MANO
     if t == "nota":  # lt-dark-card
         texto = x["texto"]
         if x["resalta"] and x["resalta"] in texto:
@@ -153,11 +188,15 @@ def escena(x, cid, ctx, E):
   #u {{ height:6px; background:{ctx.BLUE}; border-radius:3px; margin:14px 0 16px; transform-origin:0 50%; }}
   #tx {{ font-size:54px; font-weight:900; color:#fff; line-height:1.12; }}
   #tx .hl {{ color:{ctx.BLUE}; }}"""
-        body = f'<div id="card"><div id="k">{x["titulo"]}</div><div id="u"></div><div id="tx">{texto}</div></div>'
+        if mano:
+            css += f"\n  #k {{ font-family:{FM}; font-size:50px; font-weight:700; text-transform:none; letter-spacing:0; color:#fff; }}"
+        raya = (_svg("mu", estilo.trazo_linea(420, cid + "nota", 22), ctx.BLUE, 420, 22,
+                     "display:block;width:420px;height:22px;margin:6px 0 10px") if mano else '<div id="u"></div>')
+        body = f'<div id="card"><div id="k">{x["titulo"]}</div>{raya}<div id="tx">{texto}</div></div>'
         js = ('tl.fromTo("#card",{y:80,opacity:0},{y:0,opacity:1,duration:.5,ease:"power3.out"},.05);'
               'tl.fromTo("#k",{y:14,opacity:0},{y:0,opacity:1,duration:.45,ease:"power3.out"},.2);'
-              'tl.fromTo("#u",{scaleX:0},{scaleX:1,duration:.5,ease:"power4.out"},.36);'
-              'tl.fromTo("#tx",{opacity:0},{opacity:1,duration:.45,ease:"power2.out"},.5);'
+              + (estilo.js_mano("mu", .36, .5) if mano else 'tl.fromTo("#u",{scaleX:0},{scaleX:1,duration:.5,ease:"power4.out"},.36);')
+              + 'tl.fromTo("#tx",{opacity:0},{opacity:1,duration:.45,ease:"power2.out"},.5);'
               f'tl.to("#card",{{y:30,opacity:0,duration:.35,ease:"power2.in"}},{fin:.3f});')
     elif t == "dato":  # mk-progress-stat
         v = x["valor"]
@@ -169,14 +208,46 @@ def escena(x, cid, ctx, E):
   #l {{ margin-top:6px; font-size:54px; font-weight:900; color:#fff; text-shadow:0 4px 18px rgba(0,0,0,.6); }}
   #tr {{ margin:26px auto 0; width:520px; height:12px; border-radius:6px; background:rgba(255,255,255,.25); overflow:hidden; }}
   #fi {{ width:100%; height:100%; background:{ctx.BLUE}; border-radius:6px; transform-origin:0 50%; }}"""
-        body = f'<div id="g"><div id="n">0</div><div id="l">{x["etiqueta"]}</div><div id="tr"><div id="fi"></div></div></div>'
+        dinero = es_dinero(x)
+        cifra = '<div id="n">0</div>'
+        if mano:  # hw-callout-circle: la cifra, rodeada; el ancho sale de lo largo que acaba siendo el número
+            letras = len(f"{v:,.0f}" if entero else f"{v:,.1f}") + len(html.unescape(x["sufijo"]))
+            ancho = min(1000, 120 * letras + 140)
+            cifra = (f'<div id="nw" style="position:relative;display:inline-block;width:{ancho}px">{cifra}'
+                     + _svg("mc", estilo.trazo_elipse(400, 200, cid + "dato"), ctx.BLUE, 400, 200,
+                            "position:absolute;left:-20px;right:-20px;top:-40px;bottom:-40px;width:calc(100% + 40px);"
+                            "height:calc(100% + 80px)", 8) + "</div>")
+            css += f"\n  #l {{ font-family:{estilo.LETRA_MANO}; font-weight:700; font-size:70px; margin-top:34px; }}"
+        barra = "" if mano or dinero else '<div id="tr"><div id="fi"></div></div>'
+        monedas = ""
+        if dinero:  # apple-money-count: al acabar la cuenta, el número da un golpe, se pone verde y saltan monedas
+            r = random.Random(cid + "monedas")
+            simbolo = next(c for c in x["sufijo"] if c in MONEDAS)
+            monedas = "".join(f'<div class="mo" id="mo{i}">{simbolo}</div>' for i in range(N_MONEDAS))
+            css += """
+  .mo { position:absolute; left:50%; top:100px; width:68px; height:68px; margin:-34px 0 0 -34px; border-radius:34px;
+        background:radial-gradient(circle at 35% 30%, #ffe58a, #f2b51c 60%, #b97f05); color:#7a4f00; opacity:0;
+        font:900 36px/68px Inter, sans-serif; text-align:center; box-shadow:0 6px 16px rgba(0,0,0,.35); }"""
+        body = f'<div id="g">{cifra}<div id="l">{x["etiqueta"]}</div>{barra}{monedas}</div>'
         fmt = "Math.round(o.v)" if entero else "o.v.toFixed(1)"
         suf = x["sufijo"].replace("\\", "").replace('"', "")
         js = ('tl.fromTo("#g",{opacity:0,y:28},{opacity:1,y:0,duration:.5,ease:"power3.out"},.05);'
               f'(function(){{const o={{v:0}};const el=document.querySelector("#n");el.textContent="0{suf}";'
               f'tl.to(o,{{v:{v},duration:1.2,ease:"power2.out",onUpdate:()=>{{el.textContent={fmt}.toLocaleString("es-ES")+"{suf}"}}}},.2);}})();'
-              'tl.fromTo("#fi",{scaleX:0},{scaleX:1,duration:1.2,ease:"power2.out"},.2);'
-              f'tl.to("#g",{{opacity:0,y:-20,duration:.35,ease:"power2.in"}},{fin:.3f});')
+              + ('' if not barra else 'tl.fromTo("#fi",{scaleX:0},{scaleX:1,duration:1.2,ease:"power2.out"},.2);')
+              + (estilo.js_mano("mc", .7, .6) if mano else ""))
+        if dinero:
+            b = _golpe_dinero(D)
+            js += (f'tl.fromTo("#n",{{scale:1.18}},{{scale:1,duration:.3,ease:"back.out(2)",immediateRender:false}},{b:.3f});'
+                   f'tl.to("#n",{{color:"{ctx.GREEN}",duration:.2}},{b:.3f});')
+            for i in range(N_MONEDAS):
+                a = 2 * math.pi * i / N_MONEDAS + r.uniform(-0.2, 0.2)
+                dist = r.uniform(300, 470)
+                dx, dy, giro = round(dist * math.cos(a)), round(dist * math.sin(a) * 0.75), r.randint(-200, 200)
+                js += (f'tl.fromTo("#mo{i}",{{x:0,y:0,scale:.2,opacity:0,rotation:0}},{{x:{dx},y:{dy},scale:1,opacity:1,'
+                       f'rotation:{giro},duration:.55,ease:"power3.out"}},{b:.3f});'
+                       f'tl.to("#mo{i}",{{y:{dy + 90},opacity:0,duration:.4,ease:"power2.in"}},{min(b + 0.6, fin):.3f});')
+        js += f'tl.to("#g",{{opacity:0,y:-20,duration:.35,ease:"power2.in"}},{fin:.3f});'
     elif t == "lista":  # mk-specs-list
         filas = "".join(f'<div class="r" id="r{i}"><span class="c">✓</span><span>{it}</span><i class="b" id="b{i}"></i></div>'
                         for i, it in enumerate(x["items"]))
@@ -204,11 +275,14 @@ def escena(x, cid, ctx, E):
   #st {{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }}
   #w {{ font-family:{F}; font-size:190px; font-weight:900; color:{ctx.ON}; letter-spacing:-.03em; text-transform:uppercase;
         text-align:center; line-height:.95; padding:0 50px; text-shadow:0 10px 0 rgba(0,0,0,.18); }}"""
-        body = f'<div id="fo"></div><div id="st"><div id="w">{x["palabra"]}</div></div>'
+        raya = (_svg("mu", estilo.trazo_linea(700, cid + "golpe", 40), ctx.ON, 700, 40,
+                     "display:block;width:700px;height:40px;margin:14px auto 0", 12) if mano else "")
+        body = f'<div id="fo"></div><div id="st"><div id="w">{x["palabra"]}{raya}</div></div>'
         js = ('tl.fromTo("#fo",{opacity:0},{opacity:1,duration:.08},0);'
               'tl.fromTo("#w",{scale:2.6,opacity:0},{scale:1,opacity:1,duration:.32,ease:"expo.out"},.04);'
               'tl.to("#st",{x:14,y:-8,duration:.033,ease:"power2.out"},.36);tl.to("#st",{x:-10,y:6,duration:.033},.393);'
               'tl.to("#st",{x:0,y:0,duration:.033},.426);'
+              + (estilo.js_mano("mu", .5, .35) if mano else "") +
               f'tl.fromTo("#w",{{scale:1}},{{scale:1.05,duration:{max(0.1, D - 0.9):.3f},ease:"sine.inOut"}},.46);'
               f'tl.to("#w",{{y:-1400,duration:.3,ease:"power4.in"}},{D - 0.35:.3f});'
               f'tl.to("#fo",{{opacity:0,duration:.2}},{D - 0.22:.3f});')
@@ -219,10 +293,19 @@ def escena(x, cid, ctx, E):
   #it {{ margin-top:10px; display:inline-block; font-size:50px; font-weight:900; color:{ctx.ON}; background:{ctx.BLUE};
          padding:8px 26px; border-radius:16px; }}"""
         texto = f'<br><div id="it">{x["texto"]}</div>' if x["texto"] else ""
-        body = f'<div id="ic"><div id="e">{x["emoji"] or "✨"}</div>{texto}</div>'
+        flecha = ""
+        if mano and texto:  # hw-arrow: del texto sube al emoji (dibujada al revés: de abajo a la derecha hacia arriba)
+            cuerpo, punta = estilo.trazo_flecha(190, 150, cid + "icono")
+            flecha = (f'<svg aria-hidden="true" width="190" height="150" viewBox="0 0 190 150" style="position:absolute;'
+                      f'left:calc(50% + 95px);top:70px;transform:scaleX(-1);overflow:visible">'
+                      f'{estilo.path_mano("mf", cuerpo, "#fff", 7)}{estilo.path_mano("mp", punta, "#fff", 7)}</svg>')
+            css += (f"\n  #it {{ font-family:{estilo.LETRA_MANO}; font-weight:700; font-size:62px; }}"
+                    "\n  #ic svg {{ filter:drop-shadow(0 4px 10px rgba(0,0,0,.5)); }}".replace("{{", "{").replace("}}", "}"))
+        body = f'<div id="ic"><div id="e">{x["emoji"] or "✨"}</div>{texto}{flecha}</div>'
         js = ('tl.fromTo("#e",{scale:.4},{scale:1,duration:.45,ease:"back.out(1.7)"},.05);'
               'tl.fromTo("#ic",{opacity:0},{opacity:1,duration:.2,ease:"power2.out"},.05);'
               + ('tl.fromTo("#it",{scale:.6,opacity:0},{scale:1,opacity:1,duration:.35,ease:"back.out(1.7)"},.25);' if texto else "")
+              + (estilo.js_mano("mf", .55, .35) + estilo.js_mano("mp", .9, .15) if flecha else "")
               + f'tl.to("#e",{{y:-12,duration:.5,yoyo:true,repeat:{_rebotes(D)},ease:"sine.inOut"}},.6);'
               f'tl.to("#ic",{{opacity:0,scale:.8,duration:.3,ease:"power2.in"}},{fin:.3f});')
     elif t == "objeto3d":
@@ -249,12 +332,27 @@ def escena(x, cid, ctx, E):
   #pm .s {{ background:{ctx.RED}; }} #pb .s {{ background:{ctx.GREEN}; }}
   .x {{ margin-top:14px; font-size:48px; font-weight:900; color:#fff; line-height:1.05; }}
   #pm .x {{ text-decoration:line-through; text-decoration-color:{ctx.RED}; text-decoration-thickness:6px; }}"""
-        body = (f'<div id="vs"><div class="p" id="pm"><div class="s">✗</div><div class="x">{x["malo"]}</div></div>'
-                f'<div class="p" id="pb"><div class="s">✓</div><div class="x">{x["bueno"]}</div></div></div>')
+        malo, bueno = x["malo"], x["bueno"]
+        if mano:  # hw-underline: el malo se tacha y el bueno se subraya, a mano
+            css = css.replace(f"\n  #pm .x {{ text-decoration:line-through; text-decoration-color:{ctx.RED}; "
+                              "text-decoration-thickness:6px; }", "")
+            css += (f"\n  .x {{ position:relative; display:inline-block; font-family:{estilo.LETRA_MANO}; font-weight:700; "
+                    "font-size:60px; }")
+            # El tachado a mano es una sola raya: un texto largo (dos líneas) se tacha con CSS, línea a línea.
+            if len(html.unescape(malo)) > TACHADO_MANO_MAX:
+                css += f"\n  #pm .x {{ text-decoration:line-through; text-decoration-color:{ctx.RED}; text-decoration-thickness:6px; }}"
+            else:
+                malo += _svg("mt", estilo.trazo_linea(300, cid + "malo", 24), ctx.RED, 300, 24,
+                             "position:absolute;left:-6%;top:38%;width:112%;height:24px", 8)
+            bueno += _svg("ms", estilo.trazo_linea(300, cid + "bueno", 24), ctx.GREEN, 300, 24,
+                          "position:absolute;left:-4%;bottom:-14px;width:108%;height:24px", 8)
+        body = (f'<div id="vs"><div class="p" id="pm"><div class="s">✗</div><div class="x">{malo}</div></div>'
+                f'<div class="p" id="pb"><div class="s">✓</div><div class="x">{bueno}</div></div></div>')
         js = ('tl.fromTo("#pm",{opacity:0,scale:.72,rotation:-8,filter:"blur(7px)"},{opacity:1,scale:1,rotation:0,filter:"blur(0px)",duration:.4,ease:"back.out(1.7)"},.05);'
               'tl.fromTo("#pb",{opacity:0,scale:.72,rotation:8,filter:"blur(7px)"},{opacity:1,scale:1,rotation:0,filter:"blur(0px)",duration:.4,ease:"back.out(1.7)"},.55);'
               'tl.to("#pm",{opacity:.45,scale:.92,duration:.3,ease:"power2.out"},1.0);'
               'tl.to("#pb",{scale:1.08,duration:.3,ease:"back.out(2)"},1.0);'
+              + ((estilo.js_mano("mt", .5, .35) if 'id="mt"' in malo else "") + estilo.js_mano("ms", 1.05, .4) if mano else "") +
               f'tl.to("#vs",{{opacity:0,y:-20,duration:.3,ease:"power2.in"}},{fin:.3f});')
     return _escena(cid, D, css, body, js)
 
@@ -266,5 +364,7 @@ def montar(lista, ctx, E):
         cid = f"g{i}"
         if not x.get("gancho"):  # el objeto 3D del gancho entra con el gancho, que ya suena (impact): sin doble sonido
             ctx.sfx(SONIDO[x["tipo"]], x["st"] + 0.05)
+            if es_dinero(x):  # D6: suenan las monedas cuando saltan
+                ctx.sfx("coin", x["st"] + _golpe_dinero(x["dur"]))
         out.append((cid, x["st"], x["dur"], escena(x, cid, ctx, E)))
     return out

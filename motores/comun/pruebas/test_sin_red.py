@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,20 @@ _spec.loader.exec_module(reelkit)
 
 KIT = MOTORES / "reelkit" / "kit"
 HF = titulo.HYPERFRAMES
+
+
+# ------------------------------------------------------------------ player vendorizado (D9, vista previa del estilo)
+@pytest.mark.parametrize("archivo", ["hyperframes-player.global.js", "hyperframe.runtime.iife.js"])
+def test_el_player_vendorizado_solo_nombra_cdn_como_respaldo(archivo):
+    """test_sin_red del dist: sus únicas URL de red son el respaldo que no se usa (runtime y MotionPathPlugin, ver arriba),
+    espacios de nombres y enlaces de comentarios; nada que cargue al abrirse."""
+    texto = (MOTORES / "comun" / "vendor" / "hyperframes-player" / archivo).read_text(encoding="utf-8")
+    assert red_hyperframes.urls_externas(MOTORES / "comun" / "vendor" / "hyperframes-player") == []
+    conocidas = {"https://cdn.jsdelivr.net/npm/@hyperframes/core@0.10.10/dist/hyperframe.runtime.iife.js",
+                 "https://cdn.jsdelivr.net/npm", "http://www.w3.org/2000/svg", "http://www.w3.org/1999/xhtml",
+                 "http://www.w3.org/1999/xlink", "http://localhost/", "http://local.invalid",
+                 "https://www.w3ctech.com/topic/2226", "https://evilmartians.com/chronicles/postcss-8-plugin-migration"}
+    assert set(re.findall(r"https?://[A-Za-z0-9./_@-]+", texto)) <= conocidas
 
 
 # ------------------------------------------------------------------ leer y urls_externas (sin HyperFrames)

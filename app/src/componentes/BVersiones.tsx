@@ -194,6 +194,12 @@ export function BVersiones() {
       setMarcados([id]);
     }
   }, [idsValidados]);
+  // De vuelta de «Copiar el estilo de un reel» (?estilo=&clip=): el paso 2 con ese estilo, aunque el clip ya esté editado.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const clip = q.get("clip");
+    if (clip && q.get("estilo")) setOtroEstiloDe({ clip, vez: 1 });
+  }, []);
   // En el orden de la lista (el de la cola de ediciones); solo cambia cuáles salen marcados.
   const elegidos = marcados === null ? validados.filter((e) => porDefecto.includes(e.id)).map((e) => e.id) : marcados.filter((id) => validados.some((e) => e.id === id));
   const estilosElegidos = validados.filter((e) => elegidos.includes(e.id));
@@ -581,10 +587,17 @@ export function BVersiones() {
       {/* Paso 1 · Tu vídeo: subir (o enlazar) y, debajo, la galería. VSubir no se desmonta mientras sigue su subida. */}
       {vistaLeida && !vista.clip && !carga.cargando && !carga.fallo && <VSubir guion={guion} alQuitarGuion={() => setGuion(null)} alAvance={recargarTodo} />}
       {vistaLeida && !vista.clip && !carga.cargando && !carga.fallo && carga.datos.length === 0 && (
-        <div className="vidrio tarjeta vacio flex flex-col items-center gap-3">
-          <Film aria-hidden="true" />
-          <p>{t("edi3.sin_clips")}</p>
-        </div>
+        <Vacio
+          className="vidrio tarjeta"
+          icono={<Film aria-hidden="true" />}
+          texto={t("edi3.sin_clips")}
+          boton={t("edi3.sin_clips_subir")}
+          onClick={() => {
+            const zona = document.querySelector<HTMLButtonElement>(".edi3-soltar");
+            zona?.scrollIntoView?.({ block: "center" });
+            zona?.focus();
+          }}
+        />
       )}
 
       {/* Un solo sitio para el seguimiento de la edición en todas las vistas: si se moviera de sitio al cambiar de vista,
@@ -639,22 +652,24 @@ export function BVersiones() {
                 alIrA={(id, estudio) => ir({ clip: id, estudio: estudio && vista.estudio })}
                 alClipNuevo={clipNuevoDelEstudio}
                 alVolverClip={() => ir({ clip: clipId, estudio: false })}
+                acciones={
+                  <div className="fila edi3-acciones">
+                    <Link className="btn btn-primario" href={`/publicar?clip=${encodeURIComponent(clipId)}`}>
+                      <Send aria-hidden="true" />
+                      {t("edi3.publicar")}
+                    </Link>
+                    <button type="button" className="btn btn-borde" onClick={irACinco}>
+                      <Copy aria-hidden="true" />
+                      {t("edi3.cinco")}
+                    </button>
+                    <BotonJugo clipId={clipId} />
+                    <button type="button" className="btn btn-borde" onClick={() => irAPaso(2)} disabled={bloqueado}>
+                      <Palette aria-hidden="true" />
+                      {t("v2.editar_otro")}
+                    </button>
+                  </div>
+                }
               />
-              <div className="fila edi3-acciones">
-                <Link className="btn btn-primario" href={`/publicar?clip=${encodeURIComponent(clipId)}`}>
-                  <Send aria-hidden="true" />
-                  {t("edi3.publicar")}
-                </Link>
-                <button type="button" className="btn btn-borde" onClick={irACinco}>
-                  <Copy aria-hidden="true" />
-                  {t("edi3.cinco")}
-                </button>
-                <BotonJugo clipId={clipId} />
-                <button type="button" className="btn btn-borde" onClick={() => irAPaso(2)} disabled={bloqueado}>
-                  <Palette aria-hidden="true" />
-                  {t("v2.editar_otro")}
-                </button>
-              </div>
               {formVersiones}
             </>
           ) : (
@@ -694,7 +709,7 @@ export function BVersiones() {
                           <legend className="sr-only">{t("e.edi_estilos")}</legend>
                           <div className="edi3-estilos">
                             {/* La primera, fija: copiar el estilo de un reel (el flujo vive en Estilos). */}
-                            <Link className="edi3-estilo replicar" href="/estilos">
+                            <Link className="edi3-estilo replicar" href={`/estilos?clip=${encodeURIComponent(clipId)}`}>
                               <span className="edi3-foto">
                                 <Link2 aria-hidden="true" />
                                 <b>{t("edi3.copiar")}</b>
@@ -721,7 +736,7 @@ export function BVersiones() {
                                   />
                                   {/* La foto de su prueba (o muestra) y, al pasar el ratón, su vídeo de prueba; si la foto falla, su
                                       nombre sobre color. */}
-                                  <VMarco poster={`/api/estilos/${encodeURIComponent(e.id)}/poster`} video={`/api/estilos/${encodeURIComponent(e.id)}/video`} vivo={estiloVivo === e.id} play={false} respaldo={e.nombre} />
+                                  <VMarco poster={e.tiene_poster ? `/api/estilos/${encodeURIComponent(e.id)}/poster` : null} video={e.tiene_poster ? `/api/estilos/${encodeURIComponent(e.id)}/video` : null} vivo={estiloVivo === e.id} play={false} respaldo={e.nombre} />
                                   <span className="edi3-pie">
                                     <b>{e.nombre}</b>
                                     <small>{t("edi3.estilo_listo")}</small>

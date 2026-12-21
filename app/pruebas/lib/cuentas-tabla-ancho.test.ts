@@ -3,7 +3,8 @@
 // cuenta» arriba; una línea de aviso si falta Zernio; metas y ubicación en «Ajustes de la cuenta»; ubicaciones en su
 // pestaña. Se conserva lo de antes: el usuario largo se parte tras «.» y «_» (2026-12-14-cuentas-usuario-largo) y nada se pierde.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { traducir, type ClaveTexto } from "@/i18n/textos";
 
@@ -158,5 +159,40 @@ describe("Cuentas · «Conectar cuenta» en 3 pasos", () => {
     expect(b.querySelectorAll(".conectar-pasos li")).toHaveLength(2);
     expect(b.querySelector("#conectar-zernio")).toBeNull();
     expect(b.querySelectorAll('input[name="red"]')).toHaveLength(4);
+  });
+});
+
+describe("Cuentas · subtítulo y vacío (auditoría front fácil)", () => {
+  it("el subtítulo corto de la maqueta, en los dos idiomas", () => {
+    expect(pantalla().querySelector(".vidrio.tarjeta .sub")!.textContent).toBe(traducir("es", "cue.tus_cuentas_sub"));
+    expect(pantalla("en").querySelector(".vidrio.tarjeta .sub")!.textContent).toBe("Connect an account and the app posts to it.");
+  });
+
+  it("«cue.vacio» está traducido al inglés", () => {
+    expect(traducir("en", "cue.vacio")).not.toBe(traducir("es", "cue.vacio"));
+    expect(traducir("en", "cue.vacio")).not.toMatch(/[áéíóúñ«»]|Aún/);
+  });
+
+  it("sin cuentas: el vacío con «Conectar cuenta», que abre la misma ventana", async () => {
+    const antes = DATOS["/api/cuentas"];
+    DATOS["/api/cuentas"] = { cuentas: [] };
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const caja = document.createElement("div");
+    document.body.appendChild(caja);
+    const raiz = createRoot(caja);
+    try {
+      await act(async () => raiz.render(createElement(ACuentas)));
+      const vacio = caja.querySelector("#cue-panel-cuentas .vacio")!;
+      expect(vacio.textContent).toContain(traducir("es", "cue.vacio"));
+      const boton = vacio.querySelector("button")!;
+      expect(boton.textContent).toBe("Conectar cuenta");
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      await act(async () => boton.click());
+      expect(document.querySelector('[role="dialog"]')!.textContent).toContain(traducir("es", "cue.conectar_titulo"));
+    } finally {
+      await act(async () => raiz.unmount());
+      caja.remove();
+      DATOS["/api/cuentas"] = antes;
+    }
   });
 });

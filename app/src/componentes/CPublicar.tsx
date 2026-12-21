@@ -1,7 +1,8 @@
 "use client";
 // Pantalla Publicar (zona C): cuenta + versión → vista previa → confirmar con el token → resultado y recientes.
-// Front fácil (Fase 6, maqueta v3 V.publicar): tres pasos a la vista: 1) el clip en miniaturas con la foto del gancho,
-// 2) la cuenta en fichas, el texto y Trial/Normal en tarjetas, 3) el resumen con «Publicar ahora» y «Programar».
+// Front fácil (Fase 6, maqueta v3 V.publicar): tres pasos, uno cada vez: 1) el clip en miniaturas con la foto del gancho,
+// 2) la cuenta en fichas, el texto y Trial/Normal en tarjetas, 3) «Publicar ahora» y «Programar» arriba y el resumen.
+// «Siguiente» y «Revisar y publicar» avanzan; la barra de pasos vuelve a uno ya hecho. Con ?version= se empieza en el 2.
 // C7: con ?carrusel=<id> se publica ese carrusel cerrado en lugar de una versión (siempre publicación normal).
 // Nunca publica sin que la persona pulse «Confirmar y publicar», y ese botón solo existe tras una vista previa vigente del mismo pedido.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +13,7 @@ import { llamar } from "@/lib/llamar";
 import { enIdioma } from "@/lib/errores-ui";
 import { cuentaElegida, clavePedido, cuerpoVistaPrevia, estadoVisible, puedeConfirmar, seleccionInicial, etiquetaVersion, etiquetaClip, urlVideoVersion, buscarClipDeVersion, etiquetaVersionReserva, textoIdioma, claveReintento, ofreceReintento, ofreceMarcarBorrada, enlaceVersionRoto, primeraHoraValida, valorFechaLocal, avisosIdioma, tipoInicial, contarHashtags, MAX_HASHTAGS, programadaPara, pasoPublicar, clipsVisibles } from "@/lib/publicar-ui";
 import { indicesDeClips, numerosDeEdicion, minutosSegundos } from "@/lib/pantallas-b";
-import { CalendarClock, ChevronRight, Citrus, ExternalLink, Eye, Film, FlaskConical, RotateCw, ScrollText, Send, Trash2 } from "lucide-react";
+import { ArrowRight, CalendarClock, ChevronRight, Citrus, ExternalLink, Eye, Film, FlaskConical, RotateCw, ScrollText, Send, Trash2 } from "lucide-react";
 import { PosterReel } from "./PosterReel";
 import { PubVideo } from "./PubVideo";
 import { AvisoFallo, Vacio, falloAvisable, type Fallo } from "./Estados";
@@ -22,8 +23,8 @@ import { useIdioma } from "./Idioma";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 
 interface Cuenta { id: string; red?: string; usuario: string; estado: string; zernio_cuenta_id: string | null }
-interface Reciente { id: string; estado: string; tipo: string; version_id: string | null; carrusel_id?: string | null; cuenta_social_id: string; publicada_en: string | null; retirada_en?: string | null; creado_en: string; error: string | null; error_en?: string | null; reintentable: boolean; url?: string | null; vistas?: number | null }
-interface ClipOpcion { id: string; bruto_id: string; inicio_s: number; fin_s: number; puntuacion?: number | null; estado?: string }
+interface Reciente { id: string; estado: string; tipo: string; version_id: string | null; carrusel_id?: string | null; cuenta_social_id: string; publicada_en: string | null; retirada_en?: string | null; creado_en: string; error: string | null; error_en?: string | null; reintentable: boolean; url?: string | null; vistas?: number | null; gancho?: string | null }
+interface ClipOpcion { id: string; bruto_id: string; inicio_s: number; fin_s: number; puntuacion?: number | null; estado?: string; gancho?: string | null }
 interface VersionOpcion { id: string; formato: string; limpio: boolean; descripcion?: string | null }
 interface Hecha { id: string; estado: "pendiente" | "publicada"; zernio_post_id: string | null; url: string | null; avisos?: string[] }
 
@@ -144,6 +145,9 @@ export function CPublicar() {
   // «Programar» enseña el selector de fecha; «Publicar ahora» lo quita y pide la vista previa sin hora.
   const [conFecha, setConFecha] = useState(false);
   const [verRecientes, setVerRecientes] = useState(20);
+  // Front fácil P: el paso que se enseña. Con ?version= o ?carrusel= ya hay vídeo: se empieza en «Cuenta y texto».
+  const [pasoVisto, setPasoVisto] = useState(() => (inicial.versionId || inicial.carruselId ? 2 : 1));
+  const focoPaso = useRef(false);
   // Front fácil: la rejilla del paso 1 enseña primero los clips listos para publicar.
   const [filtro, setFiltro] = useState<"listos" | "todos">("listos");
   const [vista, setVista] = useState<VistaPrevia | null>(null);
@@ -427,12 +431,15 @@ export function CPublicar() {
     setVersionId("");
   }
 
-  /** «Elige el clip», «Cuenta y texto», «Publicar»: lleva la vista a ese paso (sin desplazamiento suave con «reducir movimiento»). */
+  /** Lleva a otro paso y, en el siguiente pintado, el foco a su tarjeta (el botón pulsado se oculta). */
   function irAPaso(n: number) {
-    document.getElementById(`pub3-paso-${n}`)?.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    focoPaso.current = true;
+    setPasoVisto(n);
   }
 
+  // `paso`: hasta dónde se puede llegar con lo elegido; `visible`: el que se enseña (nunca más allá de `paso`).
   const paso = pasoPublicar({ versionId, carruselId, cuenta });
+  const visible = Math.min(pasoVisto, paso);
   const etiquetaDe = (c: ClipOpcion) => etiquetaClip(c, indicesClips.get(c.id) ?? 0, t("b.ver.editado"), edicionesClips.get(c.id));
   const clipElegido = Array.isArray(clips) ? clips.find((c) => c.id === clipId) : undefined;
   const listos = Array.isArray(clips) ? clips.filter((c) => c.estado === "con_versiones").length : 0;
@@ -442,8 +449,17 @@ export function CPublicar() {
   const miniatura = carruselId ? (
     <PubVideo id={carruselId} poster={null} frase={tituloCarrusel || t("c7.pub_carrusel")} />
   ) : (
-    <PubVideo id={versionId || "nada"} poster={versionId ? `/api/versiones/${encodeURIComponent(versionId)}/poster` : null} frase={clipElegido ? etiquetaDe(clipElegido) : t("pub3.falta_clip")} />
+    <PubVideo id={versionId || "nada"} poster={versionId ? `/api/versiones/${encodeURIComponent(versionId)}/poster` : null} frase={clipElegido ? clipElegido.gancho?.trim() || etiquetaDe(clipElegido) : t("pub3.falta_clip")} />
   );
+  // Si se pierde lo elegido (otro clip, enlace roto, sin carrusel), el paso vuelve al que toca: «Siguiente» decide de nuevo.
+  useEffect(() => {
+    if (pasoVisto > paso) setPasoVisto(paso);
+  }, [pasoVisto, paso]);
+  useEffect(() => {
+    if (!focoPaso.current) return;
+    focoPaso.current = false;
+    document.getElementById(`pub3-paso-${visible}`)?.focus();
+  }, [visible]);
   const textoResumen = texto.trim() ? texto.trim() : hayJugo && usarJugo && !carruselId ? t("pub3.texto_del_jugo") : t("pub3.texto_de_version");
 
   return (
@@ -458,7 +474,7 @@ export function CPublicar() {
         {([[1, "pub3.paso_clip"], [2, "pub3.paso_cuenta"], [3, "pub3.paso_publicar"]] as const).map(([n, clave]) => (
           <span key={n} className="contents">
             {n > 1 && <ChevronRight className="flecha i14" aria-hidden="true" />}
-            <button type="button" aria-current={paso === n ? "step" : undefined} className={n < paso ? "hecho" : undefined} onClick={() => irAPaso(n)}>
+            <button type="button" aria-current={visible === n ? "step" : undefined} className={n < visible ? "hecho" : undefined} disabled={n > paso} onClick={() => irAPaso(n)}>
               <i aria-hidden="true">{n}</i>
               {t(clave)}
             </button>
@@ -470,7 +486,7 @@ export function CPublicar() {
 
       {/* Los cambios de texto y fecha quitan las ayudas de la vista anterior (antes lo hacía el formulario). */}
       <div className="flex flex-col gap-4" onChange={tocado}>
-        <div id="pub3-paso-1" className="vidrio tarjeta scroll-mt-4">
+        <div id="pub3-paso-1" className="vidrio tarjeta scroll-mt-4" tabIndex={-1} hidden={visible !== 1}>
           {carruselId ? (
             <div className="flex min-w-0 flex-col gap-1.5">
               <h2 className="text-base font-bold">{t("c7.pub_carrusel")}</h2>
@@ -508,7 +524,7 @@ export function CPublicar() {
                           id={c.id}
                           poster={`/api/clips/${encodeURIComponent(c.id)}/poster`}
                           video={`/api/clips/${encodeURIComponent(c.id)}/video`}
-                          frase={etiqueta}
+                          frase={c.gancho?.trim() || etiqueta}
                           etiqueta={elegido ? `${etiqueta} · ${t("pub3.elegido")}` : t("pub3.elegir_clip", { clip: etiqueta })}
                           elegido={elegido}
                           insignia={minutosSegundos(c.fin_s - c.inicio_s)}
@@ -545,9 +561,13 @@ export function CPublicar() {
               )}
             </>
           )}
+          <div className="fila mt-4">
+            <span className="sp" />
+            <button type="button" className="btn btn-primario" disabled={paso < 2} onClick={() => irAPaso(2)}>{t("pub3.siguiente")}<ArrowRight className="i14" /></button>
+          </div>
         </div>
 
-        <div id="pub3-paso-2" className="vidrio tarjeta scroll-mt-4">
+        <div id="pub3-paso-2" className="vidrio tarjeta scroll-mt-4" tabIndex={-1} hidden={visible !== 2}>
           <div className="pub3-estudio">
             {miniatura}
             <div className="flex min-w-0 flex-col gap-5">
@@ -610,15 +630,32 @@ export function CPublicar() {
                 </div>
                 {carruselId && <span className="sub">{t("c7.pub_tipo_solo_normal")}</span>}
               </div>
+              <div className="fila">
+                <span className="sp" />
+                <button type="button" className="btn btn-primario pub3-btn" disabled={paso < 3} onClick={() => irAPaso(3)}>{t("pub3.revisar")}<ArrowRight className="i14" /></button>
+              </div>
             </div>
           </div>
         </div>
 
-        <div id="pub3-paso-3" className="vidrio tarjeta scroll-mt-4">
+        <div id="pub3-paso-3" className="vidrio tarjeta scroll-mt-4" tabIndex={-1} hidden={visible !== 3}>
           <div className="pub3-resumen">
             {miniatura}
             <div className="flex min-w-0 flex-col gap-3">
               <h2 className="text-xl font-bold">{t("pub3.todo_listo")}</h2>
+              {/* Los dos piden la vista previa: nada se publica sin «Confirmar y publicar» (regla 1). Arriba, a la vista. */}
+              <div className="fila flex-wrap">
+                <button type="button" className="btn btn-primario pub3-btn" disabled={!listo} onClick={() => { setConFecha(false); setProgramada(""); void pedirVista(""); }}><Send />{t("c.pub_publicar_ahora")}</button>
+                <button type="button" className="btn btn-borde pub3-btn" disabled={!listo || (conFecha && !programada)} aria-expanded={conFecha} onClick={() => (conFecha ? void pedirVista() : setConFecha(true))}><CalendarClock />{t("c.pub_programar_boton")}</button>
+                {pidiendo && <span className="sub" role="status">{t("c.pub_pidiendo")}</span>}
+              </div>
+              {conFecha && (
+                <label className="flex min-w-0 flex-col gap-1.5">
+                  <span className={ET}>{t("c.pub_programar")}</span>
+                  <input type="datetime-local" value={programada} onChange={(e) => setProgramada(e.target.value)} aria-describedby="ayuda-prog" required autoFocus className="self-start" />
+                  <span id="ayuda-prog" className="sub">{t("c.pub_programar_ayuda")}</span>
+                </label>
+              )}
               <dl>
                 <dt>{t("pub3.dt_cuenta")}</dt>
                 <dd>{cuenta ? (nombres.get(cuenta) ?? "—") : t("pub3.falta_cuenta")}</dd>
@@ -629,19 +666,6 @@ export function CPublicar() {
                 <dt>{t("pub3.dt_texto")}</dt>
                 <dd className="line-clamp-2">{textoResumen}</dd>
               </dl>
-              {conFecha && (
-                <label className="flex min-w-0 flex-col gap-1.5">
-                  <span className={ET}>{t("c.pub_programar")}</span>
-                  <input type="datetime-local" value={programada} onChange={(e) => setProgramada(e.target.value)} aria-describedby="ayuda-prog" required autoFocus className="self-start" />
-                  <span id="ayuda-prog" className="sub">{t("c.pub_programar_ayuda")}</span>
-                </label>
-              )}
-              {/* Los dos piden la vista previa: nada se publica sin «Confirmar y publicar» (regla 1). */}
-              <div className="fila flex-wrap">
-                <button type="button" className="btn btn-primario pub3-btn" disabled={!listo} onClick={() => { setConFecha(false); setProgramada(""); void pedirVista(""); }}><Send />{t("c.pub_publicar_ahora")}</button>
-                <button type="button" className="btn btn-borde pub3-btn" disabled={!listo || (conFecha && !programada)} aria-expanded={conFecha} onClick={() => (conFecha ? void pedirVista() : setConFecha(true))}><CalendarClock />{t("c.pub_programar_boton")}</button>
-                {pidiendo && <span className="sub" role="status">{t("c.pub_pidiendo")}</span>}
-              </div>
             </div>
           </div>
         </div>
@@ -735,7 +759,7 @@ export function CPublicar() {
                     <PubVideo
                       id={p.id}
                       poster={p.version_id ? `/api/versiones/${encodeURIComponent(p.version_id)}/poster` : null}
-                      frase={cuentaP}
+                      frase={p.gancho?.trim() || cuentaP}
                       esquina={<span className={`chip ${estadoVisible(p).chip}`} tabIndex={-1} ref={p.retirada_en ? enfocarSi(p.id, "estado") : undefined}>{estadoDe(p)}</span>}
                       pie={
                         <>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // P9 (FR-016): «El sistema DEBE ofrecer teleprompter para grabar el guion, y permitir llevar el bruto al Editor.»
 // En la app: guion en /guiones → «Teleprompter» (el texto a pantalla completa) → «Subir el bruto» (o «Grabar y editar»)
-// lleva a /videos?grabar=<guion> → el bruto subido sale en la lista → sus clips llevan a Versiones, donde está el Editor.
+// lleva a Editar (/versiones?grabar=<guion>) → el bruto subido sale en la lista → sus clips llevan al Editor.
 // Desde la 0019 la subida lleva el `guion_id` del guion del teleprompter (regla 57; pruebas en api/bruto-guion.test.ts y lib/bruto-guion-ui.test.ts).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
@@ -83,7 +83,7 @@ describe("Teleprompter → bruto → Editor (P9, FR-016)", () => {
     const dialogo = document.querySelector("[role=dialog][aria-modal=true]"); // en un portal al <body>
     expect(dialogo?.textContent).toContain(GUION.texto);
 
-    // 2. «Subir el bruto» desde el teleprompter: se cierra y lleva a /videos con el guion puesto.
+    // 2. «Subir el bruto» desde el teleprompter: se cierra y lleva a Editar con el guion puesto (aquí se prueba con la subida de /videos, que lee lo mismo).
     const subirDesdeTele = [...dialogo!.querySelectorAll("button")].find((b) => b.textContent?.trim() === ES("p.tel_subir_bruto"))!;
     await act(async () => subirDesdeTele.click());
     expect(document.querySelector("[role=dialog][aria-modal=true]")).toBeNull();

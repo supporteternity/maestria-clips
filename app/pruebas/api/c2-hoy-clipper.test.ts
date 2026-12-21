@@ -110,7 +110,7 @@ describe("GET /api/central/hoy", () => {
     expect(rpcs.find((x) => x.nombre === "metas_hoy")?.args.zona).toBe("UTC");
   });
 
-  it("el título sale del gancho de la versión de este equipo si la tiene", async () => {
+  it("el título y la versión (foto del gancho) salen de la versión de este equipo si la tiene", async () => {
     const cookie = await entrar(MATEO);
     const marca = (db.prepare("SELECT id FROM marca WHERE id = ?").get(ID_HUGO) as { id: string } | undefined)?.id;
     const persona = (db.prepare("SELECT id FROM persona LIMIT 1").get() as { id: string } | undefined)?.id;
@@ -119,9 +119,18 @@ describe("GET /api/central/hoy", () => {
     db.prepare("INSERT INTO bruto (id, marca_id, persona_id, origen, creado_en, actualizado_en) VALUES ('B1', ?, ?, 'archivo', ?, ?)").run(marca, persona, T, T);
     db.prepare("INSERT INTO clip (id, marca_id, persona_id, bruto_id, inicio_s, fin_s, creado_en, actualizado_en) VALUES ('K1', ?, ?, 'B1', 0, 30, ?, ?)").run(marca, persona, T, T);
     db.prepare("INSERT INTO version (id, marca_id, persona_id, clip_id, formato, gancho, limpio, creado_en, actualizado_en) VALUES ('V-E1', ?, ?, 'K1', 'base', 'El error que te frena', 1, ?, ?)").run(marca, persona, T, T);
+    db.prepare("INSERT INTO cuenta_social (id, marca_id, persona_id, red, usuario, creado_en, actualizado_en) VALUES ('CS1', ?, ?, 'instagram', 'mateo.ig', ?, ?)").run(marca, persona, T, T);
+    db.prepare("INSERT INTO publicacion (id, marca_id, persona_id, version_id, cuenta_social_id, tipo, estado, publicada_en, creado_en, actualizado_en) VALUES ('PUB-1', ?, ?, 'V-E1', 'CS1', 'trial', 'publicada', ?, ?, ?)").run(marca, persona, T, T, T);
+    publicaciones = [pub("PUB-1", "trial", "2026-12-14T12:00:00Z", 4120), pub("PUB-2", "normal", "2026-12-13T12:00:00Z", 11300)];
     const d = await (await hoy.GET(peticion("GET", "/api/central/hoy", { cookie }))).json();
-    expect(d.clips.find((c: { id: string }) => c.id === "E1").titulo).toBe("El error que te frena");
-    expect(d.clips.find((c: { id: string }) => c.id === "E2").titulo).toBeNull();
+    const clip = (id: string) => d.clips.find((c: { id: string }) => c.id === id);
+    expect(clip("E1").titulo).toBe("El error que te frena");
+    expect(clip("E2").titulo).toBeNull();
+    // La foto del gancho: la versión, solo si está en este equipo (si no, sin foto y sin 404).
+    expect(clip("E1").version_id).toBe("V-E1");
+    expect(clip("E2").version_id).toBeNull();
+    expect(clip("PUB-1")).toMatchObject({ version_id: "V-E1", titulo: "El error que te frena" });
+    expect(clip("PUB-2").version_id).toBeNull();
   });
 
   it("otro rol: 403 y no pregunta al central", async () => {

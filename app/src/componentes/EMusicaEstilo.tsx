@@ -7,23 +7,25 @@ import { Music } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { traducirError } from "@/lib/errores-ui";
 import { useIdioma } from "./Idioma";
-import { pistaRecomendada } from "@/lib/musica-ui";
+import { pistaRecomendada, type Energia } from "@/lib/musica-ui";
 
 // Fase 7 · R3: con el ritmo del original (bpm del análisis), «Ritmo del original: N bpm» y la pista de ritmo más parecido
 // marcada como recomendada. Solo es una propuesta: la persona sigue eligiendo y nunca se usa el audio del reel original.
-export function EMusicaEstilo({ estiloId, pistaId, cancion, pistas, bpmOriginal = null }: {
+export function EMusicaEstilo({ estiloId, pistaId, cancion, pistas, bpmOriginal = null, energiaOriginal = null }: {
   estiloId: string;
   pistaId: string | null;
   cancion: string | null;
-  pistas: readonly { id: string; nombre: string; bpm?: number | null }[];
+  pistas: readonly { id: string; nombre: string; bpm?: number | null; energia?: Energia | null }[];
   bpmOriginal?: number | null;
+  /** Fase 7 · R7: energía de la música del original (audio.musica.energia) para desempatar entre pistas de ritmo parecido. */
+  energiaOriginal?: Energia | null;
 }) {
   const { t, idioma } = useIdioma();
   const id = useId();
   const [elegida, setElegida] = useState(pistaId ?? "");
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ fallo: boolean; texto: string } | null>(null);
-  const recomendada = pistaRecomendada(bpmOriginal, pistas);
+  const recomendada = pistaRecomendada(bpmOriginal, pistas, energiaOriginal);
 
   async function elegir(valor: string) {
     const antes = elegida;

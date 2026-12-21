@@ -243,7 +243,7 @@ const ICONO = { igual: Check, parecido: Waves, no: Minus } as const;
 const CHIP = { igual: "ok", parecido: "aviso", no: "gris" } as const;
 const TEXTO = { igual: "est3.igual", parecido: "est3.parecido", no: "est3.no" } as const;
 
-export function EComparar({ estilo, probando = false, alCambiar, acciones }: { estilo: EstiloLista; probando?: boolean; alCambiar: () => void; acciones?: ReactNode }) {
+export function EComparar({ estilo, probando = false, alCambiar, acciones, alCambiarModo }: { estilo: EstiloLista; probando?: boolean; alCambiar: () => void; acciones?: ReactNode; alCambiarModo?: () => void }) {
   const { t, idioma } = useIdioma();
   const filas = estilo.origen ? filasCopiado(estilo.origen) : [];
   // Tras cambiar el interruptor, la prueba ya no enseña el estilo como queda: se ofrece probar otra vez (sin créditos).
@@ -273,7 +273,7 @@ export function EComparar({ estilo, probando = false, alCambiar, acciones }: { e
         <TuVideo key={fin ? `fin-${trabajo}` : "antes"} estilo={estilo} probando={probando || reprobando} alCambiar={alCambiar} />
       </div>
       <div className="flex min-w-0 flex-col gap-3">
-        <EModoEstilo estiloId={estilo.id} alCambiar={() => setCambiado(true)} />
+        <EModoEstilo estiloId={estilo.id} alCambiar={() => { setCambiado(true); alCambiarModo?.(); }} />
         {cambiado && (estilo as { tiene_muestra?: boolean }).tiene_muestra !== false && !reprobando && (
           <button type="button" className="btn btn-borde btn-peq self-start" onClick={() => void probarOtra()}>
             <AudioLines aria-hidden="true" />

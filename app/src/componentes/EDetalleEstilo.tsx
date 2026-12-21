@@ -27,8 +27,11 @@ export function sinMuestra(e: object): boolean {
   return (e as { tiene_muestra?: unknown }).tiene_muestra === false;
 }
 
-/** «Usarlo en un vídeo»: Editar con este estilo elegido. */
-export const enlaceUsar = (id: string) => `/versiones?estilo=${encodeURIComponent(id)}`;
+/** «Usarlo en un vídeo»: Editar con este estilo elegido. Si se llegó desde el paso 2 de Editar (?clip=), vuelve a ese clip. */
+export function enlaceUsar(id: string): string {
+  const clip = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("clip");
+  return `/versiones?estilo=${encodeURIComponent(id)}${clip ? `&clip=${encodeURIComponent(clip)}` : ""}`;
+}
 
 interface Trabajo {
   enviando?: boolean;
@@ -49,6 +52,7 @@ export function EDetalleEstilo({ estilo: e, pistas, alCerrar, alCambiar, alBorra
   const [prueba, setPrueba] = useState<Trabajo>({});
   const [transcribe, setTranscribe] = useState<Trabajo>({});
   const [confirmar, setConfirmar] = useState(false);
+  const [modoN, setModoN] = useState(0); // D9: cambiar el modo pide otra vista previa
   const [borrando, setBorrando] = useState(false);
   const [falloBorrar, setFalloBorrar] = useState<string | null>(null);
   // Validado antes de la regla 49 (sin prueba.mp4): el vídeo da 404 y se enseña el dibujo del estilo.
@@ -117,7 +121,7 @@ export function EDetalleEstilo({ estilo: e, pistas, alCerrar, alCambiar, alBorra
 
         <div className="mt-4 flex flex-col gap-4">
           {e.origen ? (
-            <EComparar estilo={e} probando={probando} alCambiar={alCambiar} acciones={usar} />
+            <EComparar estilo={e} probando={probando} alCambiar={alCambiar} acciones={usar} alCambiarModo={() => setModoN((n) => n + 1)} />
           ) : (
             <div className="grid gap-4 sm:grid-cols-[200px_minmax(0,1fr)]">
               {e.estado === "validado" && !sinMuestra(e) && !sinVideo ? (
@@ -126,14 +130,14 @@ export function EDetalleEstilo({ estilo: e, pistas, alCerrar, alCambiar, alBorra
                 <EFichaEstilo apariencia={e.apariencia} />
               )}
               <div className="flex min-w-0 flex-col gap-3">
-                <EModoEstilo estiloId={e.id} />
+                <EModoEstilo estiloId={e.id} alCambiar={() => setModoN((n) => n + 1)} />
                 {usar}
               </div>
             </div>
           )}
           {e.estado === "roto" && !prueba.trabajo && <p className="sub">{t("e.est_roto_ayuda")}</p>}
-          <EAjustesEstilo estiloId={e.id} fijo />
-          <EMusicaEstilo key={`${e.id}:${e.pista_id ?? ""}`} estiloId={e.id} pistaId={e.pista_id ?? null} cancion={e.cancion_original ?? null} pistas={pistas} bpmOriginal={e.bpm_original ?? null} />
+          <EAjustesEstilo estiloId={e.id} fijo refresco={modoN} />
+          <EMusicaEstilo key={`${e.id}:${e.pista_id ?? ""}`} estiloId={e.id} pistaId={e.pista_id ?? null} cancion={e.cancion_original ?? null} pistas={pistas} bpmOriginal={e.bpm_original ?? null} energiaOriginal={e.energia_original ?? null} />
 
           {prueba.trabajo && !prueba.fin && <SeguirTrabajo id={prueba.trabajo} alTerminar={(fin) => { setPrueba({ trabajo: prueba.trabajo, fin }); alCambiar(); }} />}
           {prueba.fin?.estado === "hecho" && <p role="status" className="aviso-caja info">{t("e.est_hecho", { nombre: e.nombre })}</p>}

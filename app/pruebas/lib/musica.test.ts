@@ -15,8 +15,8 @@ import {
   obtenerPista,
   guardarPista,
   borrarPista,
-  bpmDePista,
-  medirBpm,
+  ritmoDePista,
+  medirRitmo,
   listarPistasConBpm,
   MAXIMO_PISTA_BYTES,
 } from "@/lib/musica";
@@ -145,30 +145,37 @@ describe("musica-ui", () => {
 });
 
 describe("bpm de las pistas (Fase 7 · R3)", () => {
-  it("se mide una sola vez y se guarda junto a la pista; si no se pudo medir, se reintenta", async () => {
+  it("se mide una sola vez y se guarda junto a la pista (bpm y energía); si no se pudo medir, se reintenta", async () => {
     const pista = audio("bpm.mp3", ["-f", "lavfi", "-i", "sine=duration=6"]);
     let veces = 0;
-    const medir = async () => (veces++, 123.5);
-    expect(await bpmDePista(pista, medir)).toBe(123.5);
-    expect(await bpmDePista(pista, medir)).toBe(123.5);
+    const medir = async () => (veces++, { bpm: 123.5, energia: "alta" as const });
+    expect(await ritmoDePista(pista, medir)).toEqual({ bpm: 123.5, energia: "alta" as const });
+    expect(await ritmoDePista(pista, medir)).toEqual({ bpm: 123.5, energia: "alta" as const });
     expect(veces).toBe(1);
-    expect(JSON.parse(fs.readFileSync(`${pista}.bpm.json`, "utf8"))).toEqual({ bpm: 123.5 });
+    expect(JSON.parse(fs.readFileSync(`${pista}.bpm.json`, "utf8"))).toEqual({ bpm: 123.5, energia: "alta" as const });
     const otra = audio("bpm2.mp3", ["-f", "lavfi", "-i", "sine=duration=6"]);
-    expect(await bpmDePista(otra, async () => undefined)).toBeNull();
+    expect(await ritmoDePista(otra, async () => undefined)).toEqual({ bpm: null, energia: null });
     expect(fs.existsSync(`${otra}.bpm.json`)).toBe(false);
-    expect(await bpmDePista(otra, async () => null)).toBeNull(); // medida sin pulso: se guarda null
-    expect(JSON.parse(fs.readFileSync(`${otra}.bpm.json`, "utf8"))).toEqual({ bpm: null });
+    expect(await ritmoDePista(otra, async () => ({ bpm: null, energia: null }))).toEqual({ bpm: null, energia: null }); // medida sin pulso: se guarda
+    expect(JSON.parse(fs.readFileSync(`${otra}.bpm.json`, "utf8"))).toEqual({ bpm: null, energia: null });
   });
-  it("ritmo.py de verdad: clics a 120 bpm → 120; un tono sin golpes → null", async () => {
+  it("una caché vieja (solo bpm) vale tal cual, con energía null; no se vuelve a medir", async () => {
+    const vieja = audio("vieja.mp3", ["-f", "lavfi", "-i", "sine=duration=6"]);
+    fs.writeFileSync(`${vieja}.bpm.json`, JSON.stringify({ bpm: 98 }));
+    expect(await ritmoDePista(vieja, async () => { throw new Error("no debe medir"); })).toEqual({ bpm: 98, energia: null });
+  });
+  it("ritmo.py de verdad: clics a 120 bpm → 120; un tono sin golpes → null; energía baja/media/alta o null", async () => {
     const clics = audio("clics.wav", ["-f", "lavfi", "-i", "aevalsrc='(random(0)*2-1)*exp(-mod(t-0.25+5\\,0.5)/0.01)*gte(t\\,0.25)':s=44100:d=12"]);
-    expect(await medirBpm(clics)).toBeCloseTo(120, 0);
-    expect(await medirBpm(wav)).toBeNull();
+    const r = await medirRitmo(clics);
+    expect(r?.bpm).toBeCloseTo(120, 0);
+    expect([null, "baja", "media", "alta"]).toContain(r?.energia);
+    expect((await medirRitmo(wav))?.bpm).toBeNull();
   }, 60_000);
-  it("listarPistasConBpm añade el bpm a cada pista", async () => {
+  it("listarPistasConBpm añade el bpm y la energía a cada pista", async () => {
     const { db } = prepararApp();
     const c = crearCuenta(db, "ana@ejemplo.com", "contrasena-larga");
     const p = await guardarPista(db, { marca_id: c.marca.id, persona_id: c.persona.id }, { nombre: "Lo-fi.mp3", bytes: bytes(mp3) });
-    expect(await listarPistasConBpm(db, c.marca.id, async () => 98)).toEqual([{ ...p, bpm: 98 }]);
+    expect(await listarPistasConBpm(db, c.marca.id, async () => ({ bpm: 98, energia: "baja" as const }))).toEqual([{ ...p, bpm: 98, energia: "baja" }]);
   });
   it("pistaRecomendada: la de ritmo más parecido (doble o mitad cuentan) y null sin datos", () => {
     const pistas = [{ id: "a", bpm: 90 }, { id: "b", bpm: 64 }, { id: "c", bpm: null }, { id: "d" }];
@@ -176,5 +183,15 @@ describe("bpm de las pistas (Fase 7 · R3)", () => {
     expect(pistaRecomendada(95, pistas)?.id).toBe("a");
     expect(pistaRecomendada(null, pistas)).toBeNull();
     expect(pistaRecomendada(120, [{ id: "c", bpm: null }])).toBeNull();
+  });
+  it("pistaRecomendada: entre tempos parecidos, la de la misma energía (o la más cercana: baja < media < alta); sin energía, como antes", () => {
+    const pistas = [{ id: "a", bpm: 120, energia: "alta" as const }, { id: "b", bpm: 122, energia: "baja" as const }, { id: "c", bpm: 60, energia: "media" as const }, { id: "d", bpm: 90, energia: "baja" as const }];
+    expect(pistaRecomendada(120, pistas)?.id).toBe("a");
+    expect(pistaRecomendada(120, pistas, null)?.id).toBe("a");
+    expect(pistaRecomendada(120, pistas, "baja")?.id).toBe("b"); // 122 está cerca de 120; 90 no lo está aunque sea baja
+    expect(pistaRecomendada(120, pistas, "media")?.id).toBe("c"); // 60 × 2 = 120
+    expect(pistaRecomendada(120, [{ id: "a", bpm: 120, energia: "alta" as const }, { id: "b", bpm: 121, energia: "baja" as const }], "media")?.id).toBe("a"); // empate: la de mejor tempo
+    expect(pistaRecomendada(120, [{ id: "a", bpm: 120 }, { id: "b", bpm: 121, energia: "baja" as const }], "alta")?.id).toBe("b"); // sin energía, detrás
+    expect(pistaRecomendada(120, [{ id: "a", bpm: 120 }, { id: "b", bpm: 121 }], "baja")?.id).toBe("a");
   });
 });

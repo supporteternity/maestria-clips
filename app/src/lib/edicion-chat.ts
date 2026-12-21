@@ -103,6 +103,13 @@ export interface DatosPromptChat {
   pistas?: readonly { id: string; nombre: string; duracion_s: number }[];
 }
 
+/** D7: las medidas «para revisar» están sin calibrar; si llegan a Claude, intenta arreglarlas como si fueran fallos. */
+function sinInformativas(calidad: unknown): unknown {
+  if (!calidad || typeof calidad !== "object" || Array.isArray(calidad)) return calidad ?? null;
+  const { informativas: _fuera, ...resto } = calidad as Record<string, unknown>;
+  return resto;
+}
+
 const ORDEN = ["pedido", "editable", "palabras", "cortes", "recorte", "estilo", "branding", "calidad", "historial", "capacidades"] as const;
 type NombreBloque = (typeof ORDEN)[number];
 
@@ -209,7 +216,7 @@ export function construirPromptChat(d: DatosPromptChat): string {
       },
       estilo: estiloRecortado(d.estilo),
       branding: d.branding ?? null,
-      calidad: d.calidad ?? null,
+      calidad: sinInformativas(d.calidad),
       capacidades: { sabe: [...CAPACIDADES], no_sabe: NO_SABE.map((n) => ({ ...n })), pistas: (d.pistas ?? []).map((x) => ({ id: x.id, nombre: x.nombre, duracion_s: x.duracion_s })) },
     },
     historial: d.historial,

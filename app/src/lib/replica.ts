@@ -30,7 +30,7 @@ export function letraParecida(nombre: string): (typeof FUENTES)[number] | null {
 // motores/reelkit/kit/assets/hyperframes/ (estilo.PIEZAS dice cuál; el render no abre red).
 export const TRANSICIONES = ["zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through", "zoom_punch", "flash_blanco", "desenfoque_mov"] as const;
 export const ANIM_SUBTITULO = ["pop", "rise", "type", "none", "barrido", "golpe", "pildora", "resalte", "maquina", "crece", "rebote", "enfoque"] as const;
-export const CAMARAS = ["punch_in", "paneo"] as const;
+export const CAMARAS = ["punch_in", "paneo", "inclinacion"] as const;
 export const AUDIO_REPLICA = ["sfx", "whoosh", "pop", "riser", "impact", "sfx_eventos", "musica"] as const;
 /** Contrato de la Fase 7 (docs/superpowers/specs/2026-12-20-replica-fiel-design.md): lo escriben el análisis (ritmo,
  * audio.musica) y los sonidos (audio.sfx_eventos). Espejo en estilo.ritmo / sfx_eventos / musica. */

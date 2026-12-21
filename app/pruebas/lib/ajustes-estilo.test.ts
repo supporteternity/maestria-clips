@@ -1,7 +1,7 @@
 // Panel de ajustes de un estilo copiado (14-dic): lo que el dueño pedía cambiar a mano (tamaño de subtítulos, cuántos
 // gráficos, más 3D, cuánto B-roll) con los límites del motor. Se leen del spec y se aplican sin tocar lo demás.
 import { describe, it, expect } from "vitest";
-import { aplicarAjustes, leerAjustes } from "@/lib/ajustes-estilo";
+import { aplicarAjustes, cuerpoDeAjustes, leerAjustes } from "@/lib/ajustes-estilo";
 
 const SPEC = {
   look: { caption: { size: 84, lines: 2 } },
@@ -12,7 +12,7 @@ const SPEC = {
 
 describe("leerAjustes", () => {
   it("saca lo que se puede ajustar", () => {
-    expect(leerAjustes(SPEC)).toEqual({ tam_subtitulos: 84, graficos: true, graficos_cada_s: 8, tipos: ["objeto3d", "nota"], destacar: null, broll: true, broll_cada_s: 10, modo: "marca", limpiar_audio: false, variar_transiciones: false, efectos_cortes: "todos", adelanto_ms: 40 });
+    expect(leerAjustes(SPEC)).toEqual({ tam_subtitulos: 84, graficos: true, graficos_cada_s: 8, tipos: ["objeto3d", "nota"], destacar: null, broll: true, broll_cada_s: 10, modo: "marca", limpiar_audio: false, variar_transiciones: false, efectos_cortes: "todos", adelanto_ms: 40, trazo: "limpio" });
   });
   it("modo: sin él, «marca» (los estilos de antes no cambian); con él, el suyo", () => {
     expect(leerAjustes({ modo: "identico" }).modo).toBe("identico");
@@ -96,5 +96,35 @@ describe("montaje", () => {
   it("valores fuera de lo permitido dan error con su campo", () => {
     const r = aplicarAjustes(SPEC, { variar_transiciones: 1, efectos_cortes: "pocos", adelanto_ms: 60 });
     expect(!r.ok && r.errores.map((x) => x.campo).sort()).toEqual(["adelanto_ms", "efectos_cortes", "variar_transiciones"]);
+  });
+});
+
+// D6 (20-dic): gráficos «a mano» (spec.trazo). Sin él, los limpios de siempre.
+describe("trazo", () => {
+  it("se lee de spec.trazo; lo que no vale cuenta como limpio", () => {
+    expect(leerAjustes({ trazo: "mano" }).trazo).toBe("mano");
+    expect(leerAjustes({}).trazo).toBe("limpio");
+    expect(leerAjustes({ trazo: "rotulador" }).trazo).toBe("limpio");
+  });
+  it("«mano» se guarda y «limpio» lo quita del spec", () => {
+    const r = aplicarAjustes(SPEC, { trazo: "mano" });
+    expect(r.ok && r.spec.trazo).toBe("mano");
+    const q = aplicarAjustes({ ...SPEC, trazo: "mano" }, { trazo: "limpio" });
+    expect(q.ok && "trazo" in q.spec).toBe(false);
+    const mal = aplicarAjustes(SPEC, { trazo: "rotulador" });
+    expect(!mal.ok && mal.errores[0].campo).toBe("trazo");
+  });
+});
+
+// D9 (20-dic): el panel pide una vista previa nueva cuando cambia lo que mandaría al guardar (cuerpoDeAjustes).
+describe("cuerpoDeAjustes", () => {
+  it("es lo que manda Guardar; cambiar un ajuste lo cambia (y pide otra vista previa), cambiar los tipos no", () => {
+    const a = leerAjustes(SPEC);
+    const cuerpo = cuerpoDeAjustes(a);
+    expect(Object.keys(cuerpo).sort()).toEqual(["adelanto_ms", "broll", "broll_cada_s", "destacar", "efectos_cortes", "graficos", "graficos_cada_s", "limpiar_audio", "tam_subtitulos", "trazo", "variar_transiciones"]);
+    expect(aplicarAjustes(SPEC, cuerpo).ok).toBe(true);
+    expect(JSON.stringify(cuerpoDeAjustes({ ...a, tam_subtitulos: 100 }))).not.toBe(JSON.stringify(cuerpo));
+    expect(JSON.stringify(cuerpoDeAjustes({ ...a, trazo: "mano" }))).not.toBe(JSON.stringify(cuerpo));
+    expect(JSON.stringify(cuerpoDeAjustes({ ...a, tipos: ["nota"] }))).toBe(JSON.stringify(cuerpo));
   });
 });

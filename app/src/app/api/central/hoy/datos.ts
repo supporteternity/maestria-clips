@@ -15,6 +15,8 @@ export type EstadoClip = "trial" | "publicado" | "revision" | "cambios";
 
 export interface ClipHoy {
   id: string;
+  /** Versión de este equipo (su póster es la foto del gancho); null si no está aquí. */
+  version_id: string | null;
   /** Gancho de la versión si está en este equipo; si no, null (la pantalla enseña la cuenta). */
   titulo: string | null;
   cuenta: string | null;
@@ -42,14 +44,13 @@ interface FilaEnvio {
   creado_en: string;
 }
 
-/** Gancho local de una versión o de la versión de una publicación (null si no está en este equipo). */
-function gancho(db: Database.Database, sql: string, id: string | undefined): string | null {
-  if (!id) return null;
-  const f = db.prepare(sql).get(id) as { gancho: string | null } | undefined;
-  return f?.gancho?.trim() || null;
+/** Versión local y su gancho, de una versión o de la versión de una publicación (nulls si no está en este equipo). */
+function versionLocal(db: Database.Database, sql: string, id: string | undefined): { version_id: string | null; titulo: string | null } {
+  const f = id ? (db.prepare(sql).get(id) as { id: string; gancho: string | null } | undefined) : undefined;
+  return { version_id: f?.id ?? null, titulo: f?.gancho?.trim() || null };
 }
-const GANCHO_VERSION = "SELECT gancho FROM version WHERE id = ? AND eliminado_en IS NULL";
-const GANCHO_PUBLICACION = "SELECT v.gancho FROM publicacion p JOIN version v ON v.id = p.version_id WHERE p.id = ? AND v.eliminado_en IS NULL";
+const GANCHO_VERSION = "SELECT id, gancho FROM version WHERE id = ? AND eliminado_en IS NULL";
+const GANCHO_PUBLICACION = "SELECT v.id, v.gancho FROM publicacion p JOIN version v ON v.id = p.version_id WHERE p.id = ? AND v.eliminado_en IS NULL";
 
 export async function leerHoyClipper(
   db: Database.Database,
@@ -90,7 +91,7 @@ export async function leerHoyClipper(
     .filter((e) => e.estado !== "aprobado")
     .map((e) => ({
       id: e.id,
-      titulo: gancho(db, GANCHO_VERSION, e.version_ids?.[0]),
+      ...versionLocal(db, GANCHO_VERSION, e.version_ids?.[0]),
       cuenta: nombres.get(e.cuenta_social_id)?.usuario ?? null,
       red: nombres.get(e.cuenta_social_id)?.red ?? null,
       estado: e.estado === "cambios" ? "cambios" : "revision",
@@ -99,7 +100,7 @@ export async function leerHoyClipper(
     }));
   const publicados: ClipHoy[] = publicado.publicaciones.map((p) => ({
     id: p.clave,
-    titulo: gancho(db, GANCHO_PUBLICACION, p.clave),
+    ...versionLocal(db, GANCHO_PUBLICACION, p.clave),
     cuenta: p.nombre || null,
     red: p.red,
     estado: p.tipo === "trial" ? "trial" : "publicado",

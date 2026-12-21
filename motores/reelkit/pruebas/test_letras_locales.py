@@ -149,3 +149,19 @@ def test_todas_las_escenas_y_graficos_llevan_su_letra_local(tmp_path, letras_rea
     assert familias_pedidas(pagina) <= set(caras), familias_pedidas(pagina) - set(caras)
     for url in caras.values():
         assert (proyecto / url).is_file()
+
+
+def test_trazo_a_mano_lleva_caveat_local(tmp_path, letras_reales):
+    """D6 (20-dic): con spec.trazo = "mano" los gráficos y el gancho usan Caveat, copiada del repo (regla 2)."""
+    proyecto = tmp_path / "proyecto"
+    cambios = {"trazo": "mano", "hook": {"words": 3, "dur": 2, "style": "box", "y": 400},
+               "graficos_clip": [{**g, "t": 8.5 + 2 * i, "dur": 1.5} for i, g in enumerate(GRAFICOS[:-1])]}
+    letras_reales.preparar_letras(cambios, proyecto)
+    index, _ = construir(proyecto, cambios)
+    pagina = index + "".join(p.read_text(encoding="utf-8") for p in (proyecto / "compositions").glob("*.html"))
+    caras = dict(re.findall(r'@font-face\{font-family:"([^"]+)";src:url\("([^"]+)"\)', index))
+    assert "Caveat" in familias_pedidas(pagina) and familias_pedidas(pagina) <= set(caras)
+    assert (proyecto / caras["Caveat"]).is_file()
+    sin = tmp_path / "sin"
+    letras_reales.preparar_letras({}, sin)
+    assert "Caveat" not in (sin / "assets" / "fonts" / "letras.css").read_text(encoding="utf-8")

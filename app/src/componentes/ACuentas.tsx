@@ -14,7 +14,7 @@ import { llamar } from "@/lib/llamar";
 import { cuerpoCuenta, cuerpoUbicacion, textoUbicacion, ubicacionElegida, type CamposUbicacion } from "@/lib/cuentas-ui";
 import { UsuarioPartible } from "@/lib/cortes-usuario";
 import { CircleCheck, Eye, Link2, MapPin, Plug, Plus, Share2, SlidersHorizontal, Users } from "lucide-react";
-import { AvisoFallo } from "./Estados";
+import { AvisoFallo, Vacio } from "./Estados";
 import { Esqueleto } from "./Logs";
 import { useCarga } from "./useCarga";
 import { useIdioma } from "./Idioma";
@@ -158,7 +158,7 @@ export function ACuentas() {
         <span className="grid size-11 flex-none place-items-center rounded-[14px] bg-[var(--primario-suave)] text-[var(--primario)]" aria-hidden="true"><Link2 /></span>
         <div className="min-w-0 flex-1 basis-60">
           <h2 className="text-base font-bold">{t("cue.tus_cuentas")}</h2>
-          <p className="sub">{t(central ? "v2.f3a.sub" : "a.cue_sub")}</p>
+          <p className="sub">{t(central ? "v2.f3a.sub" : "cue.tus_cuentas_sub")}</p>
         </div>
         {!soloLectura && (
           <button type="button" className="btn btn-primario min-h-12 px-5 text-[15px]" data-conectar onClick={() => setConectando(true)}>
@@ -197,7 +197,7 @@ export function ACuentas() {
             recargar={cuentas.recargar}
           />
         ) : lista.length === 0 ? (
-          <p className="vidrio tarjeta vacio">{t("cue.vacio")}</p>
+          <Vacio className="vidrio tarjeta" texto={t("cue.vacio")} boton={soloLectura ? undefined : t("cue.conectar")} onClick={() => setConectando(true)} />
         ) : (
           <div className="cuentas">
             {lista.map((c) => (

@@ -237,8 +237,9 @@ def test_extremo_a_extremo_contrato_de_c_hasta_los_sonidos_colocados(tmp_path):
     # la ganancia del contrato llega tal cual: −40 dB no sube a −30, −12 por defecto
     assert set(por_tipo["whoosh"]) == {round(10 ** (-40 / 20), 3)} and set(por_tipo["impact"]) == {round(10 ** (-12 / 20), 3)}
     assert set(por_tipo["click"]) == {round(10 ** (6 / 20), 3)}
-    # sin music.pulso medido, cortes_al_ritmo no mueve nada: los cortes de imagen salen como sin ritmo
-    sin_ritmo = construir(tmp_path / "base", {"sfx_eventos": evs}, extra={"presenter": extra["presenter"]})
+    # sin music.pulso medido, cortes_al_ritmo no mueve nada: los cortes de imagen salen como con cortes_al_ritmo false
+    sin_ritmo = construir(tmp_path / "base", {"sfx_eventos": evs},
+                          extra={**extra, "ritmo": {**ritmo_, "cortes_al_ritmo": False}})
     assert re.findall(r'tl\.set\("#pres-move".*', sin_ritmo) == re.findall(r'tl\.set\("#pres-move".*', con)
 
 
@@ -265,13 +266,21 @@ def test_medir_bpm_y_fase(clics):
     assert min(abs(m["fase"] - 0.25), abs(m["fase"] - 0.75)) < 0.03
 
 
+def test_medir_da_la_energia_con_la_escala_del_analisis(clics):
+    """R7: la energía de la pista con la misma heurística y escala que audio.musica.energia del análisis del reel."""
+    import importlib
+    audio = importlib.import_module("analisis_reel.audio")
+    x = audio.leer_audio(clics)
+    assert ritmo.medir(str(clics))["energia"] == audio.energia(audio.pulso(x)) == "alta"
+
+
 @pytest.mark.parametrize("fuente", ["anullsrc=d=8", "sine=frequency=440:duration=8", "anoisesrc=d=8:c=pink",
                                     "aevalsrc='sin(2*PI*220*t)*(0.6+0.4*sin(2*PI*0.3*t))':d=12"])
 def test_sin_golpes_no_hay_pulso(tmp_path, fuente):
     hace_falta("ffmpeg")
     ruta = tmp_path / "sin_pulso.wav"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", fuente, "-ar", "44100", str(ruta)], check=True)
-    assert ritmo.medir(str(ruta)) == {"bpm": None, "fase": None}
+    assert ritmo.medir(str(ruta)) == {"bpm": None, "fase": None, "energia": None}
 
 
 def test_al_pulso_mueve_solo_dentro_de_80_ms():
@@ -280,6 +289,18 @@ def test_al_pulso_mueve_solo_dentro_de_80_ms():
     assert sonido.al_pulso(spec, cuts, 10.0) == [(0.0, 1.0), (1.25, 1.15), (2.0, 1.0), (3.06, 1.15), (9.9, 1.0)]
     assert sonido.al_pulso({**spec, "ritmo": {"cortes_al_ritmo": False}}, cuts, 10.0) == cuts
     assert sonido.al_pulso({"ritmo": {"cortes_al_ritmo": True}}, cuts, 10.0) == cuts
+
+
+def test_al_pulso_vuelve_a_empezar_en_cada_vuelta_de_la_pista():
+    """La música va en bucle: tras cada vuelta (vuelta_s, lo que dura la pista) la rejilla del pulso empieza de nuevo
+    en su fase; los pulsos no siguen la rejilla de la primera vuelta."""
+    pulso = {"bpm": 120, "fase": 0.25, "vuelta_s": 10.1}  # pulsos en 0,25 … 9,75 y luego en 10,35, 10,85…
+    spec = {"ritmo": {"cortes_al_ritmo": True}, "music": {"pulso": pulso}}
+    cuts = [(9.70, 1.0), (10.05, 1.0), (10.40, 1.0), (10.80, 1.0), (20.50, 1.0)]
+    assert sonido.al_pulso(spec, cuts, 30.0) == [(9.75, 1.0), (10.05, 1.0), (10.35, 1.0), (10.85, 1.0), (20.45, 1.0)]
+    # con media_start, la vuelta se cuenta en el reloj de la pista: el reel empieza 2 s dentro de ella
+    spec["music"]["media_start"] = 2
+    assert sonido.al_pulso(spec, [(8.40, 1.0)], 30.0) == [(8.35, 1.0)]
 
 
 def test_cortes_al_pulso_en_el_render(tmp_path):
@@ -314,6 +335,31 @@ def test_limitar_pico_deja_el_pico_verdadero_bajo_cero(tmp_path):
                            "-of", "csv=p=0", str(reel)], capture_output=True, text=True).stdout.strip() == "h264"
 
 
+def test_mas_6_db_no_satura_tras_limitar_pico(tmp_path):
+    """ganancia_db 6 → data-volume 1,995. HyperFrames 0.10.10 acepta hasta +12 dB (MAX_AUDIO_GAIN_DB) y mezcla en coma
+    flotante (amix → pcm_f32le), así que lo que pasa de 1 no se recorta en la mezcla: llega entero a limitar_pico,
+    que lo baja por debajo de 0 dBFS. +6 dB es «el doble de fuerte que el sonido tal cual», sin tope en el motor."""
+    evs = [{"tipo": t, "en": en, "frecuencia": 1, "ganancia_db": 6}
+           for t, en in (("impact", "gancho"), ("whoosh", "corte"), ("click", "palabra_resaltada"))]
+    index = construir(tmp_path / "p", {"sfx_eventos": evs})
+    assert {a["volume"] for a in audios(index) if a["id"].startswith("ev-")} == {str(round(10 ** (6 / 20), 3))}
+    mezcla = _mezcla(tmp_path / "p", index, 22)
+    t = np.arange(len(mezcla)) / 44100
+    mezcla = mezcla + 0.5 * np.sin(2 * np.pi * 220 * t)  # la voz y la música debajo, a −6 dBFS
+    assert np.abs(mezcla).max() > 1  # en enteros esto se recortaría
+    crudo = tmp_path / "mezcla.f32"
+    mezcla.astype("<f4").tofile(crudo)
+    reel = tmp_path / "reel.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x568:d=22:r=30",
+                    "-f", "f32le", "-ar", "44100", "-ac", "1", "-i", str(crudo), "-c:v", "libx264", "-c:a", "aac",
+                    "-shortest", str(reel)], check=True)
+    from reelkit import ejecutar
+    ejecutar.limitar_pico(reel)
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(reel), "-af", "ebur128=peak=true", "-f", "null",
+                        "-"], capture_output=True, text=True).stderr
+    assert float(re.findall(r"Peak:\s+(-?[\d.]+) dBFS", r)[-1]) < 0
+
+
 class _Ctx:
     def __init__(self, musica):
         self.entrada, self.avisos, self._m = {"entradas": {"musica": "m"}}, [], musica
@@ -333,3 +379,4 @@ def test_preparar_musica_mide_el_pulso_solo_con_cortes_al_ritmo(tmp_path, clics)
     s = ejecutar.preparar_musica(_Ctx(clics), {**spec, "ritmo": {"cortes_al_ritmo": True}}, tmp_path, 10.0)
     assert s["music"]["pulso"]["bpm"] == pytest.approx(120, abs=0.5)
     assert min(abs(s["music"]["pulso"]["fase"] - x) for x in (0.25, 0.75)) < 0.03
+    assert s["music"]["pulso"]["vuelta_s"] == pytest.approx(20, abs=0.1)  # lo que dura la pista: la vuelta del bucle

@@ -41,6 +41,13 @@ describe("validarSpecCopiado", () => {
     expect(errores({ ...base(), limpiar_audio: "sí" }).join(" ")).toMatch(/limpiar_audio/);
   });
 
+  // D6 (20-dic): trazo de los gráficos, «limpio» o «mano».
+  it("trazo: limpio o mano vale; otro valor no", () => {
+    expect(errores({ ...base(), trazo: "mano" })).toEqual([]);
+    expect(errores({ ...base(), trazo: "limpio" })).toEqual([]);
+    expect(errores({ ...base(), trazo: "rotulador" }).join(" ")).toMatch(/trazo/);
+  });
+
   // D4 (20-dic): montaje = {variar, efectos_cortes, adelanto_ms}, con valores cerrados.
   it("montaje: lo permitido vale; claves o valores raros no", () => {
     expect(errores({ ...base(), montaje: { variar: true, efectos_cortes: "algunos", adelanto_ms: 80 } })).toEqual([]);

@@ -11,12 +11,12 @@ export function destinoGuiones(search: string, hash: string): string | null {
   return hash === "#guiones" ? "/guiones" : null;
 }
 
-/** «Grabar y editar»: Editar (hoy /videos) con el guion puesto en «Subir un vídeo en bruto» (FR-016, `guion_id`). */
+/** «Grabar y editar»: Editar (/versiones) con el guion puesto en la subida del bruto (FR-016, `guion_id`). */
 export function urlGrabar(g: GuionDeSubida): string {
-  return `/videos?${new URLSearchParams({ grabar: g.id, tema: g.tema })}`;
+  return `/versiones?${new URLSearchParams({ grabar: g.id, tema: g.tema })}`;
 }
 
-/** Lo contrario de `urlGrabar`, para el formulario de /videos. */
+/** Lo contrario de `urlGrabar`, para la subida de Editar (y la de /videos). */
 export function guionDeGrabar(search: string): GuionDeSubida | null {
   const q = new URLSearchParams(search);
   const id = q.get("grabar")?.trim();
@@ -38,6 +38,12 @@ function codigoReel(texto: string): string | null {
 export function videoDeEnlace<V extends { url: string }>(videos: V[], texto: string): V | null {
   const codigo = codigoReel(texto);
   return codigo ? (videos.find((v) => codigoReel(v.url) === codigo) ?? null) : null;
+}
+
+/** Duración estimada del guion leído en voz alta (~2,5 palabras por segundo), en segundos enteros hacia arriba. */
+export function segundosDeGuion(texto: string): number {
+  const palabras = texto.split(/\s+/).filter(Boolean).length;
+  return Math.ceil(palabras / 2.5);
 }
 
 /** El tema es opcional en la pantalla; la API lo pide: lo escrito, o el que sugiere la estructura, o su nombre. */

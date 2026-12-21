@@ -66,7 +66,8 @@ El código se publica con licencia [MIT](LICENSE).
 El nombre «Maestria» y sus logos (`docs/marca/`, `app/public/`) son marcas del autor y no entran en la licencia MIT.
 
 Código de terceros incluido: GSAP (`motores/comun/vendor/gsap.min.js`, licencia estándar de GreenSock; el aviso va
-dentro del archivo) y las plantillas de [spec-kit](https://github.com/github/spec-kit) (MIT) en `.specify/` y `.claude/skills/`.
+dentro del archivo), el reproductor de HyperFrames (`motores/comun/vendor/hyperframes-player/`, Apache-2.0, con su
+LICENSE) y las plantillas de [spec-kit](https://github.com/github/spec-kit) (MIT) en `.specify/` y `.claude/skills/`.
 
 ## Seguridad
 

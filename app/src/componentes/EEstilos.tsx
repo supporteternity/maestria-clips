@@ -9,7 +9,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { llamar } from "@/lib/llamar";
 import { lineaValidacion, type EstiloLista } from "@/lib/edicion-ui";
 import { palabraEstado } from "@/lib/estilos-pantalla";
-import { AvisoFallo, type Fallo } from "./Estados";
+import { AvisoFallo, Vacio, type Fallo } from "./Estados";
+import { VMarco } from "./VTarjetaVideo";
 import { EAnadirEstilo } from "./EAnadirEstilo";
 import { EEstilosCarpetas } from "./EEstilosCarpetas";
 import { EFichaEstilo } from "./EFichaEstilo";
@@ -21,23 +22,14 @@ import { Palette } from "lucide-react";
 
 export { sinMuestra } from "./EDetalleEstilo";
 
-/** La foto de su vídeo de prueba encima del dibujo del estilo (regla 50): si no hay póster, se ve el dibujo, nunca un hueco. */
-function FotoEstilo({ e }: { e: EstiloLista }) {
-  const [vista, setVista] = useState<"cargando" | "lista" | "rota">("cargando");
+/** La foto de su vídeo de prueba encima del dibujo del estilo (regla 50) y, al pasar el ratón, el vídeo (VMarco, como en
+ *  Editar). Solo se pide si la API dice `tiene_poster` (sin 404): si no, o mientras carga, se ve el dibujo, nunca un hueco. */
+function FotoEstilo({ e, vivo }: { e: EstiloLista; vivo: boolean }) {
+  const id = encodeURIComponent(e.id);
   return (
     <div className="foto" aria-hidden="true">
       <EFichaEstilo apariencia={e.apariencia} soloMovil className="!mb-0 !aspect-auto !h-full !max-h-none !rounded-none !border-0" />
-      {vista !== "rota" && (
-        <img
-          src={`/api/estilos/${encodeURIComponent(e.id)}/poster`}
-          alt=""
-          loading="lazy"
-          data-poster-estilo={vista}
-          onLoad={() => setVista("lista")}
-          onError={() => setVista("rota")}
-          className={vista === "lista" ? "opacity-100" : "opacity-0"}
-        />
-      )}
+      {e.tiene_poster && <VMarco poster={`/api/estilos/${id}/poster`} video={`/api/estilos/${id}/video`} vivo={vivo} />}
     </div>
   );
 }
@@ -64,6 +56,7 @@ export function EEstilos() {
   const [abierto, setAbierto] = useState<string | null>(null);
   const [marcado, setMarcado] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [vivo, setVivo] = useState<string | null>(null);
   const urlVista = useRef(false);
   useEffect(() => {
     if (urlVista.current || !lista) return;
@@ -107,9 +100,9 @@ export function EEstilos() {
             </div>
           </div>
         ) : lista.length === 0 ? (
-          <div className="vidrio tarjeta vacio flex flex-col items-center gap-2">
-            <Palette aria-hidden="true" />
-            <p>{t("e.est_vacio")}</p>
+          <div data-estilos-vacio className="contents">
+            {/* El botón lleva al paso 1 de «Copiar el estilo de un reel»: el campo del enlace (focus() lo trae a la vista). */}
+            <Vacio className="vidrio tarjeta" icono={<Palette aria-hidden="true" />} texto={t("s2.vacio")} boton={t("s2.vacio_boton")} onClick={() => document.getElementById("enlace-url")?.focus()} />
           </div>
         ) : (
           <ul className="est3-galeria">
@@ -118,8 +111,11 @@ export function EEstilos() {
               const linea = lineaValidacion(e.estado, e.validado_en, idioma);
               return (
                 <li key={e.id}>
-                  <button type="button" className="est3-tarjeta" data-estilo-tarjeta={e.id} aria-haspopup="dialog" aria-current={marcado === e.id || abierto === e.id ? "true" : undefined} onClick={() => setAbierto(e.id)}>
-                    <FotoEstilo e={e} />
+                  <button type="button" className="est3-tarjeta" data-estilo-tarjeta={e.id} aria-haspopup="dialog" aria-current={marcado === e.id || abierto === e.id ? "true" : undefined} onClick={() => setAbierto(e.id)}
+                    onPointerEnter={(x) => x.pointerType === "mouse" && setVivo(e.id)}
+                    onPointerLeave={() => setVivo((v) => (v === e.id ? null : v))}
+                  >
+                    <FotoEstilo e={e} vivo={vivo === e.id} />
                     <span className="pie">
                       <b>{e.nombre}</b>
                       <span className={`chip ${estado.clase} self-start`}>{t(estado.clave)}</span>

@@ -2,11 +2,13 @@
 // Trial Reels (v2, F4b, V2-FR-028; maqueta V.trials). Lee GET /api/trials; «Al feed» es POST /api/trials/al-feed y
 // enseña cómo hacerlo en Instagram (Zernio no lo hace por API). Front fácil 2c: pestañas Por subir / Subidos / Ganadores
 // con miniaturas; «Subir como Trial» y «Volver a subir» llevan a Publicar (que pide su vista previa y confirmación).
-// Las reglas, detrás de «Cómo funciona».
+// Las reglas, detrás de «Cómo funciona» (en una ventana).
 import { useState } from "react";
+import { FlaskConical } from "lucide-react";
 import { Pantalla } from "@/componentes/Pantalla";
 import { TrLista, type DatosTrials, type PestanaTrials } from "@/componentes/TrLista";
 import { TrReglas } from "@/componentes/TrReglas";
+import { VentanaF2 } from "@/componentes/EqInvitar";
 import { AvisoFallo } from "@/componentes/Estados";
 import { Esqueleto } from "@/componentes/Logs";
 import { useCarga } from "@/componentes/useCarga";
@@ -41,9 +43,14 @@ export default function PaginaTrials() {
       ) : carga.fallo ? (
         <AvisoFallo tipo={carga.fallo} reintentar={recargar} />
       ) : (
-        <TrLista datos={carga.datos} pestana={pestana} soloPegan={soloPegan} onPestana={setPestana} onSoloPegan={setSoloPegan} onAlFeed={(f) => void alFeed(f)} enviando={enviando} reglasAbiertas={reglas} onReglas={() => setReglas((v) => !v)} />
+        <TrLista datos={carga.datos} pestana={pestana} soloPegan={soloPegan} onPestana={setPestana} onSoloPegan={setSoloPegan} onAlFeed={(f) => void alFeed(f)} enviando={enviando} onReglas={() => setReglas(true)} />
       )}
-      {reglas && <TrReglas />}
+      {/* Auditoría: en una ventana, a la vista (bajo la lista quedaba fuera de la pantalla en el móvil). */}
+      {reglas && (
+        <VentanaF2 titulo={t("v2.f4b.reglas_titulo")} icono={FlaskConical} alCerrar={() => setReglas(false)}>
+          <TrReglas />
+        </VentanaF2>
+      )}
     </Pantalla>
   );
 }

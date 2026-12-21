@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 
 from analisis_reel import audio, video
-from analisis_reel.ejecutar import momento, ritmo, sfx_eventos
+from analisis_reel.ejecutar import momento, musica, ritmo, sfx_eventos
 from conftest import ejecutar_motor, esquema, hace_falta, preparar_trabajo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -58,6 +58,14 @@ def test_el_flash_no_es_corte_y_el_punch_in_es_zoom(reel):
     assert len(r.zooms) == 1
     assert r.zooms[0]["t"] == pytest.approx(s.ZOOM_S, abs=UN_FOTOGRAMA)
     assert r.zooms[0]["escala"] == pytest.approx(1.3, abs=0.05)
+
+
+def test_pantalla_partida_solo_cuenta_el_cambio_de_plano(carpeta):
+    """Prueba real del 20-dic (reel DFBcZuGxMOv): los cambios de subtítulo y el desplazamiento de la grabación de arriba
+    salían como cortes «duros» (plano medio 1,11 s en vez de ~1,5). Un cambio que no tapa más de un cuarto del cuadro
+    (un subtítulo, una mano, un desplazamiento) no es un corte; la mitad de la pantalla que cambia de plano, sí."""
+    r, _ = video.analizar(s.video_partido(carpeta))
+    assert [c["t"] for c in r.cortes] == [pytest.approx(s.CORTE_PARTIDA_S, abs=2 * UN_FOTOGRAMA)], r.cortes
 
 
 def test_elegir_rafagas_respeta_el_tope_y_reparte():
@@ -118,6 +126,13 @@ def test_bpm_con_voz_encima_y_energia(carpeta):
     assert audio.energia(r["pulso"]) == "alta"
     assert audio.energia({"bpm": 80, "claridad": 0.9}) == "baja"
     assert audio.energia(None) is None
+
+
+def test_musica_lleva_la_fase_del_primer_pulso():
+    """audio.musica del contrato: bpm, energía, claridad y fase_s (primer pulso, s) del pulso medido."""
+    assert musica({"bpm": 120.0, "claridad": 0.9, "fase_s": 0.2}) == {"bpm": 120.0, "energia": "alta", "claridad": 0.9,
+                                                                       "fase_s": 0.2}
+    assert musica(None) is None
 
 
 def test_golpes_con_musica_debajo(carpeta, golpes_wav):

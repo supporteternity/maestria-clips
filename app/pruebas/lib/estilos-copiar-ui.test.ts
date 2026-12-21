@@ -8,6 +8,7 @@ import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ProveedorIdioma } from "@/componentes/Idioma";
 import { EEstilos } from "@/componentes/EEstilos";
+import { enlaceUsar } from "@/componentes/EDetalleEstilo";
 import { traducir } from "@/i18n/textos";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -97,6 +98,15 @@ afterEach(() => {
   act(() => raiz.unmount());
   caja.remove();
   vi.unstubAllGlobals();
+});
+
+describe("«Usarlo en un vídeo» al volver de Editar", () => {
+  it("con ?clip= en la dirección (vino de «Copiar el estilo» del paso 2) lleva el clip; sin él, solo el estilo", () => {
+    window.history.replaceState(null, "", "/estilos?clip=c%207");
+    expect(enlaceUsar("S1")).toBe("/versiones?estilo=S1&clip=c%207");
+    window.history.replaceState(null, "", "/estilos");
+    expect(enlaceUsar("S1")).toBe("/versiones?estilo=S1");
+  });
 });
 
 describe("Copiar el estilo de un reel en 3 pasos", () => {

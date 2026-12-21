@@ -62,6 +62,43 @@ def video_cortes(carpeta: Path, audio: Path | None = None) -> Path:
     return destino
 
 
+# Pantalla partida (como los reels de pantalla grabada + persona): arriba una «grabación» que se desplaza a saltos,
+# abajo la persona y un subtítulo que cambia cada SUBTITULO_CADA_S. El único corte de verdad: la mitad de abajo cambia
+# de plano en CORTE_PARTIDA_S.
+SUBTITULO_CADA_S = 0.7
+CORTE_PARTIDA_S = 4.0
+DURACION_PARTIDA = 8.0
+
+
+def video_partido(carpeta: Path) -> Path:
+    import cv2
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ancho, alto = 360, 640
+    rng = np.random.default_rng(11)
+    textura = lambda h, w: cv2.GaussianBlur(rng.integers(0, 256, (h, w, 3), dtype=np.uint8), (0, 0), 6)  # noqa: E731
+    pantalla = cv2.normalize(textura(alto * 4, ancho), None, 0, 255, cv2.NORM_MINMAX)
+    personas = [cv2.normalize(textura(alto // 2, ancho), None, 0, 255, cv2.NORM_MINMAX) for _ in range(2)]
+    palabras = ["HOLA", "ESTO", "QUE VEN", "AQUI", "ES MI", "NUEVO", "ASISTENTE", "PERSONAL", "Y SE", "CONECTA",
+                "DIRECTO", "A MI", "VOZ"]
+    destino = carpeta / "partido.mp4"
+    proc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{ancho}x{alto}",
+                             "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(destino)],
+                            stdin=subprocess.PIPE)
+    for i in range(int(DURACION_PARTIDA * FPS)):
+        t = i / FPS
+        img = np.empty((alto, ancho, 3), np.uint8)
+        y0 = 16 * int(t / 1.3)  # la grabación de arriba salta 16 px cada 1,3 s (scroll)
+        img[: alto // 2] = pantalla[y0:y0 + alto // 2]
+        img[alto // 2:] = personas[int(t >= CORTE_PARTIDA_S)]
+        texto = palabras[int(t / SUBTITULO_CADA_S) % len(palabras)]
+        for grosor, color in ((12, (0, 0, 0)), (4, (255, 255, 255))):
+            cv2.putText(img, texto, (20, alto // 2 + 40), cv2.FONT_HERSHEY_DUPLEX, 2.0, color, grosor, cv2.LINE_AA)
+        proc.stdin.write(img.tobytes())
+    proc.stdin.close()
+    assert proc.wait() == 0
+    return destino
+
+
 # ------------------------------------------------------------------ audio
 
 def escribir_wav(ruta: Path, x: np.ndarray, sr: int = SR) -> Path:

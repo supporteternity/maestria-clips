@@ -93,6 +93,13 @@ def ritmo(duracion: float, cortes: list[dict], zooms: list[dict], pulso: dict | 
     return r
 
 
+def musica(pulso: dict | None) -> dict | None:
+    """audio.musica del contrato (R7): bpm, energía, claridad y fase_s (primer pulso, s) del pulso medido; None sin pulso."""
+    if not pulso:
+        return None
+    return {"bpm": pulso["bpm"], "energia": audio.energia(pulso), "claridad": pulso["claridad"], "fase_s": pulso["fase_s"]}
+
+
 def trabajo(ctx: motor.Contexto) -> None:
     ruta = ctx.ruta_entrada("video")
     duracion = motor.duracion_imagen_s(ruta)  # video_ilegible / sin_imagen con el mensaje de siempre
@@ -138,7 +145,7 @@ def trabajo(ctx: motor.Contexto) -> None:
             "referencia_db": medido["referencia_db"],
             "golpes": golpes,
             "sfx_eventos": sfx_eventos(golpes, len(t_cortes), len(t_zooms), len(t_palabras), medido["referencia_db"]),
-            "musica": {"bpm": pulso["bpm"], "energia": audio.energia(pulso), "claridad": pulso["claridad"]} if pulso else None,
+            "musica": musica(pulso),
         }
     ctx.medir("audio", inicio)
 

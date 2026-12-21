@@ -52,6 +52,7 @@ beforeEach(async () => {
         return json({ borrado: "B2" });
       }
       if (url === "/api/brutos") return json({ brutos });
+      if (url === "/api/brutos/B2/clips") return json({ clips: [{ id: "K1", inicio_s: 0, fin_s: 20, puntuacion: 0.5 }] });
       if (metodo === "POST") {
         if (soltarPost) await soltarPost;
         return json({ trabajo_id: "T1" }, 202);
@@ -76,6 +77,15 @@ afterEach(() => {
 });
 
 describe("tarjeta del bruto (mejoras 19-dic)", () => {
+  it("front fácil: cada bruto lleva su foto (póster) y cada clip la suya; si falla, su nombre o su tramo sobre color", async () => {
+    expect(fila("B2").querySelector("img")?.getAttribute("src")).toBe("/api/brutos/B2/poster");
+    expect(fila("B2").querySelector(".gui3-sin-foto")?.textContent).toBe("corto.mp4");
+    await act(async () => boton(ES("b.vid.ver_clips"), fila("B2"))!.click());
+    await esperar(() => fila("B2").querySelector(":scope ul li img"), "el clip");
+    expect(fila("B2").querySelector(":scope ul li img")!.getAttribute("src")).toBe("/api/clips/K1/poster");
+    expect(fila("B2").querySelector(":scope ul li .gui3-sin-foto")?.textContent).toBe("0:00–0:20");
+  });
+
   it("sin transcribir: solo «Transcribir»; transcrito: «Vídeo completo», «En clips» y «Volver a transcribir»", () => {
     expect(boton(ES("b.vid.transcribir"), fila("B1"))).not.toBeNull();
     expect(boton(ES("b.vid.completo"), fila("B1"))).toBeNull();

@@ -185,7 +185,10 @@ describe("Estudio: chat", () => {
     // Lo tuyo con «›» (clase tu), los cambios como líneas «✓ …» y la introducción con lo que de verdad se puede tocar.
     expect(h.querySelector(".tu")!.textContent).toContain("Cambia la palabra del cierre a GRATIS");
     expect([...h.querySelectorAll(".hecho")].map((x) => x.textContent)).toContain(`✓ ${ES("v2.cambio.cta.keyword")}: GRATIS`);
-    expect(h.textContent).toContain(ES("v2.est.intro"));
+    // Criterio 4 (front fácil): la introducción en dos líneas cortas.
+    const intro = h.querySelector(".claude")!;
+    expect(intro.textContent).toBe(ES("edi3.chat_intro1") + ES("edi3.chat_intro2"));
+    expect(intro.querySelectorAll("br").length).toBe(1);
     expect(caja.textContent).toContain(ES("v2.est.suscripcion"));
   });
 

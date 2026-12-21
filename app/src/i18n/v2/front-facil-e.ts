@@ -31,6 +31,10 @@ export const es = {
   "edi3.editar_con": "Editar con «{estilo}»",
   "edi3.publicar": "Publicar",
   "edi3.cinco": "5 versiones",
+  /* front-facil:E2 */
+  "edi3.sin_clips_subir": "Subir un vídeo",
+  "edi3.chat_intro1": "Dime qué quieres cambiar, como a un editor: subtítulos, cortes, gancho y su 3D, cierre, velocidad, zoom, transiciones, música y sonidos.",
+  "edi3.chat_intro2": "No cambio el color ni la letra de los subtítulos ni añado B-roll. El clip original no cambia.",
 } as const;
 
 export const en: Record<keyof typeof es, string> = {
@@ -65,4 +69,8 @@ export const en: Record<keyof typeof es, string> = {
   "edi3.editar_con": "Edit with “{estilo}”",
   "edi3.publicar": "Publish",
   "edi3.cinco": "5 versions",
+  /* front-facil:E2 */
+  "edi3.sin_clips_subir": "Upload a video",
+  "edi3.chat_intro1": "Tell me what to change, as you would an editor: captions, cuts, the hook and its 3D, closing, speed, zoom, transitions, music and sounds.",
+  "edi3.chat_intro2": "I don't change the caption colour or font, or add B-roll. The original clip does not change.",
 };

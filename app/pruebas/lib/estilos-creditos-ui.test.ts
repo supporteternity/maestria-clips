@@ -73,7 +73,8 @@ describe("F4: Versiones y Estilos con las piezas de la maqueta v1", () => {
     expect(s).toMatch(/className="esqueleto/);
     // C5: el texto de carga ya es visible (antes solo para lectores), dentro del role="status".
     expect(s).toMatch(/<p className="sub">\{t\("v2\.c5\.cargando"\)\}<\/p>/);
-    expect(s).toMatch(/className="vidrio tarjeta vacio/);
+    // S2: el vacío usa el componente común (Estados.tsx · Vacio), en tarjeta de vidrio.
+    expect(s).toMatch(/<Vacio className="vidrio tarjeta"/);
   });
 
   it("Versiones: rejilla de fichas 9:16 (la .versiones5 de la maqueta v2), sin h1 propio y con las mismas peticiones", () => {

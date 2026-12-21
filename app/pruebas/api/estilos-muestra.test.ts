@@ -71,6 +71,29 @@ const poner = (id: string, cuerpo: unknown) => muestra.POST(peticion("POST", `/a
 const leer = (id: string, archivo: string) => path.join(datos, "estilos", id, archivo);
 
 describe("POST /api/estilos/:id/muestra", () => {
+  it("rechaza un clip que ya es la salida de una edición (saldría con doble subtítulo; prueba real del 20-dic)", async () => {
+    const e = estilo();
+    const b = bruto();
+    const origen = clip(b, 0, 5);
+    const editado = clip(b, 0, 5);
+    db.prepare("INSERT INTO edicion (id, marca_id, persona_id, clip_origen_id, numero, estilo_id, carpeta, origen, clip_id, estado, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 1, NULL, 'ediciones/x', 'estilo', ?, 'hecha', ?, ?)").run(nuevoId(), ids.marca_id, ids.persona_id, origen, editado, T, T);
+    const r = await poner(e, { clip_id: editado });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.codigo).toBe("muestra_editada");
+    expect(fs.existsSync(leer(e, "muestra.mp4"))).toBe(false);
+    expect((await poner(e, { clip_id: origen })).status).toBe(200); // el clip recortado sí vale
+  });
+
+  it("rechaza un vídeo que no es tuyo (bruto de un enlace: puede ser de otro creador)", async () => {
+    const e = estilo();
+    const b = bruto();
+    db.prepare("UPDATE bruto SET origen = 'url' WHERE id = ?").run(b);
+    const r = await poner(e, { bruto_id: b });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.codigo).toBe("muestra_ajena");
+    expect((await poner(e, { clip_id: clip(b, 11, 16) })).status).toBe(409);
+  });
+
   it("con un clip: su vídeo y sus palabras con los tiempos del clip", async () => {
     const e = estilo();
     const c = clip(bruto(), 11, 16);

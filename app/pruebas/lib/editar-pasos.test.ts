@@ -7,6 +7,7 @@ import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ProveedorIdioma } from "@/componentes/Idioma";
 import { BVersiones } from "@/componentes/BVersiones";
+import { VVersiones } from "@/componentes/VClip";
 import { traducir } from "@/i18n/textos";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -14,7 +15,7 @@ import { traducir } from "@/i18n/textos";
 const ES = (k: Parameters<typeof traducir>[1], v?: Record<string, string | number>) => traducir("es", k, v);
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
 const NO = (url: string) => json({ error: { codigo: "no_encontrado", mensaje: url } }, 404);
-const estilo = (id: string, nombre: string) => ({ id, nombre, motor: "reelkit", estado: "validado", validado_en: "2026-12-11T12:00:00Z", creado_en: "2026-12-11T12:00:00Z", huecos: [] });
+const estilo = (id: string, nombre: string) => ({ id, nombre, motor: "reelkit", estado: "validado", validado_en: "2026-12-11T12:00:00Z", creado_en: "2026-12-11T12:00:00Z", huecos: [], tiene_poster: true });
 const ESTILOS = [estilo("S1", "Uno"), estilo("S2", "Dos")];
 const CLIPS = [
   { id: "c2", bruto_id: "B1", inicio_s: 0, fin_s: 30, puntuacion: 0.64, creado_en: "2026-12-13T10:00:00Z", estado: "sin_versiones" },
@@ -89,10 +90,52 @@ describe("Paso 1 · Tu vídeo", () => {
     expect(caja.querySelector("button.v2-clip .gui3-sin-foto")?.textContent).toBeTruthy();
   });
 
-  it("sin clips también se puede subir (no manda a /videos)", async () => {
+  it("sin clips también se puede subir (no manda a /videos): el vacío lleva un botón que va a la zona de subir", async () => {
     await pintar("/versiones", api(() => null, []));
     await esperar(() => caja.textContent?.includes(ES("edi3.sin_clips")), "el vacío");
     expect(caja.textContent).toContain(ES("edi3.soltar"));
+    await act(async () => boton(ES("edi3.sin_clips_subir"))!.click());
+    expect(document.activeElement?.classList.contains("edi3-soltar")).toBe(true);
+  });
+
+  it("la cabecera de cada vídeo de la galería lleva su foto (póster del bruto) y, si falla, su nombre sobre color", async () => {
+    await pintar("/versiones", api());
+    await esperar(() => caja.querySelector(".v2-grupo-bruto"), "la cabecera del bruto");
+    const cabecera = caja.querySelector(".v2-grupo-bruto")!;
+    expect(cabecera.querySelector("img")?.getAttribute("src")).toBe("/api/brutos/B1/poster");
+    expect(cabecera.querySelector(".gui3-sin-foto")?.textContent).toBe("oficina.mp4");
+  });
+
+  it("en modo local no pide GET /api/central/revision (daba 404 en la consola); en central, sí", async () => {
+    const sesion = (modo: string) => (url: string) => (url === "/api/sesion" ? json({ hay_cuenta: true, sesion_abierta: true, modo }) : null);
+    await pintar("/versiones", api(sesion("local")));
+    await esperar(() => caja.querySelector("button.v2-clip") && llamadas.some((l) => l.url === "/api/sesion"), "la galería y la sesión");
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    expect(llamadas.some((l) => l.url === "/api/central/revision")).toBe(false);
+    await act(async () => raiz.unmount());
+    caja.remove();
+    llamadas = [];
+    await pintar("/versiones", api(sesion("central")));
+    await esperar(() => llamadas.some((l) => l.url === "/api/central/revision"), "la petición de revisión en central");
+  });
+
+  it("un archivo de más de 5 GB pide confirmar antes de subirlo; «Subirlo igualmente» lo manda con aceptar_grande", async () => {
+    const f = api((url, metodo) => (url.startsWith("/api/brutos?") && metodo === "POST" ? json({ error: { codigo: "x", mensaje: "parado" } }, 500) : null));
+    await pintar("/versiones", f);
+    await esperar(() => caja.querySelector("[data-edi3-archivo]"), "la zona de subir");
+    const archivo = new File([new Uint8Array([1])], "enorme.mov", { type: "video/quicktime" });
+    Object.defineProperty(archivo, "size", { value: 6 * 1024 ** 3 });
+    const entrada = caja.querySelector<HTMLInputElement>("[data-edi3-archivo]")!;
+    Object.defineProperty(entrada, "files", { value: [archivo], configurable: true });
+    await act(async () => entrada.dispatchEvent(new Event("change", { bubbles: true })));
+    const aviso = caja.querySelector('[role="alertdialog"]')!;
+    expect(aviso.textContent).toContain(ES("edi3.grande", { nombre: "enorme.mov" }));
+    expect(llamadas.some((l) => l.metodo === "POST")).toBe(false);
+    await act(async () => boton(ES("edi3.grande_subir"))!.click());
+    await esperar(() => llamadas.some((l) => l.url.startsWith("/api/brutos?")), "la subida");
+    const q = new URLSearchParams(llamadas.find((l) => l.url.startsWith("/api/brutos?"))!.url.split("?")[1]);
+    expect(q.get("aceptar_grande")).toBe("1");
+    expect(q.get("nombre")).toBe("enorme.mov");
   });
 
   it("al elegir un archivo: lo sube en el cuerpo con su nombre y el guion de ?grabar=, y luego transcribe y recorta solo", async () => {
@@ -156,10 +199,21 @@ describe("Paso 2 · Elige el estilo", () => {
     expect(tarjeta.querySelector("img")?.getAttribute("src")).toBe("/api/estilos/S1/poster");
     expect(tarjeta.querySelector(".gui3-sin-foto")?.textContent).toBe("Uno");
     const copiar = caja.querySelector<HTMLAnchorElement>(".edi3-estilos > a")!;
-    expect(copiar.getAttribute("href")).toBe("/estilos");
+    // Lleva el clip: al volver con «Usarlo en un vídeo» se abre este mismo clip.
+    expect(copiar.getAttribute("href")).toBe("/estilos?clip=c2");
     expect(copiar.textContent).toContain(ES("edi3.copiar"));
     // La palabra del cierre va en «Más opciones».
     expect(caja.querySelector("#edi-palabra")!.closest("details")?.querySelector("summary")?.textContent).toBe(ES("edi3.mas_opciones"));
+  });
+});
+
+describe("Volver de «Copiar el estilo de un reel»", () => {
+  it("?estilo=&clip= de un clip ya editado abre el paso 2 con ese estilo elegido (no el resultado)", async () => {
+    await pintar("/versiones?estilo=S2&clip=c1", api((url) => (url === "/api/clips/c1/ediciones" ? json(EDICIONES) : null)));
+    await esperar(() => caja.querySelector("input[type=checkbox][value='S2']"), "las tarjetas");
+    expect(pasoActual()).toContain(ES("edi3.paso2"));
+    expect(caja.querySelector<HTMLInputElement>("input[value='S2']")!.checked).toBe(true);
+    expect(caja.querySelector<HTMLInputElement>("input[value='S1']")!.checked).toBe(false);
   });
 });
 
@@ -167,6 +221,9 @@ describe("Paso 3 · Resultado", () => {
   it("un clip editado: el estudio y debajo Publicar (con el clip), 5 versiones (al título) y Sacar el jugo; «Elige el estilo» vuelve al paso 2", async () => {
     await pintar("/versiones?clip=c1", api((url) => (url === "/api/clips/c1/ediciones" ? json(EDICIONES) : null)));
     await esperar(() => pasoActual()?.includes(ES("edi3.paso3")), "el paso 3");
+    await esperar(() => caja.querySelector(".edi3-acciones"), "las acciones");
+    // Bajo el vídeo, en su columna (maqueta v3): en la misma tarjeta que el reproductor, no bajo todo el estudio.
+    expect(caja.querySelector(".edi3-acciones")!.parentElement).toBe(caja.querySelector(".v2-reproductor")!.parentElement);
     const publicar = [...caja.querySelectorAll("a")].find((a) => a.textContent === ES("edi3.publicar"))!;
     expect(publicar.getAttribute("href")).toBe("/publicar?clip=c1");
     await act(async () => boton(ES("edi3.cinco"))!.click());
@@ -176,5 +233,21 @@ describe("Paso 3 · Resultado", () => {
     await act(async () => paso2.click());
     await esperar(() => caja.querySelector("#edi-titulo"), "los estilos");
     expect(pasoActual()).toContain(ES("edi3.paso2"));
+  });
+});
+
+describe("Las 5 versiones", () => {
+  it("cada versión sin foto enseña su gancho sobre color y, sin gancho, «Versión N» (nunca un hueco)", async () => {
+    vi.stubGlobal("fetch", api());
+    caja = document.createElement("div");
+    document.body.appendChild(caja);
+    raiz = createRoot(caja);
+    const versiones = [
+      { id: "v1", numero: 1, formato: "base", limpio: true, gancho: "El truco que nadie cuenta" },
+      { id: "v2", numero: 2, formato: "base", limpio: true, gancho: null },
+    ];
+    await act(async () => raiz.render(createElement(ProveedorIdioma, null, createElement(VVersiones, { clipId: "c1", versiones, etiquetaFormato: (f: string) => f }))));
+    const respaldos = [...caja.querySelectorAll(".v2-ver .gui3-sin-foto")].map((x) => x.textContent);
+    expect(respaldos).toEqual(["El truco que nadie cuenta", ES("b.ver.version", { n: 2 })]);
   });
 });

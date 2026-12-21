@@ -186,7 +186,11 @@ export function VChat({
       </div>
 
       <div ref={hiloRef} className="hilo" role="log" aria-live="polite" aria-label={t("v2.est.hilo_aria")}>
-        <div className="claude">{t("v2.est.intro")}</div>
+        <div className="claude">
+          {t("edi3.chat_intro1")}
+          <br />
+          {t("edi3.chat_intro2")}
+        </div>
         {hilo.map((el) => {
           if (el.tipo === "persona")
             return (

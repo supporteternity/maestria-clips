@@ -4,8 +4,8 @@ pulso de la música. Diseño: docs/superpowers/specs/2026-12-20-replica-fiel-des
 - `audio.sfx_eventos`: [{tipo, en, frecuencia, ganancia_db}]. Cada uno pone un sonido de la biblioteca (assets/sfx,
   manifest.json: kit/assets/sfx, motores/reelkit/sfx.py) en los momentos de ese tipo del vídeo PROPIO, con su frecuencia
   repartida (1 de cada 1/frecuencia) y su ganancia. Mismo spec → mismo resultado; nunca el mismo archivo dos veces seguidas.
-- `ritmo.cortes_al_ritmo` + `music.pulso` {bpm, fase} (lo mide el motor en la pista elegida): los cortes de imagen van
-  al pulso más cercano si está a ±80 ms. La voz no se toca: solo se mueve el instante del corte de imagen.
+- `ritmo.cortes_al_ritmo` + `music.pulso` {bpm, fase, vuelta_s} (lo mide el motor en la pista elegida; vuelta_s = lo que
+  dura la pista, que suena en bucle): los cortes de imagen van al pulso más cercano si está a ±80 ms. La voz no se toca: solo se mueve el instante del corte de imagen.
 
 Sin esas claves no cambia nada. Todo lo del spec se sanea aquí con listas cerradas y números acotados.
 """
@@ -111,11 +111,23 @@ def al_pulso(spec: dict, cuts: list, t_cta: float) -> list:
     bpm, fase = _num(m["pulso"].get("bpm"), 40, 240, None), _num(m["pulso"].get("fase"), 0, 10, None)
     if bpm is None or fase is None:
         return cuts
-    paso, inicio = 60 / bpm, fase - _num(m.get("media_start"), 0, 3600, 0.0)
+    paso, desde = 60 / bpm, _num(m.get("media_start"), 0, 3600, 0.0)
+    # La pista va en bucle: en cada vuelta (lo que dura la pista) la rejilla vuelve a empezar en su fase.
+    vuelta = _num(m["pulso"].get("vuelta_s"), 0.5, 36000, math.inf)
+
+    def pulsos(tm):
+        """Los pulsos (reloj de la pista en bucle) alrededor de tm: los de esta vuelta, la anterior y la siguiente."""
+        k0 = math.floor(tm / vuelta) if math.isfinite(vuelta) else 0
+        for k in (k0 - 1, k0, k0 + 1):
+            base = k * vuelta if math.isfinite(vuelta) else 0.0
+            n = round((tm - base - fase) / paso)
+            for j in (n - 1, n, n + 1):
+                if j >= 0 and fase + j * paso < vuelta:
+                    yield base + fase + j * paso
 
     def mover(t):
         if t < 0.05 or t > t_cta - 0.3:
             return t
-        pulso = inicio + round((t - inicio) / paso) * paso
+        pulso = min(pulsos(t + desde), key=lambda p: abs(p - t - desde), default=math.inf) - desde
         return round(pulso, 3) if abs(pulso - t) <= TOLERANCIA_PULSO_S else t
     return [(mover(t), z) for t, z in cuts]

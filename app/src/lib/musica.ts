@@ -11,7 +11,8 @@ import { carpetaDatos } from "./base";
 import { nuevoId } from "./ulid";
 import { ahoraIso } from "./fechas";
 import { lanzamientoMotor, raizProyecto } from "./motores";
-import { DURACION_MAX_PISTA_S, DURACION_MIN_PISTA_S, MAXIMO_PISTA_BYTES, type PistaPublica } from "./musica-ui";
+import { DURACION_MAX_PISTA_S, DURACION_MIN_PISTA_S, MAXIMO_PISTA_BYTES, type Energia, type PistaPublica } from "./musica-ui";
+import { ENERGIAS } from "./replica";
 
 export { MAXIMO_PISTA_BYTES, type PistaPublica };
 
@@ -79,49 +80,58 @@ export function listarPistas(db: Database.Database, marca_id: string): PistaPubl
     .all(marca_id) as PistaPublica[];
 }
 
+/** Lo que se mide de una pista: bpm (null sin pulso claro) y energía baja/media/alta (null si el motor no la da). */
+export interface RitmoPista {
+  bpm: number | null;
+  energia: Energia | null;
+}
+const energiaOk = (v: unknown): Energia | null => ((ENERGIAS as readonly unknown[]).includes(v) ? (v as Energia) : null);
+
 /**
- * Fase 7 · R3: bpm de una pista con motores/reelkit/ritmo.py (ffmpeg + numpy). `undefined` si no se pudo medir
- * (sin Python, archivo ilegible): así se vuelve a intentar; null si se midió y no tiene pulso claro.
+ * Fase 7 · R3: bpm y energía de una pista con motores/reelkit/ritmo.py (ffmpeg + numpy). `undefined` si no se pudo
+ * medir (sin Python, archivo ilegible): así se vuelve a intentar; bpm null si se midió y no tiene pulso claro.
  */
-export async function medirBpm(absoluta: string): Promise<number | null | undefined> {
+export async function medirRitmo(absoluta: string): Promise<RitmoPista | undefined> {
   try {
     const script = path.join(raizProyecto(), "motores", "reelkit", "ritmo.py");
     const { stdout } = await ejecutar(lanzamientoMotor().programa, [script, absoluta], { timeout: 60_000, windowsHide: true });
-    const bpm = (JSON.parse(stdout) as { bpm?: unknown }).bpm;
-    return typeof bpm === "number" && Number.isFinite(bpm) && bpm > 0 ? bpm : null;
+    const r = JSON.parse(stdout) as { bpm?: unknown; energia?: unknown };
+    const bpm = typeof r.bpm === "number" && Number.isFinite(r.bpm) && r.bpm > 0 ? r.bpm : null;
+    return { bpm, energia: energiaOk(r.energia) };
   } catch {
     return undefined;
   }
 }
 
-/** El bpm de la pista, medido una sola vez: se guarda junto al archivo en `<archivo>.bpm.json`. */
-export async function bpmDePista(absoluta: string, medir: (a: string) => Promise<number | null | undefined> = medirBpm): Promise<number | null> {
+/** El ritmo de la pista, medido una sola vez: se guarda junto al archivo en `<archivo>.bpm.json`. Una caché de antes
+ * (solo bpm) vale tal cual, con energía null. */
+export async function ritmoDePista(absoluta: string, medir: (a: string) => Promise<RitmoPista | undefined> = medirRitmo): Promise<RitmoPista> {
   const cache = `${absoluta}.bpm.json`;
   try {
-    const bpm = (JSON.parse(fs.readFileSync(cache, "utf8")) as { bpm?: unknown }).bpm;
-    if (bpm === null || typeof bpm === "number") return bpm;
+    const c = JSON.parse(fs.readFileSync(cache, "utf8")) as { bpm?: unknown; energia?: unknown };
+    if (c.bpm === null || typeof c.bpm === "number") return { bpm: c.bpm, energia: energiaOk(c.energia) };
   } catch {
     // sin medir todavía
   }
-  const bpm = await medir(absoluta);
-  if (bpm === undefined) return null;
+  const r = await medir(absoluta);
+  if (r === undefined) return { bpm: null, energia: null };
   try {
-    fs.writeFileSync(cache, JSON.stringify({ bpm }));
+    fs.writeFileSync(cache, JSON.stringify(r));
   } catch {
     // shortcut: sin poder escribir junto a la pista, se vuelve a medir en la próxima lista
   }
-  return bpm;
+  return r;
 }
 
-/** Las pistas vivas de la marca con su bpm (GET /api/marca/musica). Mide, de una en una, las que no lo tienen. */
-export async function listarPistasConBpm(db: Database.Database, marca_id: string, medir?: (a: string) => Promise<number | null | undefined>): Promise<PistaPublica[]> {
+/** Las pistas vivas de la marca con su bpm y energía (GET /api/marca/musica). Mide, de una en una, las que no lo tienen. */
+export async function listarPistasConBpm(db: Database.Database, marca_id: string, medir?: (a: string) => Promise<RitmoPista | undefined>): Promise<PistaPublica[]> {
   const rutas = new Map(
     (db.prepare("SELECT id, ruta FROM pista_musica WHERE marca_id = ? AND eliminado_en IS NULL").all(marca_id) as { id: string; ruta: string }[]).map((f) => [f.id, f.ruta]),
   );
   const out: PistaPublica[] = [];
   for (const p of listarPistas(db, marca_id)) {
     const ruta = rutas.get(p.id);
-    out.push({ ...p, bpm: ruta ? await bpmDePista(path.join(carpetaDatos(), ruta), medir) : null });
+    out.push({ ...p, ...(ruta ? await ritmoDePista(path.join(carpetaDatos(), ruta), medir) : { bpm: null, energia: null }) });
   }
   return out;
 }

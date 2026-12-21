@@ -329,9 +329,20 @@ export interface MedidaCalidad {
   texto_en: string;
   arreglo_es: string;
 }
+/** D7: medida en el vídeo ya hecho que solo informa (umbrales por calibrar): no cuenta en el resumen ni en los arreglos. */
+export interface InformativaCalidad {
+  id: string;
+  valor: number | null;
+  estado: "verde" | "ambar" | "sin_medir";
+  texto_es: string;
+  texto_en: string;
+  /** Segundo del Reel al que señala (quietud, destello). */
+  t: number | null;
+}
 export interface Calidad {
   semaforo: "verde" | "ambar" | "rojo";
   medidas: MedidaCalidad[];
+  informativas?: InformativaCalidad[];
 }
 
 function leerCalidad(v: unknown): Calidad | null {
@@ -345,7 +356,15 @@ function leerCalidad(v: unknown): Calidad | null {
     if (!m || !id || !es || !["verde", "ambar", "rojo", "sin_medir"].includes(m.estado as string)) continue;
     medidas.push({ id, valor: numero(m.valor), estado: m.estado as MedidaCalidad["estado"], texto_es: es, texto_en: texto(m.texto_en) ?? es, arreglo_es: texto(m.arreglo_es) ?? "" });
   }
-  return { semaforo: o.semaforo, medidas };
+  const informativas: InformativaCalidad[] = [];
+  for (const x of Array.isArray(o.informativas) ? o.informativas : []) {
+    const m = objeto(x);
+    const id = texto(m?.id);
+    const es = texto(m?.texto_es);
+    if (!m || !id || !es || !["verde", "ambar", "sin_medir"].includes(m.estado as string)) continue;
+    informativas.push({ id, valor: numero(m.valor), estado: m.estado as InformativaCalidad["estado"], texto_es: es, texto_en: texto(m.texto_en) ?? es, t: numero(m.t) });
+  }
+  return { semaforo: o.semaforo, medidas, informativas };
 }
 
 /** Cuántas medidas medidas están en verde, de cuántas, y cuántas no verdes tienen arreglo. */

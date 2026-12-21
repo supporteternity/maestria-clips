@@ -1,6 +1,7 @@
 "use client";
 // F5b · aviso emergente de la meta diaria (V2-FR-042, avisoMeta() de la maqueta). Se monta en toda la app (layout.tsx) y
 // decide solo: modo central, rol clipper, por debajo de la meta, y una vez por sesión del navegador (sessionStorage).
+// Solo en Inicio o justo tras entrar (QA 20-dic: antes salía en la primera pantalla de la sesión, fuera cual fuera).
 // En modo local solo lee GET /api/sesion (como la cabecera) y no hace nada más.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
@@ -104,14 +105,18 @@ export function AvisoMetaVista({ metas, alCerrar }: { metas: MetasAviso; alCerra
   );
 }
 
+/** Pantallas donde sale (maqueta): justo después de entrar (la bienvenida lleva a Inicio) o en Inicio. */
+const DONDE = new Set(["/", "/bienvenida"]);
+
 /** Montado una vez en layout.tsx. Vuelve a mirar al cambiar de pantalla (p. ej. justo después de entrar). */
 export function AvisoMeta() {
   const ruta = usePathname();
+  const aqui = DONDE.has(ruta);
   const [metas, setMetas] = useState<MetasAviso | null>(null);
   // Con la bienvenida a la vista, espera a que se cierre: no salen dos ventanas a la vez.
   const bienvenida = useSyncExternalStore(oirOnboarding, onboardingALaVista, () => false);
   useEffect(() => {
-    if (metas || modoLocal) return;
+    if (metas || modoLocal || !aqui) return;
     let vivo = true;
     const zona = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
     void comprobarAvisoMeta(window.sessionStorage, zona).then((m) => {
@@ -120,6 +125,6 @@ export function AvisoMeta() {
     return () => {
       vivo = false;
     };
-  }, [ruta, metas]);
-  return metas && !bienvenida ? <AvisoMetaVista metas={metas} alCerrar={() => setMetas(null)} /> : null;
+  }, [ruta, metas, aqui]);
+  return metas && aqui && !bienvenida ? <AvisoMetaVista metas={metas} alCerrar={() => setMetas(null)} /> : null;
 }

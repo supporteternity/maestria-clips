@@ -555,16 +555,22 @@ MARGEN_MUSICA = 15.0  # segundos de música de más tras la voz: el kit alarga e
 MUSICA_POR_DEFECTO = {"bed": 0.2, "intro": 0.2, "media_start": 0}  # 20 % todo el rato (diseño 2026-12-14, parte B)
 
 
-def musica_suena(origen: Path) -> bool:
-    """False si ffprobe abre la pista pero no le ve duración (> 0). Si ni la abre, True: ffmpeg dará `musica_fallida`."""
+def duracion_pista(origen: Path) -> float | None:
+    """Lo que dura la pista según ffprobe; None si no la abre, 0 si la abre pero no le ve duración."""
     proc = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(origen)],
                           capture_output=True, text=True)
     if proc.returncode != 0:
-        return True
+        return None
     try:
-        return float(proc.stdout.strip()) > 0
+        return float(proc.stdout.strip())
     except ValueError:
-        return False
+        return 0.0
+
+
+def musica_suena(origen: Path) -> bool:
+    """False si ffprobe abre la pista pero no le ve duración (> 0). Si ni la abre, True: ffmpeg dará `musica_fallida`."""
+    d = duracion_pista(origen)
+    return d is None or d > 0
 
 
 def preparar_musica(ctx: motor.Contexto, spec: dict, proyecto: Path, duracion_s: float) -> dict:
@@ -593,7 +599,7 @@ def preparar_musica(ctx: motor.Contexto, spec: dict, proyecto: Path, duracion_s:
     s["music"] = {**previa, "src": MUSICA_SRC}
     s["music"].pop("pulso", None)  # el pulso se mide aquí, nunca se toma del spec
     if isinstance(s.get("ritmo"), dict) and s["ritmo"].get("cortes_al_ritmo") is True:
-        # la pista original, no la del bucle. shortcut: tras el punto de bucle el pulso se desfasa; pistas de > 90 s no lo notan
+        # se mide la pista original; vuelta_s (lo que dura) hace que la rejilla del pulso empiece de nuevo en cada vuelta
         s["music"]["pulso"] = pulso_de_la_musica(ctx, origen)
         if s["music"]["pulso"] is None:
             del s["music"]["pulso"]
@@ -610,7 +616,11 @@ def pulso_de_la_musica(ctx: motor.Contexto, pista: Path) -> dict | None:
     if not medido.get("bpm"):
         ctx.aviso("No se pudo medir el ritmo de la música: los cortes van donde siempre, sin seguir el pulso.")
         return None
-    return {"bpm": medido["bpm"], "fase": medido["fase"]}
+    pulso = {"bpm": medido["bpm"], "fase": medido["fase"]}
+    vuelta = duracion_pista(pista)
+    if vuelta:
+        pulso["vuelta_s"] = round(vuelta, 3)
+    return pulso
 
 
 def limitar_pico(reel: Path) -> None:
@@ -706,8 +716,11 @@ def preparar_letras(spec: dict, proyecto: Path) -> None:
     deja su @font-face en assets/fonts/letras.css, que el kit mete en la página. Los pesos son los que hay en el repo
     (peso_cercano); sin negrita sintética, el 900 de la página sale en el peso real (Oswald 700, League Gothic 400)."""
     usos = {"Inter": {400, 700, 900}, "JetBrains Mono": {400, 700}}  # la mono: escenas signup y terminal (y el fondo)
-    if letra := estilo.leer(spec)["font"]:
+    E = estilo.leer(spec)
+    if letra := E["font"]:
         usos.setdefault(letra, set()).update({700, 900})  # 900 de serie, 700 si look.caption.weight lo pide
+    if E["trazo"] == "mano":  # D6: gráficos y gancho «a mano»
+        usos["Caveat"] = {700}
     usos = {f: {letras.peso_cercano(f, p) for p in pesos} for f, pesos in usos.items()}
     fuentes = proyecto / "assets" / "fonts"
     for archivo in letras.archivos(usos):

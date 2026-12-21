@@ -119,7 +119,8 @@ def test_font_face_css_peso_que_no_existe():
 
 
 def test_jetbrains_mono_es_extra_y_no_de_marca():
-    assert list(EXTRAS) == ["JetBrains Mono"]
+    assert list(EXTRAS) == ["JetBrains Mono", "Caveat"]  # D6: Caveat, la letra de los gráficos «a mano»
+    assert "Caveat" not in letras.FAMILIAS
     assert EXTRAS["JetBrains Mono"]["pesos"] == [400, 700]
     assert letras.FAMILIAS == estilo.FUENTES
     assert "JetBrains Mono" not in letras.FAMILIAS

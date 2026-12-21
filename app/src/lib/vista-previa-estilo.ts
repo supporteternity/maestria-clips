@@ -1,0 +1,102 @@
+// D9 (20-dic): vista previa en vivo del estilo. Cada cambio del panel de ajustes (sin guardar) compone de nuevo la muestra del
+// estilo con motores/reelkit/vista_previa.py (build del kit, sin render: tarda poco) en datos/vistas-previas/<estilo>/<clave>/,
+// y <hyperframes-player> la carga desde GET /api/estilos/:id/vista-previa/<clave>/index.html. El spec del estilo no cambia.
+import fs from "node:fs";
+import path from "node:path";
+import { spawn, type ChildProcess } from "node:child_process";
+import type Database from "better-sqlite3";
+import { ErrorApiLocal } from "./api";
+import { carpetaDatos } from "./base";
+import { aplicarAjustes } from "./ajustes-estilo";
+import { aplicarBranding, leerBranding } from "./branding";
+import { carpetaDeEstilo, faltanParaValidar } from "./estilos";
+import { lanzamientoMotor, matarGrupo, raizProyecto } from "./motores";
+import { nuevoId } from "./ulid";
+
+const TIEMPO_MAX_MS = 60_000;
+/** La composición en curso de cada estilo: al pedir otra, la anterior sobra y se para con todo su grupo de procesos. */
+const enCurso = new Map<string, ChildProcess>();
+
+function componer(estilo_id: string, args: string[]): Promise<void> {
+  const anterior = enCurso.get(estilo_id);
+  if (anterior?.pid) matarGrupo(anterior.pid, "SIGTERM");
+  const l = lanzamientoMotor();
+  return new Promise((bien, mal) => {
+    const hijo = spawn(l.programa, args, { detached: l.detached, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    enCurso.set(estilo_id, hijo);
+    let errores = "";
+    hijo.stderr?.on("data", (d: Buffer) => { errores = (errores + d.toString()).slice(-4000); });
+    const reloj = setTimeout(() => hijo.pid && matarGrupo(hijo.pid, "SIGKILL"), TIEMPO_MAX_MS);
+    const acabar = (e?: Error) => {
+      clearTimeout(reloj);
+      if (enCurso.get(estilo_id) === hijo) enCurso.delete(estilo_id);
+      if (e) mal(e);
+      else bien();
+    };
+    hijo.on("error", (e) => acabar(e));
+    hijo.on("close", (codigo) => acabar(codigo === 0 ? undefined : new Error(errores.trim().split("\n").pop() || `código ${codigo}`)));
+  });
+}
+const CLAVE = /^[0-9A-Z]{26}$/; // nuevoId: ordena por fecha, así «la más nueva» es la mayor
+const SEGMENTO = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/; // ni «..», ni «/», ni nada raro: lo que escribe el kit
+/** Lo que se sirve del repo (motores/comun/vendor/hyperframes-player) en lugar de la carpeta. */
+const VENDOR = new Set(["hyperframes-player.global.js", "hyperframe.runtime.iife.js"]);
+
+const noEncontrado = () => new ErrorApiLocal("no_encontrado", "No existe ese estilo.", 404, { mensaje_en: "That style doesn't exist." });
+const carpetaDeVistas = (estilo_id: string) => path.join(carpetaDatos(), "vistas-previas", estilo_id);
+
+/** Compone la vista previa con los ajustes pedidos (como PUT /ajustes) y devuelve su URL. Solo guarda la última del estilo. */
+export async function crearVistaPrevia(db: Database.Database, marca_id: string, estilo_id: string, pedido: Record<string, unknown>): Promise<{ url: string }> {
+  const carpeta = carpetaDeEstilo(db, marca_id, estilo_id);
+  if (!carpeta) throw noEncontrado();
+  let spec: Record<string, unknown>;
+  try {
+    spec = JSON.parse(fs.readFileSync(path.join(carpeta, "spec.json"), "utf8")) as Record<string, unknown>;
+  } catch {
+    throw new ErrorApiLocal("spec_ilegible", "La receta del estilo (spec.json) está dañada.", 409, { mensaje_en: "The style's recipe (spec.json) is damaged." });
+  }
+  const r = aplicarAjustes(spec, pedido);
+  if (!r.ok) throw new ErrorApiLocal("datos_invalidos", r.errores[0].mensaje, 400, { mensaje_en: r.errores[0].mensaje_en, campo: r.errores[0].campo });
+  if (faltanParaValidar(carpeta).some((a) => a !== "spec.json")) {
+    throw new ErrorApiLocal("sin_muestra", "Este estilo no tiene un vídeo de muestra con el que verlo en vivo.", 409, { mensaje_en: "This style has no sample video to preview it live." });
+  }
+  const clave = nuevoId();
+  const destino = path.join(carpetaDeVistas(estilo_id), clave);
+  fs.mkdirSync(destino, { recursive: true });
+  // Como la validación (encolarValidacion): la prueba sale con los colores y la letra de Mi marca si el estilo los pide.
+  fs.writeFileSync(path.join(destino, "spec.json"), JSON.stringify(aplicarBranding(r.spec, leerBranding(marca_id))));
+  try {
+    await componer(estilo_id, [path.join(raizProyecto(), "motores", "reelkit", "vista_previa.py"), carpeta, destino]);
+  } catch (e) {
+    fs.rmSync(destino, { recursive: true, force: true });
+    // El detalle (puede llevar rutas del equipo) va al registro del servidor, no a la pantalla.
+    console.error(`[vista-previa] ${estilo_id}: ${(e as Error).message}`);
+    throw new ErrorApiLocal("vista_previa_fallida", "No se pudo preparar la vista previa.", 500, { mensaje_en: "The preview could not be prepared." });
+  }
+  // Las anteriores sobran; las más nuevas no (si dos se piden a la vez, gana la última).
+  for (const otra of fs.readdirSync(carpetaDeVistas(estilo_id))) if (otra < clave) fs.rmSync(path.join(carpetaDeVistas(estilo_id), otra), { recursive: true, force: true });
+  return { url: `/api/estilos/${estilo_id}/vista-previa/${clave}/index.html` };
+}
+
+/**
+ * La ruta absoluta del archivo pedido (segmentos tras /vista-previa/), o null. Nunca sale de la carpeta de la vista previa:
+ * cada segmento se filtra y, ya resuelta, la ruta real (sin enlaces) tiene que seguir dentro y ser un archivo normal.
+ */
+export function archivoDeVistaPrevia(db: Database.Database, marca_id: string, estilo_id: string, ruta: string[]): string | null {
+  if (!carpetaDeEstilo(db, marca_id, estilo_id)) return null;
+  const ultimo = ruta[ruta.length - 1];
+  if ((ruta.length === 1 || (ruta.length === 2 && CLAVE.test(ruta[0]))) && VENDOR.has(ultimo)) {
+    return path.join(raizProyecto(), "motores", "comun", "vendor", "hyperframes-player", ultimo);
+  }
+  const [clave, ...resto] = ruta;
+  if (!CLAVE.test(clave ?? "") || !resto.length || !resto.every((s) => SEGMENTO.test(s))) return null;
+  try {
+    const base = fs.realpathSync(path.join(carpetaDeVistas(estilo_id), clave));
+    const pedido = path.join(base, ...resto);
+    const real = fs.realpathSync(pedido);
+    if (real !== pedido || !real.startsWith(base + path.sep) || !fs.lstatSync(real).isFile()) return null;
+    return real;
+  } catch {
+    return null;
+  }
+}

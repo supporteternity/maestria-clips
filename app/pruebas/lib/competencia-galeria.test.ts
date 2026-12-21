@@ -148,6 +148,29 @@ describe("CGaleria", () => {
     expect(caja.textContent).toContain("Busca sus virales para verlos aquí");
   });
 
+  it("vacío con botón: lleva al botón de buscar de la primera cuenta (sin pulsarlo: buscar gasta créditos)", () => {
+    const cuentas = document.createElement("div");
+    cuentas.innerHTML = '<button type="button" class="vigilada anadir">+ Añadir cuenta</button><button type="button" data-buscar="c0" disabled>x</button><button type="button" data-buscar="c1">y</button>';
+    const buscar = cuentas.querySelector<HTMLButtonElement>('[data-buscar="c1"]')!;
+    const pulsado = vi.fn();
+    buscar.addEventListener("click", pulsado);
+    document.body.prepend(cuentas);
+    try {
+      pintar([]);
+      const b = caja.querySelector(".vacio button") as HTMLButtonElement;
+      expect(b.textContent).toBe("Buscar sus virales");
+      pulsar(b);
+      expect(document.activeElement).toBe(buscar);
+      expect(pulsado).not.toHaveBeenCalled();
+      // Sin cuentas que buscar, al botón de añadir una.
+      buscar.remove();
+      pulsar(b);
+      expect(document.activeElement).toBe(cuentas.querySelector(".vigilada.anadir"));
+    } finally {
+      cuentas.remove();
+    }
+  });
+
   it("la rejilla va por @container con 2 columnas de base", () => {
     pintar([video("a", 4)]);
     expect(caja.querySelector(".\\@container")).not.toBeNull();

@@ -29,6 +29,8 @@ export const es = {
   "pub3.texto_de_version": "La descripción de la versión",
   "pub3.falta_clip": "Elige un clip y su versión",
   "pub3.falta_cuenta": "Elige una cuenta",
+  "pub3.siguiente": "Siguiente",
+  "pub3.revisar": "Revisar y publicar",
   // trials
   "tri3.pestanas": "Qué Trial Reels ver",
   "tri3.por_subir": "Por subir",
@@ -78,6 +80,8 @@ export const en: Record<keyof typeof es, string> = {
   "pub3.texto_de_version": "The version's description",
   "pub3.falta_clip": "Choose a clip and its version",
   "pub3.falta_cuenta": "Choose an account",
+  "pub3.siguiente": "Next",
+  "pub3.revisar": "Review and publish",
   // trials
   "tri3.pestanas": "Which Trial Reels to see",
   "tri3.por_subir": "To upload",

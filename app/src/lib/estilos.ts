@@ -236,6 +236,8 @@ export function borrarEstilo(db: Database.Database, marca_id: string, id: string
   if (!e) throw noEncontrado();
   const ahora = ahoraIso();
   db.prepare("UPDATE estilo SET eliminado_en = ?, actualizado_en = ? WHERE id = ? AND marca_id = ?").run(ahora, ahora, id, marca_id);
+  // D9: las vistas previas del estilo son temporales (la carpeta del estilo sí se queda, regla 29).
+  fs.rmSync(path.join(carpetaDatos(), "vistas-previas", id), { recursive: true, force: true });
   const { carpeta: _carpeta, ...publico } = e;
   return publico;
 }

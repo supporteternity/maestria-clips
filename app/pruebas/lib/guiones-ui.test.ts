@@ -1,7 +1,7 @@
 // Front fácil · Fase 3: lógica pura de la pantalla Guiones (redirección de /videos, «Grabar y editar», enlace pegado,
 // tema opcional, foto del vídeo de origen y el botón único «Sacar el guion»).
 import { describe, expect, it, vi } from "vitest";
-import { destinoGuiones, guionDeGrabar, sacarGuion, temaDelGuion, urlGrabar, videoDeEnlace, videoDeGuion, type FaseGuion } from "@/lib/guiones-ui";
+import { destinoGuiones, guionDeGrabar, sacarGuion, segundosDeGuion, temaDelGuion, urlGrabar, videoDeEnlace, videoDeGuion, type FaseGuion } from "@/lib/guiones-ui";
 
 describe("destinoGuiones", () => {
   it("?guion=<id> y #guiones de /videos van a /guiones; lo demás se queda", () => {
@@ -14,11 +14,21 @@ describe("destinoGuiones", () => {
 });
 
 describe("urlGrabar / guionDeGrabar", () => {
-  it("ida y vuelta con el id y el tema", () => {
+  it("lleva a Editar (/versiones) y hace ida y vuelta con el id y el tema", () => {
     const url = urlGrabar({ id: "G1", tema: "Ventas & más" });
-    expect(url.startsWith("/videos?")).toBe(true);
-    expect(guionDeGrabar(url.slice("/videos".length))).toEqual({ id: "G1", tema: "Ventas & más" });
+    expect(url.startsWith("/versiones?")).toBe(true);
+    expect(guionDeGrabar(url.slice("/versiones".length))).toEqual({ id: "G1", tema: "Ventas & más" });
     expect(guionDeGrabar("?bruto=B1")).toBeNull();
+  });
+});
+
+describe("segundosDeGuion", () => {
+  it("estima la duración a ~2,5 palabras por segundo", () => {
+    expect(segundosDeGuion("")).toBe(0);
+    expect(segundosDeGuion("   ")).toBe(0);
+    expect(segundosDeGuion(Array(95).fill("palabra").join(" "))).toBe(38);
+    expect(segundosDeGuion("Nadie te cuenta\n esto  de vender")).toBe(3);
+    expect(segundosDeGuion("hola")).toBe(1);
   });
 });
 

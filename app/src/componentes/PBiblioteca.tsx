@@ -65,7 +65,7 @@ const abrirDe = (g: GuionGuardado, estructuras: EstructuraGuardada[]): GuionAbie
   videoId: estructuras.find((e) => e.id === g.estructura_id)?.video_competencia_id ?? null,
 });
 
-export function PBiblioteca({ videos, grabados, abierto, alAbrir }: { videos: VideoCompetencia[]; grabados: Set<string>; abierto: string | null; alAbrir: (a: GuionAbierto) => void }) {
+export function PBiblioteca({ videos, grabados, abierto, alAbrir, alElegir }: { videos: VideoCompetencia[]; grabados: Set<string>; abierto: string | null; alAbrir: (a: GuionAbierto) => void; alElegir?: () => void }) {
   const { t } = useIdioma();
   // Al volver a leer se sigue enseñando lo último leído.
   const [estado, setEstado] = useState<EstadoBiblioteca>({ fallos: {} });
@@ -103,7 +103,7 @@ export function PBiblioteca({ videos, grabados, abierto, alAbrir }: { videos: Vi
   let cuerpo: React.ReactNode;
   if (fallo) cuerpo = <AvisoFallo tipo={fallo} reintentar={recargar} />;
   else if (!estructuras || !guiones) cuerpo = <EsqueletoFilas filas={2} />;
-  else if (guiones.length === 0) cuerpo = <Vacio icono={<FileText aria-hidden="true" />} texto={t("gui3.mis_vacio")} />;
+  else if (guiones.length === 0) cuerpo = <Vacio icono={<FileText aria-hidden="true" />} texto={t("gui3.mis_vacio")} boton={alElegir && t("gui3.mis_ir_paso1")} onClick={alElegir} />;
   else
     cuerpo = (
       <ul className="gui3-galeria grande">

@@ -202,12 +202,16 @@ export function BotonEnviarRevision({ galeria }: { galeria: BrutoGaleria[] }) {
   useEffect(() => {
     let vivo = true;
     setFallo(null);
-    // En modo local la ruta responde 404 (sin_central) y sin cliente 409: el botón no existe. Otro fallo se dice.
-    void llamar<EstadoRevision>("/api/central/revision").then((r) => {
+    // Solo en modo central (GET /api/sesion): en local la ruta da 404 y ensuciaba la consola. Sin cliente, 409: el botón no
+    // existe. Otro fallo se dice.
+    void (async () => {
+      const s = await llamar<{ modo?: unknown }>("/api/sesion");
+      if (!vivo || s.error || s.datos.modo !== "central") return;
+      const r = await llamar<EstadoRevision>("/api/central/revision");
       if (!vivo) return;
       setEstado(r.error ? null : r.datos);
       setFallo(r.error ? falloAvisable(r.estado) : null);
-    });
+    })();
     return () => {
       vivo = false;
     };

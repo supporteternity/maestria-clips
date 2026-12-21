@@ -49,6 +49,7 @@ import * as estiloTranscribir from "@/app/api/estilos/[id]/transcribir/route";
 import * as validar from "@/app/api/estilos/[id]/validar/route";
 import * as ajustes from "@/app/api/estilos/[id]/ajustes/route";
 import * as carpeta from "@/app/api/estilos/[id]/carpeta/route";
+import * as vistaPrevia from "@/app/api/estilos/[id]/vista-previa/route";
 
 let db: Database.Database;
 const NO = "01NOEXISTE";
@@ -115,6 +116,7 @@ function llamadasEstilos(h: Hacer): Llamada[] {
     ["estilos/validar", () => validar.POST(h("POST", `/api/estilos/${NO}/validar`, {}), params(id))],
     ["estilos/ajustes", () => ajustes.PUT(h("PUT", `/api/estilos/${NO}/ajustes`, {}), params(id))],
     ["estilos/carpeta", () => carpeta.PUT(h("PUT", `/api/estilos/${NO}/carpeta`, { carpeta: "Viral" }), params(id))],
+    ["estilos/vista-previa", () => vistaPrevia.POST(h("POST", `/api/estilos/${NO}/vista-previa`, {}), params(id))],
   ];
 }
 

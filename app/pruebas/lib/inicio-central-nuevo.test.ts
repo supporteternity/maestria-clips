@@ -94,18 +94,35 @@ describe("HoyClipper e InicioEquipo: el Inicio nuevo arriba", () => {
     expect(urls.some((u) => /^\/api\/central\/objetivos\?zona=/.test(u))).toBe(true);
     expect(caja.querySelector('[aria-labelledby="inicio-toca"] a')?.getAttribute("href")).toBe("/publicar?cuenta=CA&tipo=normal");
     expect(caja.querySelector('[aria-labelledby="inicio-objetivos"]')?.textContent).toContain("@cuenta.a · 0/1");
+    // QA: el Inicio central tiene su <h1> (solo para lectores de pantalla, como el local) y debajo los bloques de hoy.
+    expect(caja.firstElementChild?.outerHTML).toBe(`<h1 class="sr-only">${ES("nav.bienvenida")}</h1>`);
+    expect(caja.querySelectorAll("h1")).toHaveLength(1);
     // Lo de siempre del clipper, debajo (aquí en su aviso de error, porque /api/central/hoy no da datos en esta prueba).
-    expect(caja.firstElementChild?.getAttribute("aria-labelledby")).toBe("inicio-hoy");
+    expect(caja.firstElementChild?.nextElementSibling?.getAttribute("aria-labelledby")).toBe("inicio-hoy");
     caja.remove();
   });
 
   it("el resto de roles: los bloques arriba y el panel de siempre dentro de «Más datos», plegado", async () => {
     const { caja } = await montar(InicioEquipo);
-    expect(caja.firstElementChild?.getAttribute("aria-labelledby")).toBe("inicio-hoy");
+    expect(caja.firstElementChild?.tagName).toBe("H1");
+    expect(caja.querySelectorAll("h1")).toHaveLength(1);
+    expect(caja.firstElementChild?.nextElementSibling?.getAttribute("aria-labelledby")).toBe("inicio-hoy");
     const mas = caja.querySelector("details.mas-datos")!;
     expect(mas.hasAttribute("open")).toBe(false);
     expect(mas.querySelector("summary")?.textContent).toBe(ES("ini.hoy_mas_datos"));
     expect(caja.querySelector('[aria-labelledby="inicio-objetivos"]')!.compareDocumentPosition(mas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     caja.remove();
+  });
+});
+
+describe("<h1> del Inicio mientras carga (QA)", () => {
+  it("local y central: el <h1> ya está con el esqueleto", async () => {
+    const { Inicio, InicioHoyCentral } = await import("@/componentes/Inicio");
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+    for (const C of [Inicio, InicioHoyCentral]) {
+      const html = renderToStaticMarkup(createElement(ProveedorIdioma, null, createElement(C)));
+      expect(html).toContain('aria-busy="true"');
+      expect(html.startsWith(`<h1 class="sr-only">${ES("nav.bienvenida")}</h1>`)).toBe(true);
+    }
   });
 });

@@ -6,11 +6,20 @@ import { Flame } from "lucide-react";
 import { ordenarVideos, superaMedia } from "@/lib/pantallas-b";
 import { useIdioma } from "./Idioma";
 import { CTarjetaReel, MarcaRed, type VideoGaleria } from "./CTarjetaReel";
+import { Vacio } from "./Estados";
 
 export type { VideoGaleria };
 
 // Front fácil (plan 2026-12-20 §2b): densa, 2 → 4 → 6 → 8 por fila (tarjetas de ~110 px, como la maqueta v3).
 const REJILLA = "grid grid-cols-2 gap-2.5 @md:grid-cols-4 @2xl:grid-cols-6 @4xl:grid-cols-8";
+
+/** Vacío: lleva al botón de buscar de la primera cuenta (o a «Añadir cuenta»). Solo lo enfoca: buscar gasta créditos y
+ *  lo confirma la persona. Los botones son de CCuentas, en la misma pantalla. */
+function irABuscar() {
+  const b = document.querySelector<HTMLElement>("button[data-buscar]:not(:disabled)") ?? document.querySelector<HTMLElement>("button.vigilada.anadir");
+  b?.scrollIntoView?.({ block: "center" });
+  b?.focus();
+}
 
 export function CGaleria({ videos, alAbrir }: { videos: VideoGaleria[] | null; alAbrir: (id: string) => void }) {
   const { t } = useIdioma();
@@ -36,7 +45,7 @@ export function CGaleria({ videos, alAbrir }: { videos: VideoGaleria[] | null; a
           </div>
         </div>
       ) : videos.length === 0 ? (
-        <div className="vacio"><Flame className="mx-auto mb-2" /><p>{t("b.comp2.galeria_vacia")}</p></div>
+        <Vacio icono={<Flame aria-hidden="true" />} texto={t("b.comp2.galeria_vacia")} boton={t("com.ir_buscar")} onClick={irABuscar} />
       ) : (
         <>
           {cuentas.length > 1 && (

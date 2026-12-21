@@ -71,6 +71,14 @@ describe("PUT /api/estilos/:id/musica", () => {
     expect(lista.find((x) => x.id === raro)?.bpm_original).toBeNull();
   });
 
+  it("Front fácil · S2: GET /api/estilos da la energía de la música del original (audio.musica.energia del spec) o null", async () => {
+    const con = estilo(null, { audio: { musica: { bpm: 124.5, energia: "alta" } } }), sin = estilo(), raro = estilo(null, { audio: { musica: { energia: 3 } } });
+    const lista = (await (await estilos.GET(peticion("GET", "/api/estilos", { cookie }))).json()).estilos as { id: string; energia_original: string | null }[];
+    expect(lista.find((x) => x.id === con)?.energia_original).toBe("alta");
+    expect(lista.find((x) => x.id === sin)?.energia_original).toBeNull();
+    expect(lista.find((x) => x.id === raro)?.energia_original).toBeNull();
+  });
+
   it("«Sin música» (null) borra la elección y la música que traiga el spec del estilo", async () => {
     const p = pista();
     const e = estilo(null, { captions: { style: "pop" }, music: { pista: p, src: "assets/music.m4a", bed: 0.2 } });

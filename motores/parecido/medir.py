@@ -1,7 +1,8 @@
 """Medidas de un vídeo (o de sus fotogramas) y su comparación para el parecido de un estilo (Fase 7, R8).
 
 Solo numpy, opencv y ffmpeg. Cada aspecto da una nota de 0 a 100:
-- ritmo: duración media de plano y reparto de los cortes (lo regular o irregular que es).
+- ritmo: duración media de plano y reparto de los cortes (lo regular o irregular que es), con los cortes de
+  analisis_reel (el mismo criterio que spec.ritmo) cuando hay vídeo.
 - subtitulos: posición (alto en pantalla), tamaño relativo, palabras por pantalla y mayúsculas, en los cuadros.
 - color: histograma de tono/saturación/brillo (con el estilo en modo «marca» no cuenta para la nota).
 - sonidos: golpes y subidas por minuto (sin audio de la referencia no se mide).
@@ -20,6 +21,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from analisis_reel import video as analisis_video
 from comun import motor
 
 ANCHO, ALTO = 270, 480
@@ -238,8 +240,11 @@ def golpes_y_subidas(audio: np.ndarray) -> dict:
 
 # ── medir y comparar ──
 
-def medir(cuadros: list[Cuadro], duracion: float, audio: np.ndarray | None) -> dict:
-    cortes, zooms = cortes_y_zooms(cuadros)
+def medir(cuadros: list[Cuadro], duracion: float, audio: np.ndarray | None, cortes: list[float] | None = None) -> dict:
+    """`cortes`: los del vídeo con el criterio de analisis_reel (el mismo que da spec.ritmo); sin ellos (solo fotos),
+    los de los cuadros."""
+    propios, zooms = cortes_y_zooms(cuadros)
+    cortes = propios if cortes is None else cortes
     minutos = max(duracion, 1.0) / 60
     return {
         "duracion_s": round(duracion, 2),
@@ -253,7 +258,12 @@ def medir(cuadros: list[Cuadro], duracion: float, audio: np.ndarray | None) -> d
 
 def medir_video(video: Path) -> dict:
     cuadros = cuadros_de_video(video)
-    return medir(cuadros, len(cuadros) / FPS, audio_de(video))
+    duracion = len(cuadros) / FPS
+    try:
+        cortes = [c["t"] for c in analisis_video.analizar(video)[0].cortes if c["t"] < duracion]
+    except ValueError:  # opencv no lo abre: los cortes de los cuadros de ffmpeg
+        cortes = None
+    return medir(cuadros, duracion, audio_de(video), cortes)
 
 
 def medir_fotos(fotos: list[tuple[Path, float]], duracion: float | None) -> dict:

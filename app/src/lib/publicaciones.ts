@@ -1128,6 +1128,8 @@ export interface PublicacionLista {
   /** Mejoras 19-dic: enlace del post (platformPostUrl de Zernio) y vistas de la última métrica leída; null si no hay. */
   url: string | null;
   vistas: number | null;
+  /** Front fácil P: el gancho (primera frase) de la versión publicada, para pintarlo sobre el color si falla la foto; null si no hay. */
+  gancho: string | null;
   /** R3-11: cuándo detectó Zernio que el Reel ya no está en Instagram (borrado); null si sigue. */
   retirada_en: string | null;
   creado_en: string;
@@ -1147,7 +1149,8 @@ function filasPublicacion(db: Database.Database, marca_id: string, o: { limite: 
   const filas = db
     .prepare(
       `SELECT p.id, p.estado, p.tipo, p.version_id, p.carrusel_id, p.cuenta_social_id, p.zernio_post_id, p.publicada_en, p.url, p.retirada_en, p.creado_en, p.error_id, e.texto AS error,
-              (SELECT m.vistas FROM metrica m WHERE m.publicacion_id = p.id AND m.eliminado_en IS NULL ORDER BY m.leida_en DESC LIMIT 1) AS vistas
+              (SELECT m.vistas FROM metrica m WHERE m.publicacion_id = p.id AND m.eliminado_en IS NULL ORDER BY m.leida_en DESC LIMIT 1) AS vistas,
+              (SELECT v.gancho FROM version v WHERE v.id = p.version_id) AS gancho
          FROM publicacion p LEFT JOIN error_app e ON e.id = p.error_id
         WHERE p.marca_id = ? AND p.eliminado_en IS NULL ${filtros} ORDER BY p.id DESC LIMIT ?`,
     )

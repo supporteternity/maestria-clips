@@ -203,7 +203,9 @@ describe("Publicar · front fácil (tres pasos con la foto del gancho)", () => {
     await esperar(() => caja.querySelector("[data-version=V1]"), "las versiones del clip");
     expect((caja.querySelector("[data-version=V9]") as HTMLButtonElement).disabled).toBe(true); // sin limpiar
     await pulsar(caja.querySelector<HTMLElement>("[data-version=V1]"));
-    // Con vídeo y cuenta (la única activa), el paso en curso es el 3 y el resumen lo dice.
+    // Front fácil P: un paso cada vez; «Siguiente» y, con la única cuenta activa ya elegida, «Revisar y publicar» llevan al 3.
+    await pulsar(boton(ES("pub3.siguiente")));
+    await pulsar(boton(ES("pub3.revisar")));
     expect(caja.querySelector("nav [aria-current=step]")?.textContent).toContain(ES("pub3.paso_publicar"));
     const resumen = caja.querySelector(".pub3-resumen")!;
     expect(resumen.querySelector("img")?.getAttribute("src")).toBe("/api/versiones/V1/poster");

@@ -23,6 +23,11 @@ describe("EMusicaEstilo · ritmo del original", () => {
     expect(html).not.toContain("Lenta · recomendada");
     expect(html).not.toMatch(/<option[^>]*selected[^>]*value="b"|value="b"[^>]*selected/);
   });
+  it("con la energía del original, entre ritmos parecidos recomienda la de energía más cercana", () => {
+    const pistas = [{ id: "a", nombre: "Fuerte", bpm: 120, energia: "alta" as const }, { id: "b", nombre: "Suave", bpm: 121, energia: "baja" as const }];
+    expect(pintar({ bpmOriginal: 120, pistas })).toContain("Recomendada: Fuerte (120 bpm)");
+    expect(pintar({ bpmOriginal: 120, energiaOriginal: "baja", pistas })).toContain("Recomendada: Suave (121 bpm)");
+  });
   it("sin bpm del original o sin pistas medidas, como antes", () => {
     const sin = pintar({ pistas: PISTAS });
     expect(sin).not.toContain("data-ritmo-original");

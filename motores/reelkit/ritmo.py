@@ -1,11 +1,12 @@
 """Ritmo de una pista de música (Fase 7 · R3, 2026-12-20): bpm y fase del pulso, con ffmpeg y numpy (sin librosa).
 
-    medir(ruta) -> {"bpm": float | None, "fase": float | None}
+    medir(ruta) -> {"bpm": float | None, "fase": float | None, "energia": "baja" | "media" | "alta" | None}
 
 Envolvente de ataques (flujo espectral, ~43 por segundo), autocorrelación y el retardo más fuerte entre 60 y 200 bpm,
 con una preferencia suave por los tempos cercanos a 120 (así una pista a 128 no sale a 64). La fase es el desplazamiento
 del primer pulso (s) que más ataques pisa. Lo usan la app (bpm de las pistas de Mi marca, una vez por pista) y el motor
-(cortes al pulso). Uso suelto: `python3 ritmo.py <archivo>` imprime el JSON.
+(cortes al pulso). La energía (R7) es la del análisis del reel (analisis_reel/audio.py: energia(pulso(...))), con su misma
+escala, para elegir una pista parecida a la del reel de referencia. Uso suelto: `python3 ritmo.py <archivo>` imprime el JSON.
 """
 from __future__ import annotations
 
@@ -13,7 +14,12 @@ import json
 import subprocess
 import sys
 
+from pathlib import Path
+
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # motores/: suelto (`python3 ritmo.py`) también ve analisis_reel
+from analisis_reel import audio  # noqa: E402
 
 SR = 11025
 VENTANA, SALTO = 1024, 256
@@ -81,10 +87,12 @@ def medir(ruta: str) -> dict:
     fps = SR / SALTO
     bpm = tempo(env, fps)
     if not bpm:
-        return {"bpm": None, "fase": None}
+        return {"bpm": None, "fase": None, "energia": None}
     # Afinado: el bpm (±1, de 0,05 en 0,05) y la fase que mejor encajan con los ataques de toda la pista.
     bpm, (f, _) = max(((b, _rejilla(env, fps, b)) for b in np.arange(bpm - 1, bpm + 1.001, 0.05)), key=lambda c: c[1][1])
-    return {"bpm": round(float(bpm), 2), "fase": round(float((f + RETRASO_S) % (60 / bpm)), 3)}
+    x = audio.leer_audio(Path(ruta))
+    energia = audio.energia(audio.pulso(x[: int(MAX_S * audio.SR)])) if x is not None else None
+    return {"bpm": round(float(bpm), 2), "fase": round(float((f + RETRASO_S) % (60 / bpm)), 3), "energia": energia}
 
 
 if __name__ == "__main__":

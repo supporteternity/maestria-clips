@@ -15,6 +15,7 @@ import { Kpi } from "./CMetricas";
 import { BotonReintentar, useFalloRed } from "./Conexion";
 import { useIdioma } from "./Idioma";
 import { InicioHoyCentral } from "./Inicio";
+import { PubVideo } from "./PubVideo";
 
 const RED: Record<string, [string, string]> = { instagram: ["ig", "IG"], tiktok: ["tt", "TT"], youtube: ["yt", "YT"], facebook: ["fb", "FB"] };
 const NOMBRE_RED: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", facebook: "Facebook" };
@@ -136,32 +137,32 @@ export function HoyClipperVista({ datos }: { datos: DatosHoyClipper }) {
           {datos.clips.length === 0 ? (
             <p className="sub mt-1.5">{t("v2.c2.ultimos_vacio")}</p>
           ) : (
-            <div className="relative overflow-x-auto">
-              <table>
-                <thead className="sr-only">
-                  <tr>
-                    <th scope="col">{t("v2.c2.col_clip")}</th>
-                    <th scope="col">{t("v2.c2.col_red")}</th>
-                    <th scope="col">{t("v2.c2.col_estado")}</th>
-                    <th scope="col">{t("v2.c2.col_vistas")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {datos.clips.map((c) => {
-                    const nombre = c.titulo ?? (c.cuenta ? `@${c.cuenta}` : "—");
-                    return (
-                      <tr key={c.id}>
-                        {/* D1: una línea con «…» (como la maqueta) que ocupa lo que sobra; partida letra a letra quedaba en 3 líneas en 375 px. */}
-                        <td className="w-full max-w-0 truncate" title={nombre}>{nombre}</td>
-                        <td><Red red={c.red} /></td>
-                        <td><span className={ESTADO[c.estado].chip}>{t(ESTADO[c.estado].clave)}</span></td>
-                        <td className="whitespace-nowrap text-right">{c.vistas === null ? "—" : numero(c.vistas, idioma)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            // Front fácil: la foto del gancho de cada clip (sin versión en este equipo, el color con la frase).
+            <ul className="pub3-galeria mt-3">
+              {datos.clips.map((c) => {
+                const nombre = c.titulo ?? (c.cuenta ? `@${c.cuenta}` : "—");
+                return (
+                  <li key={c.id}>
+                    <PubVideo
+                      id={c.id}
+                      poster={c.version_id ? `/api/versiones/${encodeURIComponent(c.version_id)}/poster` : null}
+                      frase={nombre}
+                      insignia={c.vistas === null ? undefined : numero(c.vistas, idioma)}
+                      esquina={<span className={ESTADO[c.estado].chip}>{t(ESTADO[c.estado].clave)}</span>}
+                      pie={
+                        <>
+                          <b title={nombre}>{nombre}</b>
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <Red red={c.red} />
+                            {c.cuenta && <span className="truncate">@{c.cuenta}</span>}
+                          </span>
+                        </>
+                      }
+                    />
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </section>
       </div>

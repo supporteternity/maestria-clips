@@ -1,4 +1,5 @@
 // Textos del front fácil, agente C (plan 2026-12-20 §2a Cuentas y §2b Competencia). Claves «cue.*» y «com.*».
+// Tanda I (auditoría 20-dic): vacíos con botón en Trial Reels y en la galería de Competencia.
 export const es = {
   // competencia
   "com.buscar_de": "Buscar virales de @{usuario}",
@@ -32,6 +33,9 @@ export const es = {
   "cue.ajustes": "Ajustes de la cuenta",
   "cue.clipper": "Clipper",
   "cue.vacio": "Aún no hay ninguna cuenta. Conecta la primera con «Conectar cuenta».",
+  // tanda I
+  "com.ir_buscar": "Buscar sus virales",
+  "tri3.ver_subidos": "Ver los subidos",
 };
 
 export const en: Record<keyof typeof es, string> = {
@@ -66,5 +70,8 @@ export const en: Record<keyof typeof es, string> = {
   "cue.zernio_de": "Zernio code for @{usuario}",
   "cue.ajustes": "Account settings",
   "cue.clipper": "Clipper",
-  "cue.vacio": "Aún no hay ninguna cuenta. Conecta la primera con «Conectar cuenta».",
+  "cue.vacio": "No accounts yet. Connect the first one with “Connect account”.",
+  // tanda I
+  "com.ir_buscar": "Find their viral videos",
+  "tri3.ver_subidos": "See uploaded ones",
 };

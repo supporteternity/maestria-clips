@@ -23,7 +23,14 @@ export interface AjustesEstilo {
   efectos_cortes: EfectosCortes;
   /** D4: cuánto antes de la voz entra cada subtítulo. */
   adelanto_ms: number;
+  /** D6 (20-dic, spec.trazo): gráficos y gancho «a mano» (Caveat y trazos dibujados) o limpios. */
+  trazo: Trazo;
 }
+
+/** D6: los mismos valores que motores/reelkit/kit/engine/estilo.py (TRAZOS). */
+export const TRAZOS = ["limpio", "mano"] as const;
+export type Trazo = (typeof TRAZOS)[number];
+const trazoValido = (v: unknown): v is Trazo => (TRAZOS as readonly unknown[]).includes(v);
 
 /** D4: los mismos valores que motores/reelkit/kit/engine/estilo.py (EFECTOS_CORTES, ADELANTOS_MS). */
 export const EFECTOS_CORTES = ["todos", "algunos", "ninguno"] as const;
@@ -58,7 +65,15 @@ export function leerAjustes(spec: Obj): AjustesEstilo {
     variar_transiciones: m.variar === true,
     efectos_cortes: efectosValidos(m.efectos_cortes) ? m.efectos_cortes : "todos",
     adelanto_ms: adelantoValido(m.adelanto_ms) ? m.adelanto_ms : 40,
+    trazo: trazoValido(spec.trazo) ? spec.trazo : "limpio",
   };
+}
+
+/** Lo que el panel manda al guardar (PUT /ajustes) y a la vista previa (D9): todo menos `tipos` (no se cambia ahí) y `modo`
+ * (lo guarda EModoEstilo aparte). */
+export function cuerpoDeAjustes(a: Omit<AjustesEstilo, "modo"> & { modo?: ModoEstilo }): Obj {
+  const { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms, trazo } = a;
+  return { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms, trazo };
 }
 
 export interface ErrorAjuste {
@@ -67,7 +82,7 @@ export interface ErrorAjuste {
   mensaje_en: string;
 }
 
-const CAMPOS = new Set(["tam_subtitulos", "graficos", "graficos_cada_s", "destacar", "broll", "broll_cada_s", "modo", "limpiar_audio", "variar_transiciones", "efectos_cortes", "adelanto_ms"]);
+const CAMPOS = new Set(["tam_subtitulos", "graficos", "graficos_cada_s", "destacar", "broll", "broll_cada_s", "modo", "limpiar_audio", "variar_transiciones", "efectos_cortes", "adelanto_ms", "trazo"]);
 
 /** Aplica los ajustes pedidos (todos opcionales) a una copia del spec. */
 export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } | { ok: false; errores: ErrorAjuste[] } {
@@ -86,6 +101,7 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
   if (pedido.modo !== undefined && !(MODOS as readonly unknown[]).includes(pedido.modo)) mal("modo", "Tiene que ser «identico» o «marca».", 'It must be "identico" or "marca".');
   if (pedido.efectos_cortes !== undefined && !efectosValidos(pedido.efectos_cortes)) mal("efectos_cortes", "Tiene que ser «todos», «algunos» o «ninguno».", 'It must be "todos", "algunos" or "ninguno".');
   if (pedido.adelanto_ms !== undefined && !adelantoValido(pedido.adelanto_ms)) mal("adelanto_ms", "Tiene que ser 0, 40, 80 o 120 ms.", "It must be 0, 40, 80 or 120 ms.");
+  if (pedido.trazo !== undefined && !trazoValido(pedido.trazo)) mal("trazo", "Tiene que ser «limpio» o «mano».", 'It must be "limpio" or "mano".');
   for (const k of ["graficos", "broll", "limpiar_audio", "variar_transiciones"]) if (pedido[k] !== undefined && typeof pedido[k] !== "boolean") mal(k, "Tiene que ser sí o no.", "It must be yes or no.");
 
   const s: Obj = JSON.parse(JSON.stringify(spec));
@@ -104,6 +120,8 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
   if (pedido.modo !== undefined) s.modo = pedido.modo;
   if (pedido.limpiar_audio === true) s.limpiar_audio = true;
   else if (pedido.limpiar_audio === false) delete s.limpiar_audio;
+  if (pedido.trazo === "mano") s.trazo = "mano";
+  else if (pedido.trazo === "limpio") delete s.trazo;
   if (pedido.variar_transiciones !== undefined || pedido.efectos_cortes !== undefined || pedido.adelanto_ms !== undefined) {
     const m: Obj = objeto(s.montaje) ? s.montaje : (s.montaje = {});
     if (pedido.variar_transiciones !== undefined) m.variar = pedido.variar_transiciones;

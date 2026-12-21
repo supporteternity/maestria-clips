@@ -40,7 +40,6 @@ export function TrLista({
   onSoloPegan,
   onAlFeed,
   enviando = null,
-  reglasAbiertas,
   onReglas,
 }: {
   datos: DatosTrials;
@@ -51,7 +50,7 @@ export function TrLista({
   onAlFeed: (f: FilaTrial) => void;
   /** §6.5: la publicación cuyo «Al feed» está en marcha (su botón se desactiva). */
   enviando?: string | null;
-  reglasAbiertas: boolean;
+  /** Abre «Cómo funciona» (una ventana, como la maqueta). */
   onReglas: () => void;
 }) {
   const { t, idioma } = useIdioma();
@@ -103,7 +102,7 @@ export function TrLista({
             {t("v2.f4b.solo_pegan")}
           </label>
         )}
-        <button type="button" className="btn btn-borde btn-peq" aria-expanded={reglasAbiertas} aria-controls="reglas-trials" onClick={onReglas}>
+        <button type="button" className="btn btn-borde btn-peq" aria-haspopup="dialog" onClick={onReglas}>
           <CircleHelp className="i14" aria-hidden="true" />
           {t("tri3.como_funciona")}
         </button>
@@ -158,7 +157,7 @@ export function TrLista({
 
         {pestana === "ganadores" &&
           (ganadores.length === 0 ? (
-            <p className="sub">{soloPegan && cuantos.ganadores ? vacioPegan : t("v2.f4b.vacio_ganadores")}</p>
+            soloPegan && cuantos.ganadores ? <p className="sub">{vacioPegan}</p> : <Vacio texto={t("v2.f4b.vacio_ganadores")} boton={t("tri3.ver_subidos")} onClick={() => onPestana("subidos")} />
           ) : (
             <ul className="pub3-galeria">
               {ganadores.map((f) => (

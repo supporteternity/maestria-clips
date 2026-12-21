@@ -1,8 +1,8 @@
 // Fase 7 · réplica fiel, agente A (diseño 2026-12-20-replica-fiel-design.md): lo que mide el motor analisis_reel entra
 // en el spec según el contrato (ritmo, audio.sfx_eventos, audio.musica; manda lo medido), en el prompt y en analisis.json.
 import { describe, it, expect } from "vitest";
-import { fusionarMedido, fusionarMedidoValido, medidoEnAnalisis, promptEnlace, type Medido, type Analisis } from "@/lib/estilo-enlace";
-import { ANIM_SUBTITULO, EJEMPLO_REPLICA, TRANSICIONES, validarReplica } from "@/lib/replica";
+import { fusionarMedido, fusionarMedidoValido, letraLibre, medidoEnAnalisis, promptEnlace, type Medido, type Analisis } from "@/lib/estilo-enlace";
+import { ANIM_SUBTITULO, EJEMPLO_REPLICA, LETRAS_PARECIDAS, TRANSICIONES, validarReplica } from "@/lib/replica";
 
 const MEDIDO: Medido = {
   duracion_s: 12,
@@ -47,7 +47,7 @@ describe("fusionarMedido", () => {
       pop: true, // el click suena con el pop propio
       impact: false,
       riser: false, // Claude lo creía, pero no cae en ningún momento medido
-      musica: { bpm: 120.1, energia: "alta" },
+      musica: { bpm: 120.1, energia: "alta", claridad: 0.73 },
     });
     expect(s.brand).toEqual(SPEC.brand);
     expect(SPEC.audio.whoosh).toBe(false); // no toca el spec de entrada
@@ -58,6 +58,33 @@ describe("fusionarMedido", () => {
     expect(fusionarMedido(SPEC, sinNada).audio).toEqual(SPEC.audio);
     expect(fusionarMedido({ brand: {} }, { ...MEDIDO, audio: null })).toEqual({ brand: {}, ritmo: expect.any(Object) });
     expect(fusionarMedido(SPEC, null)).toBe(SPEC);
+  });
+});
+
+describe("fusionarMedido: claridad y fase_s de la música", () => {
+  it("copia claridad y fase_s si vienen; sin ellas, solo bpm y energía", () => {
+    const conFase: Medido = { ...MEDIDO, audio: { ...MEDIDO.audio!, musica: { bpm: 100, energia: "media", claridad: 0.5, fase_s: 0.21 } } };
+    expect((fusionarMedido(SPEC, conFase).audio as Record<string, unknown>).musica).toEqual({ bpm: 100, energia: "media", claridad: 0.5, fase_s: 0.21 });
+    const sinNada = { ...MEDIDO, audio: { ...MEDIDO.audio!, musica: { bpm: 100, energia: "media" } } } as unknown as Medido;
+    expect((fusionarMedido(SPEC, sinNada).audio as Record<string, unknown>).musica).toEqual({ bpm: 100, energia: "media" });
+    const e: string[] = [];
+    validarReplica(fusionarMedido(SPEC, conFase), e);
+    expect(e).toEqual([]);
+  });
+});
+
+describe("letraLibre (R5: letra de pago → la libre de la tabla)", () => {
+  const resp = (font: unknown) => ({ spec: { look: { font } }, analisis: { copiado: [], aproximado: [], no_copiado: [] } });
+
+  it("una letra de la tabla se cambia por su libre y se apunta en aproximado", () => {
+    const r = letraLibre(resp("Proxima Nova"));
+    expect(r.spec).toEqual({ look: { font: "Montserrat" } });
+    expect((r.analisis as Analisis).aproximado).toEqual([{ que: "Letra Proxima Nova → Montserrat", como: "la del Reel es de pago o de sistema; se usa la libre más parecida", tiempo_s: null }]);
+  });
+
+  it("una de la lista, una desconocida o sin letra: igual que llegó", () => {
+    for (const f of ["Anton", "Comic Papyrus", undefined, 3]) expect(letraLibre(resp(f))).toEqual(resp(f));
+    expect(letraLibre({ spec: null })).toEqual({ spec: null });
   });
 });
 
@@ -137,6 +164,12 @@ describe("promptEnlace con lo medido", () => {
     expect(p).toContain("tira_01_7.00s_subtitulo.jpg — cambio de subtítulo en 7.00 s (6.83–7.17 s)");
     expect(p).toMatch(/ritmo, audio\.sfx_eventos y audio\.musica los pone la app/);
     expect(p).not.toContain("posibles whooshes");
+  });
+
+  it("lleva la tabla de letras parecidas y pide apuntar «letra X → Y» en aproximado", () => {
+    const p = promptEnlace(datos);
+    for (const [pago, libre] of Object.entries(LETRAS_PARECIDAS)) expect(p).toContain(`${pago} → ${libre}`);
+    expect(p).toMatch(/aproximado.*«letra X → Y»/);
   });
 
   it("sin medida sigue como antes", () => {

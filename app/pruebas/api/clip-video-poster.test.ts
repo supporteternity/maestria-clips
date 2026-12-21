@@ -8,6 +8,7 @@ import { prepararApp, peticion, cookieDe, params } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as clipVideo from "@/app/api/clips/[id]/video/route";
 import * as clipPoster from "@/app/api/clips/[id]/poster/route";
+import * as clipVistazo from "@/app/api/clips/[id]/vistazo/route";
 import * as versionPoster from "@/app/api/versiones/[id]/poster/route";
 import { fijarEjecutorPosteres } from "@/lib/posteres";
 import { nuevoId } from "@/lib/ulid";
@@ -196,5 +197,26 @@ describe("GET /api/versiones/:id/poster", () => {
     expect((await pedirPosterVersion(versionCon("versiones/v2.mp4", { marca_id: otraMarca() }))).status).toBe(404);
     expect((await pedirPosterVersion(versionCon("versiones/v3.mp4", { escribir: false }))).status).toBe(404);
     expect(llamadas).toHaveLength(0);
+  });
+});
+
+describe("GET /api/clips/:id/vistazo (D7: tira «primer vistazo» que deja la calidad junto al reel)", () => {
+  const pedir = (id: string) => clipVistazo.GET(peticion("GET", `/api/clips/${id}/vistazo`, { cookie }), params({ id }));
+
+  it("sirve el primer_vistazo.jpg de la carpeta del vídeo del clip", async () => {
+    const id = clipCon("trabajos/t1/salida/reel.mp4");
+    fs.writeFileSync(path.join(datos, "trabajos/t1/salida/primer_vistazo.jpg"), JPG);
+    const r = await pedir(id);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("image/jpeg");
+    expect(Buffer.from(await r.arrayBuffer())).toEqual(JPG);
+  });
+
+  it("404 si no hay tira, si el clip es de otra marca o si no existe", async () => {
+    expect((await pedir(clipCon("trabajos/t2/salida/reel.mp4"))).status).toBe(404);
+    const ajeno = clipCon("trabajos/t3/salida/reel.mp4", { marca_id: otraMarca() });
+    fs.writeFileSync(path.join(datos, "trabajos/t3/salida/primer_vistazo.jpg"), JPG);
+    expect((await pedir(ajeno)).status).toBe(404);
+    expect((await pedir(nuevoId())).status).toBe(404);
   });
 });

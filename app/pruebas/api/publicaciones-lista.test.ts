@@ -51,6 +51,18 @@ describe("lista de publicaciones con tope y cursor (T8-5)", () => {
     }
   });
 
+  it("front fácil P: cada publicación trae el gancho de su versión (null en un carrusel o sin gancho)", async () => {
+    const persona = (db.prepare("SELECT id FROM persona").get() as { id: string }).id;
+    db.prepare("INSERT INTO bruto (id, marca_id, persona_id, origen, creado_en, actualizado_en) VALUES ('B1', ?, ?, 'archivo', ?, ?)").run(marca, persona, T, T);
+    db.prepare("INSERT INTO clip (id, marca_id, persona_id, bruto_id, inicio_s, fin_s, ruta, creado_en, actualizado_en) VALUES ('CL1', ?, ?, 'B1', 0, 10, 'c.mp4', ?, ?)").run(marca, persona, T, T);
+    db.prepare("INSERT INTO version (id, marca_id, persona_id, clip_id, formato, ruta, limpio, gancho, creado_en, actualizado_en) VALUES ('V1', ?, ?, 'CL1', 'base', 'v.mp4', 1, 'Nadie te cuenta esto', ?, ?)").run(marca, persona, T, T);
+    db.prepare("INSERT INTO publicacion (id, marca_id, persona_id, version_id, cuenta_social_id, tipo, estado, creado_en, actualizado_en) VALUES ('P6', ?, ?, 'V1', 'C1', 'normal', 'pendiente', ?, ?)").run(marca, persona, T, T);
+    const r = await (await ruta.GET(peticion("GET", "/api/publicaciones", { cookie }))).json();
+    const g = Object.fromEntries(r.publicaciones.map((p: { id: string; gancho: string | null }) => [p.id, p.gancho]));
+    expect(g.P6).toBe("Nadie te cuenta esto");
+    expect(g.P5).toBeNull();
+  });
+
   it("marcarBorrada devuelve la misma fila que la lista, leyendo solo la suya", () => {
     const p = marcarBorrada(db, marca, "P2");
     expect(p).toEqual(listarPublicaciones(db, marca).find((f) => f.id === "P2"));

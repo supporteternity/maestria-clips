@@ -187,7 +187,7 @@ describe("Pantalla Trial Reels (V.trials de la maqueta v3: Por subir / Subidos /
     puede_pasar_feed: true,
     umbral_pegando: 10_000,
   };
-  const base = { datos: datosPantalla, soloPegan: false, onPestana: () => {}, onSoloPegan: () => {}, onAlFeed: () => {}, reglasAbiertas: false, onReglas: () => {} };
+  const base = { datos: datosPantalla, soloPegan: false, onPestana: () => {}, onSoloPegan: () => {}, onAlFeed: () => {}, onReglas: () => {} };
   const pintar = (o: Partial<Parameters<typeof TrLista>[0]> & { pestana: PestanaTrials }) => renderToStaticMarkup(createElement(TrLista, { ...base, ...o }));
 
   it("Recorrido 20-dic: en 375 px el número de cada pestaña no baja de línea (sin salto y sin icono por debajo de 420 px)", () => {
@@ -199,10 +199,10 @@ describe("Pantalla Trial Reels (V.trials de la maqueta v3: Por subir / Subidos /
     }
   });
 
-  it("tres pestañas con su número y «Cómo funciona» (abre las reglas)", () => {
+  it("tres pestañas con su número y «Cómo funciona» (abre las reglas en una ventana, como la maqueta)", () => {
     const h = pintar({ pestana: "por_subir" });
     for (const t of ["Por subir · 1", "Subidos · 2", "Ganadores · 1", "Cómo funciona"]) expect(h).toContain(t);
-    expect(h).toMatch(/aria-expanded="false"[^>]*>.*Cómo funciona/);
+    expect(h).toMatch(/aria-haspopup="dialog"[^>]*>.*Cómo funciona/);
   });
 
   it("Por subir: tarjeta con la foto del gancho y «Subir como Trial» a Publicar con ?version=&tipo=trial", () => {
@@ -241,11 +241,13 @@ describe("Pantalla Trial Reels (V.trials de la maqueta v3: Por subir / Subidos /
     const vacio = { ...datosPantalla, activos: [], pendientes: [], ganadores: [], por_subir: [] };
     expect(pintar({ pestana: "por_subir", datos: vacio })).toContain('href="/versiones"');
     expect(pintar({ pestana: "subidos", datos: vacio })).toContain('href="/publicar"');
+    // Ganadores vacío: un botón a «Subidos», donde se ve qué va pegando.
+    expect(pintar({ pestana: "ganadores", datos: vacio })).toMatch(/<div class="vacio[^>]*>.*<button[^>]*>Ver los subidos<\/button>/);
   });
 
-  it("Reglas de publicación: las 4 de la maqueta", () => {
+  it("Reglas de publicación: las 4 de la maqueta (el título lo pone la ventana)", () => {
     const h = renderToStaticMarkup(createElement(TrReglas));
-    for (const t of ["Reglas de publicación", "aprendidas en MaesTrials", "Mismo vídeo", "4 días", "Máx. 10", "30-45 min", "Top 20 %"]) expect(h).toContain(t);
+    for (const t of ["aprendidas en MaesTrials", "Mismo vídeo", "4 días", "Máx. 10", "30-45 min", "Top 20 %"]) expect(h).toContain(t);
   });
 
   it("todas las claves v2.f4b.* están en español y en inglés", () => {

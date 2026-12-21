@@ -572,14 +572,31 @@ export function Inicio() {
         <AvisoLectura error={falloSesion} reintentar={reintentar} />
       </>
     );
-  if (!datos) return <Esqueleto />;
+  if (!datos)
+    return (
+      <>
+        <h1 className="sr-only">{t("nav.bienvenida")}</h1>
+        <Esqueleto />
+      </>
+    );
   return <InicioVista resumen={resumenInicio(datos, new Date())} reintentar={reintentar} />;
 }
 
 /** Modo central: los bloques de hoy, arriba en HoyClipper e InicioEquipo (el clipper, solo sus cuentas asignadas). */
 export function InicioHoyCentral() {
+  const { t } = useIdioma();
   const { datos, falloSesion, reintentar } = useDatosInicio(cargarInicioCentral);
-  if (falloSesion) return <AvisoLectura error={falloSesion} reintentar={reintentar} />;
-  if (!datos) return <Esqueleto />;
-  return <BloquesHoy resumen={resumenInicio(datos, new Date())} reintentar={reintentar} />;
+  return (
+    <>
+      {/* QA: el <h1> de la pantalla, como en el Inicio local (el título se ve en la cabecera). */}
+      <h1 className="sr-only">{t("nav.bienvenida")}</h1>
+      {falloSesion ? (
+        <AvisoLectura error={falloSesion} reintentar={reintentar} />
+      ) : !datos ? (
+        <Esqueleto />
+      ) : (
+        <BloquesHoy resumen={resumenInicio(datos, new Date())} reintentar={reintentar} />
+      )}
+    </>
+  );
 }

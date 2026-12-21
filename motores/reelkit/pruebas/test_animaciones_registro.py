@@ -27,6 +27,7 @@ CASOS = {
     "desenfoque": ({"hook": {"words": 3, "anim": "desenfoque"}}, "blur-out-up"),
     "punch_in": ({"presenter": {"camara": "punch_in"}}, "yt-camera-move"),
     "paneo": ({"presenter": {"camara": "paneo"}}, "yt-camera-move"),
+    "inclinacion": ({"presenter": {"camara": "inclinacion"}}, "yt-camera-move"),
     # R6 (Fase 7, 20-dic)
     "pildora": ({"look": {"caption": {"anim": "pildora"}}}, "caption-pill-karaoke"),
     "resalte": ({"look": {"caption": {"anim": "resalte"}}}, "caption-highlight"),
@@ -132,6 +133,30 @@ def test_paneo_y_punch_in_mueven_la_camara_sin_salirse(tmp_path):
             assert max(cortes) > 0.35
 
 
+def test_inclinacion_acerca_con_giro_3d_y_vuelve_recta(tmp_path):
+    """R6: el gesto propio de yt-camera-move (su receta de prueba): acercar con una leve inclinación 3D (tilt 3°, pan −2°,
+    perspectiva 1200, 1,2 s, power2.inOut). Al volver a zoom 1 vuelve recta: sin zoom, girar dejaría ver el fondo."""
+    index, _ = construir(tmp_path, {"presenter": {"face": [540, 600], "auto": {"every": 2, "zoom": 1.2},
+                                                  "camara": "inclinacion"}})
+    movs = re.findall(r'tl\.to\("#pres-move",\{x:(-?[\d.]+),y:(-?[\d.]+),scale:([\d.]+),rotationX:(-?[\d.]+),'
+                      r'rotationY:(-?[\d.]+),transformPerspective:1200,duration:([\d.]+),ease:"power2\.inOut"', index)
+    assert len(movs) >= 3
+    for x, y, z, rx, ry, d_ in movs:
+        x, y, z = float(x), float(y), float(z)
+        assert 1080 - z * 1080 - 0.05 <= x <= 0 and 1920 - z * 1920 - 0.05 <= y <= 0
+        assert (float(rx), float(ry)) == ((3, -2) if z > 1.0001 else (0, 0)) and float(d_) <= 1.2
+    assert {float(m[3]) for m in movs} == {0, 3}
+    # el cierre pasa a pantalla completa con zoom 1: antes, la cámara vuelve recta (si no, se vería el fondo)
+    recta = re.search(r'tl\.to\("#pres-move",\{rotationX:0,rotationY:0,duration:\.3,ease:"power3\.inOut"\},([\d.]+)\);', index)
+    t_giros = [float(t) for t in re.findall(r'tl\.(?:to|set)\("#pres-move",\{[^}]*rotationX:3[^}]*\},([\d.]+)\);', index)]
+    assert recta and t_giros and float(recta.group(1)) > max(t_giros)
+
+
+def test_camaras_iguales_en_la_app():
+    ts = (KIT.parents[2] / "app/src/lib/replica.ts").read_text(encoding="utf-8")
+    assert tuple(re.findall(r'"([a-z_]+)"', re.search(r"export const CAMARAS = \[(.*?)\]", ts).group(1))) == estilo.CAMARAS
+
+
 def test_el_gancho_con_desenfoque_sale_hacia_arriba_y_borroso(tmp_path):
     index, _ = construir(tmp_path, {"hook": {"words": 3, "anim": "desenfoque"}})
     assert re.search(r'tl\.to\("#hook",\{opacity:0,y:-40,filter:"blur\(10px\)"', index)
@@ -169,10 +194,11 @@ def test_el_golpe_entra_por_turnos_desde_lados_distintos(tmp_path):
 def test_la_camara_nunca_pasa_del_corte_siguiente_ni_del_cierre():
     cortes = [(0.0, 1.0), (1.0, 1.2), (1.3, 1.0), (4.0, 1.2), (5.4, 1.1)]
     fin = 5.5
-    for camara_ in ("punch_in", "paneo"):
+    for camara_ in estilo.CAMARAS:
         lineas = estilo.camara({"camara": camara_}, cortes, lambda z: "{scale:%s" % z, fin)
         movs = [(float(d), float(t)) for d, t in
-                (re.search(r'duration:([\d.]+),ease:"[^"]+"\},([\d.]+)\);', l).groups() for l in lineas if "tl.to(" in l)]
+                (re.search(r'duration:([\d.]+),ease:"[^"]+"\},([\d.]+)\);', l).groups() for l in lineas
+                 if "tl.to(" in l and "{rotationX:0,rotationY:0," not in l)]  # esa va con el cierre, desde fin
         assert movs, camara_
         siguientes = [c[0] for c in cortes[1:]] + [fin]
         for dur, t in movs:

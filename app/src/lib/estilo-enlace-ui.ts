@@ -36,11 +36,14 @@ export function segundoLegible(t: number | null): string {
 
 export const colorValido = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v);
 
-/** Clips y brutos que pueden ser muestra (su vídeo está transcrito), primero los clips. valor = «clip:<id>» o «bruto:<id>». */
+/** Clips y brutos que pueden ser muestra (su vídeo está transcrito), primero los clips. valor = «clip:<id>» o «bruto:<id>».
+ *  Fuera los clips ya editados y los vídeos que no son tuyos (bruto de un enlace), como en el servidor (ponerMuestra). */
 export function opcionesMuestra(
-  clips: { id: string; bruto_id: string; inicio_s: number; fin_s: number }[],
-  brutos: { id: string; nombre: string | null; transcripcion_ruta: string | null }[],
+  clips: { id: string; bruto_id: string; inicio_s: number; fin_s: number; editado?: boolean }[],
+  todos: { id: string; nombre: string | null; transcripcion_ruta: string | null; origen?: string }[],
 ): { valor: string; etiqueta: string }[] {
+  const brutos = todos.filter((b) => b.origen === undefined || b.origen === "archivo" || b.origen === "grabacion");
+  clips = clips.filter((c) => !c.editado);
   const porId = new Map(brutos.map((b) => [b.id, b]));
   const nombre = (b: { id: string; nombre: string | null }) => b.nombre ?? b.id;
   const deClips = clips

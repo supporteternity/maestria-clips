@@ -29,10 +29,10 @@ const DATOS: DatosHoyClipper = {
   mes: { mes: "2026-12-01", vistas: 98500, importe: 98.5, tarifa: 1, vistas_anterior: 73500 },
   estado: { en_prueba: true, onboarding_hecho: true, cuentas: 5, aprobados: 8 },
   clips: [
-    { id: "PUB-1", titulo: "El error que te frena", cuenta: "mateo.ig", red: "instagram", estado: "trial", vistas: 4120, fecha: "2026-12-15T10:00:00Z" },
-    { id: "PUB-2", titulo: null, cuenta: "mateo.tt", red: "tiktok", estado: "publicado", vistas: 11300, fecha: "2026-12-14T10:00:00Z" },
-    { id: "E1", titulo: "Así facturé 10K", cuenta: "mateo.ig", red: "instagram", estado: "revision", vistas: null, fecha: "2026-12-13T10:00:00Z" },
-    { id: "E2", titulo: "Nadie te cuenta esto", cuenta: "mateo.ig", red: "instagram", estado: "cambios", vistas: null, fecha: "2026-12-12T10:00:00Z" },
+    { id: "PUB-1", version_id: "V1", titulo: "El error que te frena", cuenta: "mateo.ig", red: "instagram", estado: "trial", vistas: 4120, fecha: "2026-12-15T10:00:00Z" },
+    { id: "PUB-2", version_id: null, titulo: null, cuenta: "mateo.tt", red: "tiktok", estado: "publicado", vistas: 11300, fecha: "2026-12-14T10:00:00Z" },
+    { id: "E1", version_id: "V3", titulo: "Así facturé 10K", cuenta: "mateo.ig", red: "instagram", estado: "revision", vistas: null, fecha: "2026-12-13T10:00:00Z" },
+    { id: "E2", version_id: null, titulo: "Nadie te cuenta esto", cuenta: "mateo.ig", red: "instagram", estado: "cambios", vistas: null, fecha: "2026-12-12T10:00:00Z" },
   ],
 };
 
@@ -109,28 +109,30 @@ describe("HoyClipperVista", () => {
     expect(html).toMatch(/<li class="paso va" aria-current="step">/);
   });
 
-  it("Mis últimos clips: título (o @cuenta), red, estado y vistas, dentro de una caja con desplazamiento", () => {
+  it("Mis últimos clips: tarjetas con la foto del gancho (o el color con la frase), estado, vistas, red y cuenta", () => {
     const html = pintar(createElement(HoyClipperVista, { datos: DATOS }));
-    expect(html).toContain('<div class="relative overflow-x-auto"><table');
-    const filas = [...html.matchAll(/<tr>(.*?)<\/tr>/g)].slice(1).map((m) => [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => texto(c[1])));
-    expect(filas).toEqual([
-      ["El error que te frena", "IG", "Trial", "4.120"],
-      ["@mateo.tt", "TT", "Publicado", "11.300"],
-      ["Así facturé 10K", "IG", "En revisión", "—"],
-      ["Nadie te cuenta esto", "IG", "Pide cambios", "—"],
-    ]);
+    expect(html).not.toContain("<table");
+    const seccion = html.slice(html.indexOf('aria-labelledby="hoy-ultimos"'));
+    expect(seccion).toContain('<ul class="pub3-galeria');
+    const tarjetas = seccion.split("<li").slice(1);
+    expect(tarjetas).toHaveLength(4);
+    const de = (li: string, clase: string) => {
+      const m = new RegExp(`class="${clase}"[^>]*>(.*?)</span>`).exec(li);
+      return m ? texto(m[1]) : null;
+    };
+    // Con versión, la foto del gancho de /api/versiones/:id/poster; sin versión, solo el color con la frase.
+    expect(tarjetas.map((li) => /<img[^>]*src="([^"]+)"/.exec(li)?.[1] ?? null)).toEqual(["/api/versiones/V1/poster", null, "/api/versiones/V3/poster", null]);
+    expect(tarjetas.map((li) => de(li, "pub3-frase"))).toEqual(["El error que te frena", "@mateo.tt", "Así facturé 10K", "Nadie te cuenta esto"]);
+    expect(tarjetas.map((li) => de(li, "pub3-insignia"))).toEqual(["4.120", "11.300", null, null]);
+    expect(tarjetas.map((li) => /class="pub3-esquina"><span class="[^"]*">([^<]*)</.exec(li)?.[1])).toEqual(["Trial", "Publicado", "En revisión", "Pide cambios"]);
+    expect(tarjetas[0]).toContain("@mateo.ig");
+    expect(tarjetas[1]).toContain('aria-label="TikTok"');
     expect(html).toContain('<span class="chip mal">Pide cambios</span>');
-    expect(html).toContain('<span class="chip aviso">En revisión</span>');
-    expect(html).toContain('aria-label="Instagram"');
-    // 375 px (D1): partir la cuenta letra a letra la dejaba en 3 líneas («@hugo.c / lips.mat / eo»). Como la maqueta
-    // («Así facturé 10K…»): una línea con «…» que ocupa lo que sobra, y el texto entero en el title.
-    expect(html).toContain('<td class="w-full max-w-0 truncate" title="@mateo.tt">@mateo.tt</td>');
-    expect(html).not.toContain("overflow-wrap:anywhere");
   });
 
   it("sin clips, un texto en lugar de la tabla", () => {
     const html = pintar(createElement(HoyClipperVista, { datos: { ...DATOS, clips: [] } }));
-    expect(html).not.toContain("<table");
+    expect(html).not.toContain("pub3-galeria");
     expect(texto(html)).toContain("Aún no has enviado ni publicado clips.");
   });
 });

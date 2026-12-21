@@ -36,6 +36,7 @@ import { es as es_front_p, en as en_front_p } from "./v2/front-p";
 import { es as es_parecido, en as en_parecido } from "./v2/parecido"; // front-facil:D7
 // front-facil:S (Fase 5, Estilos)
 import { es as es_est3, en as en_est3 } from "./v2/est3";
+import { es as es_ffs2, en as en_ffs2 } from "./v2/front-facil-s2"; // front-facil:S2
 export type IdiomaInterfaz = "es" | "en";
 
 const es = {
@@ -1544,6 +1545,10 @@ const es = {
   "aj.destacar_ninguno": "Ninguno (variados)",
   "aj.broll": "B-roll (planos de recurso)",
   "aj.broll_cada_s": "Un plano cada (segundos)",
+  "aj.trazo": "Trazo de los gráficos",
+  "aj.trazo.limpio": "Limpio",
+  "aj.trazo.mano": "A mano",
+  "aj.trazo_ayuda": "A mano: la cifra sale rodeada con un círculo, el versus se tacha y se subraya, y el gancho va con letra a mano. Con € o $, la cifra cuenta dinero y suelta monedas.",
   "aj.limpiar_audio": "Limpiar ruido de fondo",
   "aj.limpiar_audio_ayuda": "Quita el siseo del micro del móvil. Déjalo apagado si el audio ya suena limpio.",
   "aj.variar_transiciones": "Variar transiciones (nunca la misma dos veces seguidas)",
@@ -1554,11 +1559,17 @@ const es = {
   "aj.adelanto_ms": "Adelanto del subtítulo",
   "aj.montaje_ayuda": "Un montaje menos mecánico: el mismo clip sale siempre igual. Lo recomendado: variar, algunos y 80 ms.",
   "aj.ayuda": "Se aplica en las próximas ediciones con este estilo. Menos segundos = más gráficos y planos.",
+  "aj.vista_titulo": "Vista previa en vivo",
+  "aj.vista_preparando": "Preparando la vista previa…",
+  "aj.vista_difiere": "La vista previa puede diferir un poco del vídeo final: lo que vale es el render.",
+  "aj.vista_sin_muestra": "Este estilo no tiene vídeo de muestra, así que no se puede ver en vivo. Los ajustes se guardan igual.",
   "aj.guardar": "Guardar ajustes",
   "aj.guardando": "Guardando…",
   "aj.guardado": "Guardado. Vuelve a editar un clip con este estilo para verlo.",
   "a5.act.estilo_ajustes_leer": "Ajustes del estilo leídos",
   "a5.act.estilo_ajustes_guardar": "Ajustes del estilo guardados",
+  "a5.act.estilo_vista_previa": "Vista previa del estilo preparada",
+  "a5.act.estilo_vista_previa_archivo": "Vista previa del estilo vista",
   "a5.act.estilo_musica_elegir": "Música del estilo elegida",
   "aj.tipo.objeto3d": "Objeto 3D",
   "aj.tipo.nota": "Nota",
@@ -1692,6 +1703,8 @@ const es = {
   "v2.est.estado_ambar": "mejorable",
   "v2.est.estado_rojo": "mal",
   "v2.est.arreglar": "Pedir a Claude que lo arregle",
+  "v2.est.revisar": "Para revisar (sin calibrar)",
+  "v2.est.vistazo_alt": "Seis fotogramas de los 3 primeros segundos del Reel",
   "v2.est.hoy": "Hoy: {n} de {m} cambios",
   "v2.est.intro": "Dime qué quieres cambiar del vídeo, como se lo dirías a un editor. Puedo tocar: subtítulos (palabras a la vez, tamaño, altura, animación, resaltar, unir y corregir palabras), cortes y recorte (hasta 10 s antes o después), gancho y su objeto 3D, cierre y su palabra, aviso de arriba, velocidad, encuadre y zoom, transiciones, música de tu marca y efectos de sonido. No puedo: cambiar el color o la letra de los subtítulos, añadir B-roll o imágenes encima, ni alejar el vídeo. El clip original no cambia.",
   /* front-facil:H · chat como Claude Code */
@@ -2102,6 +2115,7 @@ const es = {
   ...es_front_p, // front-facil:P
   ...es_parecido, // front-facil:D7
   ...es_est3, // front-facil:S
+  ...es_ffs2, // front-facil:S2
 };
 
 type Claves = keyof typeof es;
@@ -3608,6 +3622,10 @@ const en: Record<Claves, string> = {
   "aj.destacar_ninguno": "None (mixed)",
   "aj.broll": "B-roll (cutaway shots)",
   "aj.broll_cada_s": "One shot every (seconds)",
+  "aj.trazo": "Graphics stroke",
+  "aj.trazo.limpio": "Clean",
+  "aj.trazo.mano": "Hand-drawn",
+  "aj.trazo_ayuda": "Hand-drawn: the number gets a circle around it, the versus is crossed out and underlined, and the hook uses handwriting. With € or $, the number counts money and throws coins.",
   "aj.limpiar_audio": "Clean background noise",
   "aj.limpiar_audio_ayuda": "Removes the hiss of a phone mic. Leave it off if the audio already sounds clean.",
   "aj.variar_transiciones": "Vary transitions (never the same one twice in a row)",
@@ -3618,11 +3636,17 @@ const en: Record<Claves, string> = {
   "aj.adelanto_ms": "Caption lead",
   "aj.montaje_ayuda": "A less mechanical edit: the same clip always comes out the same. Recommended: vary, some and 80 ms.",
   "aj.ayuda": "Applies to the next edits with this style. Fewer seconds = more graphics and shots.",
+  "aj.vista_titulo": "Live preview",
+  "aj.vista_preparando": "Preparing the preview…",
+  "aj.vista_difiere": "The preview may differ slightly from the final video: the render is what counts.",
+  "aj.vista_sin_muestra": "This style has no sample video, so it can't be previewed live. Settings still save.",
   "aj.guardar": "Save settings",
   "aj.guardando": "Saving…",
   "aj.guardado": "Saved. Edit a clip again with this style to see it.",
   "a5.act.estilo_ajustes_leer": "Style settings read",
   "a5.act.estilo_ajustes_guardar": "Style settings saved",
+  "a5.act.estilo_vista_previa": "Style preview prepared",
+  "a5.act.estilo_vista_previa_archivo": "Style preview viewed",
   "a5.act.estilo_musica_elegir": "Style music chosen",
   "aj.tipo.objeto3d": "3D object",
   "aj.tipo.nota": "Note",
@@ -3756,6 +3780,8 @@ const en: Record<Claves, string> = {
   "v2.est.estado_ambar": "could be better",
   "v2.est.estado_rojo": "needs a fix",
   "v2.est.arreglar": "Ask Claude to fix it",
+  "v2.est.revisar": "Worth a look (not calibrated yet)",
+  "v2.est.vistazo_alt": "Six frames from the first 3 seconds of the Reel",
   "v2.est.hoy": "Today: {n} of {m} changes",
   "v2.est.intro": "Tell me what to change in the video, as you would tell an editor. I can change: captions (words at a time, size, height, animation, highlighting, joining and fixing words), cuts and trim (up to 10 s earlier or later), the hook and its 3D object, the closing and its word, the top notice, speed, framing and zoom, transitions, your brand's music and sound effects. I can't: change the caption colour or font, add B-roll or images on top, or zoom the video out. The original clip does not change.",
   /* front-facil:H · chat como Claude Code */
@@ -4165,6 +4191,7 @@ const en: Record<Claves, string> = {
   ...en_front_p, // front-facil:P
   ...en_parecido, // front-facil:D7
   ...en_est3, // front-facil:S
+  ...en_ffs2, // front-facil:S2
 };
 
 export type ClaveTexto = Claves;

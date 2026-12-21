@@ -97,7 +97,7 @@ async function chatEnVivo(ruta: string, texto: string, alEvento: (e: EventoChat)
 type CargaEstudio = { estado: "cargando" } | { estado: "sin_api" } | { estado: "fallo"; sin_sesion: boolean } | { estado: "ok"; datos: Estudio };
 type ErrorConExtras = ErrorApi & { trabajo_id?: unknown; motivos?: unknown; tope?: unknown; reinicia_en?: unknown };
 
-export function VEstudio({ clipId, alIrA, alClipNuevo, alVolverClip }: { clipId: string; alIrA: (clip: string, estudio: boolean) => void; alClipNuevo: (clip: string) => void; alVolverClip: () => void }) {
+export function VEstudio({ clipId, alIrA, alClipNuevo, alVolverClip, acciones }: { clipId: string; alIrA: (clip: string, estudio: boolean) => void; alClipNuevo: (clip: string) => void; alVolverClip: () => void; /** Front fácil 4a: lo que se hace con el vídeo (Publicar, 5 versiones, Sacar el jugo), justo debajo de él. */ acciones?: React.ReactNode }) {
   const { t, idioma } = useIdioma();
   const [carga, setCarga] = useState<CargaEstudio>({ estado: "cargando" });
   const [vuelta, setVuelta] = useState(0);
@@ -173,6 +173,7 @@ export function VEstudio({ clipId, alIrA, alClipNuevo, alVolverClip }: { clipId:
           <ArrowLeft aria-hidden="true" />
           {t("v2.volver_clip")}
         </button>
+        {acciones}
       </div>
     );
 
@@ -295,6 +296,7 @@ export function VEstudio({ clipId, alIrA, alClipNuevo, alVolverClip }: { clipId:
             </div>
           )}
         </div>
+        {acciones}
 
         {det && det.duracion_reel_s !== null && (
           <VLineaTiempo
@@ -306,7 +308,7 @@ export function VEstudio({ clipId, alIrA, alClipNuevo, alVolverClip }: { clipId:
           />
         )}
 
-        {detalle?.id === elegidaId && <VCalidad calidad={det?.calidad ?? null} desactivado={ocupado} alArreglar={() => det?.calidad && void alChat(textoArreglarCalidad(det.calidad, idioma))} />}
+        {detalle?.id === elegidaId && <VCalidad calidad={det?.calidad ?? null} clipId={det?.clip_id ?? null} desactivado={ocupado} alArreglar={() => det?.calidad && void alChat(textoArreglarCalidad(det.calidad, idioma))} />}
 
         <div>
           <h2 className="titulo-seccion mb-2 mt-1.5">{t("v2.historial")}</h2>

@@ -127,6 +127,40 @@ def test_ritmo_y_transiciones_en_los_cortes(tmp_path):
     assert index.count('tl.to("#fx-flash",{opacity:1,') >= 2
 
 
+def _cambios_de_plano(index):
+    return [float(t) for t in re.findall(r'tl\.set\("#pres-move",\{[^}]*\},([0-9.]+)\);', index)]
+
+
+def test_ritmo_plano_medio_manda_en_los_cambios_de_plano(tmp_path):
+    """Prueba real del 20-dic: con presenter.auto el plano cambiaba cada N grupos de subtítulo, sin mirar
+    spec.ritmo.plano_medio_s. Con él, un cambio cuando el plano ya dura plano_medio_s (en el primer grupo que llegue)."""
+    auto = {"presenter": {"face": [540, 600], "auto": {"every": 1, "zoom": 1.2}}}
+    sin_ritmo, _ = construir(tmp_path / "sin", auto)
+    con_ritmo, _ = construir(tmp_path / "con", {**auto, "ritmo": {"plano_medio_s": 3.0}})
+    sin, con = _cambios_de_plano(sin_ritmo), _cambios_de_plano(con_ritmo)
+    assert min(b - a for a, b in zip(sin, sin[1:])) < 3.0  # every 1: un cambio en cada grupo
+    huecos = [b - a for a, b in zip(con, con[1:])]
+    assert huecos and all(3.0 <= h < 3.0 + 1.4 for h in huecos), con  # 1,39 s por grupo de 3 palabras
+
+
+def test_ritmo_cuenta_los_cortes_que_ya_trae_el_video(tmp_path):
+    """La muestra de la prueba real ya venía montada (un corte cada 0,94 s): reelkit no añade cambios de plano donde el
+    vídeo ya corta más rápido que plano_medio_s; donde el vídeo tiene un plano largo, sí."""
+    hace_falta("ffmpeg")
+    (tmp_path / "assets").mkdir(parents=True)
+    colores = ["red", "blue", "green", "yellow", "white", "purple", "orange", "cyan", "gray"]
+    entradas = []
+    for c in colores:  # 8 planos de 1 s y uno de 12 s (del segundo 8 al 20)
+        entradas += ["-f", "lavfi", "-t", "12" if c == "gray" else "1", "-i", f"testsrc2=s=180x320:r=30,hue=s=0,drawbox=c={c}:t=fill:w=90"]
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *entradas, "-filter_complex",
+                    "".join(f"[{i}]" for i in range(len(colores))) + f"concat=n={len(colores)}:v=1[v]", "-map", "[v]",
+                    "-pix_fmt", "yuv420p", str(tmp_path / "assets" / "talk_tight.mp4")], check=True)
+    index, _ = construir(tmp_path, {"presenter": {"face": [540, 600], "auto": {"every": 1, "zoom": 1.2}},
+                                    "ritmo": {"plano_medio_s": 3.0}})
+    cambios = _cambios_de_plano(index)
+    assert cambios and all(t >= 8.0 + 3.0 for t in cambios if t > 0.05), cambios
+
+
 def test_gancho_con_las_palabras_de_la_persona_escapadas(tmp_path):
     palabras = [{"text": t, "start": i * 0.5, "end": i * 0.5 + 0.4}
                 for i, t in enumerate(["<b>Nadie", "te", "cuenta", "esto", "de", "verdad"] + ["hola"] * 64)]
@@ -330,3 +364,41 @@ def test_contrato_sfx_eventos_y_musica():
     for malo in ({"bpm": 500, "energia": "alta"}, {"bpm": 120, "energia": "fuerte"}, {"bpm": 120},
                  {"bpm": 120, "energia": "media", "fase_s": "0"}, {"bpm": 120, "energia": "media", "src": "https://x"}):
         assert estilo.musica({"audio": {"musica": malo}}) is None, malo
+
+
+def test_r4_identico_las_palabras_verdes_salen_con_el_resaltado_del_reel():
+    """Prueba real 20-dic («preuba 05»): el reel solo resalta en amarillo; con «identico» el verde de la marca
+    (brand.good, el que pone enfasis_auto a «gratis» y al dinero) no entra: la palabra verde sale como las demás."""
+    from types import SimpleNamespace
+    ctx = SimpleNamespace(BLUE="#FFE81F", GREEN="#16A34A", INK="#111111")
+    base = {"brand": {"accent": "#FFE81F", "good": "#16A34A"}, "modo": "identico"}
+    texto = estilo.css_subtitulos(estilo.leer({**base, "look": {"caption": {"hl": "text", "resaltado_color": "#FFE81F"}}}), ctx)
+    assert "#16A34A" not in texto and re.search(r"\.cap \.hl\.g, \.cap\.solo \.hl\.g \{[^}]*color:#FFE81F", texto)
+    caja = estilo.css_subtitulos(estilo.leer({**base, "look": {"caption": {"hl": "box", "resaltado_color": "#FFE81F"}}}), ctx)
+    assert re.search(r"\.cap \.hl\.g, \.cap\.solo \.hl\.g \{[^}]*background:#FFE81F", caja)
+    # Con la marca, el verde sigue siendo el de la marca.
+    marca = estilo.css_subtitulos(estilo.leer({**base, "modo": "marca", "look": {"caption": {"hl": "text", "resaltado_color": "#FFE81F"}}}), ctx)
+    assert re.search(r"\.cap \.hl\.g, \.cap\.solo \.hl\.g \{[^}]*color:#16A34A", marca)
+
+def test_una_linea_parte_el_grupo_que_no_cabe_en_un_renglon(tmp_path):
+    """Prueba real del 20-dic (estilo «preuba 05», lines:1 a 80 px en mayúsculas): «OTRO COMENTARIO ESTÚPIDO» no cabía en
+    los ~1000 px y saltaba a dos renglones, y en el cierre (96 px) «CONCIERTO DE GRATIS» también. Con lines:1 el grupo
+    que no cabe se parte en grupos seguidos, cada uno desde su primera palabra; los que caben, como estaban."""
+    palabras = [{"text": t, "start": a, "end": b} for t, a, b in [
+        ("Otro", 0.2, 0.8), ("comentario", 0.9, 1.6), ("estúpido,", 1.6, 2.4),
+        ("si", 3.0, 3.2), ("verdad", 3.2, 3.6), ("eres", 3.6, 4.0)]]
+    cambios = {"captions": {"max_words": 3},
+               "look": {"font": "Montserrat", "caption": {"size": 80, "weight": 900, "upper": True, "color": "white",
+                                                          "y": 930, "lines": 1, "anim": "none"}}}
+    _, caps = construir(tmp_path, cambios, palabras=palabras)
+    grupos = [re.sub(r"<[^>]+>", "", g).split() for g in re.findall(r'<div class="in">(.*?)</div>', caps)]
+    assert ["Otro", "comentario"] in grupos and ["estúpido"] in grupos, grupos
+    assert ["si", "verdad", "eres"] in grupos, grupos
+    tramos = [(float(a), float(a) + float(d)) for a, d in re.findall(r'class="clip cap[^"]*" data-start="([\d.]+)" data-duration="([\d.]+)"', caps)]
+    assert all(tramos[i][0] >= tramos[i - 1][1] - 1e-9 for i in range(1, len(tramos))), tramos  # nunca dos a la vez
+
+
+def test_partir_largos_sin_una_linea_no_toca_nada():
+    g = [[["comentario", 0.0, 1.0], ["estúpidísimo", 1.0, 2.0], ["larguísimo", 2.0, 3.0]]]
+    assert estilo.partir_largos(estilo.VACIO, g, 99) is g
+    assert estilo.partir_largos(estilo.leer({"look": {"caption": {"lines": 2}}}), g, 99) is g

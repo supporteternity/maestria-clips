@@ -13,20 +13,22 @@ import { ajustesGanchos, contarLlamada, descontarSiNoLlego, llamadasClaudeHoy } 
 import { llamadasApartadas } from "./jugo";
 import { carpetaDeEstilo, encolarValidacion, faltanParaValidar } from "./estilos";
 import { validarSpecCopiado } from "./spec-reelkit";
-import { CAMARAS, EJEMPLO_REPLICA, ENERGIAS, MOMENTOS_SFX, TIPOS_CORTE, TIPOS_SFX } from "./replica";
+import { CAMARAS, EJEMPLO_REPLICA, ENERGIAS, MOMENTOS_SFX, TIPOS_SFX } from "./replica";
 import { leerParecido, olvidarParecido, type Aspecto, type Parecido } from "./parecido";
 
 export const SITIO_AFINAR = "estilos.afinar";
 const ACCION = "estilo_afinar";
 const TIEMPO_CLAUDE_MS = 5 * 60_000;
 
-/** Las rutas del spec que Claude puede tocar para cada aspecto (y nada más). */
+/** Las rutas del spec que Claude puede tocar para cada aspecto (y nada más): solo lo que el render lee. De `ritmo`, el
+ * motor solo usa cortes_al_ritmo (kit/engine/sonido.py y ejecutar.py); plano_medio_s, zoom_cada_s y tipos_corte son
+ * medidas del reel original que no cambian el vídeo. */
 export const RUTAS_POR_ASPECTO: Record<Aspecto, readonly string[]> = {
-  ritmo: ["ritmo", "transitions"],
+  ritmo: ["ritmo.cortes_al_ritmo", "transitions"],
   subtitulos: ["look.caption", "look.font", "captions.max_words"],
   color: ["look.video", "look.caption.color"],
   sonidos: ["audio"],
-  zooms: ["presenter.auto", "presenter.camara", "ritmo.zoom_cada_s"],
+  zooms: ["presenter.auto", "presenter.camara"],
 };
 
 const NOMBRES: Record<Aspecto, string> = { ritmo: "ritmo de cortes", subtitulos: "subtítulos", color: "color", sonidos: "sonidos", zooms: "zooms" };
@@ -96,11 +98,11 @@ export function aplicarCambios(spec: Obj, cambios: unknown, aspectos: readonly A
 
 /** Las claves de la Fase 7 que no salen en EJEMPLO_REPLICA (contrato de lib/replica.ts), por aspecto. */
 const VOCABULARIO: Partial<Record<Aspecto, string>> = {
-  ritmo: `ritmo: { plano_medio_s (0.2–30 s), zoom_cada_s (0.5–60 s), cortes_al_ritmo (true/false), tipos_corte: { ${TIPOS_CORTE.join(", ")}: de 0 a 1 } }.`,
+  ritmo: "ritmo.cortes_al_ritmo: true/false (true = los cortes de imagen caen en el pulso de la música).",
   sonidos:
     `audio.sfx_eventos: lista de hasta 20 { tipo: ${TIPOS_SFX.join("|")}, en: ${MOMENTOS_SFX.join("|")}, frecuencia (0–1, de esos momentos cuántos llevan el sonido), ganancia_db (-40 a 6, opcional) }; ` +
     `audio.musica: { bpm (40–240), energia: ${ENERGIAS.join("|")} }.`,
-  zooms: `ritmo.zoom_cada_s: segundos entre zooms (0.5–60); presenter.camara: ${CAMARAS.join("|")}.`,
+  zooms: `presenter.camara: ${CAMARAS.join("|")}.`,
 };
 
 /** Lo que Claude recibe: lo que menos se parece, las medidas de los dos vídeos y los campos que puede cambiar. */

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Clapperboard, Film, Layers, Loader, Palette, Scissors, Search, Send } from "lucide-react";
 import { useIdioma } from "./Idioma";
-import { VTarjetaVideo, useReducirMovimiento } from "./VTarjetaVideo";
+import { VMarco, VTarjetaVideo, useReducirMovimiento } from "./VTarjetaVideo";
 import { BotonEnviarRevision } from "./RevEnvio";
 import {
   FILTROS_GALERIA,
@@ -121,8 +121,9 @@ export function VGaleria({ galeria, alAbrir }: { galeria: BrutoGaleria[]; alAbri
               return (
                 <section key={b.id} aria-label={nombre}>
                   <div className="v2-grupo-bruto">
-                    <span className="v2-mini" aria-hidden="true">
-                      <Film className="!h-3.5 !w-3.5" />
+                    {/* La foto del vídeo (póster del bruto); si falla, su nombre sobre color. */}
+                    <span className="ff-e2-mini" aria-hidden="true">
+                      <VMarco poster={`/api/brutos/${encodeURIComponent(b.id)}/poster`} video={null} vivo={false} play={false} respaldo={nombre} />
                     </span>
                     <div className="min-w-0">
                       <h3 className="font-bold [overflow-wrap:anywhere]">{nombre}</h3>

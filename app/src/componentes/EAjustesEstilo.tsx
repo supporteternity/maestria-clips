@@ -1,14 +1,15 @@
 "use client";
 // Panel «Ajustes» en la tarjeta de un estilo copiado (14-dic): tamaño de los subtítulos, gráficos (sí/no, cada cuántos
-// segundos y cuál destacar), B-roll (sí/no y cada cuántos segundos) y, D3 y D4 (20-dic), limpiar el ruido de fondo y el montaje. GET/PUT /api/estilos/:id/ajustes. Solo piezas y
-// clases que ya existen (maqueta-v1).
-import { useEffect, useState } from "react";
+// segundos y cuál destacar), B-roll (sí/no y cada cuántos segundos) y, D3, D4 y D6 (20-dic), limpiar el ruido de fondo, el montaje y el trazo de los gráficos. GET/PUT /api/estilos/:id/ajustes. Solo piezas y
+// clases que ya existen (maqueta-v1). D9 (20-dic): al lado, la vista previa en vivo (<hyperframes-player>) con los ajustes
+// aún sin guardar; POST /api/estilos/:id/vista-previa la compone 400 ms después del último cambio.
+import { createElement, useEffect, useState } from "react";
 import { SlidersHorizontal, Save } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { traducirError } from "@/lib/errores-ui";
 import type { ClaveTexto } from "@/i18n/textos";
 import { useIdioma } from "./Idioma";
-import { ADELANTOS_MS, EFECTOS_CORTES, type EfectosCortes } from "@/lib/ajustes-estilo";
+import { ADELANTOS_MS, EFECTOS_CORTES, TRAZOS, cuerpoDeAjustes, type EfectosCortes, type Trazo } from "@/lib/ajustes-estilo";
 
 interface Ajustes {
   tam_subtitulos: number;
@@ -22,18 +23,55 @@ interface Ajustes {
   variar_transiciones: boolean;
   efectos_cortes: EfectosCortes;
   adelanto_ms: number;
+  trazo: Trazo;
 }
 
 const ET = "text-[12px] font-semibold text-[var(--texto-2)]";
+const ESPERA_VISTA_MS = 400;
+
+/** El <hyperframes-player> del repo (motores/comun/vendor), una sola vez por página. */
+function cargarPlayer(estiloId: string) {
+  if (customElements.get("hyperframes-player") || document.querySelector("script[data-hf-player]")) return;
+  const s = document.createElement("script");
+  s.src = `/api/estilos/${encodeURIComponent(estiloId)}/vista-previa/hyperframes-player.global.js`;
+  s.dataset.hfPlayer = "";
+  document.head.appendChild(s);
+}
 
 /** `fijo` (front fácil, ficha de un estilo): los ajustes salen ya abiertos, sin botón para plegarlos. */
-export function EAjustesEstilo({ estiloId, fijo = false }: { estiloId: string; fijo?: boolean }) {
+/** `refresco` sube cuando cambia algo que el panel no lleva pero la vista previa sí (el modo, en EModoEstilo). */
+export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0 }: { estiloId: string; fijo?: boolean; refresco?: number }) {
   const { t, idioma } = useIdioma();
   const [abierto, setAbierto] = useState(fijo);
   const [a, setA] = useState<Ajustes | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [hecho, setHecho] = useState(false);
+  const [vista, setVista] = useState<{ url?: string; aviso?: string; preparando?: boolean }>({});
+  const pedido = a ? JSON.stringify(cuerpoDeAjustes(a)) : null;
+
+  useEffect(() => {
+    if (!pedido) return;
+    let vigente = true;
+    const reloj = setTimeout(async () => {
+      setVista((v) => ({ ...v, preparando: true }));
+      const r = await llamar<{ url: string }>(`/api/estilos/${estiloId}/vista-previa`, { metodo: "POST", cuerpo: JSON.parse(pedido) });
+      if (!vigente) return;
+      if (!r.error) {
+        cargarPlayer(estiloId);
+        return setVista({ url: r.datos.url });
+      }
+      // Sin muestra no hay reproductor; con un ajuste que no vale se queda la vista previa de antes con el aviso.
+      const aviso = r.error.codigo === "sin_muestra" ? t("aj.vista_sin_muestra") : r.error.codigo === "error_red" ? t("app.error_red") : traducirError(r.error, idioma).mensaje;
+      setVista((v) => ({ url: r.error.codigo === "sin_muestra" ? undefined : v.url, aviso }));
+    }, ESPERA_VISTA_MS);
+    return () => {
+      vigente = false;
+      clearTimeout(reloj);
+    };
+    // t e idioma no piden otra vista previa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedido, estiloId, refresco]);
 
   async function cargar() {
     const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`);
@@ -60,8 +98,7 @@ export function EAjustesEstilo({ estiloId, fijo = false }: { estiloId: string; f
     setOcupado(true);
     setFallo(null);
     setHecho(false);
-    const { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms } = a;
-    const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`, { metodo: "PUT", cuerpo: { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms } });
+    const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`, { metodo: "PUT", cuerpo: cuerpoDeAjustes(a) });
     setOcupado(false);
     if (r.error) return setFallo(r.error.codigo === "error_red" ? t("app.error_red") : traducirError(r.error, idioma).mensaje);
     setA(r.datos.ajustes);
@@ -86,7 +123,8 @@ export function EAjustesEstilo({ estiloId, fijo = false }: { estiloId: string; f
       )}
       {abierto && !a && !fallo && <p className="sub">{t("aj.cargando")}</p>}
       {abierto && a && (
-        <div className="flex flex-col gap-3">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_240px]">
+        <div className="flex min-w-0 flex-col gap-3">
           {numeroEn("tam_subtitulos", 40, 140, 2, "aj.tam_subtitulos")}
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={a.graficos} onChange={(e) => setA({ ...a, graficos: e.target.checked })} />
@@ -104,6 +142,15 @@ export function EAjustesEstilo({ estiloId, fijo = false }: { estiloId: string; f
               </select>
             </label>
           </div>
+          <label className="flex flex-col gap-1">
+            <span className={ET}>{t("aj.trazo")}</span>
+            <select value={a.trazo} onChange={(e) => setA({ ...a, trazo: e.target.value as Trazo })} className="max-w-full">
+              {TRAZOS.map((x) => (
+                <option key={x} value={x}>{t(`aj.trazo.${x}` as ClaveTexto)}</option>
+              ))}
+            </select>
+          </label>
+          <p className="sub -mt-1">{t("aj.trazo_ayuda")}</p>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={a.broll} onChange={(e) => setA({ ...a, broll: e.target.checked })} />
             <span>{t("aj.broll")}</span>
@@ -140,6 +187,18 @@ export function EAjustesEstilo({ estiloId, fijo = false }: { estiloId: string; f
             <Save aria-hidden="true" />
             {ocupado ? t("aj.guardando") : t("aj.guardar")}
           </button>
+        </div>
+        <section className="flex min-w-0 flex-col gap-2" aria-label={t("aj.vista_titulo")} data-vista-previa>
+          <span className={ET}>{t("aj.vista_titulo")}</span>
+          {vista.url ? (
+            createElement("hyperframes-player", { key: vista.url, src: vista.url, controls: true, className: "block aspect-[9/16] w-full overflow-hidden rounded-2xl bg-black" })
+          ) : (
+            !vista.aviso && <div className="grid aspect-[9/16] w-full place-items-center rounded-2xl bg-[var(--fondo-2)] text-center text-[12px] text-[var(--texto-2)]">{t("aj.vista_preparando")}</div>
+          )}
+          {vista.url && vista.preparando && <p role="status" className="sub">{t("aj.vista_preparando")}</p>}
+          {vista.aviso && <p role="status" className="sub [overflow-wrap:anywhere]">{vista.aviso}</p>}
+          {vista.url && <p className="sub">{t("aj.vista_difiere")}</p>}
+        </section>
         </div>
       )}
       {fallo && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{fallo}</p>}

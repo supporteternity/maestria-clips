@@ -88,6 +88,7 @@ def caption_scene(ctx, groups, t_cta):
     E = estilo.leer(ctx.spec)  # PARCHE Maestria Clips: aspecto y entrada del subtítulo (None = como siempre)
     anim = estilo.anim_subtitulo(E)
     activa = estilo.activa(E, ctx.spec)  # PARCHE Maestria Clips (18-dic): palabra activa en el acento de la marca
+    groups = estilo.partir_largos(E, groups, t_cta)  # PARCHE (20-dic): con lines:1, nunca dos renglones
     items, js = [], []
     if estilo.pieza(anim):  # PARCHE T7d: barrido o golpe, de hyperframes-registry
         js.append(estilo.pieza(anim))
@@ -376,6 +377,20 @@ def build_audio(ctx):
 
 
 # ------------------------------------------------------------------ root
+def cortes_del_material(ctx, S):
+    """PARCHE Fase 7 (20-dic): segundos de los cortes que ya trae el vídeo (una muestra ya montada), con el criterio de
+    motores/analisis_reel, el mismo que midió spec.ritmo. [] si no hay vídeo o no se puede leer."""
+    ruta = ctx.path(S.get("footage", "assets/talk_tight.mp4"))
+    if not os.path.exists(ruta):
+        return []
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+    try:
+        from analisis_reel import video
+        return [c["t"] for c in video.analizar(ruta)[0].cortes]
+    except (ImportError, ValueError):
+        return []
+
+
 def build(spec_path):
     ctx = Ctx(spec_path)
     S = ctx.spec
@@ -408,10 +423,24 @@ def build(spec_path):
         cuts = [[sc["start"], 1.0] for sc in S["scenes"]]
         inv = {round(ctx.m(c[0]), 2) for c in cuts}
         dentro = False
+        plano = (estilo.ritmo(S) or {}).get("plano_medio_s")
+        material = cortes_del_material(ctx, S) if plano else []
+        cambios = sorted([0.0, *(ctx.m(c[0]) for c in cuts), *material])
         for gi, g in enumerate(groups):
-            if gi > 0 and gi % E["auto"]["every"] == 0 and round(g[0][1], 2) not in inv and g[0][1] < t_cta:
-                dentro = not dentro
-                cuts.append([None, E["auto"]["zoom"] if dentro else 1.0, g[0][1]])
+            t = g[0][1]
+            if gi == 0 or round(t, 2) in inv or t >= t_cta:
+                continue
+            if plano:  # PARCHE Fase 7 (20-dic): un cambio cuando el plano (del vídeo o propio) ya dura plano_medio_s
+                antes = max(c for c in cambios if c <= t)
+                despues = min([c for c in material if c > t] + [t_cta])
+                if t - antes < plano or despues - t < plano / 2:
+                    continue
+                cambios.append(t)
+                cambios.sort()
+            elif gi % E["auto"]["every"]:
+                continue
+            dentro = not dentro
+            cuts.append([None, E["auto"]["zoom"] if dentro else 1.0, t])
         cuts = [(ctx.m(c[0]) if c[0] is not None else c[2], c[1]) for c in cuts]
     elif not cuts:  # auto: reset at every scene start, punch in at every 3rd caption group
         cuts = [[sc["start"], 1.0] for sc in S["scenes"]]
@@ -498,6 +527,8 @@ def build(spec_path):
         pres.append(f'tl.to("#cta",{{opacity:0,duration:.3}},{t_loop:.3f});tl.to("#captions",{{opacity:0,duration:.3}},{t_loop:.3f});')
         if estilo.fin_del_gancho(E, words, t_cta) is not None:
             pres.append(f'tl.to("#hook",{{opacity:1,y:0,filter:"none",duration:.3}},{t_loop:.3f});')
+            if E.get("trazo") == "mano":  # D6: en t=0 el subrayado del gancho aún no está dibujado
+                pres.append(f'tl.to("#hook-mano",{{opacity:0,duration:.3}},{t_loop:.3f});')
 
     paper = bgmod.paper_svg()
     arc_a, _ = bgmod.arc_svg("arc-a", 760, "R10")

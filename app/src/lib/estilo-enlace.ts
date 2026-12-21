@@ -16,7 +16,7 @@ import { MUESTRA_MAXIMA_S, NOMBRE_MAXIMO, encolarValidacion, type EstiloPublico 
 import { ErrorMotorApp, carpetaTrabajo, ejecutarMotor, raizProyecto } from "./motores";
 import { pedirJsonAClaude } from "./ia";
 import { validarSpecCopiado } from "./spec-reelkit";
-import { EJEMPLO_REPLICA, esErrorDeReplica, sanearReplica, validarReplica } from "./replica";
+import { EJEMPLO_REPLICA, LETRAS_PARECIDAS, esErrorDeReplica, letraParecida, sanearReplica, validarReplica } from "./replica";
 import { leerSecreto, simulando } from "./conexiones";
 import { apuntarGastoScrapeCreators, conIntegracion } from "./integraciones";
 import { mesDe } from "./competencia";
@@ -212,7 +212,7 @@ export interface Medido {
     referencia_db: number;
     golpes: { t: number; tipo: string; forma?: string; dur_s: number; nivel_db: number; en: string | null }[];
     sfx_eventos: SfxEvento[];
-    musica: { bpm: number; energia: "baja" | "media" | "alta" | null; claridad: number } | null;
+    musica: { bpm: number; energia: "baja" | "media" | "alta" | null; claridad?: number; fase_s?: number } | null;
   };
   rafagas: Rafaga[];
 }
@@ -241,7 +241,10 @@ export function fusionarMedido(spec: Record<string, unknown>, m: Medido | null):
     audio.sfx_eventos = eventos;
     for (const t of TIPOS_SFX_DEL_SPEC) audio[t] = eventos.some((e) => e.tipo === t || (t === "pop" && e.tipo === "click"));
   }
-  if (m.audio?.musica?.energia) audio.musica = { bpm: m.audio.musica.bpm, energia: m.audio.musica.energia };
+  const mu = m.audio?.musica;
+  if (mu?.energia) {
+    audio.musica = { bpm: mu.bpm, energia: mu.energia, ...(mu.claridad !== undefined && { claridad: mu.claridad }), ...(mu.fase_s !== undefined && { fase_s: mu.fase_s }) };
+  }
   if (Object.keys(audio).length) r.audio = audio;
   return r;
 }
@@ -257,6 +260,24 @@ export function fusionarMedidoValido(spec: Record<string, unknown>, m: Medido | 
 
 const lista = (xs: string[], vacio: string) => (xs.length ? xs.join(", ") : vacio);
 const contar = (xs: string[]) => Object.entries(xs.reduce<Record<string, number>>((a, x) => ({ ...a, [x]: (a[x] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${k}`).join(", ");
+
+/** R5: si Claude puso una letra de pago o de sistema que está en LETRAS_PARECIDAS, se cambia por su libre y se apunta en
+ * analisis.aproximado. Trabaja sobre la respuesta cruda de Claude (antes de validar); lo demás, igual que llegó. */
+export function letraLibre(j: Record<string, unknown>): Record<string, unknown> {
+  const look = objetoPlano(j.spec) && objetoPlano(j.spec.look) ? j.spec.look : null;
+  const font = look?.font;
+  if (typeof font !== "string") return j;
+  const libre = letraParecida(font);
+  if (!libre || libre === font) return j;
+  const spec = { ...(j.spec as Record<string, unknown>), look: { ...look, font: libre } };
+  // Solo cambia mayúsculas (anton → Anton): no hace falta avisar.
+  if (libre.toLowerCase() === font.trim().toLowerCase()) return { ...j, spec };
+  const a = objetoPlano(j.analisis) ? j.analisis : null;
+  const analisis = a && Array.isArray(a.aproximado)
+    ? { ...a, aproximado: [...a.aproximado, { que: `Letra ${font} → ${libre}`.slice(0, TEXTO_MAXIMO), como: "la del Reel es de pago o de sistema; se usa la libre más parecida", tiempo_s: null }] }
+    : j.analisis;
+  return { ...j, spec, analisis };
+}
 
 /** Lo medido en analisis.json: lo que se midió va a copiado; lo que no se pudo medir, a aproximado con cómo se suple. */
 export function medidoEnAnalisis(m: Medido | null, motivo: string | null, analisis: Analisis): Analisis {
@@ -441,7 +462,8 @@ export function promptEnlace(d: DatosReel): string {
     "   - El objetivo es REPLICAR la edición lo más fiel posible con «Replicating a copied style» de spec.md: mira bien los fotogramas.",
     "   - brand: accent, good, bad, ink (#rrggbb) con los colores que se ven en el Reel (la marca de cada persona los cambia al editar).",
     "   - captions: max_words (1–6) = cuántas palabras salen a la vez; highlight y green solo con palabras genéricas; sin force_times.",
-    "   - look: font (la de la lista más parecida a la del Reel), caption (tamaño, grosor, mayúsculas, color (white, ink o el #RRGGBB exacto del Reel), resaltado_color (#RRGGBB de las palabras clave, si van de otro color), cómo se marcan las palabras clave, contorno, sombra, altura y, si el subtítulo va en dos líneas de distinto tamaño, lines 2; anim según cómo entran las palabras: pop, rise, type, none, barrido = cada palabra se descubre con un barrido de izquierda a derecha, golpe = cada palabra entra de golpe desde un lado distinto, pildora = el grupo en una píldora clara y la palabra dicha se oscurece, resalte = una caja de color barre detrás de la palabra dicha, maquina = letra a letra con cursor, crece = la palabra dicha crece y las clave van más grandes, rebote = cada palabra entra con un rebote elástico desde abajo, enfoque = cada palabra pasa de borrosa a nítida) y video (contraste, saturación, degradado, viñeta, grano).",
+    `   - look: font (la de la lista más parecida a la del Reel; si la del Reel es de pago o de sistema, pon la libre de esta tabla y apúntalo en aproximado como «letra X → Y»: ${Object.entries(LETRAS_PARECIDAS).map(([pago, libre]) => `${pago} → ${libre}`).join(", ")}), ` +
+    "caption (tamaño, grosor, mayúsculas, color (white, ink o el #RRGGBB exacto del Reel), resaltado_color (#RRGGBB de las palabras clave, si van de otro color), cómo se marcan las palabras clave, contorno, sombra, altura y, si el subtítulo va en dos líneas de distinto tamaño, lines 2; anim según cómo entran las palabras: pop, rise, type, none, barrido = cada palabra se descubre con un barrido de izquierda a derecha, golpe = cada palabra entra de golpe desde un lado distinto, pildora = el grupo en una píldora clara y la palabra dicha se oscurece, resalte = una caja de color barre detrás de la palabra dicha, maquina = letra a letra con cursor, crece = la palabra dicha crece y las clave van más grandes, rebote = cada palabra entra con un rebote elástico desde abajo, enfoque = cada palabra pasa de borrosa a nítida) y video (contraste, saturación, degradado, viñeta, grano).",
     "   - presenter: solo auto { every, zoom } con el ritmo de los cortes y zooms del Reel y, si la cámara se mueve hasta el zoom en vez de saltar, camara: punch_in (movimiento rápido) o paneo (lento) en presenter.camara. Sin cuts ni face (son de otro vídeo).",
     "   - transitions: las que se ven entre planos (zoom_blur = desenfoque con zoom, flash = fogonazo de luz, whip = barrido, glitch, shake, wipe = franja de color que barre el corte, whip_pan = paneo rápido muy desenfocado, zoom_through = zoom que atraviesa el plano, zoom_punch = golpe de zoom hacia dentro con desenfoque radial, flash_blanco = sube a blanco y baja al plano nuevo, desenfoque_mov = el plano sale de lado torcido y borroso y entra el otro), intro si el Reel empieza con una, y every.",
     '   - hook: si el Reel abre con un título grande con sus primeras palabras, words, dur, style e y (style "caption" si el título tiene el mismo aspecto que el subtítulo de dos líneas; anim "desenfoque" si el título se va hacia arriba desenfocándose). Si no, no pongas la clave hook.',
@@ -591,7 +613,8 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
         throw err;
       }
     };
-    const comprobar = (j: Record<string, unknown>) => {
+    const comprobar = (crudo: Record<string, unknown>) => {
+      const j = letraLibre(crudo);
       const s = validarSpecCopiado(j.spec);
       const a = validarAnalisis(j.analisis);
       return s.ok && a.ok ? { ok: true as const, spec: s.spec, analisis: a.analisis } : { ok: false as const, errores: [...(s.ok ? [] : s.errores), ...(a.ok ? [] : a.errores)], j };
@@ -746,9 +769,24 @@ export async function ponerMuestra(db: Database.Database, marca_id: string, esti
   let rutaTr: string | null;
   let desde = 0;
   let hasta = Infinity;
+  // Como muestraAutomatica: nunca un clip ya editado (saldría con doble subtítulo y otro reloj; prueba real del 20-dic) ni un
+  // vídeo de otro creador (bruto de un enlace o de YouTube).
+  const ajeno = (origen: string | undefined) => {
+    if (origen !== "archivo" && origen !== "grabacion") {
+      throw new ErrorApiLocal("muestra_ajena", "Ese vídeo no es tuyo (viene de un enlace). Elige un vídeo grabado o subido por ti.", 409, {
+        mensaje_en: "That video isn't yours (it comes from a link). Choose a video you recorded or uploaded.",
+      });
+    }
+  };
   if (clip_id) {
     const c = leerClip(db, marca_id, clip_id);
     if (!c) throw new ErrorApiLocal("no_encontrado", "No existe ese clip.", 404);
+    if (db.prepare("SELECT 1 FROM edicion WHERE clip_id = ? AND marca_id = ? AND eliminado_en IS NULL").get(clip_id, marca_id)) {
+      throw new ErrorApiLocal("muestra_editada", "Ese clip ya está editado: elige el clip recortado o el vídeo en bruto.", 409, {
+        mensaje_en: "That clip is already edited: choose the cut clip or the raw video.",
+      });
+    }
+    ajeno(leerBruto(db, marca_id, c.bruto_id, true)?.origen);
     video = rutaEnDatos(c.ruta);
     rutaTr = rutaEnDatos(leerBruto(db, marca_id, c.bruto_id, true)?.transcripcion_ruta ?? null);
     desde = c.inicio_s;
@@ -756,6 +794,7 @@ export async function ponerMuestra(db: Database.Database, marca_id: string, esti
   } else {
     const b = leerBruto(db, marca_id, bruto_id as string);
     if (!b) throw new ErrorApiLocal("no_encontrado", "No existe ese vídeo.", 404);
+    ajeno(b.origen);
     video = rutaEnDatos(b.ruta);
     rutaTr = rutaEnDatos(b.transcripcion_ruta);
   }

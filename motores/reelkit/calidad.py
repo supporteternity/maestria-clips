@@ -13,6 +13,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from reelkit.kit.engine import estilo
+
 VERDE, AMBAR, ROJO, SIN_MEDIR = "verde", "ambar", "rojo", "sin_medir"
 CONECTORES = {"y", "e", "entonces", "bueno", "pues", "vale", "pero", "o", "además", "porque"}
 SILENCIO_DB, SILENCIO_S = -35, 0.35
@@ -86,6 +88,33 @@ def estado_volumen(lufs: float, pico: float) -> str:
     return _por_tramos(-16 <= lufs <= -13 and pico <= -1, not -20 <= lufs <= -10)
 
 
+# D7: umbrales de las medidas que solo informan (por calibrar con reels reales; no entran en el semáforo).
+CAMBIO_MIN = 1.0      # diferencia media (0–255, a 64×112 en gris) entre fotogramas a ~10 fps que ya cuenta como cambio
+DESTELLO = 40.0       # salto de brillo medio de un fotograma frente a sus dos vecinos
+IDENTICO = 0.05       # diferencia media por debajo de la cual un fotograma repite el anterior
+COLA_DB = -40.0       # pico de los últimos 50 ms del audio sin bucle
+
+
+def estado_quietud(s: float) -> str:
+    return AMBAR if s > 3.5 else VERDE
+
+
+def estado_repetidos(fraccion: float) -> str:
+    return AMBAR if fraccion > 0.25 else VERDE
+
+
+def estado_costura(salto: float, mediana: float) -> str:
+    return VERDE if salto <= 1.5 * mediana and salto < 3.0 or salto == 0 else AMBAR
+
+
+def estado_cola(pico_db: float) -> str:
+    return AMBAR if pico_db > COLA_DB else VERDE
+
+
+def estado_gancho_legible(dur: float, palabras: int) -> str:
+    return AMBAR if dur < 0.3 + palabras / 3.5 else VERDE
+
+
 def semaforo(medidas: list[dict]) -> str:
     estados = {m["estado"] for m in medidas}
     return ROJO if ROJO in estados else AMBAR if AMBAR in estados else VERDE
@@ -124,6 +153,21 @@ TEXTOS = {
 
 NULOS = {"gancho": ("Sin gancho visible al empezar.", "No visible hook at the start."),
          "cierre": ("Sin cierre («Comenta…»).", "No call to action (“Comment…”).")}
+
+
+def _info(id_: str, valor, estado: str, es: str, en: str, t: float | None = None) -> dict:
+    d = {"id": id_, "valor": valor, "estado": estado, "texto_es": es, "texto_en": en}
+    return d if t is None else {**d, "t": round(t, 2)}
+
+
+def _mmss(t: float, coma: bool) -> str:
+    m, s = divmod(round(t, 1), 60)  # redondear antes: 59,97 s es 01:00,0, no 00:60,0
+    texto = f"{int(m):02d}:{s:04.1f}"
+    return texto.replace(".", ",") if coma else texto
+
+
+def _es(x: float) -> str:
+    return f"{x:.1f}".replace(".", ",")
 
 
 def _medida(id_: str, valor, estado: str) -> dict:
@@ -204,6 +248,68 @@ def medir_volumen(video: Path) -> tuple[float, float]:
     if not i or not pico:
         raise RuntimeError("ebur128 sin resumen")
     return float(i.group(1)), float(pico.group(1))
+
+
+def fotogramas(video: Path):
+    """Todos los fotogramas a su cadencia, en gris a 64×112 (basta para ver cambios), y los fps."""
+    import numpy as np  # ya está en motores/requirements.txt (recortar)
+    fps = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate",
+                          "-of", "csv=p=0", str(video)], capture_output=True, text=True, check=True).stdout.strip()
+    a, _, b = fps.partition("/")
+    crudo = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-an", "-fps_mode", "passthrough", "-vf",
+                            "scale=64:112,format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    f = np.frombuffer(crudo, np.uint8).reshape(-1, 112, 64).astype(np.float32)
+    if len(f) < 3:
+        raise ValueError("vídeo sin fotogramas suficientes")
+    return f, float(a) / float(b or 1)
+
+
+def _diferencias(f):
+    import numpy as np
+    return np.abs(np.diff(f, axis=0)).mean(axis=(1, 2))
+
+
+def ventana_quieta(f, fps: float) -> tuple[float, float]:
+    """(inicio, fin) en s del tramo más largo sin cambio visual, mirando a ~10 fps para que un paneo lento cuente."""
+    k = max(1, round(fps / 10))
+    mejor, inicio = (0, 0), None
+    for j, d in enumerate([*_diferencias(f[::k]), CAMBIO_MIN]):  # el centinela cierra el último tramo
+        if d < CAMBIO_MIN:
+            inicio = j if inicio is None else inicio
+        elif inicio is not None:
+            mejor, inicio = max(mejor, (j - inicio, -inicio)), None
+    largo, a = mejor[0], -mejor[1]
+    return round(a * k / fps, 2), round((a + largo) * k / fps, 2)
+
+
+def destellos(f, fps: float) -> list[float]:
+    """Segundos de los fotogramas cuyo brillo salta respecto a sus dos vecinos y vuelve."""
+    b = f.mean(axis=(1, 2))
+    out = []
+    for i in range(1, len(b) - 1):
+        sube, baja = b[i] - b[i - 1], b[i] - b[i + 1]
+        if (min(sube, baja) > DESTELLO or max(sube, baja) < -DESTELLO) and abs(b[i - 1] - b[i + 1]) < DESTELLO / 2:
+            out.append(round(i / fps, 2))
+    return out
+
+
+def pico_final_db(video: Path) -> float:
+    """Pico (dBFS) de los últimos 50 ms del audio."""
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-sseof", "-0.05", "-i", str(video), "-vn", "-af",
+                        "volumedetect", "-f", "null", "-"], capture_output=True, text=True)
+    m = re.search(r"max_volume: (-?[\d.]+|-inf) dB", p.stderr)
+    if not m:
+        raise RuntimeError("volumedetect sin resultado")
+    return float(m.group(1))
+
+
+def tira_primer_vistazo(video: Path, destino: Path) -> None:
+    """6 fotogramas de los 3 primeros segundos en una tira (¿se entiende sin sonido?)."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-t", "3", "-i", str(video), "-vf",
+                    "fps=2,scale=180:-2,tile=6x1", "-frames:v", "1", "-q:v", "4", str(destino)],
+                   capture_output=True, check=True)
+    if not destino.is_file() or destino.stat().st_size == 0:
+        raise RuntimeError("sin tira")
 
 
 def _union(tramos: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -401,7 +507,96 @@ def calcular(reel: Path, proyecto: Path) -> dict:
         return round(lufs, 1), estado_volumen(lufs, pico)
     medir("volumen", f_volumen)
 
-    return {"semaforo": semaforo(medidas), "medidas": medidas}
+    return {"semaforo": semaforo(medidas), "medidas": medidas, "informativas": informativas(reel, datos, cta_inicio, dur)}
+
+
+def informativas(reel: Path, datos, cta_inicio, dur) -> list[dict]:
+    """D7: medidas en el vídeo ya hecho que solo informan (no cuentan en el semáforo). Cada una en su try: si falla,
+    «sin_medir». Las que no aplican (costura sin bucle, cola con bucle, gancho legible sin gancho) no salen."""
+    out: list[dict] = []
+    cache: dict = {}
+
+    def medir(id_: str, f) -> None:
+        try:
+            r = f()
+            if r is not None:
+                out.append(_info(id_, *r))
+        except Exception:  # noqa: BLE001 - una medida que falla no bloquea el reel
+            out.append(_info(id_, None, SIN_MEDIR, "No se pudo medir.", "Could not be measured."))
+
+    def video():
+        if "f" not in cache:
+            cache["f"] = fotogramas(reel)
+        return cache["f"]
+
+    def bucle() -> bool:
+        return datos()[0].get("loop", True) is not False  # como build.py del kit: sin «loop», hay bucle
+
+    def f_quietud():
+        a, b = ventana_quieta(*video())
+        if b <= a:
+            return 0.0, VERDE, "Nada queda quieto.", "Nothing stays still.", None
+        return (round(b - a, 2), estado_quietud(b - a), f"Ventana más quieta: {_es(a)}–{_es(b)} s.",
+                f"Stillest stretch: {a:.1f}–{b:.1f} s.", a)
+    medir("quietud", f_quietud)
+
+    def f_destellos():
+        ts = destellos(*video())
+        if not ts:
+            return 0, VERDE, "Sin destellos de un fotograma.", "No one-frame flashes.", None
+        return len(ts), AMBAR, f"Destello en {_mmss(ts[0], True)}.", f"Flash at {_mmss(ts[0], False)}.", ts[0]
+    medir("destellos", f_destellos)
+
+    def f_repetidos():
+        d = _diferencias(video()[0])
+        fr = float((d < IDENTICO).mean())
+        return (round(fr, 3), estado_repetidos(fr), f"Fotogramas repetidos: {round(fr * 100)} %.",
+                f"Repeated frames: {round(fr * 100)}%.", None)
+    medir("repetidos", f_repetidos)
+
+    def f_costura():
+        if not bucle():
+            return None
+        f, _ = video()
+        salto = float(abs(f[-1] - f[0]).mean())
+        mediana = float(sorted(_diferencias(f))[(len(f) - 1) // 2])
+        if estado_costura(salto, mediana) == VERDE:
+            return round(salto, 2), VERDE, "El bucle vuelve a empezar sin salto.", "The loop restarts smoothly.", None
+        return (round(salto, 2), AMBAR, "El bucle da un salto al volver a empezar.",
+                "The loop jumps when it starts again.", None)
+    medir("costura", f_costura)
+
+    def f_cola():
+        if bucle():
+            return None
+        pico = pico_final_db(reel)
+        if estado_cola(pico) == VERDE:
+            return pico, VERDE, "El audio acaba limpio.", "The audio ends cleanly.", None
+        return pico, AMBAR, "Clic al final del audio.", "Click at the end of the audio.", None
+    medir("cola_audio", f_cola)
+
+    def f_gancho():
+        spec, palabras, _ = datos()
+        E = estilo.leer(spec)
+        if not E["hook"]:
+            return None
+        # Lo que se ve, como el kit: desde el fotograma 0 hasta fin_del_gancho (None: el gancho no llega a salir).
+        t_cta = cta_inicio()
+        fin = estilo.fin_del_gancho(E, palabras, dur() if t_cta is None else t_cta)
+        if fin is None:
+            return None
+        dur_vista = round(fin, 2)
+        n = min(E["hook"]["words"], len(palabras))
+        if estado_gancho_legible(dur_vista, n) == VERDE:
+            return dur_vista, VERDE, "El gancho dura lo justo para leerlo.", "The hook stays long enough to read.", None
+        return dur_vista, AMBAR, "El gancho dura poco para leerlo.", "The hook is too short to read.", None
+    medir("gancho_legible", f_gancho)
+
+    def f_vistazo():
+        tira_primer_vistazo(reel, reel.parent / "primer_vistazo.jpg")
+        return None, VERDE, "Primer vistazo: ¿se entiende sin sonido?", "First look: does it work without sound?", None
+    medir("primer_vistazo", f_vistazo)
+    return out
 
 
 def _restar(tramos: list[tuple[float, float]], quitar: list[tuple[float, float]]) -> list[tuple[float, float]]:
