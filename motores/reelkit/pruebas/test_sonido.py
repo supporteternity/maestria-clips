@@ -378,5 +378,40 @@ def test_preparar_musica_mide_el_pulso_solo_con_cortes_al_ritmo(tmp_path, clics)
     assert "pulso" not in s["music"]
     s = ejecutar.preparar_musica(_Ctx(clics), {**spec, "ritmo": {"cortes_al_ritmo": True}}, tmp_path, 10.0)
     assert s["music"]["pulso"]["bpm"] == pytest.approx(120, abs=0.5)
-    assert min(abs(s["music"]["pulso"]["fase"] - x) for x in (0.25, 0.75)) < 0.03
-    assert s["music"]["pulso"]["vuelta_s"] == pytest.approx(20, abs=0.1)  # lo que dura la pista: la vuelta del bucle
+    # D8: el bucle va en compases enteros (9 de 2 s) desde 30 ms antes del primer golpe: la fase es esos 30 ms
+    assert s["music"]["pulso"]["fase"] == pytest.approx(0.03, abs=0.03)
+    assert s["music"]["pulso"]["vuelta_s"] == pytest.approx(18, abs=0.02)
+
+
+# ------------------------------------------------------------------ auditoría 21-dic: cierre sting y efectos_cortes
+STING = {"cta": {"t": 18.0, "keyword": "PALABRA", "label": "Comenta:", "box_at": 18.2, "type_at": 18.5, "dm_at": 19.0,
+                 "style": "sting"}}
+
+
+def _sting(index):
+    return [a["src"] for a in audios(index) if a["id"].startswith("sting-")]
+
+
+def test_sting_suena_en_la_ruta_por_defecto_con_el_ding(tmp_path):
+    (tmp_path / "assets" / "sfx").mkdir(parents=True)  # la biblioteca de siempre (aquí, solo el ding)
+    (tmp_path / "assets" / "sfx" / "sfx_010.mp3").write_bytes(b"")
+    assert _sting(construir(tmp_path, extra=STING)) == ["assets/sfx/sfx_010.mp3"]
+
+
+def test_sting_suena_con_sfx_eventos_con_un_impacto_de_la_biblioteca(tmp_path):
+    index = construir(tmp_path, {"sfx_eventos": [{"tipo": "whoosh", "en": "corte", "frecuencia": 1.0}]}, extra=STING)
+    assert len(_sting(index)) == 1 and re.fullmatch(r"assets/sfx/impact-\d{2}\.wav", _sting(index)[0])
+
+
+@pytest.mark.parametrize("eventos", [None, EVENTOS])
+def test_sting_suena_con_el_golpe_propio(tmp_path, eventos):
+    audio = {"sfx": "propios", "sfx_gain": 0.7, **({"sfx_eventos": eventos} if eventos else {})}
+    assert _sting(construir(tmp_path, audio, extra=STING)) == ["assets/sfx/impact.wav"]
+
+
+def test_efectos_cortes_ninguno_quita_los_whoosh_de_sfx_eventos(tmp_path):
+    ev = {"sfx_eventos": [{"tipo": "whoosh", "en": "corte", "frecuencia": 1.0}]}
+    todos = [a for a in audios(construir(tmp_path / "a", ev)) if "whoosh-" in a["src"]]
+    assert len(todos) >= 2
+    ninguno = audios(construir(tmp_path / "b", ev, extra={"montaje": {"efectos_cortes": "ninguno"}}))
+    assert not [a for a in ninguno if "whoosh-" in a["src"]]

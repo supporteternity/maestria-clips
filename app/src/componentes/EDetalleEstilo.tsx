@@ -149,7 +149,7 @@ export function EDetalleEstilo({ estilo: e, pistas, alCerrar, alCambiar, alBorra
           <details className="rounded-2xl border border-[var(--borde)] p-3" data-avanzado>
             <summary className="cursor-pointer font-semibold">{t("est3.avanzado")}</summary>
             <div className="mt-3 flex flex-col gap-3">
-              {e.origen && <EOrigenEstilo origen={e.origen} />}
+              {e.origen && <EOrigenEstilo origen={e.origen} estiloId={e.id} alCambiar={alCambiar} />}
               {e.estado !== "validado" && !e.origen && <EElegirMuestra estiloId={e.id} alPoner={alCambiar} etiqueta="est3.cambiar_muestra" />}
               <div className="fila !gap-2">
                 <span className="chip gris">{t("e.est_motor", { motor: e.motor })}</span>

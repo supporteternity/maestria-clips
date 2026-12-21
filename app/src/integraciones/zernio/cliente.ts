@@ -14,6 +14,10 @@ import listarPosts from './grabadas/listar-posts.json';
 import analiticas from './grabadas/analiticas.json';
 import obtenerPost from './grabadas/obtener-post.json';
 import listarCuentas from './grabadas/listar-cuentas.json';
+import validarPost from './grabadas/validar-post.json';
+import { explicarErrorZernio, problemasDeValidacion, type ExplicacionZernio } from '../../lib/errores-zernio';
+import mejoresHorasGrabada from './grabadas/mejores-horas.json';
+import panelAnaliticasGrabada from './grabadas/panel-analiticas.json';
 
 export const BASE_ZERNIO = 'https://zernio.com/api';
 /** FR-028b: margen para relojes desfasados al exigir que el duplicado sea posterior a la publicación. */
@@ -62,6 +66,9 @@ const GRABADAS: Record<string, Grabada> = {
   'GET /v1/analytics': analiticas,
   'GET /v1/posts/:id': obtenerPost,
   'GET /v1/accounts': listarCuentas,
+  'POST /v1/tools/validate/post': validarPost,
+  'GET /v1/analytics/best-time': mejoresHorasGrabada,
+  'GET /v1/analytics/dashboard': panelAnaliticasGrabada,
 };
 
 export type EstrategiaTrial = 'MANUAL' | 'SS_PERFORMANCE';
@@ -162,10 +169,9 @@ export function retiradaEn(p: PostZernio): string | null {
   return null;
 }
 
-function traducirError(status: number) {
-  if (status === 402) return { codigo: 'sin_pago', mensaje: 'Zernio pide configurar la facturación de la cuenta antes de seguir.' };
-  if (status === 409) return { codigo: 'duplicado', mensaje: 'Zernio dice que ese mismo contenido ya se envió a esa cuenta en las últimas 24 h.' };
-  return errorComun('Zernio', status);
+function traducirError(status: number, cuerpo: unknown) {
+  const x = explicarErrorZernio(status, cuerpo); // A2: por código, con su acción
+  return x ? { codigo: x.codigo, mensaje: x.es, mensaje_en: x.en } : errorComun('Zernio', status);
 }
 
 /** Fecha de creación de un post en ms (createdAt o created_at; ISO o epoch en s o ms), o null si no se puede leer. */
@@ -236,10 +242,8 @@ export function crearClienteZernio(o: OpcionesZernio = {}) {
     return [{ type: 'video', url: p.videoUrl }];
   }
 
-  async function crearPublicacion(p: PedidoPublicacion): Promise<ResultadoPublicacion> {
-    if (!p.claveIdempotencia?.trim()) {
-      throw new ErrorIntegracion('zernio', 'falta_idempotencia', 'Falta la clave de idempotencia de la publicación: sin ella un reenvío podría duplicarla.');
-    }
+  /** Cuerpo de POST /v1/posts (y de validate/post, que acepta el mismo). Si el pedido no cuadra, lanza sin llamar. */
+  function cuerpoPost(p: PedidoPublicacion): Record<string, unknown> {
     const plataforma = p.plataforma ?? 'instagram';
     if (p.trial && plataforma !== 'instagram') {
       throw new ErrorIntegracion('zernio', 'trial_solo_instagram', 'Los Trial Reels son solo de Instagram: en otra red se publica normal.');
@@ -260,7 +264,24 @@ export function crearClienteZernio(o: OpcionesZernio = {}) {
     } else {
       cuerpo.publishNow = true;
     }
+    return cuerpo;
+  }
 
+  /**
+   * A2: POST /v1/tools/validate/post, la prueba en seco de Zernio (no crea nada ni cuenta uso, según openapi.json del 21-dic).
+   * Devuelve los problemas ([] = válida); un error HTTP lanza ErrorIntegracion con el código traducido. Nunca reintenta.
+   */
+  async function validarPublicacion(p: PedidoPublicacion): Promise<ExplicacionZernio[]> {
+    const r = await peticion({ metodo: 'POST', ruta: '/v1/tools/validate/post', json: cuerpoPost(p) });
+    return problemasDeValidacion(r.cuerpo);
+  }
+
+  async function crearPublicacion(p: PedidoPublicacion): Promise<ResultadoPublicacion> {
+    if (!p.claveIdempotencia?.trim()) {
+      throw new ErrorIntegracion('zernio', 'falta_idempotencia', 'Falta la clave de idempotencia de la publicación: sin ella un reenvío podría duplicarla.');
+    }
+    const plataforma = p.plataforma ?? 'instagram';
+    const cuerpo = cuerpoPost(p);
     let r;
     try {
       r = await peticion({
@@ -458,5 +479,37 @@ export function crearClienteZernio(o: OpcionesZernio = {}) {
     });
   }
 
-  return { prepararSubida, subirArchivo, subirVideo, subirImagen, crearPublicacion, listarPublicaciones, buscarDuplicado, buscarPublicaciones, obtenerPublicacion, seguidoresDeCuenta, leerAnaliticas };
+  // A5: la forma de llamar a best-time y a dashboard?compare=previous_period. Basado en
+  // Enriquemarq1/zernio-library-skills@d5629640 (apps/white-label-app/zernio.js), MIT, (c) 2026 Enrique Marquez.
+  // Las respuestas, de https://zernio.com/openapi.json (21-dic-2026). Piden acceso a analíticas: en los planes antiguos es
+  // un add-on de pago (402/403). NO VERIFICADO con la cuenta real: confirmar en la factura de Zernio que no se paga aparte.
+
+  /** GET /v1/analytics/best-time: franjas con más interacción media. `dia` 0 = lunes; `hora` en UTC. */
+  async function mejoresHoras(): Promise<{ dia: number; hora: number; interaccion: number; publicaciones: number }[]> {
+    const r = await peticion({ metodo: 'GET', ruta: '/v1/analytics/best-time', query: { platform: 'instagram' } });
+    const slots = (r.cuerpo as { slots?: unknown })?.slots;
+    return (Array.isArray(slots) ? slots : []).flatMap((x: Record<string, unknown>) => {
+      const dia = num(x?.day_of_week), hora = num(x?.hour), interaccion = num(x?.avg_engagement);
+      if (dia === null || hora === null || interaccion === null || dia < 0 || dia > 6 || hora < 0 || hora > 23) return [];
+      return [{ dia, hora, interaccion, publicaciones: num(x.post_count) ?? 0 }];
+    });
+  }
+
+  /** GET /v1/analytics/dashboard con el periodo anterior: seguidores ganados cada día (UTC) y en las dos ventanas. */
+  async function panelAnaliticas(a: { desde: string; hasta: string }) {
+    const r = await peticion({ metodo: 'GET', ruta: '/v1/analytics/dashboard', query: { platform: 'instagram', fromDate: a.desde, toDate: a.hasta, compare: 'previous_period' } });
+    const c = (r.cuerpo ?? {}) as Record<string, unknown>;
+    const seg = (v: unknown) => {
+      const o = v as Record<string, unknown> | undefined;
+      return o && typeof o === 'object' ? { actual: num(o.current), ganados: num(o.gained) } : null;
+    };
+    const daily = Array.isArray(c.daily) ? (c.daily as Record<string, unknown>[]) : [];
+    return {
+      dias: daily.flatMap((d) => (txt(d?.date) ? [{ dia: d.date as string, ganados: num(d.followersGained) }] : [])),
+      seguidores: seg(c.followers),
+      antes: seg(c.previousFollowers),
+    };
+  }
+
+  return { prepararSubida, subirArchivo, subirVideo, subirImagen, validarPublicacion, crearPublicacion, listarPublicaciones, buscarDuplicado, buscarPublicaciones, obtenerPublicacion, seguidoresDeCuenta, leerAnaliticas, mejoresHoras, panelAnaliticas };
 }

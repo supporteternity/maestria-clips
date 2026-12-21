@@ -242,6 +242,29 @@ def elegir_rafagas(cortes: list[float], subtitulos: list[float], tope: int) -> l
     return sorted(elegidos)
 
 
+def fotos_en(video: Path, tiempos: list[float], ancho: int | None = None) -> list[np.ndarray | None]:
+    """El fotograma BGR de cada segundo pedido (None si no llega), leyendo el vídeo una sola vez. Con ancho, cada
+    fotograma se reduce al leerlo (así no se guardan 40 fotogramas a 1080 × 1920 o 4K en memoria)."""
+    orden = sorted(range(len(tiempos)), key=lambda x: tiempos[x])
+    fotos: list[np.ndarray | None] = [None] * len(tiempos)
+    cap = cv2.VideoCapture(str(video))
+    fps = cap.get(cv2.CAP_PROP_FPS) or FPS_MAX
+    i, j = 0, 0
+    while j < len(orden) and cap.grab():
+        t = i / fps
+        if tiempos[orden[j]] < t + 0.5 / fps:
+            ok, img = cap.retrieve()
+            if ok and ancho:
+                img = cv2.resize(img, (ancho, max(2, round(img.shape[0] * ancho / img.shape[1]))),
+                                 interpolation=cv2.INTER_AREA)
+            while j < len(orden) and tiempos[orden[j]] < t + 0.5 / fps:
+                fotos[orden[j]] = img if ok else None
+                j += 1
+        i += 1
+    cap.release()
+    return fotos
+
+
 def sacar_tiras(video: Path, rafagas: list[tuple[float, str]], carpeta: Path, duracion: float) -> list[dict]:
     """Una tira JPG por ráfaga: FOTOS_POR_RAFAGA fotogramas a FPS_RAFAGA centrados en el segundo, de izquierda a
     derecha, ALTO_TIRA px de alto. Se lee el vídeo una sola vez."""
@@ -253,24 +276,7 @@ def sacar_tiras(video: Path, rafagas: list[tuple[float, str]], carpeta: Path, du
     for n, (t, _) in enumerate(rafagas):
         for k in range(FOTOS_POR_RAFAGA):
             objetivos.append((min(max(0.0, t + (k - mitad) / FPS_RAFAGA), max(0.0, duracion - 0.05)), n, k))
-    objetivos.sort()
-    fotos: dict[tuple[int, int], np.ndarray] = {}
-    cap = cv2.VideoCapture(str(video))
-    fps = cap.get(cv2.CAP_PROP_FPS) or FPS_MAX
-    i, j = 0, 0
-    while j < len(objetivos) and cap.grab():
-        t = i / fps
-        necesita = []
-        while j < len(objetivos) and objetivos[j][0] < t + 0.5 / fps:
-            necesita.append(objetivos[j])
-            j += 1
-        if necesita:
-            ok, img = cap.retrieve()
-            if ok:
-                for _, n, k in necesita:
-                    fotos[(n, k)] = img
-        i += 1
-    cap.release()
+    fotos = {(n, k): img for (_, n, k), img in zip(objetivos, fotos_en(video, [t for t, _, _ in objetivos]))}
     salida = []
     for n, (t, motivo) in enumerate(rafagas):
         cuadros = [fotos.get((n, k)) for k in range(FOTOS_POR_RAFAGA)]
@@ -288,3 +294,65 @@ def sacar_tiras(video: Path, rafagas: list[tuple[float, str]], carpeta: Path, du
         tiempos = [round(t + (k - mitad) / FPS_RAFAGA, 3) for k in range(FOTOS_POR_RAFAGA)]
         salida.append({"archivo": archivo, "t": round(t, 3), "motivo": motivo, "tiempos": tiempos})
     return salida
+
+
+# ------------------------------------------------------------------ subtítulos: palabras resaltadas
+
+MUESTRAS_SUB = 40
+ANCHO_SUB = 360
+TEXTO_MIN_PX = 300      # menos píxeles de texto en todas las muestras: no hay subtítulo que medir
+DISTINTOS_LAB = 30.0    # distancia (a, b) de Lab entre los dos grupos para que sean dos colores
+MINORIA_MIN = 0.05      # menos de 1 de cada 20: ruido (bordes claros que no son texto), no un resaltado
+KARAOKE_PRESENCIA = 0.9  # el resaltado sale en casi todos los fotogramas con texto…
+KARAOKE_FRAC = 0.5       # …pero tapa menos de la mitad del texto: varias palabras y la que se dice resaltada
+
+
+def _pixeles_texto(img: np.ndarray) -> np.ndarray:
+    """(a, b) de Lab de los píxeles de texto: claros (V ≥ 180), en trazos finos (lo claro y ancho, como un flash o
+    una zona de color, se va al abrir con 15 × 15) y pegados a un contorno o sombra oscura (V ≤ 60).
+    shortcut: los subtítulos sin contorno ni sombra no se ven (sale null); con reels reales, buscar también la caja."""
+    alto = max(2, int(round(img.shape[0] * ANCHO_SUB / img.shape[1])))
+    img = cv2.resize(img, (ANCHO_SUB, alto), interpolation=cv2.INTER_AREA)
+    v = img.max(axis=2)
+    nucleo = np.ones((9, 9), np.uint8)
+    claro = (v >= 180).astype(np.uint8)
+    fino = (claro > 0) & (cv2.morphologyEx(claro, cv2.MORPH_OPEN, np.ones((15, 15), np.uint8)) == 0)
+    cerca_oscuro = cv2.dilate((v <= 60).astype(np.uint8), nucleo) > 0
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)[fino & cerca_oscuro]
+    return lab[:, 1:].astype(np.float32) - 128
+
+
+def resaltado_frecuencia(video: Path, palabras: list[dict], duracion: float | None = None) -> float | None:
+    """Fracción (0–1) del texto del subtítulo que sale en el color de resaltado, mirando un fotograma a mitad de cada
+    palabra (o repartidos por el vídeo sin transcripción). Los píxeles de texto se agrupan en dos colores; el más
+    neutro (cerca del blanco) es la base. None si no hay texto que medir; 0 si todo va de un color; 1 si es karaoke.
+    shortcut: un reel con varias palabras fijas en pantalla y siempre una clave resaltada también se lee como karaoke
+    (1 en vez de 1/n); distinguirlo (¿se mueve el resaltado dentro de la misma pantalla?) con reels reales."""
+    if palabras:
+        tiempos = repartir([(float(p["inicio"]) + float(p["fin"])) / 2 for p in palabras], MUESTRAS_SUB)
+    else:
+        if duracion is None:
+            cap = cv2.VideoCapture(str(video))
+            duracion = (cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) / (cap.get(cv2.CAP_PROP_FPS) or FPS_MAX)
+            cap.release()
+        tiempos = list(np.linspace(0, max(0.0, duracion - 0.1), 24))
+    pix = [_pixeles_texto(f) for f in fotos_en(video, tiempos, ANCHO_SUB) if f is not None]
+    x = np.concatenate(pix) if pix else np.empty((0, 2), np.float32)
+    if len(x) < TEXTO_MIN_PX:
+        return None
+    _, etiquetas, centros = cv2.kmeans(x, 2, None, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 30, 0.5), 3,
+                                       cv2.KMEANS_PP_CENTERS)
+    if float(np.linalg.norm(centros[0] - centros[1])) < DISTINTOS_LAB:
+        return 0.0
+    base = int(np.argmin(np.linalg.norm(centros, axis=1)))  # el más neutro es el texto normal
+    resalta = etiquetas.ravel() != base
+    frac = float(np.mean(resalta))
+    if frac < MINORIA_MIN:
+        return 0.0
+    # fracción resaltada en cada fotograma con texto (los fotogramas sin texto no cuentan)
+    por_foto = [float(np.mean(r)) for r in np.split(resalta, np.cumsum([len(p) for p in pix])[:-1])
+                if len(r) >= TEXTO_MIN_PX // MUESTRAS_SUB]
+    presencia = np.mean([f >= MINORIA_MIN for f in por_foto]) if por_foto else 0.0
+    if presencia >= KARAOKE_PRESENCIA and np.mean(por_foto) < KARAOKE_FRAC:
+        return 1.0  # karaoke: cada palabra sale resaltada mientras se dice
+    return round(frac, 2)

@@ -157,7 +157,7 @@ describe("GET /api/estilos con origen", () => {
     const normal = estilo();
     const r = await (await estilos.GET(peticion("GET", "/api/estilos", { cookie }))).json();
     const por = (id: string) => r.estilos.find((x: { id: string }) => x.id === id);
-    expect(por(copiado).origen).toEqual({ url: analisis.url, copiado: analisis.copiado, aproximado: [], no_copiado: analisis.no_copiado });
+    expect(por(copiado).origen).toEqual({ url: analisis.url, copiado: analisis.copiado, aproximado: [], no_copiado: analisis.no_copiado, reel_guardado: false });
     expect(por(normal).origen).toBeNull();
   });
 });

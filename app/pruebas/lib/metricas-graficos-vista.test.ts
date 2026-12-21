@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProveedorIdioma } from "@/componentes/Idioma";
-import { GraficosMetricas, VistasPorDia, textoVsMedia } from "@/componentes/CGraficosMetricas";
+import { AnaliticaZernio, GraficosMetricas, VistasPorDia, textoVsMedia } from "@/componentes/CGraficosMetricas";
 import { traducir } from "@/i18n/textos";
 import type { LecturaGrafico } from "@/lib/metricas-graficos";
 
@@ -72,5 +72,33 @@ describe("VistasPorDia", () => {
   it("sin lecturas no pinta nada; con lecturas pero ninguna en la ventana, lo dice", () => {
     expect(pintarDia([])).toBe("");
     expect(pintarDia([l("1", "A", "2026-10-01T10:00:00Z", 100)])).toContain(traducir("es", "f5.dia_vacio"));
+  });
+});
+
+describe("AnaliticaZernio (A5)", () => {
+  const pintarZ = (datos: Parameters<typeof AnaliticaZernio>[0]["datos"]) =>
+    renderToStaticMarkup(createElement(ProveedorIdioma, null, createElement(AnaliticaZernio, { datos, local: (iso: string) => ({ dia: (new Date(iso).getUTCDay() + 6) % 7, hora: new Date(iso).getUTCHours() }) })));
+
+  it("sin datos o con las dos partes null (402/403) no pinta nada", () => {
+    expect(pintarZ(null)).toBe("");
+    expect(pintarZ({ horas: null, seguidores: null })).toBe("");
+  });
+
+  it("enseña las mejores horas y los seguidores ganados frente al periodo anterior", () => {
+    const html = pintarZ({
+      horas: [{ dia: 2, hora: 18, interaccion: 510.3, publicaciones: 15 }],
+      seguidores: { dias: [{ dia: "2026-12-20", ganados: 3 }], seguidores: { actual: 1250, ganados: 18 }, antes: { actual: 1232, ganados: 12 } },
+    });
+    expect(html).toContain(traducir("es", "f5.zer_horas_titulo"));
+    expect(html).toContain("18:00");
+    expect(html).toContain(traducir("es", "f5.zer_seg_titulo"));
+    expect(html).toContain("+18");
+    expect(html).toContain(traducir("es", "f5.zer_seg_antes", { n: "+12" }));
+  });
+
+  it("sin horas sale solo la de seguidores", () => {
+    const html = pintarZ({ horas: null, seguidores: { dias: [], seguidores: { actual: 10, ganados: 0 }, antes: null } });
+    expect(html).not.toContain(traducir("es", "f5.zer_horas_titulo"));
+    expect(html).toContain(traducir("es", "f5.zer_seg_titulo"));
   });
 });

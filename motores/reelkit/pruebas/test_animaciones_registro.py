@@ -253,3 +253,87 @@ def test_r6_cada_transicion_nueva_tiene_su_gesto(tmp_path, kind):
     for otro, g in GESTOS_TRANS.items():
         if otro != kind:
             assert not re.search(g, index), (kind, otro)
+
+
+# ------------------------------------------------------------------ A4 (21-dic): sting, prisma y pantalla partida
+def _template_cta():
+    import json
+    return json.loads((KIT / "examples" / "spec.template.json").read_text(encoding="utf-8"))["cta"]
+
+
+A4 = {  # clave → (cambios del spec, pieza, archivo donde se pinta)
+    "sting": (lambda: {"cta": dict(_template_cta(), style="sting")}, "logo-sting", "compositions/cta.html"),
+    "prisma": (lambda: {"hook": {"words": 3, "anim": "prisma"}}, "yt-prism-title", "index.html"),
+    "partida": (lambda: {"graficos": {"cada_s": 6, "tipos": ["versus"], "versus": "partida"},
+                         "graficos_clip": [{"tipo": "versus", "t": 10, "dur": 2.5, "malo": "Improvisar <b>",
+                                            "bueno": "Técnica"}]}, "comparison-split", "compositions/g0.html"),
+}
+
+
+def test_a4_leer_acepta_las_claves_nuevas_y_quita_lo_desconocido():
+    assert estilo.leer({"hook": {"anim": "prisma"}})["hook"]["anim"] == "prisma"
+    assert estilo.leer({"graficos": {"versus": "partida"}})["versus"] == "partida"
+    assert "versus" not in estilo.leer({"graficos": {"versus": "<b>"}})
+    assert estilo.leer({"graficos": {"versus": "partida"}, "hook": {"anim": "prisma"}}) != estilo.VACIO
+
+
+@pytest.mark.parametrize("clave", list(A4))
+def test_a4_cada_pieza_copiada_y_pintada_sin_red(tmp_path, clave):
+    cambios, pieza, archivo = A4[clave]
+    licencia = (PIEZAS / pieza / "LICENCIA.md").read_text(encoding="utf-8")
+    assert "Apache-2.0" in licencia and "0.10.10" in licencia and (PIEZAS / pieza / "fuente.html").is_file()
+    proyecto = tmp_path / "p"
+    proyecto.mkdir()
+    construir(proyecto, {**cambios(), "brand": MARCA}, env=_sin_red(tmp_path))
+    texto = (proyecto / archivo).read_text(encoding="utf-8")
+    assert f"hyperframes-registry: {pieza}" in texto
+    assert not re.search(r'(?:src|href)="https?://|url\(["\']?https?://|@import', texto)
+    assert "fonts.googleapis" not in texto and "cdn.jsdelivr" not in texto
+
+
+def test_a4_sting_golpe_anillo_y_un_solo_fotograma_blanco(tmp_path):
+    construir(tmp_path, {"cta": dict(_template_cta(), style="sting", dm_text="<i>x</i>"), "brand": MARCA})
+    cierre = (tmp_path / "compositions" / "cta.html").read_text(encoding="utf-8")
+    assert re.search(r'tl\.fromTo\("#cta-k",\{scale:1\.15\},\{scale:1,duration:\.55,ease:"expo\.out"\}', cierre)
+    assert re.search(r'tl\.to\("#cta-ring",\{scale:2\.4,opacity:0,duration:\.4,ease:"power3\.out"\}', cierre)
+    flash = [float(t) for t in re.findall(r'tl\.set\("#cta-flash",\{opacity:[01]\},([\d.]+)\);', cierre)]
+    assert len(flash) == 2 and 0 < flash[1] - flash[0] <= 1 / 30 + 1e-3
+    assert "#F2E21B" in cierre and "&lt;i&gt;x&lt;/i&gt;" in cierre
+    assert 'repeat:3' not in cierre  # el sting se queda quieto: sin el latido del cierre en texto
+
+
+def test_a4_prisma_entra_enfocando_con_franjas_y_opaco_desde_el_fotograma_0(tmp_path):
+    index, _ = construir(tmp_path, {"hook": {"words": 3, "anim": "prisma"}})
+    assert 'tl.fromTo("#hook",{scale:1.12},{scale:1,duration:.25,ease:"power3.out"},0.000);' in index
+    assert re.search(r'tl\.fromTo\("#hook",\{filter:"blur\(12px\) drop-shadow\(-18px', index)
+    assert "rotationX:6" in index and "rgba(255,42,77," in index and "rgba(42,127,255," in index
+    assert not re.search(r'#hook",\{[^}]*opacity:0[^}]*\},\{', index)
+
+
+def test_a4_prisma_el_bucle_vuelve_al_fotograma_0(tmp_path):
+    # Auditoría 21-dic: en t=0 el gancho está desenfocado, con franjas y a escala 1,12; el bucle no puede acabar nítido.
+    index, _ = construir(tmp_path, {"hook": {"words": 3, "anim": "prisma"}})  # loop por defecto: sí
+    t0 = estilo._prisma(12, 18, .45)
+    assert f'tl.fromTo("#hook",{{filter:"{t0}"}}' in index
+    assert re.search(r'tl\.to\("#hook",\{opacity:1,y:0,filter:"' + re.escape(t0) + r'",scale:1\.12,duration:\.3\}', index)
+    assert 'filter:"none"' not in index
+
+
+def test_a4_pantalla_partida_barre_el_bueno_sobre_el_malo(tmp_path):
+    cambios, _, _ = A4["partida"]
+    construir(tmp_path, {**cambios(), "brand": MARCA})
+    g = (tmp_path / "compositions" / "g0.html").read_text(encoding="utf-8")
+    assert re.search(r'tl\.fromTo\("#csb",\{clipPath:"inset\(0 100% 0 0\)"\},\{clipPath:"inset\(0 50% 0 0\)"', g)
+    assert re.search(r'tl\.fromTo\("#csd",\{x:0\},\{x:470,', g)
+    assert "Improvisar &lt;b&gt;" in g and 'id="vs"' not in g
+
+
+def test_a4_sin_la_clave_el_versus_sigue_en_tarjetas(tmp_path):
+    construir(tmp_path, {"graficos_clip": A4["partida"][0]()["graficos_clip"], "brand": MARCA})
+    g = (tmp_path / "compositions" / "g0.html").read_text(encoding="utf-8")
+    assert 'id="vs"' in g and "comparison-split" not in g
+
+
+def test_a4_listas_iguales_en_la_app():
+    ts = (KIT.parents[2] / "app/src/lib/replica.ts").read_text(encoding="utf-8")
+    assert tuple(re.findall(r'"([a-z_]+)"', re.search(r"export const ANIM_GANCHO = \[(.*?)\]", ts).group(1))) == estilo.ANIM_GANCHO

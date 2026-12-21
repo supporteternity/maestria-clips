@@ -349,7 +349,7 @@ function correrCon(script: string, args: string[], extra: Record<string, string>
     env: { PATH: `${falsos}:/usr/bin:/bin`, HOME: path.dirname(raiz), TMPDIR: path.dirname(raiz), MCLIPS_RAIZ: raiz, ...extra },
   });
 }
-const YUNET = 'face_detection_yunet_2023mar.onnx';
+const YUNET = 'face_detection_yunet_2026may.onnx';
 const URL_YUNET = `https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/${YUNET}`;
 
 describe('mac/instalar.sh · Python de los motores y YuNet', () => {
@@ -377,7 +377,7 @@ describe('mac/instalar.sh · Python de los motores y YuNet', () => {
     const r = correr(INSTALAR, ['--simular']);
     expect(r.stdout).toContain(`-o ${path.join(raiz, 'datos', 'modelos', YUNET)}.descargando ${URL_YUNET}`);
     // C7-2: solo pasa a su nombre si está entero y con su SHA-256 (el oid del puntero LFS de OpenCV Zoo)
-    expect(r.stdout).toContain(`colocar_descarga ${path.join(raiz, 'datos', 'modelos', YUNET)} 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`);
+    expect(r.stdout).toContain(`colocar_descarga ${path.join(raiz, 'datos', 'modelos', YUNET)} ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0`);
     expect(r.stdout).toMatch(/preguntaría: ¿instalo el detector de caras YuNet/);
   });
 
@@ -388,6 +388,14 @@ describe('mac/instalar.sh · Python de los motores y YuNet', () => {
     const otro = path.join(path.dirname(raiz), 'yunet.onnx');
     writeFileSync(otro, 'x');
     const r = correrCon(INSTALAR, ['--simular'], { MCLIPS_DATOS: path.join(path.dirname(raiz), 'vacio'), MCLIPS_YUNET_MODELO: otro });
+    expect(r.stdout).toContain('✓ detector de caras YuNet');
+    expect(r.stdout).not.toContain('opencv_zoo');
+  });
+
+  it('A6: quien ya tiene el 2023mar no descarga el 2026may (mismos pesos; el motor usa el que haya)', () => {
+    mkdirSync(path.join(raiz, 'datos', 'modelos'), { recursive: true });
+    writeFileSync(path.join(raiz, 'datos', 'modelos', 'face_detection_yunet_2023mar.onnx'), 'x');
+    const r = correr(INSTALAR, ['--simular']);
     expect(r.stdout).toContain('✓ detector de caras YuNet');
     expect(r.stdout).not.toContain('opencv_zoo');
   });

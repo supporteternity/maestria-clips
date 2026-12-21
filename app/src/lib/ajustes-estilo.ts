@@ -3,7 +3,7 @@
 // (lib/replica.ts, graficos-reglas.ts, broll-reglas.ts). Funciones puras: leen y devuelven el spec, no tocan archivos.
 import { TIPOS_GRAFICO, validarGraficosEstilo } from "./graficos-reglas";
 import { validarBrollEstilo } from "./broll-reglas";
-import { MODOS, modoDeSpec, type ModoEstilo } from "./replica";
+import { ANIM_GANCHO, ANIM_SUBTITULO, ESTILOS_CIERRE, MODOS, MUSICA_DESDE, modoDeSpec, type ModoEstilo } from "./replica";
 
 export interface AjustesEstilo {
   tam_subtitulos: number;
@@ -25,7 +25,24 @@ export interface AjustesEstilo {
   adelanto_ms: number;
   /** D6 (20-dic, spec.trazo): gráficos y gancho «a mano» (Caveat y trazos dibujados) o limpios. */
   trazo: Trazo;
+  /** A4 (21-dic): piezas de HyperFrames. Animación del subtítulo (look.caption.anim). */
+  anim_subtitulo: string;
+  /** cta.style: caja, texto o «sting». */
+  cierre: string;
+  /** hook.anim («ninguna» si no lleva); null si el estilo no tiene gancho (no se crea uno desde aquí). */
+  gancho: string | null;
+  /** graficos.versus: las dos tarjetas o la pantalla partida. */
+  versus: string;
+  /** D8: la música desde su parte fuerte (por defecto) o desde el principio (audio.musica_desde). */
+  musica_desde: MusicaDesde;
 }
+
+export { ANIM_SUBTITULO, ESTILOS_CIERRE, MUSICA_DESDE };
+export const GANCHOS = ["ninguna", ...ANIM_GANCHO] as const;
+export const VERSUS = ["tarjetas", "partida"] as const;
+const en = (lista: readonly unknown[], v: unknown) => lista.includes(v);
+export type MusicaDesde = (typeof MUSICA_DESDE)[number];
+const musicaDesdeValida = (v: unknown): v is MusicaDesde => (MUSICA_DESDE as readonly unknown[]).includes(v);
 
 /** D6: los mismos valores que motores/reelkit/kit/engine/estilo.py (TRAZOS). */
 export const TRAZOS = ["limpio", "mano"] as const;
@@ -66,14 +83,19 @@ export function leerAjustes(spec: Obj): AjustesEstilo {
     efectos_cortes: efectosValidos(m.efectos_cortes) ? m.efectos_cortes : "todos",
     adelanto_ms: adelantoValido(m.adelanto_ms) ? m.adelanto_ms : 40,
     trazo: trazoValido(spec.trazo) ? spec.trazo : "limpio",
+    anim_subtitulo: en(ANIM_SUBTITULO, caption.anim) ? (caption.anim as string) : "pop",
+    cierre: objeto(spec.cta) && en(ESTILOS_CIERRE, spec.cta.style) ? (spec.cta.style as string) : "box",
+    gancho: objeto(spec.hook) ? (en(ANIM_GANCHO, spec.hook.anim) ? (spec.hook.anim as string) : "ninguna") : null,
+    versus: g?.versus === "partida" ? "partida" : "tarjetas",
+    musica_desde: objeto(spec.audio) && musicaDesdeValida(spec.audio.musica_desde) ? spec.audio.musica_desde : "fuerte",
   };
 }
 
 /** Lo que el panel manda al guardar (PUT /ajustes) y a la vista previa (D9): todo menos `tipos` (no se cambia ahí) y `modo`
  * (lo guarda EModoEstilo aparte). */
 export function cuerpoDeAjustes(a: Omit<AjustesEstilo, "modo"> & { modo?: ModoEstilo }): Obj {
-  const { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms, trazo } = a;
-  return { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms, trazo };
+  const { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms, trazo, anim_subtitulo, cierre, gancho, versus, musica_desde } = a;
+  return { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms, trazo, anim_subtitulo, cierre, versus, musica_desde, ...(gancho === null ? {} : { gancho }) };
 }
 
 export interface ErrorAjuste {
@@ -82,7 +104,7 @@ export interface ErrorAjuste {
   mensaje_en: string;
 }
 
-const CAMPOS = new Set(["tam_subtitulos", "graficos", "graficos_cada_s", "destacar", "broll", "broll_cada_s", "modo", "limpiar_audio", "variar_transiciones", "efectos_cortes", "adelanto_ms", "trazo"]);
+const CAMPOS = new Set(["tam_subtitulos", "graficos", "graficos_cada_s", "destacar", "broll", "broll_cada_s", "modo", "limpiar_audio", "variar_transiciones", "efectos_cortes", "adelanto_ms", "trazo", "anim_subtitulo", "cierre", "gancho", "versus", "musica_desde"]);
 
 /** Aplica los ajustes pedidos (todos opcionales) a una copia del spec. */
 export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } | { ok: false; errores: ErrorAjuste[] } {
@@ -102,6 +124,13 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
   if (pedido.efectos_cortes !== undefined && !efectosValidos(pedido.efectos_cortes)) mal("efectos_cortes", "Tiene que ser «todos», «algunos» o «ninguno».", 'It must be "todos", "algunos" or "ninguno".');
   if (pedido.adelanto_ms !== undefined && !adelantoValido(pedido.adelanto_ms)) mal("adelanto_ms", "Tiene que ser 0, 40, 80 o 120 ms.", "It must be 0, 40, 80 or 120 ms.");
   if (pedido.trazo !== undefined && !trazoValido(pedido.trazo)) mal("trazo", "Tiene que ser «limpio» o «mano».", 'It must be "limpio" or "mano".');
+  if (pedido.anim_subtitulo !== undefined && !en(ANIM_SUBTITULO, pedido.anim_subtitulo)) mal("anim_subtitulo", `Tiene que ser una de: ${ANIM_SUBTITULO.join(", ")}.`, `It must be one of: ${ANIM_SUBTITULO.join(", ")}.`);
+  if (pedido.cierre !== undefined && !en(ESTILOS_CIERRE, pedido.cierre)) mal("cierre", "Tiene que ser «box», «texto» o «sting».", 'It must be "box", "texto" or "sting".');
+  if (pedido.versus !== undefined && !en(VERSUS, pedido.versus)) mal("versus", "Tiene que ser «tarjetas» o «partida».", 'It must be "tarjetas" or "partida".');
+  if (pedido.gancho !== undefined && !(objeto(spec.hook) && en(GANCHOS, pedido.gancho))) {
+    mal("gancho", objeto(spec.hook) ? `Tiene que ser una de: ${GANCHOS.join(", ")}.` : "Este estilo no tiene gancho.", objeto(spec.hook) ? `It must be one of: ${GANCHOS.join(", ")}.` : "This style has no hook.");
+  }
+  if (pedido.musica_desde !== undefined && !musicaDesdeValida(pedido.musica_desde)) mal("musica_desde", "Tiene que ser «fuerte» o «inicio».", 'It must be "fuerte" or "inicio".');
   for (const k of ["graficos", "broll", "limpiar_audio", "variar_transiciones"]) if (pedido[k] !== undefined && typeof pedido[k] !== "boolean") mal(k, "Tiene que ser sí o no.", "It must be yes or no.");
 
   const s: Obj = JSON.parse(JSON.stringify(spec));
@@ -118,8 +147,21 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
     caption.size = pedido.tam_subtitulos;
   }
   if (pedido.modo !== undefined) s.modo = pedido.modo;
+  // A4: solo se escribe lo que cambia, así guardar sin tocar nada deja el reel igual.
+  if (pedido.anim_subtitulo !== undefined && pedido.anim_subtitulo !== actual.anim_subtitulo) {
+    const look = objeto(s.look) ? s.look : (s.look = {});
+    (objeto(look.caption) ? look.caption : (look.caption = {})).anim = pedido.anim_subtitulo;
+  }
+  if (pedido.cierre !== undefined && pedido.cierre !== actual.cierre && objeto(s.cta)) s.cta.style = pedido.cierre;
+  if (objeto(s.hook) && pedido.gancho === "ninguna") delete s.hook.anim;
+  else if (objeto(s.hook) && pedido.gancho !== undefined) s.hook.anim = pedido.gancho;
   if (pedido.limpiar_audio === true) s.limpiar_audio = true;
   else if (pedido.limpiar_audio === false) delete s.limpiar_audio;
+  if (pedido.musica_desde === "inicio") s.audio = { ...(objeto(s.audio) ? s.audio : {}), musica_desde: "inicio" };
+  else if (pedido.musica_desde === "fuerte" && objeto(s.audio)) {
+    delete s.audio.musica_desde;
+    if (!Object.keys(s.audio).length) delete s.audio;
+  }
   if (pedido.trazo === "mano") s.trazo = "mano";
   else if (pedido.trazo === "limpio") delete s.trazo;
   if (pedido.variar_transiciones !== undefined || pedido.efectos_cortes !== undefined || pedido.adelanto_ms !== undefined) {
@@ -134,6 +176,8 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
     if (pedido.graficos_cada_s !== undefined) g.cada_s = pedido.graficos_cada_s;
     if (pedido.destacar === null) delete g.destacar;
     else if (pedido.destacar !== undefined) g.destacar = pedido.destacar;
+    if (pedido.versus === "partida") g.versus = "partida";
+    else if (pedido.versus === "tarjetas") delete g.versus;
     s.graficos = g;
   }
   const conBroll = pedido.broll === undefined ? actual.broll : pedido.broll === true;

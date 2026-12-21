@@ -73,6 +73,18 @@ def test_variar_con_una_sola_transicion_no_falla():
 
 
 # ------------------------------------------------------------------ efectos en los cortes
+def test_con_cortes_secos_mayoria_las_transiciones_van_en_su_proporcion():
+    """ritmo.tipos_corte: con ≥ 80 % de cortes secos, transición solo en el resto de cortes, repartida; el resto, seco."""
+    e = estilo()
+    E = E_con(["whip", "flash"])
+    todas = e.tiempos_de_transicion(E, CORTES, 20.0)
+    pocas = e.tiempos_de_transicion(E, CORTES, 20.0, {"duro": 0.8, "zoom": 0.1, "fundido": 0.1})
+    assert len(todas) == 12 and len(pocas) == round(12 * 0.2)
+    assert {t for t, _ in pocas} <= set(CORTES) and pocas[-1][0] - pocas[0][0] >= 4  # repartidas, no juntas
+    assert e.tiempos_de_transicion(E, CORTES, 20.0, {"duro": 1.0}) == []
+    assert e.tiempos_de_transicion(E, CORTES, 20.0, {"duro": 0.7, "zoom": 0.3}) == todas  # < 80 %: como siempre
+
+
 def eventos_de_cortes(n=12, paso=1.0):
     return [("cut", 1.0 + i * paso, {}) for i in range(n)] + [("row", 2.5, {"i": 0}), ("window", 3.5, {})]
 

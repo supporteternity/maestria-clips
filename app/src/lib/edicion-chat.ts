@@ -14,7 +14,7 @@
 // - Total ≤ 100 KB (bytes UTF-8): primero menos palabras (búsqueda binaria), luego menos historial. El pedido y editable
 //   nunca se tocan: si solo ellos ya pasan del tope, el prompt sale más largo.
 import { OBJETOS_3D } from "./graficos-reglas";
-import { CLAVES_LISTA, CLAVES_PAR, CLAVES_PONER, MAX_CAMBIOS, MAX_RESPUESTA } from "./edicion-cambios";
+import { CLAVES_LISTA, CLAVES_PAR, CLAVES_PONER, MAX_CAMBIOS, MAX_RESPUESTA, type Cambio, type ValorPoner } from "./edicion-cambios";
 import type { PalabraReel } from "./reloj-edicion";
 
 export const SITIO_CHAT = "edicion.chat";
@@ -44,10 +44,10 @@ export const CAPACIDADES: readonly string[] = [
   "Empezar o acabar el clip hasta 10 s antes o después (recorte, reloj del vídeo original; el clip dura 8–90 s).",
   // F11 (diseño 2026-12-14 f11-chat-y-musica, parte A): claves de réplica del motor. Un grupo que no existe se crea con lo que pongas; el motor pone el resto.
   "Gancho al principio: las primeras palabras de la persona en grande (hook.words, entero 2–8; hook.dur, 0,8–4 s; hook.style, caption (como el subtítulo de dos líneas) / box (en caja del color de la marca) / plain (blanco con sombra)). Quitarlo: hook null.",
-  "Transiciones en los cortes de la persona (transitions.kinds, lista de 1 a 4 de zoom_blur, flash, whip, glitch, shake; transitions.every, entero 1–6: una cada tantos cortes; transitions.intro, una de esas en el primer fotograma o null). transitions.intro sin kinds pone kinds = [la misma]. Quitarlas: transitions null.",
+  "Transiciones en los cortes de la persona (transitions.kinds, lista de 1 a 4 de zoom_blur, flash, whip, glitch, shake; transitions.every, entero 1–6: una cada tantos cortes, 1 si no hay; transitions.intro, una de esas en el primer fotograma o null). transitions.intro sin kinds pone kinds = [la misma]. Quitarlas: transitions null.",
   "Tamaño del subtítulo (look.caption.size, entero 40–140 px; el motor usa 86 si no hay), altura (look.caption.y, entero 300–1650 px desde arriba; 1012 si no hay) y animación (look.caption.anim, pop / rise / type / none).",
   "Encuadre: altura de la cara en pantalla (presenter.face_y, entero 300–1500; más bajo = la persona sube; editable trae la actual). No se puede alejar el vídeo: siempre llena la pantalla.",
-  "Zoom automático con saltos de plano (presenter.auto.zoom, 1–1,35; presenter.auto.every, entero 1–6: un salto cada tantos subtítulos).",
+  "Zoom automático con saltos de plano (presenter.auto.zoom, 1–1,35; presenter.auto.every, entero 1–6: un salto cada tantos subtítulos, 3 si no hay).",
   // Objeto 3D de Blender en el gancho (diseño 2026-12-14 gancho-3d).
   `Objeto 3D hecho con Blender (con los colores de la marca) que entra de golpe con el gancho y se va con él, encima del texto (hook.objeto, uno de: ${OBJETOS_3D.join(", ")}; null lo quita). Encajan así: dinero → monedas, logro o ganar → trofeo, idea → bombilla, crecer o lanzar → cohete, sí/bien → check, no/mal → cruz, gratis o regalo → regalo, información o contenido → carpeta, amor o familia → corazon, energía o rapidez → rayo, tiempo → reloj, trabajo o empleo → maletin, lo mejor o calidad → estrella, crecer o subir → flecha, seguridad o secreto → candado, anunciar o gritar → megafono, objetivo o meta → diana, hogar o casa → casa. Si no hay gancho, poner el objeto lo crea. Úsalo cuando pidan animaciones, imágenes u objetos 3D o de Blender al principio.`,
   // Música de la marca (diseño 2026-12-14, parte B): solo cuando la persona la pide.
@@ -66,6 +66,30 @@ export const NO_SABE: readonly NoSabe[] = [
   { que: "Añadir B-roll, imágenes o vídeos encima", alternativa: "Quitar trozos que sobran para que el Reel vaya más rápido." },
   { que: "Alejar el vídeo para que se vea más cuerpo", alternativa: "Subir a la persona en el encuadre (presenter.face_y). Para más cuerpo hay que grabar más abierto." },
   { que: "Objetos 3D o imágenes encima después del principio", alternativa: "Un objeto 3D en el gancho, al principio (hook.objeto), y transiciones en los cortes." },
+];
+
+export interface Receta {
+  pide: string;
+  haz: string;
+  /** Cambios de ejemplo con la forma de la lista cerrada (la prueba los valida como si los mandara Claude). */
+  ejemplo: readonly Cambio[];
+}
+const poner = (clave: string, valor: ValorPoner): Cambio => ({ op: "poner", clave, valor });
+/** D5 (método de Cinetic): peticiones habituales → cambios de la lista cerrada. Solo rutas que existen. */
+export const RECETARIO: readonly Receta[] = [
+  {
+    pide: "«más dinámico» o «más ritmo»",
+    haz: "transiciones más seguidas (transitions.every más bajo; si es null, 2 las pone) y saltos de plano más seguidos (presenter.auto.every más bajo; si es null, 2); nunca menos de 1, y si ya están en 1, dilo en respuesta",
+    ejemplo: [poner("transitions.every", 2), poner("presenter.auto.every", 2)],
+  },
+  { pide: "«está lento» o «sobran pausas»", haz: "quitar_tramo en el hueco más largo entre palabras del bloque palabras", ejemplo: [{ op: "quitar_tramo", desde_s: 7, hasta_s: 7.6 }] },
+  { pide: "«subtítulos más grandes» o «no se lee»", haz: "look.caption.size más alto; si aún cuesta leerlo, captions.max_words a 2", ejemplo: [poner("look.caption.size", 100), poner("captions.max_words", 2)] },
+  { pide: "«subtítulos más arriba» o «más abajo»", haz: "look.caption.y (más bajo = más arriba)", ejemplo: [poner("look.caption.y", 900)] },
+  { pide: "«el principio no engancha»", haz: "recorte para empezar en la frase más fuerte del margen o del clip", ejemplo: [{ op: "recorte", inicio_s: 3, fin_s: 30 }] },
+  { pide: "«que destaque la palabra X»", haz: "anadir X a captions.highlight", ejemplo: [{ op: "anadir", clave: "captions.highlight", valores: ["dinero"] }] },
+  { pide: "«se me ve muy abajo» o «muy arriba»", haz: "presenter.face_y (más bajo = la persona sube)", ejemplo: [poner("presenter.face_y", 600)] },
+  { pide: "«el cierre sale muy pronto» o «muy tarde»", haz: "cta.desde_el_final (menos segundos = sale más tarde)", ejemplo: [poner("cta.desde_el_final", 3)] },
+  { pide: "«quita las transiciones»", haz: "transitions a null", ejemplo: [poner("transitions", null)] },
 ];
 
 export interface PalabraMargen {
@@ -170,7 +194,15 @@ function instrucciones(): string {
     "5. No inventes claves: solo las de la regla 3. El bloque branding es solo de lectura (los colores se cambian en Marca).",
     '6. Si piden algo que está en capacidades.no_sabe o que no se puede con la regla 3, no hagas ningún cambio para eso: ponlo en no_se_puede como {"que": "…", "por_que": "…", "alternativa": "…"} con una alternativa que sí se pueda.',
     "7. Nada de HTML, rutas, enlaces ni código en ningún valor.",
-    "8. Si el pedido no está claro, no cambies nada: cambios [] y en respuesta pide que lo concrete.",
+    "8. Si el pedido no se entiende en absoluto, no cambies nada: cambios [] y en respuesta pide que lo concrete.",
+    // D5: método de Cinetic (docs/INVESTIGACION-cinetic-cuadrantia-2026-12-20.md §5).
+    "9. Cambia solo lo que la persona pide y nada más: no toques otras claves «de paso».",
+    "10. Un solo cambio por petición (una receta de la regla 14 cuenta como uno), salvo que la persona pida varias cosas a la vez.",
+    "11. Si la petición es ambigua, elige la lectura más pequeña, hazla y dilo en una línea en respuesta (p. ej. «He entendido X; si querías Y, dímelo»).",
+    "12. En respuesta di el segundo y el efecto cuando aplique («He quitado 0,6 s de pausa en el 12,4 s»).",
+    "13. El bloque calidad dice dónde mirar, no es un objetivo: no cambies nada solo para arreglarlo si la persona no lo pide.",
+    "14. Recetario de peticiones habituales (úsalo solo si encaja con lo pedido):",
+    ...RECETARIO.map((r) => `   - ${r.pide} → ${r.haz}.`),
   ].join("\n");
 }
 

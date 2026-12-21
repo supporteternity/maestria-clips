@@ -38,7 +38,9 @@ export function validarGraficosEstilo(v: unknown, e: string[]): void {
     e.push("«graficos» tiene que ser { cada_s, tipos }.");
     return;
   }
-  for (const k of Object.keys(v)) if (!["cada_s", "tipos", "destacar"].includes(k)) e.push(`«graficos.${k}» no existe (se admiten: cada_s, tipos, destacar).`);
+  for (const k of Object.keys(v)) if (!["cada_s", "tipos", "destacar", "versus"].includes(k)) e.push(`«graficos.${k}» no existe (se admiten: cada_s, tipos, destacar, versus).`);
+  // A4 (21-dic): el versus en pantalla partida (comparison-split); sin la clave, las dos tarjetas de siempre.
+  if (v.versus !== undefined && v.versus !== "partida") e.push("«graficos.versus» solo puede ser \"partida\" (sin la clave, las dos tarjetas).");
   if (!numero(v.cada_s) || v.cada_s < 4 || v.cada_s > 15) e.push("«graficos.cada_s» tiene que ser un número de 4 a 15 (segundos entre gráficos).");
   const tipos = v.tipos;
   if (!(Array.isArray(tipos) && tipos.length >= 1 && tipos.length <= TIPOS_GRAFICO.length && tipos.every((t) => (TIPOS_GRAFICO as readonly unknown[]).includes(t)))) {

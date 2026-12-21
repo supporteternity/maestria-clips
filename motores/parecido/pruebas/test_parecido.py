@@ -105,12 +105,16 @@ def test_con_marca_el_color_no_cuenta():
     assert identico["nota"] < 100 and "color" in identico["afinable"]
 
 
-def test_golpes_por_minuto():
-    audio = np.zeros(medir.TASA_AUDIO * 6, np.float32)
-    for s in (1, 2, 3, 4):  # 4 golpes cortos en 6 s → 40 por minuto
-        audio[s * medir.TASA_AUDIO: s * medir.TASA_AUDIO + 800] = 0.5
-    g = medir.golpes_y_subidas(audio)
-    assert g["golpes_min"] == pytest.approx(40, abs=1)
+def test_la_voz_no_cuenta_como_golpes_y_la_subida_si(tmp_path):
+    """Con el detector de analisis_reel: la voz sola no da golpes; un riser cuenta como subida y los efectos como golpes."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analisis_reel" / "pruebas"))
+    import sinteticos as s
+    from analisis_reel import audio as a
+    voz = a.leer_audio(s.audio_voz(tmp_path / "voz.wav"))
+    assert medir.golpes_y_subidas(voz) == {"golpes_min": 0.0, "subidas_min": 0.0}
+    g = medir.golpes_y_subidas(a.leer_audio(s.audio_golpes(tmp_path / "golpes.wav")))
+    assert g == {"golpes_min": 25.0, "subidas_min": 5.0}  # 5 golpes y 1 riser en 12 s
+    assert medir.golpes_y_subidas(np.zeros(0, np.float32)) == {"golpes_min": 0.0, "subidas_min": 0.0}
 
 
 def test_motor_sin_mp4_de_referencia_usa_los_fotogramas(crear_trabajo, videos, tmp_path):

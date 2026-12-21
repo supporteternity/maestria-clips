@@ -40,9 +40,9 @@ BYTES_SMALL=487601967
 if [ "$MODELO" = ggml-small.bin ]; then SHA_MODELO="$SHA_SMALL"; else SHA_MODELO=""; fi
 NODE_MINIMO="22.18"   # mclips corre .ts directamente: Node 22.18 o más
 # Detector de caras de motores/recortar (el nombre está en motores/recortar/reencuadre.py; ~230 KB, licencia MIT).
-YUNET="face_detection_yunet_2023mar.onnx"
+YUNET="face_detection_yunet_2026may.onnx"
 URL_YUNET="https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/$YUNET"
-SHA_YUNET="8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"  # oid del puntero LFS de OpenCV Zoo
+SHA_YUNET="ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0"  # oid del puntero LFS de OpenCV Zoo
 VENV="$RAIZ/.venv"
 PY_VENV="$VENV/bin/python3"
 REQUISITOS="$RAIZ/motores/requirements.txt"
@@ -96,9 +96,11 @@ hay_paquetes_python() {
   if [ "$py" = /usr/bin/python3 ] && ! xcode-select -p >/dev/null 2>&1; then return 1; fi
   "$py" -c "import jsonschema, numpy, cv2" >/dev/null 2>&1
 }
-# ¿Está YuNet donde lo busca motores/recortar/ejecutar.py? (MCLIPS_YUNET_MODELO si está puesta; si no, <datos>/modelos/)
+# ¿Está YuNet donde lo busca motores/recortar/ejecutar.py? (MCLIPS_YUNET_MODELO si está puesta; si no, <datos>/modelos/,
+# donde también vale el 2023mar de instalaciones anteriores: mismos pesos)
 hay_yunet() {
-  if [ -n "${MCLIPS_YUNET_MODELO:-}" ]; then [ -f "$MCLIPS_YUNET_MODELO" ]; else [ -f "$DATOS/modelos/$YUNET" ]; fi
+  if [ -n "${MCLIPS_YUNET_MODELO:-}" ]; then [ -f "$MCLIPS_YUNET_MODELO" ]
+  else [ -f "$DATOS/modelos/$YUNET" ] || [ -f "$DATOS/modelos/face_detection_yunet_2023mar.onnx" ]; fi
 }
 
 # Claude Code (el programa `claude` con la sesión de la persona): la app no funciona sin él. Se mira como lo mira la app

@@ -8,7 +8,9 @@ opciones.rafagas_max (0–20, por defecto 12): tiras de fotogramas a 12 fps alre
 R1 · cortes clasificados (duro, zoom, barrido, fundido; los flashes aparte), zooms dentro del plano y ráfagas.
 R2 · golpes de sonido en todo el audio (whoosh, pop, click, impact, riser) y en qué momento caen.
 R7 · pulso (bpm) y energía de la música, y si los cortes caen al pulso.
-Lo que la app pasa al spec: datos.ritmo, datos.audio.sfx_eventos y datos.audio.musica (contrato del spec del diseño).
+Subtítulos: resaltado_frecuencia (0–1 o null), qué fracción del texto sale en el color de resaltado.
+Lo que la app pasa al spec: datos.ritmo, datos.audio.sfx_eventos, datos.audio.musica y datos.resaltado_frecuencia
+(→ caption.resaltado_frecuencia).
 Solo numpy, opencv, pillow y ffmpeg; no abre red.
 """
 from __future__ import annotations
@@ -55,11 +57,15 @@ def momento(t: float, cortes: list[float], zooms: list[float], palabras: list[fl
     return None
 
 
-def sfx_eventos(golpes: list[dict], n_cortes: int, n_zooms: int, n_palabras: int, referencia_db: float) -> list[dict]:
+RESALTADO_SUPUESTO = 0.25  # sin subtítulos medibles se supone 1 de cada 4 palabras resaltada
+
+
+def sfx_eventos(golpes: list[dict], n_cortes: int, n_zooms: int, n_palabras: int, referencia_db: float,
+                resaltado: float | None = None) -> list[dict]:
     """Agrupa los golpes por (tipo, momento): frecuencia = de cada momento de ese tipo, cuántos llevan el sonido;
-    ganancia_db = nivel típico del golpe respecto al del reel."""
-    # shortcut: no se sabe qué palabras salen resaltadas; se supone ~1 de cada 4. Con el OCR de los subtítulos, contarlas.
-    momentos = {"corte": n_cortes, "zoom": n_zooms, "palabra_resaltada": max(1, round(n_palabras / 4)), "gancho": 1,
+    ganancia_db = nivel típico del golpe respecto al del reel. resaltado: fracción medida de palabras resaltadas."""
+    f = RESALTADO_SUPUESTO if resaltado is None else resaltado
+    momentos = {"corte": n_cortes, "zoom": n_zooms, "palabra_resaltada": max(1, round(n_palabras * f)), "gancho": 1,
                 "cierre": 1}
     grupos: dict[tuple[str, str], list[dict]] = {}
     for g in golpes:
@@ -123,6 +129,11 @@ def trabajo(ctx: motor.Contexto) -> None:
                                str(e))
     ctx.medir("video", inicio)
 
+    ctx.progreso(0.4, "midiendo los subtítulos")
+    inicio = time.monotonic()
+    resaltado = video.resaltado_frecuencia(ruta, palabras, duracion)
+    ctx.medir("subtitulos", inicio)
+
     ctx.progreso(0.5, "escuchando el audio")
     inicio = time.monotonic()
     senal = audio.leer_audio(ruta)
@@ -144,7 +155,8 @@ def trabajo(ctx: motor.Contexto) -> None:
         datos_audio = {
             "referencia_db": medido["referencia_db"],
             "golpes": golpes,
-            "sfx_eventos": sfx_eventos(golpes, len(t_cortes), len(t_zooms), len(t_palabras), medido["referencia_db"]),
+            "sfx_eventos": sfx_eventos(golpes, len(t_cortes), len(t_zooms), len(t_palabras), medido["referencia_db"],
+                                       resaltado),
             "musica": musica(pulso),
         }
     ctx.medir("audio", inicio)
@@ -164,6 +176,7 @@ def trabajo(ctx: motor.Contexto) -> None:
         "zooms": rv.zooms,
         "flashes": rv.flashes,
         "ritmo": ritmo(duracion, rv.cortes, rv.zooms, pulso),
+        "resaltado_frecuencia": resaltado,
         "audio": datos_audio,
         "rafagas": rafagas,
     })

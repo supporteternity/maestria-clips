@@ -31,7 +31,13 @@ export function letraParecida(nombre: string): (typeof FUENTES)[number] | null {
 export const TRANSICIONES = ["zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through", "zoom_punch", "flash_blanco", "desenfoque_mov"] as const;
 export const ANIM_SUBTITULO = ["pop", "rise", "type", "none", "barrido", "golpe", "pildora", "resalte", "maquina", "crece", "rebote", "enfoque"] as const;
 export const CAMARAS = ["punch_in", "paneo", "inclinacion"] as const;
-export const AUDIO_REPLICA = ["sfx", "whoosh", "pop", "riser", "impact", "sfx_eventos", "musica"] as const;
+/** hook.anim: blur-out-up y (A4, 21-dic) yt-prism-title. Espejo de estilo.ANIM_GANCHO. */
+export const ANIM_GANCHO = ["desenfoque", "prisma"] as const;
+/** cta.style: caja, texto y (A4) el texto con la entrada de logo-sting. */
+export const ESTILOS_CIERRE = ["box", "texto", "sting"] as const;
+export const AUDIO_REPLICA = ["sfx", "whoosh", "pop", "riser", "impact", "sfx_eventos", "musica", "musica_desde"] as const;
+/** D8: desde dónde suena la pista (por defecto «fuerte»: la ventana de 4 compases más fuerte; «inicio»: desde 0). */
+export const MUSICA_DESDE = ["fuerte", "inicio"] as const;
 /** Contrato de la Fase 7 (docs/superpowers/specs/2026-12-20-replica-fiel-design.md): lo escriben el análisis (ritmo,
  * audio.musica) y los sonidos (audio.sfx_eventos). Espejo en estilo.ritmo / sfx_eventos / musica. */
 export const TIPOS_SFX = ["whoosh", "pop", "impact", "riser", "click"] as const;
@@ -58,13 +64,13 @@ const uno = (...de: unknown[]): Regla => ({ tipo: "uno", de });
 const BOOL: Regla = { tipo: "bool" };
 
 const CAPTION: Record<string, Regla> = {
-  size: num(40, 140, true), weight: uno(700, 800, 900), upper: BOOL, color: hex("ink", "white"), resaltado_color: hex(), hl: uno("box", "text"),
+  size: num(40, 140, true), weight: uno(700, 800, 900), upper: BOOL, color: hex("ink", "white"), resaltado_color: hex(), resaltado_frecuencia: num(0, 1), hl: uno("box", "text"),
   stroke: num(0, 12, true), shadow: uno("none", "soft", "hard"), y: num(300, 1650, true), lines: uno(1, 2), anim: uno(...ANIM_SUBTITULO),
   activa: BOOL, // palabra activa por estilo (reelkit): encendida por defecto, false la apaga
 };
 const VIDEO: Record<string, Regla> = { contrast: num(0.8, 1.4), saturation: num(0, 1.6), brightness: num(0.8, 1.2), gradient: num(0, 1), vignette: num(0, 1), grain: num(0, 1) };
 const AUTO: Record<string, Regla> = { every: num(1, 6, true), zoom: num(1, 1.35) };
-const HOOK: Record<string, Regla> = { words: num(2, 8, true), dur: num(0.8, 4), style: uno("caption", "box", "plain"), y: num(250, 900, true), anim: uno("desenfoque") };
+const HOOK: Record<string, Regla> = { words: num(2, 8, true), dur: num(0.8, 4), style: uno("caption", "box", "plain"), y: num(250, 900, true), anim: uno(...ANIM_GANCHO) };
 const CAMARA = uno(...CAMARAS);
 const RITMO: Record<string, Regla> = { plano_medio_s: num(0.2, 30), zoom_cada_s: num(0.5, 60), cortes_al_ritmo: BOOL };
 // fase_s y claridad (0–1) las mide el análisis con el pulso (motores/analisis_reel); opcionales.
@@ -153,6 +159,7 @@ export function validarAudioReplica(a: Obj, e: string[], basicas = true): void {
   }
   // Las del contrato de la Fase 7 (validarReplica las mira; validarSpecCopiado ya llama aquí con basicas).
   if (a.sfx_eventos !== undefined && !(Array.isArray(a.sfx_eventos) && a.sfx_eventos.length <= MAX_EVENTOS && a.sfx_eventos.every(eventoValido))) e.push(`«audio.sfx_eventos» tiene que ser ${TEXTO_EVENTO}.`);
+  if (a.musica_desde !== undefined && !(MUSICA_DESDE as readonly unknown[]).includes(a.musica_desde)) e.push('«audio.musica_desde» tiene que ser "fuerte" o "inicio".');
   if (a.musica !== undefined) {
     grupo(a.musica, "audio.musica", MUSICA, e);
     if (objeto(a.musica)) for (const k of ["bpm", "energia"]) if (a.musica[k] === undefined) e.push(`«audio.musica.${k}» hace falta.`);
@@ -299,6 +306,10 @@ export function sanearReplica(entrada: Obj): { spec: Obj; quitado: string[] } {
         quitado.push("audio.musica"); // bpm y energía van juntos: a medias no sirven para elegir la pista
         delete a.musica;
       }
+    }
+    if (a.musica_desde !== undefined && !(MUSICA_DESDE as readonly unknown[]).includes(a.musica_desde)) {
+      quitado.push("audio.musica_desde");
+      delete a.musica_desde;
     }
   }
   return { spec, quitado };

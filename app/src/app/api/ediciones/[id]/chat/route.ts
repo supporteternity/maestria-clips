@@ -103,7 +103,7 @@ async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string, av
     return respuestaCambioInvalido(r.motivos);
   }
   if (r.cambiado) {
-    const hecho = crearEdicionHija(db, ids, base, r.nuevo, { origen: "chat", cambios, pedido });
+    const hecho = crearEdicionHija(db, { ...ids, quien: ctx.quien }, base, r.nuevo, { origen: "chat", cambios, pedido });
     if ("en_curso" in hecho) {
       guardarMensaje(db, { ...comun, rol: "claude", texto: "Otra edición de este clip empezó mientras Claude pensaba. No se ha tocado nada.", resultado: "error" });
       anotar(db, ctx, "error: edicion_en_curso");

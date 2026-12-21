@@ -12,9 +12,10 @@ import { MiniLinea } from "./MiniLinea";
 import { AvisoFallo, Vacio } from "./Estados";
 import { Esqueleto } from "./Logs";
 import { useCarga } from "./useCarga";
-import { GraficosMetricas, VistasPorDia } from "./CGraficosMetricas";
+import { AnaliticaZernio, GraficosMetricas, VistasPorDia } from "./CGraficosMetricas";
 import { GraficosMas } from "./CGraficosMas";
 import { diaLocal, fechasDe, type FechasPublicacion } from "@/lib/crecimiento";
+import type { AnaliticaZernio as AnaliticaZernioDatos } from "@/lib/metricas";
 import { agruparLecturas, trozo, PASO_HISTORIAL, TOPE_PUBLICACIONES, type GrupoLecturas } from "@/lib/metricas-tabla";
 import { useIdioma } from "./Idioma";
 import { TarjetaTusGanchos } from "./TusGanchos";
@@ -273,6 +274,8 @@ export function CMetricas() {
   const metricas = useCarga<{ metricas: Metrica[] }>("/api/metricas");
   const pubs = useCarga<{ publicaciones: Pub[] }>("/api/publicaciones");
   const cuentas = useCarga<{ cuentas: Cuenta[] }>("/api/cuentas");
+  // A5: si Zernio no da la analítica (sin contratar o falla), llega null o falla la carga y no sale nada.
+  const zernio = useCarga<{ analitica: AnaliticaZernioDatos }>("/api/metricas/zernio");
   const [leyendo, setLeyendo] = useState(false);
   // Día local de hoy para las series por día; se recalcula tras «Leer ahora» (la visita puede cruzar la medianoche).
   const [hoy, setHoy] = useState(() => diaLocal(new Date().toISOString()));
@@ -433,6 +436,7 @@ export function CMetricas() {
       ) : !fallido && (
         <>
           <VistasPorDia lecturas={lista} hoy={hoy} fechas={fechas} />
+          <AnaliticaZernio datos={zernio.carga.cargando ? null : (zernio.carga.datos?.analitica ?? null)} />
           <GraficosMetricas lecturas={lista} nombre={nombrePub} corto={fechaPub} />
           {/* Las gráficas de Arko que faltaban (diseño 2026-12-14-metricas-todas-las-graficas). */}
           <GraficosMas

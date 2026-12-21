@@ -1,6 +1,6 @@
 // Métricas: las gráficas de Arko que faltaban (diseño 2026-12-14-metricas-todas-las-graficas). Cálculos puros.
 import { describe, it, expect } from "vitest";
-import { interaccionesPorDia, composicion, porDiaSemana, tendenciaReels, diaADiaReel, reelVsMedia, miniSerie } from "@/lib/metricas-mas";
+import { interaccionesPorDia, composicion, porDiaSemana, tendenciaReels, diaADiaReel, reelVsMedia, miniSerie, horasLocales } from "@/lib/metricas-mas";
 import type { LecturaGrafico } from "@/lib/metricas-graficos";
 
 const dia = (iso: string) => iso.slice(0, 10);
@@ -86,5 +86,19 @@ describe("miniSerie", () => {
   it("vistas acumuladas por día del reel (para la mini gráfica de la tarjeta)", () => {
     expect(miniSerie(lecturas, "A", dia)).toEqual([{ dia: "2026-12-10", valor: 1000 }, { dia: "2026-12-11", valor: 1600 }]);
     expect(miniSerie(lecturas, "Z", dia)).toEqual([]);
+  });
+});
+
+describe("horasLocales (A5)", () => {
+  const h = (dia: number, hora: number, interaccion: number) => ({ dia, hora, interaccion, publicaciones: 1 });
+  // Zona de prueba: UTC+2, sin horario de verano.
+  const masDos = (iso: string) => {
+    const d = new Date(Date.parse(iso) + 2 * 3_600_000);
+    return { dia: (d.getUTCDay() + 6) % 7, hora: d.getUTCHours() };
+  };
+
+  it("pasa día y hora de UTC a la zona local (domingo 23 h UTC → lunes 1 h) y ordena por interacción, como mucho n", () => {
+    const r = horasLocales([h(0, 9, 100), h(6, 23, 500), h(2, 18, 300)], new Date("2026-12-21T10:00:00Z"), masDos, 2);
+    expect(r).toEqual([h(0, 1, 500), h(2, 20, 300)]);
   });
 });

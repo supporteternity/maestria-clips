@@ -171,6 +171,41 @@ export async function invitarPersona(
   return { email: await enviarEmailInvitacion(token, d, opciones.app) };
 }
 
+/**
+ * A1 · invitar sin SMTP: guarda la invitación igual que invitarPersona y pide a la función `invitar` (modo "enlace") el
+ * enlace para entrar, sin email, para que quien invita se lo mande a mano. `enlace: null`: ya tiene cuenta y no lo necesita.
+ * A diferencia del email, aquí un fallo sí se dice: sin enlace no hay nada que copiar.
+ */
+export async function enlaceInvitacion(
+  token: string,
+  datos: { email: unknown; rol: unknown; cliente_id: unknown },
+  opciones: { app: string },
+): Promise<{ enlace: string | null }> {
+  const d = validarInvitacion(datos);
+  const mio = await miRolEn(token, d.cliente_id);
+  if (!mio || !quienPuedeInvitar(mio).includes(d.rol)) throw SIN_PERMISO(d.rol);
+  const c = crearClienteCentral(token);
+  comprobar(await c.rpc("invitar", { email: d.email, cliente: d.cliente_id, rol: d.rol }));
+  const sinEnlace = (mensaje = "No pude sacar el enlace de invitación del central. ¿Está publicada la función «invitar»?") =>
+    new ErrorApiLocal("sin_enlace", mensaje, 502, { mensaje_en: "I couldn't get the invitation link from the central server." });
+  const fn = (c as unknown as ConFunciones).functions;
+  if (!fn?.invoke) throw sinEnlace();
+  const r = await fn.invoke("invitar", { body: { email: d.email, cliente: d.cliente_id, rol: d.rol, app: opciones.app, modo: "enlace" } }).catch(() => ({ data: null, error: {} }));
+  if (r.error) {
+    // FunctionsHttpError lleva la respuesta en `context`: su mensaje (p. ej. el freno de 20 al día) es el que vale.
+    const cuerpo = await (r.error as { context?: Response }).context?.json?.().catch(() => null);
+    // Auditoría 21-dic: abrir el enlace le daría también las invitaciones de otros clientes; por email sí puede ir.
+    if (cuerpo?.error === "otras_invitaciones") {
+      throw new ErrorApiLocal("otras_invitaciones", "Esta persona tiene invitaciones de otros clientes (o con otro rol): mándale la invitación por email.", 409, {
+        mensaje_en: "This person has invitations from other clients (or with another role): send them the invitation by email.",
+      });
+    }
+    throw sinEnlace(typeof cuerpo?.mensaje === "string" ? cuerpo.mensaje : undefined);
+  }
+  const enlace = (r.data as { enlace?: unknown } | null)?.enlace;
+  return { enlace: typeof enlace === "string" ? enlace : null };
+}
+
 /** Quita a alguien del cliente (borrado suave de su membresía). Las reglas las pone quitar_de_cliente del central. */
 export async function quitarDeCliente(token: string, persona: unknown, cliente: unknown): Promise<void> {
   if (typeof persona !== "string" || !persona || typeof cliente !== "string" || !cliente) {

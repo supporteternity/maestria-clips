@@ -1,5 +1,6 @@
 // GET /api/clips/:id/versiones (contrato, reglas 17 y 28): solo lectura, las versiones del clip con su gancho y su descripción (o null)
-// y, desde la decisión 3.6, el gancho quemado en el vídeo y su origen.
+// y, desde la decisión 3.6, el gancho quemado en el vídeo y su origen. D10: si el último trabajo de versiones hecho lo midió,
+// también distintas_de_verdad (cuántas son distintas de verdad y qué pares se parecen demasiado; umbral sin calibrar).
 // POST /api/clips/:id/versiones { titulo? } (contrato, regla 16): encola las 5 versiones de un clip (cada una limpia de metadatos).
 // V2-FR-061: con la transcripción del clip, los tramos van en los límites de frase y, sin título, el gancho es la primera frase.
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal } from "@/lib/api";
@@ -50,13 +51,25 @@ export const POST = conSesion<{ id: string }>("clip.versiones", async (req, ctx,
   return ok({ trabajo_id: t.id, ...(opciones.tramos ? {} : { pocos_tramos: true }) }, 202);
 });
 
+/** D10: solo se devuelve si tiene la forma que pinta VVersiones (un resultado raro no rompe la pantalla). */
+function formaDistintas(d: unknown): boolean {
+  const x = d as { distintas?: unknown; total?: unknown; pares_parecidos?: unknown } | null;
+  return !!x && typeof x.distintas === "number" && typeof x.total === "number" && Array.isArray(x.pares_parecidos) &&
+    x.pares_parecidos.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number"));
+}
+
 export const GET = conSesion<{ id: string }>("clip.versiones_leer", async (_req, ctx, { id }) => {
   if (!leerClip(ctx.db, ctx.marca_id, id)) return fallo("no_encontrado", "No existe ese clip.", 404);
   const filas = ctx.db
     .prepare("SELECT id, formato, limpio, gancho, descripcion, gancho_pantalla, gancho_origen FROM version WHERE clip_id = ? AND marca_id = ? AND eliminado_en IS NULL ORDER BY creado_en, id")
     .all(id, ctx.marca_id) as { id: string; formato: string; limpio: number; gancho: string | null; descripcion: string | null; gancho_pantalla: string | null; gancho_origen: string | null }[];
+  const medida = ctx.db
+    .prepare("SELECT CASE WHEN json_valid(resultado_json) AND json_type(resultado_json, '$.datos.distintas_de_verdad') = 'object' THEN json_extract(resultado_json, '$.datos.distintas_de_verdad') END AS d FROM trabajo WHERE marca_id = ? AND tipo = 'versiones' AND estado = 'hecho' AND eliminado_en IS NULL AND json_extract(entrada_json, '$.dominio.clip_id') = ? ORDER BY creado_en DESC, id DESC LIMIT 1")
+    .get(ctx.marca_id, id) as { d: string | null } | undefined;
+  const distintas: unknown = medida?.d ? JSON.parse(medida.d) : null;
   // Decisión 3.6: también el gancho quemado en el vídeo y de dónde salió (null en las versiones de antes).
   return ok({
+    ...(formaDistintas(distintas) ? { distintas_de_verdad: distintas } : {}),
     versiones: filas.map((v) => ({
       id: v.id,
       formato: v.formato,

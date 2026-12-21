@@ -39,17 +39,17 @@ function TuGuion({ abierto, video, alRehacer }: { abierto: GuionAbierto; video: 
           <h2 className="titulo-seccion [overflow-wrap:anywhere]">{guion.tema}</h2>
           <span className="chip ok">{t("gui3.duracion", { n: segundosDeGuion(texto) })}</span>
           <span className="chip gris">{t("p.reh_version", { n: guion.version })}</span>
+          {/* Como la maqueta v3: rehacer en la fila del título, tras un espaciador; en móvil baja de línea. */}
+          <span className="sp" />
+          <PRehacerGuion enLinea guion={guion} alRehacer={(g) => alRehacer({ ...abierto, guion: { ...g, tema: g.tema ?? guion.tema } })} />
         </div>
-        {/* Como la maqueta: rehacer arriba del texto, en pequeño (btn-peq). */}
-        <PRehacerGuion guion={guion} alRehacer={(g) => alRehacer({ ...abierto, guion: { ...g, tema: g.tema ?? guion.tema } })} />
         <label className="sr-only" htmlFor="gui3-texto">{t("gui3.texto")}</label>
         <textarea id="gui3-texto" className="gui3-texto mt-3" value={texto} onChange={(e) => setTexto(e.target.value)} aria-describedby="gui3-texto-ayuda" />
         <p id="gui3-texto-ayuda" className="sub mt-1">{t("gui3.texto_ayuda")}</p>
         <div className="fila mt-4">
-          <Link className="btn btn-primario btn-grande" href={grabar} aria-describedby="gui3-grabar-ayuda"><Video />{t("gui3.grabar")}</Link>
+          <Link className="btn btn-primario btn-grande" href={grabar}><Video />{t("gui3.grabar")}</Link>
           <button type="button" className="btn btn-borde btn-grande" onClick={() => setTeleprompter(true)}><MonitorPlay />{t("p.tel_abrir")}</button>
         </div>
-        <p id="gui3-grabar-ayuda" className="sub mt-1">{t("gui3.grabar_ayuda")}</p>
         {teleprompter && <PTeleprompter texto={texto} alCerrar={() => setTeleprompter(false)} alSubirBruto={() => { setTeleprompter(false); router.push(grabar); }} />}
       </div>
       <div className="mx-auto w-full max-w-[220px]">

@@ -98,6 +98,7 @@ export interface PedidoEditar {
  */
 function ponerPistaDelEstilo(db: Database.Database, marca_id: string, estilo_id: string, spec: Record<string, unknown>): Record<string, unknown> {
   const fila = db.prepare("SELECT p.id FROM estilo e JOIN pista_musica p ON p.id = e.pista_id AND p.marca_id = e.marca_id AND p.eliminado_en IS NULL WHERE e.id = ? AND e.marca_id = ?").get(estilo_id, marca_id) as { id: string } | undefined;
+  // D8: la música nunca va por defecto; la recomendada solo se sugiere en EMusicaEstilo.
   if (!fila) return spec;
   const antes = spec.music && typeof spec.music === "object" ? (spec.music as { bed?: unknown }) : null;
   const v = typeof antes?.bed === "number" ? antes.bed : VOLUMEN_MUSICA_POR_DEFECTO / 100;

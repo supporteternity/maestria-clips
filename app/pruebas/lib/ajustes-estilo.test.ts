@@ -12,7 +12,7 @@ const SPEC = {
 
 describe("leerAjustes", () => {
   it("saca lo que se puede ajustar", () => {
-    expect(leerAjustes(SPEC)).toEqual({ tam_subtitulos: 84, graficos: true, graficos_cada_s: 8, tipos: ["objeto3d", "nota"], destacar: null, broll: true, broll_cada_s: 10, modo: "marca", limpiar_audio: false, variar_transiciones: false, efectos_cortes: "todos", adelanto_ms: 40, trazo: "limpio" });
+    expect(leerAjustes(SPEC)).toEqual({ tam_subtitulos: 84, graficos: true, graficos_cada_s: 8, tipos: ["objeto3d", "nota"], destacar: null, broll: true, broll_cada_s: 10, modo: "marca", limpiar_audio: false, variar_transiciones: false, efectos_cortes: "todos", adelanto_ms: 40, trazo: "limpio", anim_subtitulo: "pop", cierre: "box", gancho: null, versus: "tarjetas", musica_desde: "fuerte" });
   });
   it("modo: sin él, «marca» (los estilos de antes no cambian); con él, el suyo", () => {
     expect(leerAjustes({ modo: "identico" }).modo).toBe("identico");
@@ -121,10 +121,40 @@ describe("cuerpoDeAjustes", () => {
   it("es lo que manda Guardar; cambiar un ajuste lo cambia (y pide otra vista previa), cambiar los tipos no", () => {
     const a = leerAjustes(SPEC);
     const cuerpo = cuerpoDeAjustes(a);
-    expect(Object.keys(cuerpo).sort()).toEqual(["adelanto_ms", "broll", "broll_cada_s", "destacar", "efectos_cortes", "graficos", "graficos_cada_s", "limpiar_audio", "tam_subtitulos", "trazo", "variar_transiciones"]);
+    expect(Object.keys(cuerpo).sort()).toEqual(["adelanto_ms", "anim_subtitulo", "broll", "broll_cada_s", "cierre", "destacar", "efectos_cortes", "graficos", "graficos_cada_s", "limpiar_audio", "musica_desde", "tam_subtitulos", "trazo", "variar_transiciones", "versus"]); // sin gancho en el estilo, sin «gancho»
     expect(aplicarAjustes(SPEC, cuerpo).ok).toBe(true);
     expect(JSON.stringify(cuerpoDeAjustes({ ...a, tam_subtitulos: 100 }))).not.toBe(JSON.stringify(cuerpo));
     expect(JSON.stringify(cuerpoDeAjustes({ ...a, trazo: "mano" }))).not.toBe(JSON.stringify(cuerpo));
     expect(JSON.stringify(cuerpoDeAjustes({ ...a, tipos: ["nota"] }))).toBe(JSON.stringify(cuerpo));
+  });
+});
+
+// A4 (21-dic): piezas de HyperFrames elegibles en el panel (subtítulo, cierre «sting», gancho «prisma», pantalla partida).
+describe("A4: piezas del estilo", () => {
+  const CON = { ...SPEC, hook: { words: 4 }, cta: { keyword: "PALABRA", style: "texto" }, look: { caption: { size: 84, anim: "pildora" } } };
+  it("se leen del spec; sin gancho, gancho null", () => {
+    expect(leerAjustes(CON)).toMatchObject({ anim_subtitulo: "pildora", cierre: "texto", gancho: "ninguna", versus: "tarjetas" });
+    expect(leerAjustes({ hook: { anim: "prisma" }, graficos: { versus: "partida" } })).toMatchObject({ gancho: "prisma", versus: "partida" });
+  });
+  it("se aplican: sting, prisma, partida y barrido; volver a lo de serie quita la clave", () => {
+    const r = aplicarAjustes(CON, { cierre: "sting", gancho: "prisma", versus: "partida", anim_subtitulo: "barrido" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.spec.cta).toEqual({ keyword: "PALABRA", style: "sting" });
+    expect(r.spec.hook).toEqual({ words: 4, anim: "prisma" });
+    expect(r.spec.graficos).toEqual({ cada_s: 8, tipos: ["objeto3d", "nota"], versus: "partida" });
+    expect(r.spec.look).toEqual({ caption: { size: 84, anim: "barrido" } });
+    const q = aplicarAjustes(r.spec, { gancho: "ninguna", versus: "tarjetas" });
+    expect(q.ok && q.spec.hook).toEqual({ words: 4 });
+    expect(q.ok && q.spec.graficos).toEqual({ cada_s: 8, tipos: ["objeto3d", "nota"] });
+  });
+  it("sin cambiar nada no escribe claves nuevas (el reel sale igual)", () => {
+    const r = aplicarAjustes(SPEC, cuerpoDeAjustes(leerAjustes(SPEC)));
+    expect(r.ok && r.spec.cta).toEqual({ keyword: "PALABRA" });
+    expect(r.ok && r.spec.look).toEqual(SPEC.look);
+  });
+  it("valores raros, o gancho sin gancho en el estilo, no valen", () => {
+    const r = aplicarAjustes(SPEC, { cierre: "burbuja", gancho: "prisma", versus: "x", anim_subtitulo: "boom" });
+    expect(!r.ok && r.errores.map((e) => e.campo).sort()).toEqual(["anim_subtitulo", "cierre", "gancho", "versus"]);
   });
 });

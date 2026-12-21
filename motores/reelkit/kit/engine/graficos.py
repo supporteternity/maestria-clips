@@ -323,6 +323,8 @@ def escena(x, cid, ctx, E):
               + ('tl.fromTo("#vw",{scale:.3},{scale:1,duration:.35,ease:"back.out(2.2)"},0);' if x.get("gancho") else "")
               + ('tl.fromTo("#ot",{scale:.6,opacity:0},{scale:1,opacity:1,duration:.35,ease:"back.out(1.7)"},.35);' if texto else "")
               + f'tl.to("#ob",{{opacity:0,scale:.85,duration:.3,ease:"power2.in"}},{fin:.3f});')
+    elif E and E.get("versus") == "partida":  # versus <- comparison-split (A4, graficos.versus "partida")
+        css, body, js = _partida(x, ctx, F, fin, cid if mano else None)
     else:  # versus <- success-check
         css = f"""
   #vs {{ position:absolute; left:70px; right:70px; top:230px; display:flex; gap:28px; font-family:{F}; }}
@@ -336,16 +338,8 @@ def escena(x, cid, ctx, E):
         if mano:  # hw-underline: el malo se tacha y el bueno se subraya, a mano
             css = css.replace(f"\n  #pm .x {{ text-decoration:line-through; text-decoration-color:{ctx.RED}; "
                               "text-decoration-thickness:6px; }", "")
-            css += (f"\n  .x {{ position:relative; display:inline-block; font-family:{estilo.LETRA_MANO}; font-weight:700; "
-                    "font-size:60px; }")
-            # El tachado a mano es una sola raya: un texto largo (dos líneas) se tacha con CSS, línea a línea.
-            if len(html.unescape(malo)) > TACHADO_MANO_MAX:
-                css += f"\n  #pm .x {{ text-decoration:line-through; text-decoration-color:{ctx.RED}; text-decoration-thickness:6px; }}"
-            else:
-                malo += _svg("mt", estilo.trazo_linea(300, cid + "malo", 24), ctx.RED, 300, 24,
-                             "position:absolute;left:-6%;top:38%;width:112%;height:24px", 8)
-            bueno += _svg("ms", estilo.trazo_linea(300, cid + "bueno", 24), ctx.GREEN, 300, 24,
-                          "position:absolute;left:-4%;bottom:-14px;width:108%;height:24px", 8)
+            mcss, malo, bueno = _versus_mano(x, ctx, cid, "#pm")
+            css += mcss
         body = (f'<div id="vs"><div class="p" id="pm"><div class="s">✗</div><div class="x">{malo}</div></div>'
                 f'<div class="p" id="pb"><div class="s">✓</div><div class="x">{bueno}</div></div></div>')
         js = ('tl.fromTo("#pm",{opacity:0,scale:.72,rotation:-8,filter:"blur(7px)"},{opacity:1,scale:1,rotation:0,filter:"blur(0px)",duration:.4,ease:"back.out(1.7)"},.05);'
@@ -355,6 +349,67 @@ def escena(x, cid, ctx, E):
               + ((estilo.js_mano("mt", .5, .35) if 'id="mt"' in malo else "") + estilo.js_mano("ms", 1.05, .4) if mano else "") +
               f'tl.to("#vs",{{opacity:0,y:-20,duration:.3,ease:"power2.in"}},{fin:.3f});')
     return _escena(cid, D, css, body, js)
+
+
+# comparison-split en vertical: el panel mide 940 px y la raya se para en la mitad (split 50 de la pieza).
+PARTIDA_ANCHO = 940
+
+
+def _versus_mano(x, ctx, cid, malo_sel):
+    """hw-underline en el versus: (css, malo, bueno) con Caveat, el malo tachado y el bueno subrayado a mano."""
+    malo, bueno = x["malo"], x["bueno"]
+    css = (f"\n  .x {{ position:relative; display:inline-block; font-family:{estilo.LETRA_MANO}; font-weight:700; "
+           "font-size:60px; }")
+    # El tachado a mano es una sola raya: un texto largo (dos líneas) se tacha con CSS, línea a línea.
+    if len(html.unescape(malo)) > TACHADO_MANO_MAX:
+        css += (f"\n  {malo_sel} .x {{ text-decoration:line-through; text-decoration-color:{ctx.RED}; "
+                "text-decoration-thickness:6px; }")
+    else:
+        malo += _svg("mt", estilo.trazo_linea(300, cid + "malo", 24), ctx.RED, 300, 24,
+                     "position:absolute;left:-6%;top:38%;width:112%;height:24px", 8)
+    bueno += _svg("ms", estilo.trazo_linea(300, cid + "bueno", 24), ctx.GREEN, 300, 24,
+                  "position:absolute;left:-4%;bottom:-14px;width:108%;height:24px", 8)
+    return css, malo, bueno
+
+
+def _partida(x, ctx, F, fin, mano_cid=None):
+    """comparison-split: el malo, apagado, ocupa todo el panel; el bueno, vivo, lo barre desde la izquierda hasta la mitad
+    con la raya y su tirador encima. Tiempos de la pieza (entra 0,3 s, el barrido aterriza en 1,3 s) acortados si el
+    gráfico dura poco; luego se queda quieto hasta salir."""
+    mitad = PARTIDA_ANCHO // 2
+    llega = min(1.3, max(0.6, fin - 0.1))
+    css = f"""
+  #cs {{ position:absolute; left:70px; top:230px; width:{PARTIDA_ANCHO}px; height:420px; border-radius:24px; overflow:hidden;
+         font-family:{F}; box-shadow:0 24px 60px rgba(0,0,0,.35); }}
+  .cp {{ position:absolute; inset:0; }}
+  .cl {{ position:absolute; top:0; bottom:0; width:{mitad}px; display:flex; flex-direction:column; align-items:center;
+         justify-content:center; text-align:center; padding:0 26px; }}
+  #csm {{ background:rgba(15,16,22,.86); }} #csm .cl {{ right:0; color:rgba(255,255,255,.55); }}
+  #csb {{ background:{ctx.GREEN}; }} #csb .cl {{ left:0; color:{estilo.texto_sobre(ctx.GREEN)}; }}
+  .s {{ display:inline-flex; width:96px; height:96px; border-radius:48px; align-items:center; justify-content:center;
+        font-size:60px; font-weight:900; color:#fff; }}
+  #csm .s {{ background:{ctx.RED}; opacity:.6; }} #csb .s {{ background:rgba(0,0,0,.22); }}
+  .x {{ margin-top:14px; font-size:48px; font-weight:900; line-height:1.05; }}
+  #csm .x {{ text-decoration:line-through; text-decoration-color:{ctx.RED}; text-decoration-thickness:6px; }}
+  #csd {{ position:absolute; left:-4px; top:0; bottom:0; width:8px; background:#fff; box-shadow:0 0 18px rgba(0,0,0,.45); }}
+  #csd b {{ position:absolute; left:-24px; top:182px; width:56px; height:56px; border-radius:28px; background:#fff;
+           border:6px solid #07111f; }}"""
+    malo, bueno, mano_js = x["malo"], x["bueno"], ""
+    if mano_cid is not None:  # D6 a mano: tachado cuando el panel ya está, subrayado cuando el barrido aterriza
+        css = css.replace(f"\n  #csm .x {{ text-decoration:line-through; text-decoration-color:{ctx.RED}; "
+                          "text-decoration-thickness:6px; }", "")
+        mcss, malo, bueno = _versus_mano(x, ctx, mano_cid, "#csm")
+        css += mcss
+        mano_js = (estilo.js_mano("mt", .35, .35) if 'id="mt"' in malo else "") + estilo.js_mano("ms", llega, .4)
+    body = (f'<div id="cs"><div class="cp" id="csm"><div class="cl"><div class="s">✗</div><div class="x">{malo}</div></div></div>'
+            f'<div class="cp" id="csb"><div class="cl"><div class="s">✓</div><div class="x">{bueno}</div></div></div>'
+            f'<div id="csd" data-layout-allow-overflow><b></b></div></div>')
+    js = ('tl.fromTo("#cs",{opacity:0,y:30},{opacity:1,y:0,duration:.3,ease:"power3.out"},0);'
+          f'tl.fromTo("#csb",{{clipPath:"inset(0 100% 0 0)"}},{{clipPath:"inset(0 50% 0 0)",duration:{llega - 0.3:.3f},'
+          f'ease:"power3.inOut"}},.3);'
+          f'tl.fromTo("#csd",{{x:0}},{{x:{mitad},duration:{llega - 0.3:.3f},ease:"power3.inOut"}},.3);'
+          + mano_js + f'tl.to("#cs",{{opacity:0,duration:.3,ease:"power2.in"}},{fin:.3f});')
+    return css, body, estilo.pieza("partida") + js
 
 
 def montar(lista, ctx, E):

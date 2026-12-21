@@ -162,6 +162,7 @@ describe("promptEnlace con lo medido", () => {
     expect(p).toContain("Música: 120.1 bpm, energía alta");
     expect(p).toContain("Ráfagas en /r/rafagas");
     expect(p).toContain("tira_01_7.00s_subtitulo.jpg — cambio de subtítulo en 7.00 s (6.83–7.17 s)");
+    expect(p).toContain("Ritmo: un plano cada 3 s, un zoom cada 12 s, tipos de corte: barrido 33 %, duro 33 %, zoom 33 %;");
     expect(p).toMatch(/ritmo, audio\.sfx_eventos y audio\.musica los pone la app/);
     expect(p).not.toContain("posibles whooshes");
   });
@@ -177,5 +178,31 @@ describe("promptEnlace con lo medido", () => {
     expect(p).toContain("posibles whooshes): 2.00");
     expect(p).not.toContain("Ráfagas");
     expect(p).not.toMatch(/los pone la app/);
+  });
+});
+
+describe("contrato común: caption.resaltado_frecuencia", () => {
+  const errores = (spec: Record<string, unknown>) => {
+    const e: string[] = [];
+    validarReplica(spec, e);
+    return e;
+  };
+
+  it("fusionarMedido copia resaltado_frecuencia al mismo objeto que resaltado_color; null o sin medir, no toca nada", () => {
+    const conCaption = { ...SPEC, look: { font: "Anton", caption: { resaltado_color: "#FFD400" } } };
+    const s = fusionarMedido(conCaption, { ...MEDIDO, resaltado_frecuencia: 0.25 });
+    expect(s.look).toEqual({ font: "Anton", caption: { resaltado_color: "#FFD400", resaltado_frecuencia: 0.25 } });
+    expect(conCaption.look.caption).toEqual({ resaltado_color: "#FFD400" }); // no toca el de entrada
+    expect(fusionarMedido(SPEC, { ...MEDIDO, resaltado_frecuencia: 0 }).look).toEqual({ caption: { resaltado_frecuencia: 0 } });
+    expect(fusionarMedido(conCaption, { ...MEDIDO, resaltado_frecuencia: null }).look).toEqual(conCaption.look);
+    expect(fusionarMedido(SPEC, MEDIDO).look).toBeUndefined();
+  });
+
+  it("resaltado_frecuencia: número de 0 a 1; fuera de rango no vale y fusionarMedidoValido lo quita", () => {
+    expect(errores({ look: { caption: { resaltado_frecuencia: 0.4 } } })).toEqual([]);
+    for (const v of [1.2, -0.1, "0.4"]) expect(errores({ look: { caption: { resaltado_frecuencia: v } } }).join(" ")).toContain("look.caption.resaltado_frecuencia");
+    const r = fusionarMedidoValido({ ...SPEC, look: { caption: { size: 80 } } }, { ...MEDIDO, resaltado_frecuencia: 3 });
+    expect(r.quitado).toContain("look.caption.resaltado_frecuencia");
+    expect(r.spec.look).toEqual({ caption: { size: 80 } });
   });
 });

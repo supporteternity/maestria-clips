@@ -14,7 +14,7 @@ import { nuevoId } from "./ulid";
 import { ahoraIso, fechaHoraLocal } from "./fechas";
 import { crearClienteZernio, horaPublicacion, type PostZernio, type ResultadoPublicacion } from "@/integraciones/zernio/cliente";
 import { seguirPublicacion } from "./estado-publicacion";
-import { traducirErrorZernio } from "./errores-zernio";
+import { traducirErrorZernio, accionDeCodigoZernio } from "./errores-zernio";
 import { ErrorIntegracion, type Fetch } from "@/integraciones/comun/http";
 import { ubicacionParaCuenta, type Ubicacion } from "./ubicaciones";
 import { ejecutarMotor, carpetaTrabajo } from "./motores";
@@ -891,12 +891,14 @@ async function publicarEnZernio(
       db.prepare("UPDATE publicacion SET error_id = ?, actualizado_en = ? WHERE id = ?").run(e.id, ahoraIso(), id);
       return e.id;
     };
-    const fallar = (mensaje: string, detalle: string): never => {
+    /** A2: `accion` (y su `mensaje_en`) cuando Zernio dio un código conocido: la pantalla ofrece qué hacer. */
+    const fallar = (mensaje: string, detalle: string, conocido?: { accion: string; mensaje_en?: string }): never => {
       anotarError(detalle || mensaje);
       db.prepare("UPDATE publicacion SET estado = 'fallida', publicada_en = NULL, actualizado_en = ? WHERE id = ?").run(ahoraIso(), id);
       alQuedarFallida(db, id, antes);
       throw new ErrorApiLocal("publicacion_fallida", `${mensaje} La publicación quedó como fallida: no se reintenta sola; puedes reintentarla tú.`, 502, {
-        mensaje_en: "Zernio could not publish it. The post was marked as failed: it is not retried automatically; you can retry it yourself. The details are in Logs → Errors.",
+        mensaje_en: `${conocido?.mensaje_en ? `${conocido.mensaje_en} ` : "Zernio could not publish it. "}The post was marked as failed: it is not retried automatically; you can retry it yourself. The details are in Logs → Errors.`,
+        accion: conocido?.accion,
       });
     };
 
@@ -929,6 +931,7 @@ async function publicarEnZernio(
     };
 
     let fase: "subida" | "envio" = "subida";
+    const sinValidar = { avisos: [] as string[], avisos_en: [] as string[] }; // A2: si la validación previa no se pudo hacer
     try {
       // C7: un carrusel sube cada JPG en orden (presign + PUT, image/jpeg) y manda las imágenes en ese orden.
       const medios: { videoUrl?: string; imagenes?: string[] } = {};
@@ -940,24 +943,43 @@ async function publicarEnZernio(
       } else {
         medios.videoUrl = await zernio.subirVideo({ nombre: `${id}.mp4`, tipo: "video/mp4", datos: fs.readFileSync(archivo) });
       }
-      fase = "envio";
-      const r = await zernio.crearPublicacion({
+      const pedido = {
         cuentaId: p.zernio_cuenta_id,
         texto: p.pedido.texto,
         ...medios,
-        trial: p.pedido.tipo === "trial" ? "MANUAL" : null,
+        trial: p.pedido.tipo === "trial" ? ("MANUAL" as const) : null,
         plataforma: p.red,
         titulo: p.titulo ?? undefined,
         claveIdempotencia: id, // el mismo id en cada reintento: Zernio no la duplica
         programadaPara: p.pedido.programada_para ?? undefined,
-      });
+      };
+      // A2 «Antes de publicar»: prueba en seco en Zernio con el vídeo ya subido (validate/post necesita su URL). Solo bloquea
+      // si dice que no vale (200 valid:false), que es un duplicado (409) o que la cuenta está desconectada. Con cualquier otro
+      // fallo (red, clave, pago, permiso o ritmo del PROPIO endpoint de validación, sin verificar que sea gratis y del plan:
+      // auditoría 21-dic) no bloquea: se avisa y se publica; si POST /v1/posts falla de verdad, da su propio error.
+      try {
+        const problemas = await zernio.validarPublicacion(pedido);
+        if (problemas.length) {
+          return fallar(`Zernio revisó la publicación antes de enviarla y no la acepta: ${problemas.map((x) => x.es).join("; ")}.`, `validacion: ${problemas.map((x) => x.es).join("; ")}`, {
+            accion: "cambiar_contenido",
+            mensaje_en: `Zernio checked the post before sending it and does not accept it: ${problemas.map((x) => x.en).join("; ")}.`,
+          });
+        }
+      } catch (e) {
+        if (e instanceof ErrorApiLocal || (e instanceof ErrorIntegracion && (e.codigo === "duplicado" || e.codigo === "cuenta_desconectada"))) throw e;
+        registrarError(db, { ...ids, sitio: "publicar.zernio.validar", texto: e instanceof ErrorIntegracion ? `${e.codigo}${e.status ? ` (${e.status})` : ""}: ${e.detalle ?? e.message}` : String(e) });
+        sinValidar.avisos.push("No pude revisar la publicación en Zernio antes de enviarla (sin conexión o la revisión dio un error): se ha enviado igual.");
+        sinValidar.avisos_en.push("I could not check the post in Zernio before sending it (no connection or the check returned an error): it was sent anyway.");
+      }
+      fase = "envio";
+      const r = await zernio.crearPublicacion(pedido);
       if (r.estado === "fallida") return fallar("Zernio no pudo publicar.", r.errores.join("; "));
       if (r.duplicado) return await resolverDuplicado();
       const publicada = r.estado === "publicada";
       const cuando = publicada ? (r.publicadaEn ?? ahoraIso()) : p.pedido.programada_para;
       db.prepare("UPDATE publicacion SET estado = ?, zernio_post_id = ?, publicada_en = ?, url = COALESCE(?, url), error_id = NULL, actualizado_en = ? WHERE id = ?").run(r.estado, r.postId, cuando, r.url, ahoraIso(), id);
       if (r.estado === "pendiente" && r.postId && !p.pedido.programada_para) seguir(id);
-      return { id, estado: r.estado, tipo: p.pedido.tipo, version_id: p.pedido.version_id, carrusel_id: p.pedido.carrusel_id, cuenta_social_id: p.pedido.cuenta_social_id, zernio_post_id: r.postId, url: r.url, publicada_en: cuando, avisos: [], avisos_en: [] };
+      return { id, estado: r.estado, tipo: p.pedido.tipo, version_id: p.pedido.version_id, carrusel_id: p.pedido.carrusel_id, cuenta_social_id: p.pedido.cuenta_social_id, zernio_post_id: r.postId, url: r.url, publicada_en: cuando, ...sinValidar };
     } catch (e) {
       if (e instanceof ErrorApiLocal) throw e;
       if (e instanceof ErrorIntegracion) {
@@ -984,7 +1006,8 @@ async function publicarEnZernio(
             { mensaje_en: "I don't know whether Zernio received it: check in Zernio. If it is not there, retry from here (the app will check first so it is not duplicated)." },
           );
         }
-        return fallar(e.message, detalle);
+        const accion = accionDeCodigoZernio(e.codigo);
+        return fallar(e.message, detalle, accion ? { accion, mensaje_en: e.mensaje_en } : undefined);
       }
       return fallar("No se pudo publicar.", (e as Error)?.message || String(e));
     }

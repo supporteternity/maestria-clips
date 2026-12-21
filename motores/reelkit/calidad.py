@@ -9,6 +9,7 @@ Mide el reel ya renderizado con ffprobe, silencedetect y ebur128, y las palabras
 from __future__ import annotations
 
 import json
+import math
 import re
 import subprocess
 from pathlib import Path
@@ -93,6 +94,8 @@ CAMBIO_MIN = 1.0      # diferencia media (0–255, a 64×112 en gris) entre foto
 DESTELLO = 40.0       # salto de brillo medio de un fotograma frente a sus dos vecinos
 IDENTICO = 0.05       # diferencia media por debajo de la cual un fotograma repite el anterior
 COLA_DB = -40.0       # pico de los últimos 50 ms del audio sin bucle
+NEGRO_S = 0.5         # A3: tramo en negro (blackdetect, umbral de píxel por defecto) que ya se ve como fallo
+PICO_DBTP = -1.0      # A3: pico verdadero máximo (el mismo tope que estado_volumen)
 
 
 def estado_quietud(s: float) -> str:
@@ -113,6 +116,32 @@ def estado_cola(pico_db: float) -> str:
 
 def estado_gancho_legible(dur: float, palabras: int) -> str:
     return AMBAR if dur < 0.3 + palabras / 3.5 else VERDE
+
+
+GOLPE_S = 0.08  # D8: un corte a ±80 ms de un golpe de la música cae en el golpe (como sonido.TOLERANCIA_PULSO_S)
+
+
+def cortes_en_golpe(cortes: list[float], golpes: list[float]) -> tuple[int, int]:
+    """(cortes a ±80 ms de un golpe, cortes)."""
+    return sum(1 for c in cortes if any(abs(c - g) <= GOLPE_S for g in golpes)), len(cortes)
+
+
+def cortes_del_reel(reel: Path) -> list[float]:
+    """Los cortes que se ven en el reel ya hecho, con el criterio del análisis de reels."""
+    # shortcut: lee el reel otra vez con OpenCV aunque fotogramas(reel) ya lo tiene en caché; cambiarlo si la calidad tarda demasiado.
+    from analisis_reel import video  # noqa: PLC0415 - solo hace falta con golpes de música
+    return [c["t"] for c in video.analizar(reel)[0].cortes]
+
+
+def cortes_al_golpe(reel: Path, proyecto: Path) -> dict | None:
+    """D8: «Cortes en el golpe: N de M» (solo informa). Sin music.beats.json (sin música o sin pulso), no sale."""
+    ruta = proyecto / "music.beats.json"
+    if not ruta.is_file():
+        return None
+    n, m = cortes_en_golpe(cortes_del_reel(reel), json.loads(ruta.read_text(encoding="utf-8"))["golpes"])
+    if m == 0:  # sin cortes, «0 de 0» no informa de nada
+        return None
+    return _info("cortes_golpe", n, VERDE, f"Cortes en el golpe: {n} de {m}.", f"Cuts on the beat: {n} of {m}.")
 
 
 def semaforo(medidas: list[dict]) -> str:
@@ -303,6 +332,16 @@ def pico_final_db(video: Path) -> float:
     return float(m.group(1))
 
 
+def tramos_negros(video: Path) -> list[tuple[float, float]]:
+    """(inicio, duración) de cada tramo en negro de al menos NEGRO_S s, con blackdetect."""
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(video), "-an", "-vf",
+                        f"blackdetect=d={NEGRO_S}", "-f", "null", "-"], capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(p.stderr[-500:])
+    return [(float(a), float(d)) for a, d in
+            re.findall(r"black_start:(-?[\d.]+) black_end:-?[\d.]+ black_duration:([\d.]+)", p.stderr)]
+
+
 def tira_primer_vistazo(video: Path, destino: Path) -> None:
     """6 fotogramas de los 3 primeros segundos en una tira (¿se entiende sin sonido?)."""
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-t", "3", "-i", str(video), "-vf",
@@ -367,6 +406,8 @@ def calcular(reel: Path, proyecto: Path) -> dict:
     def medir(id_: str, f) -> None:
         try:
             valor, estado = f()
+            if isinstance(valor, float) and not math.isfinite(valor):
+                raise ValueError("no finito")  # -Infinity o NaN no son JSON: resultado.json no se podría leer
             medidas.append(_medida(id_, valor, estado))
         except Exception:  # noqa: BLE001 - una medida que falla no bloquea el reel
             medidas.append(_medida(id_, None, SIN_MEDIR))
@@ -502,15 +543,21 @@ def calcular(reel: Path, proyecto: Path) -> dict:
         return str(c.get("keyword", "")), estado_cierre(c.get("keyword"), inicio, dur() - inicio, dur())
     medir("cierre", f_cierre)
 
+    def volumen():
+        if "vol" not in cache:
+            cache["vol"] = medir_volumen(reel)
+        return cache["vol"]
+
     def f_volumen():
-        lufs, pico = medir_volumen(reel)
+        lufs, pico = volumen()
         return round(lufs, 1), estado_volumen(lufs, pico)
     medir("volumen", f_volumen)
 
-    return {"semaforo": semaforo(medidas), "medidas": medidas, "informativas": informativas(reel, datos, cta_inicio, dur)}
+    return {"semaforo": semaforo(medidas), "medidas": medidas,
+            "informativas": informativas(reel, datos, cta_inicio, dur, volumen, proyecto)}
 
 
-def informativas(reel: Path, datos, cta_inicio, dur) -> list[dict]:
+def informativas(reel: Path, datos, cta_inicio, dur, volumen, proyecto: Path) -> list[dict]:
     """D7: medidas en el vídeo ya hecho que solo informan (no cuentan en el semáforo). Cada una en su try: si falla,
     «sin_medir». Las que no aplican (costura sin bucle, cola con bucle, gancho legible sin gancho) no salen."""
     out: list[dict] = []
@@ -519,6 +566,8 @@ def informativas(reel: Path, datos, cta_inicio, dur) -> list[dict]:
     def medir(id_: str, f) -> None:
         try:
             r = f()
+            if r is not None and isinstance(r[0], float) and not math.isfinite(r[0]):
+                raise ValueError("no finito")  # -Infinity o NaN no son JSON: resultado.json no se podría leer
             if r is not None:
                 out.append(_info(id_, *r))
         except Exception:  # noqa: BLE001 - una medida que falla no bloquea el reel
@@ -553,6 +602,26 @@ def informativas(reel: Path, datos, cta_inicio, dur) -> list[dict]:
         return (round(fr, 3), estado_repetidos(fr), f"Fotogramas repetidos: {round(fr * 100)} %.",
                 f"Repeated frames: {round(fr * 100)}%.", None)
     medir("repetidos", f_repetidos)
+
+    # A3: el vídeo congelado (freezedetect) no se añade: es lo mismo que «quietud» y «repetidos».
+    def f_negro():
+        tramos = tramos_negros(reel)
+        if not tramos:
+            return 0.0, VERDE, "Sin pantallas en negro.", "No black screens.", None
+        a, d = tramos[0]
+        return (round(d, 2), AMBAR, f"{_es(d)} s en negro desde {_mmss(a, True)}.",
+                f"{d:.1f} s of black from {_mmss(a, False)}.", a)
+    medir("negro", f_negro)
+
+    def f_pico():
+        pico = volumen()[1]  # ebur128 con peak=true: pico verdadero
+        if pico == float("-inf"):  # silencio digital
+            return None, VERDE, "Sin sonido: no hay pico.", "No sound: no peak.", None
+        if pico <= PICO_DBTP:
+            return pico, VERDE, f"Pico verdadero: {_es(pico)} dBTP.", f"True peak: {pico:.1f} dBTP.", None
+        return (pico, AMBAR, f"Sonido por encima de −1 dBTP ({_es(pico)}).", f"Audio above −1 dBTP ({pico:.1f}).",
+                None)
+    medir("pico", f_pico)
 
     def f_costura():
         if not bucle():
@@ -591,6 +660,11 @@ def informativas(reel: Path, datos, cta_inicio, dur) -> list[dict]:
             return dur_vista, VERDE, "El gancho dura lo justo para leerlo.", "The hook stays long enough to read.", None
         return dur_vista, AMBAR, "El gancho dura poco para leerlo.", "The hook is too short to read.", None
     medir("gancho_legible", f_gancho)
+
+    def f_golpe():
+        r = cortes_al_golpe(reel, proyecto)
+        return None if r is None else (r["valor"], r["estado"], r["texto_es"], r["texto_en"], None)
+    medir("cortes_golpe", f_golpe)
 
     def f_vistazo():
         tira_primer_vistazo(reel, reel.parent / "primer_vistazo.jpg")

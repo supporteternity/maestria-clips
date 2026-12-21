@@ -103,7 +103,7 @@ export function promptGraficos(g: { cada_s: number; tipos: string[]; destacar?: 
   ].join("\n");
 }
 
-function leerPalabras(ruta: string): Palabra[] {
+export function leerPalabras(ruta: string): Palabra[] {
   try {
     const p = (JSON.parse(fs.readFileSync(ruta, "utf8")) as { palabras?: unknown }).palabras;
     return Array.isArray(p) ? (p as Palabra[]).filter((x) => typeof x?.texto === "string" && numero(x.inicio) && numero(x.fin)) : [];

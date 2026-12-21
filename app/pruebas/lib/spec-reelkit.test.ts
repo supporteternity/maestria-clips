@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { validarSpecCopiado } from "@/lib/spec-reelkit";
+import { validarGraficosEstilo } from "@/lib/graficos-reglas";
 import { EJEMPLO_REPLICA, esErrorDeReplica, sanearReplica } from "@/lib/replica";
 import { origenDeEstilo, promptEnlace } from "@/lib/estilo-enlace";
 
@@ -353,4 +354,18 @@ describe("T7d: animaciones de hyperframes-registry", () => {
     expect(origen?.aproximado).toEqual([]);
     fs.rmSync(dir, { recursive: true, force: true });
   });
+});
+
+// A4 (21-dic): cierre «sting», gancho «prisma» y versus en pantalla partida (piezas de HyperFrames).
+it("A4: cta.style sting, hook.anim prisma y graficos.versus partida valen; otros valores no", () => {
+  const s: Record<string, any> = { ...base(), hook: { words: 4, anim: "prisma" } };
+  s.cta = { ...s.cta, style: "sting" };
+  const r = validarSpecCopiado(s);
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  expect(errores({ ...base(), hook: { anim: "arcoiris" } }).join(" ")).toMatch(/hook\.anim/);
+  const g: string[] = [];
+  validarGraficosEstilo({ cada_s: 6, tipos: ["versus"], versus: "partida" }, g);
+  expect(g).toEqual([]);
+  validarGraficosEstilo({ cada_s: 6, tipos: ["versus"], versus: "mitad" }, g);
+  expect(g.join(" ")).toMatch(/graficos\.versus/);
 });

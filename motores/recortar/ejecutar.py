@@ -8,7 +8,7 @@ opciones: max_clips (1 a 20; por defecto según la duración: 5 por debajo de 12
 Los tramos empiezan y terminan en límite de frase y se puntúan con reglas medibles (puntuacion.py).
 Nitidez: si el recorte 9:16 mide menos de 1080 de ancho (un horizontal 1080p da 608 px) se le pasa cas=0.4 tras ampliarlo.
 HDR: si el bruto es HLG o PQ (iPhone) se avisa de que los colores pueden verse lavados; el corte sigue igual.
-Encuadre: si está el detector de caras YuNet (OpenCV Zoo, face_detection_yunet_2023mar.onnx) la cámara
+Encuadre: si está el detector de caras YuNet (OpenCV Zoo, face_detection_yunet_2026may.onnx, o el 2023mar) la cámara
 sigue la cara (reencuadre.py); si no está, o falla, el encuadre es el CENTRO del plano y se avisa.
 El modelo se busca en: MCLIPS_YUNET_MODELO (ruta completa), $MCLIPS_DATOS/modelos/ o <repo>/datos/modelos/.
 datos.clips: [{id, inicio, fin, puntuacion, gancho, tipo_gancho, partes, archivo, encuadre}].
@@ -44,13 +44,12 @@ MARGEN_FINAL_S = 0.25  # una palabra puede acabar un poco después de la última
 
 
 def buscar_yunet() -> Path | None:
-    from recortar.reencuadre import YUNET  # noqa: PLC0415
+    from recortar.reencuadre import YUNET, YUNET_ANTERIOR  # noqa: PLC0415
     directo = os.environ.get("MCLIPS_YUNET_MODELO")
     if directo:
         return Path(directo) if Path(directo).is_file() else None
     datos = Path(os.environ["MCLIPS_DATOS"]) if os.environ.get("MCLIPS_DATOS") else RAIZ_REPO / "datos"
-    ruta = datos / "modelos" / YUNET
-    return ruta if ruta.is_file() else None
+    return next((r for r in (datos / "modelos" / YUNET, datos / "modelos" / YUNET_ANTERIOR) if r.is_file()), None)
 
 
 def preparar_detector(ctx: motor.Contexto):

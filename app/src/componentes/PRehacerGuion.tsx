@@ -15,7 +15,8 @@ export interface GuionVisto { id: string; texto: string; version: number; tema?:
 /** Iconos de la maqueta (pantalla «guiones») para cada acción. */
 const ICONO: Record<AccionRehacerUI, LucideIcon> = { otro_gancho: RefreshCw, acortar: Scissors, reforzar_cta: Megaphone };
 
-export function PRehacerGuion({ guion, alRehacer }: { guion: GuionVisto; alRehacer: (g: GuionVisto) => void }) {
+/** `enLinea`: va dentro de la fila del título (Guiones, maqueta v3), sin el margen de arriba. */
+export function PRehacerGuion({ guion, alRehacer, enLinea = false }: { guion: GuionVisto; alRehacer: (g: GuionVisto) => void; enLinea?: boolean }) {
   const { t } = useIdioma();
   const [ocupado, setOcupado] = useState<AccionRehacerUI | null>(null);
   const falloRed = useFalloRed();
@@ -39,8 +40,22 @@ export function PRehacerGuion({ guion, alRehacer }: { guion: GuionVisto; alRehac
     alRehacer(r.datos.guion);
   }
 
-  return (
-    <div className="mt-3" role="group" aria-label={t("p.reh_titulo")}>
+  // En la fila del título, el aviso y el error salen del grupo y ocupan su propia línea (si no, rompen la fila).
+  const linea = enLinea ? "basis-full " : "";
+  const avisos = (
+    <>
+      {hecho === guion.id && <p role="status" className={`${linea}aviso-caja info mt-2`}>{t("p.reh_hecho", { n: guion.version })}</p>}
+      {fallo && (
+        <div role="alert" className={`${linea}aviso-caja mt-2 flex flex-wrap items-center gap-3`}>
+          <span className="flex-1 [overflow-wrap:anywhere]">{fallo.texto}</span>
+          {fallo.claude && <Link className="btn btn-borde" href="/ajustes">{t("p.ia_ir_ajustes")}</Link>}
+          {fallo.repetir && <BotonReintentar alPulsar={() => void rehacer(fallo.repetir!)} desactivado={ocupado !== null} />}
+        </div>
+      )}
+    </>
+  );
+  const grupo = (
+    <div className={enLinea ? "min-w-0" : "mt-3"} role="group" aria-label={t("p.reh_titulo")}>
       <div className="flex flex-wrap gap-2">
         {ACCIONES_REHACER_UI.map((a) => {
           const Icono = ICONO[a.accion];
@@ -53,14 +68,8 @@ export function PRehacerGuion({ guion, alRehacer }: { guion: GuionVisto; alRehac
           );
         })}
       </div>
-      {hecho === guion.id && <p role="status" className="aviso-caja info mt-2">{t("p.reh_hecho", { n: guion.version })}</p>}
-      {fallo && (
-        <div role="alert" className="aviso-caja mt-2 flex flex-wrap items-center gap-3">
-          <span className="flex-1 [overflow-wrap:anywhere]">{fallo.texto}</span>
-          {fallo.claude && <Link className="btn btn-borde" href="/ajustes">{t("p.ia_ir_ajustes")}</Link>}
-          {fallo.repetir && <BotonReintentar alPulsar={() => void rehacer(fallo.repetir!)} desactivado={ocupado !== null} />}
-        </div>
-      )}
+      {!enLinea && avisos}
     </div>
   );
+  return enLinea ? <>{grupo}{avisos}</> : grupo;
 }

@@ -6,6 +6,7 @@ import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ProveedorIdioma } from "@/componentes/Idioma";
 import { GGuiones } from "@/componentes/GGuiones";
+import { PRehacerGuion } from "@/componentes/PRehacerGuion";
 import { traducir } from "@/i18n/textos";
 import { es, en } from "@/i18n/v2/gui3";
 
@@ -42,6 +43,7 @@ async function montar(guiones: unknown[], url = "/guiones") {
       if (u === "/api/guiones") return json({ guiones });
       if (u === "/api/estructuras") return json({ estructuras: [] });
       if (u === "/api/videos-competencia") return json({ videos: [VIDEO] });
+      if (u === "/api/guiones/G1/rehacer") return new Response(JSON.stringify({ error: { codigo: "claude_no_conectado", mensaje: "x" } }), { status: 409, headers: { "content-type": "application/json" } });
       return json({ brutos: [] });
     }),
   );
@@ -70,6 +72,51 @@ describe("Guiones · paso 3 como la maqueta", () => {
     expect(grupo.compareDocumentPosition(texto) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(caja.textContent).toContain(ES("gui3.duracion", { n: 38 }));
   });
+  it("rehacer va en la fila del título y del chip, tras un espaciador, y baja de línea en móvil", async () => {
+    await montar([GUION]);
+    const tarjeta = () => caja.querySelector<HTMLButtonElement>(`button[aria-label="${ES("gui3.abrir", { tema: GUION.tema })}"]`);
+    await esperar(tarjeta, "el guion en Mis guiones");
+    await act(async () => tarjeta()!.click());
+    const grupo = caja.querySelector<HTMLElement>(`[role=group][aria-label="${ES("p.reh_titulo")}"]`)!;
+    const fila = grupo.parentElement!;
+    expect(fila.className).toMatch(/\bfila\b/);
+    expect(fila.querySelector("h2")).not.toBeNull();
+    expect(fila.textContent).toContain(ES("gui3.duracion", { n: 38 }));
+    expect(grupo.previousElementSibling?.className).toMatch(/\bsp\b/);
+    expect(grupo.className).not.toMatch(/\bmt-3\b/);
+    expect(grupo.querySelector("div")!.className).toMatch(/\bflex-wrap\b/);
+  });
+  it("en la fila, el error de rehacer ocupa su propia línea (fuera del grupo de botones)", async () => {
+    await montar([GUION]);
+    const tarjeta = () => caja.querySelector<HTMLButtonElement>(`button[aria-label="${ES("gui3.abrir", { tema: GUION.tema })}"]`);
+    await esperar(tarjeta, "el guion en Mis guiones");
+    await act(async () => tarjeta()!.click());
+    const grupo = caja.querySelector<HTMLElement>(`[role=group][aria-label="${ES("p.reh_titulo")}"]`)!;
+    await act(async () => grupo.querySelectorAll("button")[1].click());
+    await esperar(() => caja.querySelector("[role=alert]"), "el error de rehacer");
+    const aviso = caja.querySelector<HTMLElement>("[role=alert]")!;
+    expect(aviso.className).toMatch(/\bbasis-full\b/);
+    expect(aviso.parentElement).toBe(caja.querySelector(`[role=group][aria-label="${ES("p.reh_titulo")}"]`)!.parentElement);
+  });
+  it("sin enLinea conserva su aspecto (margen de arriba y avisos dentro del grupo)", async () => {
+    localStorage.setItem("mclips_idioma", "es");
+    caja = document.createElement("div");
+    document.body.appendChild(caja);
+    raiz = createRoot(caja);
+    const g = { id: "G1", texto: TEXTO, version: 1 };
+    await act(async () => raiz.render(createElement(ProveedorIdioma, null, createElement(PRehacerGuion, { guion: g, alRehacer: () => undefined }))));
+    const grupo = caja.querySelector<HTMLElement>(`[role=group][aria-label="${ES("p.reh_titulo")}"]`)!;
+    expect(grupo.className).toMatch(/\bmt-3\b/);
+  });
+  it("el paso 3 tiene una sola línea de ayuda", async () => {
+    await montar([GUION]);
+    const tarjeta = () => caja.querySelector<HTMLButtonElement>(`button[aria-label="${ES("gui3.abrir", { tema: GUION.tema })}"]`);
+    await esperar(tarjeta, "el guion en Mis guiones");
+    await act(async () => tarjeta()!.click());
+    expect(caja.textContent).toContain(ES("gui3.texto_ayuda"));
+    expect(caja.querySelector("#gui3-grabar-ayuda")).toBeNull();
+    expect("gui3.grabar_ayuda" in es).toBe(false);
+  });
 });
 
 describe("Guiones · «Mis guiones» vacío", () => {
@@ -83,9 +130,9 @@ describe("Guiones · «Mis guiones» vacío", () => {
 });
 
 describe("Guiones · textos y enlace en móvil", () => {
-  it("las ayudas del paso 3 son de una línea corta (una frase, ≤ 70 caracteres)", () => {
+  it("la ayuda del paso 3 es de una línea corta (una frase, ≤ 70 caracteres)", () => {
     for (const d of [es, en])
-      for (const k of ["gui3.texto_ayuda", "gui3.grabar_ayuda"] as const) {
+      for (const k of ["gui3.texto_ayuda"] as const) {
         expect(d[k].length).toBeLessThanOrEqual(70);
         expect(d[k].replace(/[.…]$/, "")).not.toMatch(/[.;] /);
       }

@@ -29,8 +29,8 @@ ATAQUES_MIN, CLARIDAD_MIN = 5.0, 0.3
 RETRASO_S = VENTANA / SR  # el flujo del fotograma j ve el ataque una ventana antes (medido: 0,093 s con clics sintéticos)
 
 
-def _pcm(ruta: str) -> np.ndarray:
-    proc = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(ruta), "-t", str(MAX_S), "-vn", "-ac", "1",
+def _pcm(ruta: str, max_s: float = MAX_S) -> np.ndarray:
+    proc = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(ruta), "-t", str(max_s), "-vn", "-ac", "1",
                            "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.decode(errors="ignore")[-500:])
@@ -93,6 +93,19 @@ def medir(ruta: str) -> dict:
     x = audio.leer_audio(Path(ruta))
     energia = audio.energia(audio.pulso(x[: int(MAX_S * audio.SR)])) if x is not None else None
     return {"bpm": round(float(bpm), 2), "fase": round(float((f + RETRASO_S) % (60 / bpm)), 3), "energia": energia}
+
+
+def ventana_fuerte(ruta: str, bpm: float, fase: float, compases: int = 4) -> float:
+    """D8: inicio (s, reloj de la pista) de los `compases` compases enteros (de 4 pulsos, desde el primer golpe) que más
+    energía tienen; el primer golpe si la pista no da para tantos."""
+    x = _pcm(ruta, 600.0)  # shortcut: solo los 10 primeros minutos, de sobra para una pista de reel
+    compas, largo = 4 * 60 / bpm, compases * 4 * 60 / bpm
+    acum = np.concatenate([[0.0], np.cumsum(x * x)])
+    inicios = np.arange(fase, len(x) / SR - largo + 1e-6, compas)
+    if not len(inicios):
+        return fase
+    a, b = (inicios * SR).astype(int), ((inicios + largo) * SR).astype(int)
+    return round(float(inicios[int(np.argmax(acum[b] - acum[a]))]), 3)
 
 
 if __name__ == "__main__":

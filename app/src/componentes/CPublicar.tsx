@@ -11,7 +11,7 @@ import { useSearchParams } from "next/navigation";
 import type { VistaPrevia } from "@/contratos/tipos";
 import { llamar } from "@/lib/llamar";
 import { enIdioma } from "@/lib/errores-ui";
-import { cuentaElegida, clavePedido, cuerpoVistaPrevia, estadoVisible, puedeConfirmar, seleccionInicial, etiquetaVersion, etiquetaClip, urlVideoVersion, buscarClipDeVersion, etiquetaVersionReserva, textoIdioma, claveReintento, ofreceReintento, ofreceMarcarBorrada, enlaceVersionRoto, primeraHoraValida, valorFechaLocal, avisosIdioma, tipoInicial, contarHashtags, MAX_HASHTAGS, programadaPara, pasoPublicar, clipsVisibles } from "@/lib/publicar-ui";
+import { cuentaElegida, clavePedido, cuerpoVistaPrevia, estadoVisible, puedeConfirmar, seleccionInicial, etiquetaVersion, etiquetaClip, urlVideoVersion, buscarClipDeVersion, etiquetaVersionReserva, textoIdioma, claveReintento, ofreceReintento, ofreceMarcarBorrada, enlaceVersionRoto, primeraHoraValida, valorFechaLocal, avisosIdioma, tipoInicial, contarHashtags, MAX_HASHTAGS, programadaPara, pasoPublicar, clipsVisibles, destinoAccionZernio } from "@/lib/publicar-ui";
 import { indicesDeClips, numerosDeEdicion, minutosSegundos } from "@/lib/pantallas-b";
 import { ArrowRight, CalendarClock, ChevronRight, Citrus, ExternalLink, Eye, Film, FlaskConical, RotateCw, ScrollText, Send, Trash2 } from "lucide-react";
 import { PosterReel } from "./PosterReel";
@@ -156,6 +156,8 @@ export function CPublicar() {
   const [pidiendo, setPidiendo] = useState(false);
   const [publicando, setPublicando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
+  // A2: adónde lleva el error de Zernio al confirmar (reconectar la cuenta → Cuentas; la clave → Ajustes).
+  const [destinoFallo, setDestinoFallo] = useState<string | null>(null);
   // Regla 22 (FR-045): sin conexión, «Reintentar» repite una vez, al pulsarlo, la petición de vista previa. Tras un «Confirmar»
   // fallido también pide otra vista previa (el token es de un solo uso): nunca publica sin volver a confirmar.
   const [repetir, setRepetir] = useState<(() => void) | null>(null);
@@ -237,9 +239,10 @@ export function CPublicar() {
   }
 
   /** Enseña el fallo; si es «sin conexión», guarda qué repetir con Reintentar. */
-  function fallar(e: { codigo: string; mensaje: string }, otraVez: () => void) {
+  function fallar(e: { codigo: string; mensaje: string; accion?: string }, otraVez: () => void) {
     const { texto, sinRed } = falloRed(e, mensaje(e));
     setFallo(texto);
+    setDestinoFallo(destinoAccionZernio(e.accion));
     setRepetir(() => (sinRed ? otraVez : null));
   }
 
@@ -674,6 +677,7 @@ export function CPublicar() {
         <div role="alert" className="aviso-caja flex flex-wrap items-center gap-3">
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{fallo}</span>
           {repetir && <BotonReintentar alPulsar={repetir} desactivado={ocupado} />}
+          {destinoFallo && <Link href={destinoFallo} className="btn btn-borde">{t(destinoFallo === "/cuentas" ? "c.pub_ir_cuentas" : "p.ia_ir_ajustes")}</Link>}
         </div>
       )}
       {fallo && sinSeguidores && (
@@ -705,6 +709,10 @@ export function CPublicar() {
               <ul className="ml-4 list-disc">{avisosIdioma(vista.avisos, (vista as VistaPrevia & { avisos_en?: string[] }).avisos_en, idioma).map((a, i) => <li key={i} className="[overflow-wrap:anywhere]">{a}</li>)}</ul>
             </div>
           )}
+          <div className="aviso-caja info" role="note">
+            <p className="font-semibold">{t("c.pub_antes_titulo")}</p>
+            <p>{t("c.pub_antes_texto")}</p>
+          </div>
           {cambiada ? (
             <p className="aviso-caja info" role="status">{t("c.pub_cambiada")}</p>
           ) : vigente ? (

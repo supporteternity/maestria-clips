@@ -1,0 +1,11 @@
+{
+  "_origen": "Ejemplo de https://zernio.com/openapi.json (GET /v1/analytics/best-time, consultado el 21-dic-2026). NO es una respuesta real. day_of_week 0 = lunes; hour en UTC.",
+  "status": 200,
+  "cuerpo": {
+    "slots": [
+      { "day_of_week": 2, "hour": 18, "avg_engagement": 510.3, "post_count": 15 },
+      { "day_of_week": 0, "hour": 9, "avg_engagement": 342.5, "post_count": 12 },
+      { "day_of_week": 4, "hour": 12, "avg_engagement": 289.1, "post_count": 8 }
+    ]
+  }
+}

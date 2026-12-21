@@ -136,8 +136,12 @@ def test_modelo_yunet_se_busca_en_datos_modelos(monkeypatch, tmp_path):
     monkeypatch.delenv("MCLIPS_YUNET_MODELO", raising=False)
     monkeypatch.setenv("MCLIPS_DATOS", str(tmp_path / "datos"))
     assert rec.buscar_yunet() is None
-    modelo = tmp_path / "datos" / "modelos" / "face_detection_yunet_2023mar.onnx"
-    modelo.parent.mkdir(parents=True)
+    # A6: quien instaló antes del 2026may sigue con su 2023mar (mismos pesos); si están los dos, el nuevo.
+    anterior = tmp_path / "datos" / "modelos" / "face_detection_yunet_2023mar.onnx"
+    anterior.parent.mkdir(parents=True)
+    anterior.write_bytes(b"0")
+    assert rec.buscar_yunet() == anterior
+    modelo = tmp_path / "datos" / "modelos" / "face_detection_yunet_2026may.onnx"
     modelo.write_bytes(b"0")
     assert rec.buscar_yunet() == modelo
 

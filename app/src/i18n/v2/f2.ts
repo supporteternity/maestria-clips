@@ -63,6 +63,12 @@ export const es = {
   "v2.f2.clientes_varios": "Clientes (puede tener varios)",
   "v2.f2.enviar_invitacion": "Enviar invitación",
   "v2.f2.invitacion_hecha": "Invitación hecha. Si aún no tiene cuenta, le llega un email con el enlace para entrar, con el servidor ya puesto. Si no le llega, compártele el enlace para pedir acceso (en Equipo) y que pulse «Pide acceso» con este email.",
+  // A1 · invitar sin SMTP
+  "v2.f2.copiar_enlace_invitacion": "Copiar enlace de invitación",
+  "v2.f2.enlace_invitacion": "Enlace de invitación",
+  "v2.f2.enlace_copiado": "Invitación hecha y enlace copiado. No se manda ningún email: mándaselo tú a la persona (WhatsApp, email…). Caduca en un día y solo vale el último que copies.",
+  "v2.f2.enlace_no_copiado": "Invitación hecha, pero no pude copiar el enlace: cópialo tú del campo de abajo (ya está seleccionado) y mándaselo a la persona. No se manda ningún email. Caduca en un día y solo vale el último.",
+  "v2.f2.enlace_ya_tiene_cuenta": "Invitación hecha. Esa persona ya tiene cuenta, así que no necesita enlace: que entre con su email y su contraseña.",
   "v2.f2.elige_cliente": "Elige al menos un cliente.",
   // Pide acceso
   "v2.f2.nuevo_pregunta": "¿Nuevo?",
@@ -179,6 +185,12 @@ export const en: typeof es = {
   "v2.f2.clientes_varios": "Clients (they can have several)",
   "v2.f2.enviar_invitacion": "Send invitation",
   "v2.f2.invitacion_hecha": "Invitation done. If they have no account yet, they get an email with the link to sign in, with the server already set. If it does not arrive, share the request-access link with them (in Team) and they should click «Request access» with this email.",
+  // A1 · invite without SMTP
+  "v2.f2.copiar_enlace_invitacion": "Copy invitation link",
+  "v2.f2.enlace_invitacion": "Invitation link",
+  "v2.f2.enlace_copiado": "Invitation done and link copied. No email is sent: send it to the person yourself (WhatsApp, email…). It expires in one day and only the last one you copy works.",
+  "v2.f2.enlace_no_copiado": "Invitation done, but I couldn't copy the link: copy it yourself from the field below (it's already selected) and send it to the person. No email is sent. It expires in one day and only the last one works.",
+  "v2.f2.enlace_ya_tiene_cuenta": "Invitation done. That person already has an account, so they don't need a link: they sign in with their email and password.",
   "v2.f2.elige_cliente": "Choose at least one client.",
   "v2.f2.nuevo_pregunta": "New here?",
   "v2.f2.pide_acceso": "Request access",

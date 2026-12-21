@@ -102,6 +102,54 @@ def video_partido(carpeta: Path) -> Path:
     return destino
 
 
+# Subtítulo de una palabra por pantalla (blanco con contorno negro) sobre un degradado de tonos medios; con
+# resaltar_cada=3, una de cada tres palabras sale en amarillo. Colores fijos.
+PALABRA_S = 0.5
+PALABRAS_SUB = ["HOLA", "ESTO", "VALE", "CASA", "TODO", "AQUI", "BIEN", "MUCHO", "NUEVO", "DATO", "PASO", "MODO"]
+AMARILLO = (0, 255, 255)  # BGR
+
+
+def video_subtitulos(carpeta: Path, resaltar_cada: int | None = 3, con_texto: bool = True,
+                     karaoke: bool = False) -> tuple[Path, list[dict]]:
+    """(vídeo, palabras de la transcripción): 12 palabras de PALABRA_S s, 360×640 a 30 fps. Con karaoke, 3 palabras por
+    pantalla (una por línea) y la que se dice en amarillo."""
+    import cv2
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ancho, alto = 360, 640
+    yy, xx = np.mgrid[0:alto, 0:ancho]
+    fondo = np.stack([90 + 60 * xx / ancho, 100 + 40 * yy / alto, 140 - 50 * yy / alto], axis=-1).astype(np.uint8)
+    nombre = f"subs_{resaltar_cada}_{int(con_texto)}_{int(karaoke)}.mp4"
+    destino = carpeta / nombre
+    proc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{ancho}x{alto}",
+                             "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(destino)],
+                            stdin=subprocess.PIPE)
+    n = int(len(PALABRAS_SUB) * PALABRA_S * FPS)
+    for i in range(n):
+        img = fondo.copy()
+        k = int(i / FPS / PALABRA_S)
+        if karaoke:
+            letra = np.zeros((alto, ancho), np.uint8)
+            amarilla = np.zeros((alto, ancho), np.uint8)
+            for j in range(3):
+                g = k - k % 3 + j
+                cv2.putText(amarilla if g == k else letra, PALABRAS_SUB[g], (60, 300 + 80 * j), cv2.FONT_HERSHEY_DUPLEX,
+                            1.6, 255, 4, cv2.LINE_AA)
+            img[cv2.dilate(letra | amarilla, np.ones((9, 9), np.uint8)) > 0] = 0
+            img[letra > 128] = (255, 255, 255)
+            img[amarilla > 128] = AMARILLO
+        elif con_texto:
+            color = AMARILLO if resaltar_cada and k % resaltar_cada == resaltar_cada - 1 else (255, 255, 255)
+            letra = np.zeros((alto, ancho), np.uint8)
+            cv2.putText(letra, PALABRAS_SUB[k], (40, 420), cv2.FONT_HERSHEY_DUPLEX, 2.4, 255, 6, cv2.LINE_AA)
+            img[cv2.dilate(letra, np.ones((9, 9), np.uint8)) > 0] = 0  # contorno negro de 4 px
+            img[letra > 128] = color
+        proc.stdin.write(img.tobytes())
+    proc.stdin.close()
+    assert proc.wait() == 0
+    palabras = [{"texto": p, "inicio": k * PALABRA_S, "fin": (k + 1) * PALABRA_S} for k, p in enumerate(PALABRAS_SUB)]
+    return destino, palabras
+
+
 # ------------------------------------------------------------------ audio
 
 def escribir_wav(ruta: Path, x: np.ndarray, sr: int = SR) -> Path:

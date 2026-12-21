@@ -88,6 +88,37 @@ def test_enfasis_no_resalta_la_palabra_de_relleno_del_cierre(m):
     assert "PALABRA" not in hl
 
 
+def test_enfasis_en_identico_sin_resaltado_del_reel_no_inventa(m):
+    """Modo idéntico: si el reel no resalta (sin look.caption.resaltado_color), ninguna palabra sale resaltada."""
+    spec = {"modo": "identico", "captions": {}, "cta": {"keyword": "GUIA"}, "look": {"caption": {"color": "white"}}}
+    assert m.enfasis_auto(spec, FRASE) == spec
+    con_marca = {**spec, "modo": "marca"}  # en modo marca, como siempre
+    assert m.enfasis_auto(con_marca, FRASE)["captions"]["highlight"]
+
+
+def _charla(n=100):
+    largas = ["sencillamente", "importante", "diferencia", "resultado", "problema", "historia", "momento", "persona"]
+    return [p(largas[i % 8] if i % 3 == 0 else "la", i * 0.4, i * 0.4 + 0.35) for i in range(n)]
+
+
+def _resaltadas(hl, palabras):
+    return sum(1 for w in palabras if m_limpia(w["texto"]) in hl)
+
+
+def m_limpia(t):
+    return t.strip().strip(",.;:¿?¡!")
+
+
+@pytest.mark.parametrize("frecuencia, esperado", [(None, 25), (0.1, 10), (0.3, 30), (0.0, 0)])
+def test_enfasis_en_identico_sigue_la_frecuencia_del_reel(m, frecuencia, esperado):
+    """Con resaltado_color, cuántas palabras salen resaltadas lo dice resaltado_frecuencia (0,25 si no viene)."""
+    caption = {"resaltado_color": "#FFE600", **({} if frecuencia is None else {"resaltado_frecuencia": frecuencia})}
+    palabras = _charla()
+    nuevo = m.enfasis_auto({"modo": "identico", "captions": {}, "look": {"caption": caption}}, palabras)
+    hl = nuevo.get("captions", {}).get("highlight", [])
+    assert abs(_resaltadas(hl, palabras) - esperado) <= 3, (hl, _resaltadas(hl, palabras))
+
+
 # ------------------------------------------------------------------ Q3 muletillas y huecos
 
 def test_muletillas_y_huecos(m):

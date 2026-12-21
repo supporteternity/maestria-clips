@@ -158,3 +158,12 @@ describe("tarjeta «Contraseña»", () => {
     expect(caja.textContent).toContain("Forgot the current one?");
   });
 });
+
+describe("tarjeta «Contraseña» a 375 px", () => {
+  it("el botón «¿No recuerdas la actual?» puede partir su texto (no se sale de la pantalla en el móvil)", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const fuente = fs.readFileSync(path.join(__dirname, "../../src/componentes/AjContrasena.tsx"), "utf8");
+    expect(fuente).toMatch(/className="btn btn-borde whitespace-normal[^"]*" onClick=\{\(\) => void pedirEmail\(\)\}/);
+  });
+});

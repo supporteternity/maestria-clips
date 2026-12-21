@@ -92,7 +92,8 @@ def test_video_limpio_no_da_avisos(tmp_path):
     reel = _video(tmp_path / "reel.mp4")
     res = q.calcular(reel, _proyecto(tmp_path, {"loop": False, "hook": {"dur": 2.0, "words": 5}}, palabras=8))
     info = {m["id"]: m for m in res["informativas"]}
-    assert set(info) == {"quietud", "destellos", "repetidos", "cola_audio", "gancho_legible", "primer_vistazo"}
+    assert set(info) == {"quietud", "destellos", "repetidos", "negro", "pico", "cola_audio", "gancho_legible",
+                         "primer_vistazo"}
     assert [i for i, m in info.items() if m["estado"] != "verde"] == []
     assert (tmp_path / "primer_vistazo.jpg").stat().st_size > 0
     # Solo informan: el semáforo y las medidas de siempre no las ven.
@@ -145,3 +146,39 @@ def test_gancho_legible_con_cierre_pronto_y_sin_gancho(tmp_path):
 
 def test_mmss_no_da_60_segundos():
     assert q._mmss(59.97, False) == "01:00.0" and q._mmss(7.44, True) == "00:07,4"
+
+
+# ------------------------------------------------------------------ A3: negro y pico verdadero (solo informan)
+
+def test_tramo_negro_da_aviso_con_su_segundo(tmp_path):
+    reel = _video(tmp_path / "reel.mp4", "drawbox=c=black:t=fill:enable='gte(t,2.5)'")
+    info = _info(reel, _proyecto(tmp_path, {"loop": False}))
+    assert info["negro"]["estado"] == "ambar"
+    assert info["negro"]["t"] == pytest.approx(2.5, abs=0.05)
+    assert info["negro"]["valor"] == pytest.approx(1.5, abs=0.1)
+    assert info["negro"]["texto_es"] == "1,5 s en negro desde 00:02,5."
+    assert info["negro"]["texto_en"] == "1.5 s of black from 00:02.5."
+
+
+def test_sonido_por_encima_de_menos_1_dbtp(tmp_path):
+    reel = tmp_path / "reel.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=270x480:rate=30:d=4", "-f",
+                    "lavfi", "-i", "sine=frequency=440:duration=4", "-af", "volume=20dB,afade=t=out:st=3.4:d=0.5",
+                    "-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                    str(reel)], check=True)
+    info = _info(reel, _proyecto(tmp_path, {"loop": False}))
+    assert info["pico"]["estado"] == "ambar" and info["pico"]["valor"] > -1
+    assert info["pico"]["texto_es"].startswith("Sonido por encima de −1 dBTP")
+
+
+def test_audio_en_silencio_no_da_numeros_no_finitos(tmp_path):
+    # ebur128 da «Peak: -inf dBFS» con silencio digital: -Infinity no es JSON y el trabajo acababa en cierre_inesperado.
+    reel = tmp_path / "reel.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=270x480:rate=30:d=4", "-f",
+                    "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest", "-c:v", "libx264", "-preset",
+                    "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", str(reel)], check=True)
+    res = q.calcular(reel, _proyecto(tmp_path, {"loop": False}))
+    json.dumps(res, allow_nan=False)  # lanza ValueError con -inf o NaN en cualquier medida
+    pico = {m["id"]: m for m in res["informativas"]}["pico"]
+    assert pico["valor"] is None and pico["estado"] == "verde"
+    assert pico["texto_es"] == "Sin sonido: no hay pico." and "inf" not in pico["texto_en"]

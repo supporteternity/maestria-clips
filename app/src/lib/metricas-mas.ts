@@ -93,3 +93,18 @@ export function miniSeries(lecturas: LecturaGrafico[], diaDe: DiaDe = diaLocal):
   for (const [pub, fotos] of fotosPorPublicacion(lecturas, diaDe)) res.set(pub, fotos.map((p: PuntoDia) => ({ dia: p.dia, valor: p.vistas })));
   return res;
 }
+
+/**
+ * A5: las mejores horas de Zernio (día 0 = lunes y hora en UTC) en la zona de este equipo, de más a menos interacción
+ * media, como mucho `n`. Se pasan por una fecha de esta semana para que el cambio de hora sea el de ahora.
+ */
+export function horasLocales<T extends { dia: number; hora: number; interaccion: number }>(horas: T[], ahora: Date = new Date(), local: (iso: string) => { dia: number; hora: number } | null = horaLocal, n = 5): T[] {
+  const lunes = Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate() - ((ahora.getUTCDay() + 6) % 7));
+  return horas
+    .flatMap((h) => {
+      const l = local(new Date(lunes + (h.dia * 24 + h.hora) * 3_600_000).toISOString());
+      return l ? [{ ...h, ...l }] : [];
+    })
+    .sort((a, b) => b.interaccion - a.interaccion)
+    .slice(0, n);
+}

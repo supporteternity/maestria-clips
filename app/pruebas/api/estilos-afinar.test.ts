@@ -232,9 +232,10 @@ describe("aplicarCambios y rutaPermitida", () => {
     expect(rutaPermitida("transitions.kinds", ["ritmo"])).toBe(true);
   });
 
-  it("solo lo que el render lee: de ritmo, solo cortes_al_ritmo (plano_medio_s, zoom_cada_s y tipos_corte no cambian el vídeo)", () => {
-    expect(rutaPermitida("ritmo.cortes_al_ritmo", ["ritmo"])).toBe(true);
-    for (const r of ["ritmo", "ritmo.plano_medio_s", "ritmo.tipos_corte", "ritmo.zoom_cada_s"]) expect(rutaPermitida(r, ["ritmo", "zooms"]), r).toBe(false);
+  it("de ritmo, lo que el render lee: cortes_al_ritmo, plano_medio_s, zoom_cada_s y tipos_corte (no el objeto entero)", () => {
+    for (const r of ["ritmo.cortes_al_ritmo", "ritmo.plano_medio_s", "ritmo.zoom_cada_s", "ritmo.tipos_corte", "ritmo.tipos_corte.duro"]) expect(rutaPermitida(r, ["ritmo"]), r).toBe(true);
+    expect(rutaPermitida("ritmo", ["ritmo"])).toBe(false);
+    for (const r of ["ritmo.plano_medio_s", "ritmo.zoom_cada_s", "ritmo.tipos_corte"]) expect(rutaPermitida(r, ["zooms", "subtitulos"]), r).toBe(false);
   });
 
   it("los errores que ya tenía el spec no impiden cambiar; los nuevos sí", () => {

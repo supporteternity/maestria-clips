@@ -68,3 +68,6 @@ def test_motor_versiones_distintas_con_8_fotogramas_y_con_otro_tono(crear_trabaj
     for v, hz in zip(vs, frecuencias):
         assert hz == pytest.approx(440 * v["cambios"]["tono"], rel=0.01), (v["numero"], hz)
     assert len({round(h) for h in frecuencias}) == 5
+    # D10: el resultado dice cuántas son distintas de verdad (signature + dHash)
+    assert res["datos"]["distintas_de_verdad"]["distintas"] == 5
+    assert res["datos"]["distintas_de_verdad"]["pares_parecidos"] == []

@@ -88,7 +88,7 @@ def caption_scene(ctx, groups, t_cta):
     E = estilo.leer(ctx.spec)  # PARCHE Maestria Clips: aspecto y entrada del subtítulo (None = como siempre)
     anim = estilo.anim_subtitulo(E)
     activa = estilo.activa(E, ctx.spec)  # PARCHE Maestria Clips (18-dic): palabra activa en el acento de la marca
-    groups = estilo.partir_largos(E, groups, t_cta)  # PARCHE (20-dic): con lines:1, nunca dos renglones
+    groups = estilo.partir_largos(E, groups, t_cta, HL)  # PARCHE (20-dic): con lines:1, nunca dos renglones
     items, js = [], []
     if estilo.pieza(anim):  # PARCHE T7d: barrido o golpe, de hyperframes-registry
         js.append(estilo.pieza(anim))
@@ -238,16 +238,20 @@ def cta_scene(ctx, C):
     box, typ, dm = loc(C["box_at"]), loc(C["type_at"]), loc(C["dm_at"])
     E = estilo.leer(ctx.spec)
     titular = estilo.familia_titular(E)
-    texto = C.get("style") == "texto"
+    texto = C.get("style") in ("texto", "sting")  # A4: el sting es el cierre en texto con la entrada de logo-sting
+    sting = C.get("style") == "sting"
     # PARCHE Maestria Clips (19-dic): el bloque del cierre (logo + texto o caja) se mueve entero si tapa la cara.
     cara = cara_en_pantalla(ctx.spec)
     dy = desplazar((540, 972) if texto else (150, 520), cara) if cara else 0
     if texto:  # PARCHE Maestria Clips: cierre en texto, con el aspecto del estilo copiado
-        body, js, css = estilo.cta_texto(E, ctx, C, box, typ, dm, top=700 + dy)
+        body, js, css = estilo.cta_texto(E, ctx, C, box, typ, dm, top=700 + dy, sting=sting)
         lb, lj, lc = logo_cierre(ctx, 540 + dy, box, titular)  # PARCHE Maestria Clips: logo y @usuario encima del texto
         body, js, css = body + lb, js + lj, css + lc
         ctx.sfx("cut", st)
-        ctx.sfx("ding", st + typ)
+        if sting:  # su propio tipo: «impact» no suena en la ruta por defecto y sfx_eventos lo sustituye
+            ctx.sfx("sting", st + estilo.golpe_sting(typ))
+        else:
+            ctx.sfx("ding", st + typ)
         return st, ctx.DUR - st, scene_html(ctx, "cta", body, js, css)
     body = f"""
     <div id="cta-box" style="position:absolute;left:90px;top:{300 + dy}px;width:900px;height:124px;background:#fff;border-radius:62px;
@@ -343,6 +347,12 @@ def build_audio(ctx):
         elif kind == "reveal":
             f, p, v = SFX_FILES["sparkle"]; add(f"rev-sp-{k}", f, t, p, v, 2.2)
             add(f"rev-pop-{k}", "pop_3.mp3", t, 0.03, 0.5, 0.35)
+        elif kind == "sting":  # A4: con lo que haya, un impacto de la biblioteca (sfx_eventos) o el ding de siempre
+            imp = [s for s in sonido.leer_biblioteca(ctx.path("assets/sfx")) if s["tipo"] == "impact"]
+            if imp:
+                add(f"sting-{k}", imp[0]["archivo"], t, imp[0]["golpe_s"], 0.7, imp[0]["duracion_s"])
+            else:
+                f, p, v = SFX_FILES["ding"]; add(f"sting-{k}", f, t, p, v, 1.6)
         elif kind in SFX_FILES:
             f, p, v = SFX_FILES[kind]
             add(f"{kind}-{k}", f, t, p, v, {"ding": 1.6, "coin": 1.2}.get(kind, 0.45))
@@ -424,6 +434,8 @@ def build(spec_path):
         inv = {round(ctx.m(c[0]), 2) for c in cuts}
         dentro = False
         plano = (estilo.ritmo(S) or {}).get("plano_medio_s")
+        zoom_cada = (estilo.ritmo(S) or {}).get("zoom_cada_s")  # un zoom cada zoom_cada_s, vuelta a medio camino
+        ultimo_zoom = 0.0
         material = cortes_del_material(ctx, S) if plano else []
         cambios = sorted([0.0, *(ctx.m(c[0]) for c in cuts), *material])
         for gi, g in enumerate(groups):
@@ -437,9 +449,16 @@ def build(spec_path):
                     continue
                 cambios.append(t)
                 cambios.sort()
+            elif zoom_cada:
+                if t - ultimo_zoom < (zoom_cada / 2 if dentro else zoom_cada):
+                    continue
             elif gi % E["auto"]["every"]:
                 continue
+            if zoom_cada and not dentro and t - ultimo_zoom < zoom_cada:
+                cuts.append([None, 1.0, t])  # cambio de plano sin zoom: aún no toca
+                continue
             dentro = not dentro
+            ultimo_zoom = t if dentro else ultimo_zoom
             cuts.append([None, E["auto"]["zoom"] if dentro else 1.0, t])
         cuts = [(ctx.m(c[0]) if c[0] is not None else c[2], c[1]) for c in cuts]
     elif not cuts:  # auto: reset at every scene start, punch in at every 3rd caption group
@@ -526,7 +545,9 @@ def build(spec_path):
         # subtítulo y, si hay gancho, con el gancho.
         pres.append(f'tl.to("#cta",{{opacity:0,duration:.3}},{t_loop:.3f});tl.to("#captions",{{opacity:0,duration:.3}},{t_loop:.3f});')
         if estilo.fin_del_gancho(E, words, t_cta) is not None:
-            pres.append(f'tl.to("#hook",{{opacity:1,y:0,filter:"none",duration:.3}},{t_loop:.3f});')
+            # A4: el prisma empieza desenfocado, con franjas y a escala 1,12: el último fotograma vuelve a eso.
+            t0 = f'"{estilo._prisma(12, 18, .45)}",scale:1.12' if E["hook"].get("anim") == "prisma" else '"none"'
+            pres.append(f'tl.to("#hook",{{opacity:1,y:0,filter:{t0},duration:.3}},{t_loop:.3f});')
             if E.get("trazo") == "mano":  # D6: en t=0 el subrayado del gancho aún no está dibujado
                 pres.append(f'tl.to("#hook-mano",{{opacity:0,duration:.3}},{t_loop:.3f});')
 

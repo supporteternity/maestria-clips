@@ -46,6 +46,7 @@ import * as estiloEnlaceVp from "@/app/api/estilos/enlace/vista-previa/route";
 import * as estilo from "@/app/api/estilos/[id]/route";
 import * as muestra from "@/app/api/estilos/[id]/muestra/route";
 import * as estiloTranscribir from "@/app/api/estilos/[id]/transcribir/route";
+import * as estiloReanalizar from "@/app/api/estilos/[id]/reanalizar/route";
 import * as validar from "@/app/api/estilos/[id]/validar/route";
 import * as ajustes from "@/app/api/estilos/[id]/ajustes/route";
 import * as carpeta from "@/app/api/estilos/[id]/carpeta/route";
@@ -113,6 +114,7 @@ function llamadasEstilos(h: Hacer): Llamada[] {
     ["estilos/:id (borrar)", () => estilo.DELETE(h("DELETE", `/api/estilos/${NO}`), params(id))],
     ["estilos/muestra", () => muestra.POST(h("POST", `/api/estilos/${NO}/muestra`, {}), params(id))],
     ["estilos/transcribir", () => estiloTranscribir.POST(h("POST", `/api/estilos/${NO}/transcribir`, {}), params(id))],
+    ["estilos/reanalizar", () => estiloReanalizar.POST(h("POST", `/api/estilos/${NO}/reanalizar`, {}), params(id))],
     ["estilos/validar", () => validar.POST(h("POST", `/api/estilos/${NO}/validar`, {}), params(id))],
     ["estilos/ajustes", () => ajustes.PUT(h("PUT", `/api/estilos/${NO}/ajustes`, {}), params(id))],
     ["estilos/carpeta", () => carpeta.PUT(h("PUT", `/api/estilos/${NO}/carpeta`, { carpeta: "Viral" }), params(id))],

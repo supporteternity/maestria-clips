@@ -12,7 +12,7 @@ import { ErrorApiLocal } from "./api";
 import { carpetaDatos } from "./base";
 import { ahoraIso } from "./fechas";
 import { leerBruto, leerClip, medirDuracion, rutaEnDatos, urlHttpValida } from "./brutos";
-import { MUESTRA_MAXIMA_S, NOMBRE_MAXIMO, encolarValidacion, type EstiloPublico } from "./estilos";
+import { MUESTRA_MAXIMA_S, NOMBRE_MAXIMO, encolarValidacion, faltanParaValidar, type EstiloPublico } from "./estilos";
 import { ErrorMotorApp, carpetaTrabajo, ejecutarMotor, raizProyecto } from "./motores";
 import { pedirJsonAClaude } from "./ia";
 import { validarSpecCopiado } from "./spec-reelkit";
@@ -24,6 +24,7 @@ import { nuevoId } from "./ulid";
 import { contarLlamada, descontarSiNoLlego } from "./ganchos-aprenden";
 import { CARPETA_POR_DEFECTO, normalizarCarpeta } from "./estilos-carpetas";
 import { crearClienteScrapeCreators } from "@/integraciones/scrapecreators/cliente";
+import { aplicarAjustes, cuerpoDeAjustes, leerAjustes } from "./ajustes-estilo";
 
 const ejecutar = promisify(execFile);
 
@@ -215,6 +216,8 @@ export interface Medido {
     musica: { bpm: number; energia: "baja" | "media" | "alta" | null; claridad?: number; fase_s?: number } | null;
   };
   rafagas: Rafaga[];
+  /** Parte (0–1) de las palabras del subtítulo que salen resaltadas; null si no se pudo medir. */
+  resaltado_frecuencia?: number | null;
 }
 
 /** Cuántas tiras de ráfaga pide la app: cada una es una imagen más para Claude y sale del tope de fotogramas. */
@@ -246,6 +249,11 @@ export function fusionarMedido(spec: Record<string, unknown>, m: Medido | null):
     audio.musica = { bpm: mu.bpm, energia: mu.energia, ...(mu.claridad !== undefined && { claridad: mu.claridad }), ...(mu.fase_s !== undefined && { fase_s: mu.fase_s }) };
   }
   if (Object.keys(audio).length) r.audio = audio;
+  // Va junto a resaltado_color (look.caption); el render resalta esa parte de las palabras.
+  if (typeof m.resaltado_frecuencia === "number") {
+    const look = objetoPlano(spec.look) ? spec.look : {};
+    r.look = { ...look, caption: { ...(objetoPlano(look.caption) ? look.caption : {}), resaltado_frecuencia: m.resaltado_frecuencia } };
+  }
   return r;
 }
 
@@ -308,7 +316,7 @@ export function lineasMedido(m: Medido, carpetaRafagas: string): string[] {
     `  - Cortes (segundo y tipo): ${lista(m.cortes.map((c) => `${f2(c.t)} ${c.tipo}${c.flash ? " con flash" : ""}`), "ninguno")}`,
     `  - Flashes que NO son cortes: ${lista(m.flashes.map(f2), "ninguno")}`,
     `  - Zooms dentro del mismo plano: ${lista(m.zooms.map((z) => `${f2(z.t)} (×${z.escala})`), "ninguno")}`,
-    `  - Ritmo: un plano cada ${m.ritmo.plano_medio_s} s${m.ritmo.zoom_cada_s ? `, un zoom cada ${m.ritmo.zoom_cada_s} s` : ""}; cortes al pulso de la música: ${m.ritmo.cortes_al_ritmo ? "sí" : "no"}`,
+    `  - Ritmo: un plano cada ${m.ritmo.plano_medio_s} s${m.ritmo.zoom_cada_s ? `, un zoom cada ${m.ritmo.zoom_cada_s} s` : ""}${m.ritmo.tipos_corte ? `, tipos de corte: ${Object.entries(m.ritmo.tipos_corte).map(([k, v]) => `${k} ${Math.round(v * 100)} %`).join(", ")}` : ""}; cortes al pulso de la música: ${m.ritmo.cortes_al_ritmo ? "sí" : "no"}`,
   ];
   if (!m.audio) lineas.push("  - Audio: el Reel no tiene sonido");
   else {
@@ -466,12 +474,12 @@ export function promptEnlace(d: DatosReel): string {
     "caption (tamaño, grosor, mayúsculas, color (white, ink o el #RRGGBB exacto del Reel), resaltado_color (#RRGGBB de las palabras clave, si van de otro color), cómo se marcan las palabras clave, contorno, sombra, altura y, si el subtítulo va en dos líneas de distinto tamaño, lines 2; anim según cómo entran las palabras: pop, rise, type, none, barrido = cada palabra se descubre con un barrido de izquierda a derecha, golpe = cada palabra entra de golpe desde un lado distinto, pildora = el grupo en una píldora clara y la palabra dicha se oscurece, resalte = una caja de color barre detrás de la palabra dicha, maquina = letra a letra con cursor, crece = la palabra dicha crece y las clave van más grandes, rebote = cada palabra entra con un rebote elástico desde abajo, enfoque = cada palabra pasa de borrosa a nítida) y video (contraste, saturación, degradado, viñeta, grano).",
     "   - presenter: solo auto { every, zoom } con el ritmo de los cortes y zooms del Reel y, si la cámara se mueve hasta el zoom en vez de saltar, camara: punch_in (movimiento rápido) o paneo (lento) en presenter.camara. Sin cuts ni face (son de otro vídeo).",
     "   - transitions: las que se ven entre planos (zoom_blur = desenfoque con zoom, flash = fogonazo de luz, whip = barrido, glitch, shake, wipe = franja de color que barre el corte, whip_pan = paneo rápido muy desenfocado, zoom_through = zoom que atraviesa el plano, zoom_punch = golpe de zoom hacia dentro con desenfoque radial, flash_blanco = sube a blanco y baja al plano nuevo, desenfoque_mov = el plano sale de lado torcido y borroso y entra el otro), intro si el Reel empieza con una, y every.",
-    '   - hook: si el Reel abre con un título grande con sus primeras palabras, words, dur, style e y (style "caption" si el título tiene el mismo aspecto que el subtítulo de dos líneas; anim "desenfoque" si el título se va hacia arriba desenfocándose). Si no, no pongas la clave hook.',
+    '   - hook: si el Reel abre con un título grande con sus primeras palabras, words, dur, style e y (style "caption" si el título tiene el mismo aspecto que el subtítulo de dos líneas; anim "desenfoque" si el título se va hacia arriba desenfocándose; anim "prisma" si entra enfocándose con franjas roja y azul a los lados). Si no, no pongas la clave hook.',
     "   - look.progress: false salvo que el Reel tenga una barra de progreso arriba.",
     "   - graficos: si el Reel pone gráficos animados sobre la persona, { cada_s (cada cuántos segundos sale uno, 4–15), tipos } con los tipos más parecidos: nota (tarjeta con la frase clave), dato (número que cuenta), lista (puntos con check a pantalla completa), golpe (una palabra a pantalla completa), icono (icono o emoji que salta), versus (✗ una cosa / ✓ otra), objeto3d (objeto 3D que salta: carpeta, monedas, trofeo, cohete, bombilla, check, cruz, regalo, corazón, rayo, reloj, maletín, estrella, flecha, candado, megáfono, diana o casa; úsalo si el Reel tiene iconos u objetos en 3D). Sus textos NO van en el spec: al editar cada clip se escriben con lo que dice esa persona.",
     '   - broll: si el Reel corta a planos de recurso (sitios, objetos, acciones) mientras la persona habla, { cada_s (cada cuántos segundos, 3–20), fuentes: ["stock", "bruto", "captura"] } (captura = la página oficial de lo que se nombra, si el clip la tiene). Los planos concretos NO van en el spec: al editar cada clip se eligen con lo que dice esa persona.',
 
-    '   - cta.style: "texto" si el Reel no enseña una caja de comentario en pantalla; "box" si la enseña.',
+    '   - cta.style: "texto" si el Reel no enseña una caja de comentario en pantalla; "box" si la enseña; "sting" si es texto y la palabra cae a su tamaño con un destello.',
     "   - Nada del Reel que sea contenido (frases, títulos con su texto, gráficos, planos de B-roll) entra en el spec: el spec se usará con clips de otras personas.",
     `   - Ejemplo de las claves de réplica (cambia los valores según el Reel; usa SOLO estos nombres y valores permitidos, sin inventar otros): ${JSON.stringify(EJEMPLO_REPLICA)}`,
     "   - scenes: [] siempre (las escenas llevan tiempos y textos del vídeo original).",
@@ -516,12 +524,86 @@ export interface EntradaEnlace {
   dominio?: { estilo_id: string };
   /** Diseño 2026-12-18 competencia §7.4: «Clonar edición» de un reel de Competencia (TikTok o Instagram). */
   video_competencia_id?: string;
+  /** Volver a analizar un estilo que ya existe desde su reel guardado (sin ScrapeCreators ni descarga). */
+  reanalizar?: true;
 }
 
 interface Contexto {
   trabajo_id: string;
   marca_id: string;
   avisar(progreso: number, paso: string): void;
+}
+
+/** El reel original guardado en la carpeta del estilo. */
+export const rutaReelGuardado = (carpetaEstilo: string) => path.join(carpetaEstilo, "referencia", "reel.mp4");
+
+const sinReel = () =>
+  new ErrorApiLocal("sin_reel", "Este estilo no tiene guardado el reel original: no se puede volver a analizar gratis.", 409, {
+    mensaje_en: "This style doesn't have the original reel saved: it can't be analysed again for free.",
+  });
+
+/** Al volver a analizar, lo que la persona puso en el panel de ajustes y el interruptor de modo pasan al spec nuevo. */
+function conAjustesGuardados(dir: string, spec: Record<string, unknown>): Record<string, unknown> {
+  let viejo: Record<string, unknown>;
+  try {
+    viejo = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8")) as Record<string, unknown>;
+  } catch {
+    return spec;
+  }
+  const a = leerAjustes(viejo);
+  const pedido: Record<string, unknown> = { ...cuerpoDeAjustes(a), modo: a.modo };
+  // Sin tamaño guardado, leerAjustes da el de por defecto: manda el del análisis nuevo.
+  const caption = (viejo.look as { caption?: { size?: unknown } } | undefined)?.caption;
+  if (typeof caption?.size !== "number") delete pedido.tam_subtitulos;
+  // «destacar» puede no estar entre los gráficos del spec nuevo: entonces se pasa lo demás.
+  const r = aplicarAjustes(spec, pedido);
+  if (r.ok) return r.spec;
+  const sinDestacar = aplicarAjustes(spec, { ...pedido, destacar: null });
+  return sinDestacar.ok ? sinDestacar.spec : { ...spec, modo: a.modo };
+}
+
+/**
+ * Pasos 1–2: ScrapeCreators (el enlace directo al vídeo; el gasto se anota ANTES de pedir, como Competencia) y bajarlo
+ * con el motor descargar a `reel`. Devuelve la canción del reel.
+ */
+async function bajarReel(db: Database.Database, ids: { marca_id: string; persona_id: string }, url: string, red: string | null, ctx: Contexto, reel: string): Promise<string | null> {
+  ctx.avisar(0.05, "pidiendo el reel");
+  const simular = simulando();
+  if (!simular && !leerSecreto(db, ids.marca_id, "scrapecreators")) throw new ErrorApiLocal("sin_clave", "Falta la clave de ScrapeCreators. Añádela en Ajustes → Conexiones.", 400, { mensaje_en: "The ScrapeCreators key is missing. Add it in Settings → Connections." });
+  const cliente = crearClienteScrapeCreators({
+    clave: () => leerSecreto(db, ids.marca_id, "scrapecreators"),
+    simular,
+    antesDeGastar: (g) => apuntarGastoScrapeCreators(db, ids, g.creditos, `estilo_enlace ${g.referencia}`),
+  });
+  const post = await conIntegracion<{ videoUrl: string | null; cancion: string | null }>(db, ids, "estilos.enlace", () => (red === "tiktok" ? cliente.videoDeTikTok({ url }) : cliente.post({ url })));
+  if (!post.videoUrl) throw new ErrorApiLocal("reel_sin_video", "Ese enlace no es un vídeo (puede ser una foto o un carrusel). Pega el enlace de un Reel.", 409, { mensaje_en: "That link is not a video (it may be a photo or a carousel). Paste the link of a Reel." });
+
+  ctx.avisar(0.15, "descargando");
+  const bajada = await ejecutarMotor({ motor: "descargar", trabajo_id: ctx.trabajo_id, marca_id: ids.marca_id, entradas: {}, opciones: { url: post.videoUrl }, subcarpeta: "descargar" });
+  const video = bajada.archivos.find((a) => a.tipo === "video");
+  if (!video) throw new ErrorApiLocal("resultado_invalido", "La descarga no devolvió ningún vídeo.", 502, { mensaje_en: "The download did not return any video." });
+  try {
+    fs.renameSync(video.ruta_absoluta, reel);
+  } catch {
+    fs.copyFileSync(video.ruta_absoluta, reel);
+  }
+  return post.cancion;
+}
+
+/**
+ * POST /api/estilos/:id/reanalizar: la entrada del trabajo `estilo_enlace` para volver a analizar un estilo copiado de un
+ * reel desde su reel guardado (0 créditos). 404 si no existe; 409 sin_reel sin enlace o sin reel; 409 analizando.
+ */
+export function pedidoReanalizar(db: Database.Database, marca_id: string, estilo_id: string): EntradaEnlace {
+  const fila = db.prepare("SELECT nombre, carpeta FROM estilo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(estilo_id, marca_id) as { nombre: string; carpeta: string | null } | undefined;
+  if (!fila) throw new ErrorApiLocal("no_encontrado", "No existe ese estilo.", 404, { mensaje_en: "That style doesn't exist." });
+  const origen = origenDeEstilo(rutaEnDatos(fila.carpeta));
+  if (!origen?.reel_guardado) throw sinReel();
+  const enMarcha = db
+    .prepare("SELECT 1 FROM trabajo WHERE marca_id = ? AND tipo = 'estilo_enlace' AND estado IN ('en_cola','en_curso') AND eliminado_en IS NULL AND json_extract(entrada_json, '$.estilo_id') = ? LIMIT 1")
+    .get(marca_id, estilo_id);
+  if (enMarcha) throw new ErrorApiLocal("analizando", "Este estilo ya se está analizando. Espera a que acabe.", 409, { mensaje_en: "This style is already being analysed. Wait for it to finish." });
+  return { estilo_id, url: origen.url, nombre: fila.nombre, reanalizar: true, dominio: { estilo_id } };
 }
 
 export async function analizarReel(db: Database.Database, ids: { marca_id: string; persona_id: string }, e: EntradaEnlace, ctx: Contexto): Promise<{ datos: { estilo_id: string; nombre: string } }> {
@@ -534,33 +616,24 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     ? (db.prepare("SELECT c.red FROM video_competencia v JOIN cuenta_competencia c ON c.id = v.cuenta_competencia_id WHERE v.id = ? AND v.marca_id = ? AND v.eliminado_en IS NULL").get(e.video_competencia_id, ids.marca_id) as { red: string } | undefined)
     : null;
   if (competencia === undefined) throw new ErrorApiLocal("no_encontrado", "Ese vídeo de la competencia ya no existe.", 404, { mensaje_en: "That competitor video no longer exists." });
+  // Volver a analizar (POST /api/estilos/:id/reanalizar): el estilo ya existe y se sigue desde su reel guardado.
+  const existente = e.reanalizar === true;
+  const filaExistente = existente
+    ? (db.prepare("SELECT video_competencia_id FROM estilo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(e.estilo_id, ids.marca_id) as { video_competencia_id: string | null } | undefined)
+    : null;
+  if (filaExistente === undefined) {
+    throw new ErrorApiLocal("no_encontrado", "Ese estilo ya no existe.", 404, { mensaje_en: "That style no longer exists." });
+  }
+  const reel = rutaReelGuardado(dir);
   let fallo = false;
   try {
     fs.mkdirSync(referencia, { recursive: true });
-
-    // 1. ScrapeCreators: el enlace directo al vídeo. El gasto se anota ANTES de pedir (como Competencia).
-    ctx.avisar(0.05, "pidiendo el reel");
-    const simular = simulando();
-    if (!simular && !leerSecreto(db, ids.marca_id, "scrapecreators")) throw new ErrorApiLocal("sin_clave", "Falta la clave de ScrapeCreators. Añádela en Ajustes → Conexiones.", 400, { mensaje_en: "The ScrapeCreators key is missing. Add it in Settings → Connections." });
-    const cliente = crearClienteScrapeCreators({
-      clave: () => leerSecreto(db, ids.marca_id, "scrapecreators"),
-      simular,
-      antesDeGastar: (g) => apuntarGastoScrapeCreators(db, ids, g.creditos, `estilo_enlace ${g.referencia}`),
-    });
-    const post = await conIntegracion<{ videoUrl: string | null; cancion: string | null }>(db, ids, "estilos.enlace", () => (competencia?.red === "tiktok" ? cliente.videoDeTikTok({ url: e.url }) : cliente.post({ url: e.url })));
-    if (!post.videoUrl) throw new ErrorApiLocal("reel_sin_video", "Ese enlace no es un vídeo (puede ser una foto o un carrusel). Pega el enlace de un Reel.", 409, { mensaje_en: "That link is not a video (it may be a photo or a carousel). Paste the link of a Reel." });
-
-    // 2. Bajar el vídeo (motor descargar, dentro de este trabajo).
-    ctx.avisar(0.15, "descargando");
-    const bajada = await ejecutarMotor({ motor: "descargar", trabajo_id: ctx.trabajo_id, marca_id: ids.marca_id, entradas: {}, opciones: { url: post.videoUrl }, subcarpeta: "descargar" });
-    const video = bajada.archivos.find((a) => a.tipo === "video");
-    if (!video) throw new ErrorApiLocal("resultado_invalido", "La descarga no devolvió ningún vídeo.", 502, { mensaje_en: "The download did not return any video." });
-    const reel = path.join(referencia, "reel.mp4");
-    try {
-      fs.renameSync(video.ruta_absoluta, reel);
-    } catch {
-      fs.copyFileSync(video.ruta_absoluta, reel);
-    }
+    let cancion: string | null = null;
+    if (existente) {
+      // Sin ScrapeCreators ni descarga (0 créditos). Fotogramas y ráfagas, de cero.
+      if (!fs.existsSync(reel)) throw sinReel();
+      for (const d of ["fotogramas", "rafagas"]) fs.rmSync(path.join(referencia, d), { recursive: true, force: true });
+    } else cancion = await bajarReel(db, ids, e.url, competencia?.red ?? null, ctx, reel);
     const duracion = await medirDuracion(reel);
     if (duracion === null) throw new ErrorApiLocal("video_ilegible", "El vídeo del Reel no se puede leer.", 502, { mensaje_en: "The Reel's video can't be read." });
 
@@ -605,7 +678,8 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     const pedir = async (p: string) => {
       // Diseño §7.4: el clon de Competencia cuenta en el tope diario de Claude (salvo si no llegó al modelo, B4);
       // «Estilo desde un enlace» sigue como hoy.
-      const gasto = competencia ? contarLlamada(db, ids, `estilo_enlace ${e.estilo_id}`, "claude_competencia") : null;
+      // Volver a analizar un clon de Competencia también cuenta (sin ScrapeCreators: la red no hace falta).
+      const gasto = competencia || filaExistente?.video_competencia_id ? contarLlamada(db, ids, `estilo_enlace ${e.estilo_id}`, "claude_competencia") : null;
       try {
         return await pedirJsonAClaude(db, ids, "estilos.enlace", p, { herramientas: ["Read"], carpetas: [referencia], timeoutMs: TIEMPO_CLAUDE_MS });
       } catch (err) {
@@ -645,17 +719,25 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     // 7. Archivos y fila (en borrador). Lo medido entra en el spec después de validar lo de Claude (manda lo medido).
     // El nombre se mira otra vez: pudo cogerlo otro estilo mientras tanto.
     ctx.avisar(0.9, "comprobando el estilo");
-    const { spec, quitado } = fusionarMedidoValido(r.spec as Record<string, unknown>, medido);
+    const fusion = fusionarMedidoValido(r.spec as Record<string, unknown>, medido);
+    const quitado = fusion.quitado;
+    const spec = existente ? conAjustesGuardados(dir, fusion.spec) : fusion.spec;
     if (quitado.length) r.analisis.aproximado.push({ que: `Medidas fuera de lo que acepta el editor: ${quitado.join(", ")}`.slice(0, TEXTO_MAXIMO), como: "se usa el valor por defecto del editor", tiempo_s: null });
     fs.writeFileSync(path.join(dir, "spec.json"), JSON.stringify(spec, null, 2));
     fs.writeFileSync(path.join(dir, "analisis.json"), JSON.stringify({ version: 1, url: e.url, creado_en: ahoraIso(), duracion_s: +duracion.toFixed(2), ...medidoEnAnalisis(medido, motivo, brollEnAnalisis(spec, r.analisis)) }, null, 2));
+    if (existente) {
+      db.prepare("UPDATE estilo SET actualizado_en = ? WHERE id = ?").run(ahoraIso(), e.estilo_id);
+      // Con muestra, se prueba otra vez con el spec nuevo (recalcula el parecido).
+      if (!faltanParaValidar(dir).length) encolarValidacion(db, ids, e.estilo_id);
+      return { datos: { estilo_id: e.estilo_id, nombre: e.nombre } };
+    }
     // Desde Competencia, un nombre ocupado no tira el crédito gastado: se pone el siguiente libre.
     let nombre = e.nombre;
     if (competencia) nombre = nombreLibre(db, ids.marca_id, e.nombre);
     else exigirNombreLibre(db, ids.marca_id, e.nombre);
     const ahora = ahoraIso();
     db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en, carpeta_menu, video_competencia_id, cancion_original) VALUES (?, ?, ?, ?, ?, 'reelkit', 'borrador', ?, ?, ?, ?, ?)").run(
-      e.estilo_id, ids.marca_id, ids.persona_id, nombre, relativa, ahora, ahora, normalizarCarpeta(e.carpeta_menu) ?? CARPETA_POR_DEFECTO, e.video_competencia_id ?? null, post.cancion,
+      e.estilo_id, ids.marca_id, ids.persona_id, nombre, relativa, ahora, ahora, normalizarCarpeta(e.carpeta_menu) ?? CARPETA_POR_DEFECTO, e.video_competencia_id ?? null, cancion,
     );
     if (competencia) await muestraAutomatica(db, ids, e.estilo_id);
     return { datos: { estilo_id: e.estilo_id, nombre } };
@@ -732,7 +814,7 @@ export interface FalloMuestra {
 }
 
 /** `origen` de GET /api/estilos: el enlace y las listas de analisis.json; null si el estilo no viene de un enlace. */
-export function origenDeEstilo(carpetaEstilo: string | null): ({ url: string; muestra_fallo?: FalloMuestra } & Analisis) | null {
+export function origenDeEstilo(carpetaEstilo: string | null): ({ url: string; muestra_fallo?: FalloMuestra; reel_guardado: boolean } & Analisis) | null {
   if (!carpetaEstilo) return null;
   try {
     const j = JSON.parse(fs.readFileSync(path.join(carpetaEstilo, "analisis.json"), "utf8")) as Record<string, unknown>;
@@ -740,7 +822,7 @@ export function origenDeEstilo(carpetaEstilo: string | null): ({ url: string; mu
     const url = urlReelInstagram(j.url);
     const f = j.muestra_fallo as Partial<FalloMuestra> | undefined;
     const muestra_fallo = f && typeof f.mensaje === "string" && typeof f.mensaje_en === "string" ? { mensaje: f.mensaje, mensaje_en: f.mensaje_en } : undefined;
-    return url && a.ok ? { url, ...a.analisis, ...(muestra_fallo ? { muestra_fallo } : {}) } : null;
+    return url && a.ok ? { url, ...a.analisis, ...(muestra_fallo ? { muestra_fallo } : {}), reel_guardado: fs.existsSync(rutaReelGuardado(carpetaEstilo)) } : null;
   } catch {
     return null;
   }

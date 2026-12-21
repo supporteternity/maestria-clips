@@ -10,6 +10,7 @@ import { carpetaDatos } from "./base";
 import { aplicarAjustes } from "./ajustes-estilo";
 import { aplicarBranding, leerBranding } from "./branding";
 import { carpetaDeEstilo, faltanParaValidar } from "./estilos";
+import { finDelGanchoEnClip, graficosPorReglas, leerPalabras, limpiarGraficosClip, validarGraficosEstilo } from "./graficos";
 import { lanzamientoMotor, matarGrupo, raizProyecto } from "./motores";
 import { nuevoId } from "./ulid";
 
@@ -42,6 +43,32 @@ const SEGMENTO = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/; // ni «..», ni «/», 
 /** Lo que se sirve del repo (motores/comun/vendor/hyperframes-player) en lugar de la carpeta. */
 const VENDOR = new Set(["hyperframes-player.global.js", "hyperframe.runtime.iife.js"]);
 
+type Obj = Record<string, unknown>;
+const objeto = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Auditoría 21-dic: en la cola los gráficos del clip los elige Claude (planificarGraficos), así que la vista previa salía
+ * siempre sin ellos y tocar «Gráficos», «cada X s», «Versus» o «Trazo» no cambiaba nada. Aquí, los de las reglas (sin
+ * Claude ni red, y nunca objeto3d: pide Blender) sobre la transcripción de la muestra, como hace la cola sin Claude.
+ */
+function conGraficosPorReglas(spec: Obj, carpeta: string): Obj {
+  const g = spec.graficos;
+  if (!objeto(g) || Array.isArray(spec.graficos_clip)) return spec;
+  const e: string[] = [];
+  validarGraficosEstilo(g, e);
+  if (e.length) return spec;
+  const tipos = (g.tipos as string[]).filter((t) => t !== "objeto3d");
+  const palabras = leerPalabras(path.join(carpeta, "transcripcion.json"));
+  if (!tipos.length || !palabras.length) return spec;
+  const duracion = Math.max(...palabras.map((p) => p.fin));
+  const hook = objeto(spec.hook) ? spec.hook : null;
+  // La muestra va sin acelerar ni recortar (vista_previa.py): el gancho acaba a velocidad 1.
+  const desde = Math.max(1, hook ? finDelGanchoEnClip(palabras, typeof hook.dur === "number" ? hook.dur : 2, 1) + 0.3 : 1);
+  const cta = objeto(spec.cta) && typeof spec.cta.keyword === "string" && spec.cta.keyword !== "PALABRA" ? spec.cta.keyword : undefined;
+  const lista = limpiarGraficosClip(graficosPorReglas(palabras, tipos, g.cada_s as number, desde, duracion, cta), tipos, duracion).lista;
+  return lista.length ? { ...spec, graficos_clip: lista } : spec;
+}
+
 const noEncontrado = () => new ErrorApiLocal("no_encontrado", "No existe ese estilo.", 404, { mensaje_en: "That style doesn't exist." });
 const carpetaDeVistas = (estilo_id: string) => path.join(carpetaDatos(), "vistas-previas", estilo_id);
 
@@ -64,7 +91,7 @@ export async function crearVistaPrevia(db: Database.Database, marca_id: string, 
   const destino = path.join(carpetaDeVistas(estilo_id), clave);
   fs.mkdirSync(destino, { recursive: true });
   // Como la validación (encolarValidacion): la prueba sale con los colores y la letra de Mi marca si el estilo los pide.
-  fs.writeFileSync(path.join(destino, "spec.json"), JSON.stringify(aplicarBranding(r.spec, leerBranding(marca_id))));
+  fs.writeFileSync(path.join(destino, "spec.json"), JSON.stringify(conGraficosPorReglas(aplicarBranding(r.spec, leerBranding(marca_id)), carpeta)));
   try {
     await componer(estilo_id, [path.join(raizProyecto(), "motores", "reelkit", "vista_previa.py"), carpeta, destino]);
   } catch (e) {

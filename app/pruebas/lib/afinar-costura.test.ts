@@ -42,6 +42,9 @@ const errores = (s: unknown) => {
 /** Un valor que C acepta en cada ruta de RUTAS_POR_ASPECTO. */
 const VALIDO: Record<string, unknown> = {
   "ritmo.cortes_al_ritmo": false,
+  "ritmo.plano_medio_s": 1.2,
+  "ritmo.zoom_cada_s": 4,
+  "ritmo.tipos_corte": { duro: 0.8, barrido: 0.2 },
   transitions: { kinds: ["whip"], intro: null, every: 2 },
   "look.caption": { size: 90, y: 1200, color: "#FFCC00" },
   "look.font": "Anton",
@@ -82,12 +85,14 @@ describe("Afinar sobre un spec medido por analisis_reel", () => {
     expect(malos.spec).toEqual(SPEC);
   });
 
-  it("un valor roto que ya traía el spec no impide cambiar lo que el render lee, ni deja tocar lo que no lee", () => {
+  it("un valor roto que ya traía el spec se puede arreglar, y no da paso a otro roto", () => {
     // Un reel de 60 s sin cortes: analisis_reel escribe plano_medio_s = 60 (C admite hasta 30).
     const roto = fusionarMedido(BASE, medido({ plano_medio_s: 60, cortes_al_ritmo: false }));
     expect(errores(roto).length).toBe(1);
-    const r = aplicarCambios(roto, { "ritmo.plano_medio_s": 20, "ritmo.cortes_al_ritmo": "si" }, ["ritmo"]);
-    expect(r.descartados).toEqual(["ritmo.plano_medio_s", "ritmo.cortes_al_ritmo"]);
+    const r = aplicarCambios(roto, { "ritmo.plano_medio_s": 20, "ritmo.cortes_al_ritmo": "si", "ritmo.zoom_cada_s": 99 }, ["ritmo"]);
+    expect(r.cambiados).toEqual(["ritmo.plano_medio_s"]);
+    expect(r.descartados).toEqual(["ritmo.cortes_al_ritmo", "ritmo.zoom_cada_s"]);
+    expect(errores(r.spec)).toEqual([]);
     const bien = aplicarCambios(roto, { "ritmo.cortes_al_ritmo": true }, ["ritmo"]);
     expect(bien.cambiados).toEqual(["ritmo.cortes_al_ritmo"]);
   });
@@ -102,8 +107,10 @@ describe("Afinar sobre un spec medido por analisis_reel", () => {
     const ritmo = promptAfinar(BASE, parecido("ritmo"));
     expect(ritmo).toContain("cortes_al_ritmo");
     const ofrece = (p: string) => p.split("\n").find((l) => l.startsWith("Cambia SOLO"))!;
-    expect(ofrece(ritmo)).toBe("Cambia SOLO estas rutas (o claves dentro de ellas): ritmo.cortes_al_ritmo, transitions.");
-    expect(ritmo).not.toMatch(/zoom_cada_s \(|tipos_corte: \{/);
+    expect(ofrece(ritmo)).toBe("Cambia SOLO estas rutas (o claves dentro de ellas): ritmo.cortes_al_ritmo, ritmo.plano_medio_s, ritmo.zoom_cada_s, ritmo.tipos_corte, transitions.");
+    expect(ritmo).toMatch(/plano_medio_s \(/);
+    expect(ritmo).toMatch(/zoom_cada_s \(/);
+    expect(ritmo).toMatch(/tipos_corte: \{ duro, zoom, barrido, fundido \}/);
     const zooms = promptAfinar(BASE, parecido("zooms"));
     expect(ofrece(zooms)).toBe("Cambia SOLO estas rutas (o claves dentro de ellas): presenter.auto, presenter.camara.");
     expect(zooms).not.toContain("zoom_cada_s:");

@@ -27,6 +27,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -266,6 +267,7 @@ def _limpia(texto: str) -> str:
 
 # Q2 · énfasis automático
 VENTANA_ENFASIS, MAX_POR_VENTANA = 5.0, 2
+FRECUENCIA_IDENTICO = 0.25  # modo idéntico sin look.caption.resaltado_frecuencia: una de cada cuatro palabras
 NUMEROS = {"dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "veinte", "treinta", "cien",
            "mil", "millón", "millones", "doble", "triple", "mitad"}
 DINERO = {"euros", "euro", "dólares", "dólar", "€", "$"}
@@ -278,10 +280,19 @@ def enfasis_auto(spec: dict, palabras: list[dict]) -> dict:
     """Q2: si captions.highlight y captions.green vienen vacíos, los rellena con números, dinero, «gratis» y la palabra
     del cierre (dinero y «gratis» también en verde), con 1–2 resaltadas cada 5 s. El kit resalta por palabra (todas
     sus apariciones), así que una palabra entra solo si ninguna de sus apariciones pasa de 2 en 5 s. Donde no hay
-    ninguna, entra la palabra más larga (≥ 7 letras) de esos 5 s."""
+    ninguna, entra la palabra más larga (≥ 7 letras) de esos 5 s.
+    Modo idéntico: sin resaltado_color del reel no se resalta nada; con él, resaltado_frecuencia de las palabras."""
     cap = spec.get("captions") if isinstance(spec.get("captions"), dict) else {}
     if cap.get("highlight") or cap.get("green"):
         return spec
+    objetivo, por_ventana = None, MAX_POR_VENTANA
+    if spec.get("modo") == "identico":
+        c = estilo.leer(spec)["caption"] or {}
+        if not c.get("resaltado") or not palabras:
+            return spec
+        objetivo = round(c.get("frecuencia", FRECUENCIA_IDENTICO) * len(palabras))
+        ventanas = max(1, math.ceil(palabras[-1]["fin"] / VENTANA_ENFASIS))
+        por_ventana = max(1, math.ceil(1.5 * objetivo / ventanas))  # holgura: el habla no va pareja
     clave = str((spec.get("cta") or {}).get("keyword") or "") if isinstance(spec.get("cta"), dict) else ""
     clave = "" if clave.upper() == "PALABRA" else clave
     apariciones: dict[str, list[float]] = {}
@@ -308,7 +319,9 @@ def enfasis_auto(spec: dict, palabras: list[dict]) -> dict:
 
     def cabe(palabra: str) -> bool:
         nuevos = sorted(tiempos + apariciones[palabra])
-        return all(sum(1 for u in nuevos if t <= u < t + VENTANA_ENFASIS) <= MAX_POR_VENTANA for t in nuevos)
+        if objetivo is not None and len(nuevos) > objetivo:
+            return False
+        return all(sum(1 for u in nuevos if t <= u < t + VENTANA_ENFASIS) <= por_ventana for t in nuevos)
 
     def elegir(palabra: str, verde: bool) -> None:
         if palabra in elegidas or not cabe(palabra):
@@ -334,6 +347,12 @@ def enfasis_auto(spec: dict, palabras: list[dict]) -> dict:
                     if len(elegidas) > antes:
                         break
             t += VENTANA_ENFASIS
+    if objetivo:  # idéntico: hasta la frecuencia del reel, con las palabras más largas
+        for x in sorted({_limpia(w["texto"]) for w in palabras}, key=lambda x: (-len(x), x)):
+            if len(tiempos) >= objetivo:
+                break
+            if len(x) >= 4 and x.lower() not in FUNCION:
+                elegir(x, False)
     if not elegidas:
         return spec
     nuevo = copy.deepcopy(spec)
@@ -553,6 +572,9 @@ def preparar_efectos(spec: dict, proyecto: Path) -> None:
 MUSICA_SRC = "assets/music.m4a"
 MARGEN_MUSICA = 15.0  # segundos de música de más tras la voz: el kit alarga el reel un poco tras ella (cierre, fundido)
 MUSICA_POR_DEFECTO = {"bed": 0.2, "intro": 0.2, "media_start": 0}  # 20 % todo el rato (diseño 2026-12-14, parte B)
+PREVIO_GOLPE_S = 0.03  # D8: el bucle empieza un poco antes del golpe, así el fundido de entrada no se come su ataque
+FUNDIDO_BUCLE_S = 0.028
+GOLPES = "music.beats.json"  # golpes de la música en el reloj del reel (calidad: cortes en el golpe)
 
 
 def duracion_pista(origen: Path) -> float | None:
@@ -574,9 +596,12 @@ def musica_suena(origen: Path) -> bool:
 
 
 def preparar_musica(ctx: motor.Contexto, spec: dict, proyecto: Path, duracion_s: float) -> dict:
-    """Música de la marca. Con `entradas.musica`, la pasa a AAC en assets/music.m4a, en bucle (`-stream_loop -1`) hasta
-    cubrir `duracion_s` + 15 s, y el spec apunta a ella (si el spec no trae `music`, va al 20 %). Sin `entradas.musica`,
-    se quita `music` del spec: nunca se usa una ruta que venga en el spec."""
+    """Música de la marca. Con `entradas.musica`, la pasa a AAC en assets/music.m4a, en bucle hasta cubrir el reel desde
+    `media_start` + 15 s, y el spec apunta a ella (si el spec no trae `music`, va al 20 %). Sin `entradas.musica`,
+    se quita `music` del spec: nunca se usa una ruta que venga en el spec.
+    D8: con pulso medido (ritmo.py), el bucle va en compases enteros desde justo antes del primer golpe (fundido de
+    28 ms en la costura), `media_start` es la ventana de 4 compases más fuerte (salvo `audio.musica_desde: "inicio"`)
+    y los golpes, en el reloj del reel, van a music.beats.json. Con «inicio», la pista entera sin recortar. Sin pulso, la pista entera en bucle desde 0."""
     if "musica" not in ctx.entrada["entradas"]:
         if "music" not in spec:
             return spec
@@ -589,38 +614,71 @@ def preparar_musica(ctx: motor.Contexto, spec: dict, proyecto: Path, duracion_s:
         s = copy.deepcopy(spec)
         s.pop("music", None)
         return s
-    destino = proyecto / MUSICA_SRC
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    motor.correr(["ffmpeg", "-v", "error", "-y", "-stream_loop", "-1", "-i", str(origen), "-map", "0:a:0", "-vn",
-                  "-t", f"{duracion_s + MARGEN_MUSICA:.3f}", "-c:a", "aac", "-b:a", "192k", str(destino)],
-                 "musica_fallida", "No se pudo preparar la música del reel. Sube la pista de nuevo en MP3, M4A o WAV.")
     s = copy.deepcopy(spec)
     previa = s.get("music") if isinstance(s.get("music"), dict) else MUSICA_POR_DEFECTO
     s["music"] = {**previa, "src": MUSICA_SRC}
     s["music"].pop("pulso", None)  # el pulso se mide aquí, nunca se toma del spec
+    destino = proyecto / MUSICA_SRC
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    medido, vuelta = medir_ritmo(origen), duracion_pista(origen) or 0.0
+    bpm, fase = medido.get("bpm"), medido.get("fase")
+    inicio = max(0.0, fase - PREVIO_GOLPE_S) if bpm else 0.0
+    compases = int((vuelta - inicio) // (240 / bpm)) if bpm else 0
+    pulso = {"bpm": bpm, "fase": fase, "vuelta_s": round(vuelta, 3)} if bpm else None
+    fuente, media = origen, None
+    desde_inicio = estilo.musica_desde(s) == "inicio"
+    if bpm and desde_inicio:  # «el principio»: la pista entera, sin recortar nada antes del primer golpe
+        media = 0.0
+        s["music"]["media_start"] = media
+    elif compases >= 1:
+        largo = compases * 240 / bpm
+        fuente = proyecto / "assets" / "music.bucle.wav"
+        motor.correr(["ffmpeg", "-v", "error", "-y", "-ss", f"{inicio:.4f}", "-t", f"{largo:.4f}", "-i", str(origen),
+                      "-map", "0:a:0", "-vn", "-af", f"afade=t=in:d={FUNDIDO_BUCLE_S},"
+                      f"afade=t=out:st={largo - FUNDIDO_BUCLE_S:.4f}:d={FUNDIDO_BUCLE_S}", "-c:a", "pcm_s16le",
+                      str(fuente)],
+                     "musica_fallida", "No se pudo preparar la música del reel. Sube la pista de nuevo en MP3, M4A o WAV.")
+        media = _ventana_fuerte(origen, bpm, fase) - inicio
+        s["music"]["media_start"] = round(media, 3)
+        pulso = {"bpm": bpm, "fase": round(fase - inicio, 3), "vuelta_s": round(largo, 3)}
+    try:
+        motor.correr(["ffmpeg", "-v", "error", "-y", "-stream_loop", "-1", "-i", str(fuente), "-map", "0:a:0", "-vn",
+                      "-t", f"{(media or 0) + duracion_s + MARGEN_MUSICA:.3f}", "-c:a", "aac", "-b:a", "192k",
+                      str(destino)],
+                     "musica_fallida", "No se pudo preparar la música del reel. Sube la pista de nuevo en MP3, M4A o WAV.")
+    finally:
+        if fuente != origen:
+            Path(fuente).unlink(missing_ok=True)
+    if media is not None:
+        # golpes de una vuelta del bucle, repetidos en cada vuelta y pasados al reloj del reel
+        paso, v, hasta = 60 / bpm, pulso["vuelta_s"], duracion_s + MARGEN_MUSICA
+        una = [pulso["fase"] + j * paso for j in range(int((v - pulso["fase"]) / paso) + 1) if pulso["fase"] + j * paso < v]
+        golpes = [round(k * v + g - media, 3) for k in range(int((media + hasta) / v) + 1) for g in una
+                  if 0 <= k * v + g - media <= hasta]
+        (proyecto / GOLPES).write_text(json.dumps({"bpm": bpm, "golpes": golpes}), encoding="utf-8")
     if isinstance(s.get("ritmo"), dict) and s["ritmo"].get("cortes_al_ritmo") is True:
-        # se mide la pista original; vuelta_s (lo que dura) hace que la rejilla del pulso empiece de nuevo en cada vuelta
-        s["music"]["pulso"] = pulso_de_la_musica(ctx, origen)
-        if s["music"]["pulso"] is None:
-            del s["music"]["pulso"]
+        if pulso:
+            s["music"]["pulso"] = pulso
+        else:
+            ctx.aviso("No se pudo medir el ritmo de la música: los cortes van donde siempre, sin seguir el pulso.")
     return s
 
 
-def pulso_de_la_musica(ctx: motor.Contexto, pista: Path) -> dict | None:
-    """Fase 7 · R3: bpm y fase de la pista de la marca (ritmo.py) para llevar los cortes de imagen al pulso. Si no se
-    puede medir o no tiene pulso claro, el reel sale con sus cortes de siempre (con aviso)."""
+def _ventana_fuerte(pista: Path, bpm: float, fase: float) -> float:
+    """La ventana de 4 compases más fuerte; si no se puede leer, el primer golpe."""
+    try:
+        return ritmo.ventana_fuerte(str(pista), bpm, fase)
+    except (OSError, RuntimeError, ValueError):
+        return fase
+
+
+def medir_ritmo(pista: Path) -> dict:
+    """Fase 7 · R3: bpm y fase de la pista de la marca (ritmo.py); {} si no se puede medir o no tiene pulso claro."""
     try:
         medido = ritmo.medir(str(pista))
     except (OSError, RuntimeError, ValueError):
-        medido = {}
-    if not medido.get("bpm"):
-        ctx.aviso("No se pudo medir el ritmo de la música: los cortes van donde siempre, sin seguir el pulso.")
-        return None
-    pulso = {"bpm": medido["bpm"], "fase": medido["fase"]}
-    vuelta = duracion_pista(pista)
-    if vuelta:
-        pulso["vuelta_s"] = round(vuelta, 3)
-    return pulso
+        return {}
+    return medido if medido.get("bpm") else {}
 
 
 def limitar_pico(reel: Path) -> None:

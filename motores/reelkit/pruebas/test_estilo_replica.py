@@ -143,6 +143,23 @@ def test_ritmo_plano_medio_manda_en_los_cambios_de_plano(tmp_path):
     assert huecos and all(3.0 <= h < 3.0 + 1.4 for h in huecos), con  # 1,39 s por grupo de 3 palabras
 
 
+def test_ritmo_zoom_cada_s_manda_en_los_zooms(tmp_path):
+    """spec.ritmo.zoom_cada_s: los zooms de presenter.auto, uno cada zoom_cada_s (en el primer grupo que llegue)."""
+    index, _ = construir(tmp_path, {"presenter": {"face": [540, 600], "auto": {"every": 1, "zoom": 1.2}},
+                                    "ritmo": {"zoom_cada_s": 4.0}})
+    zooms = [float(t) for t in re.findall(r'tl\.set\("#pres-move",\{[^}]*scale:1\.2000\},([0-9.]+)\);', index)]
+    huecos = [b - a for a, b in zip(zooms, zooms[1:])]
+    assert len(zooms) >= 4 and all(4.0 <= h < 4.0 + 1.4 for h in huecos), zooms
+
+
+def test_ritmo_todo_cortes_secos_quita_las_transiciones_del_reel(tmp_path):
+    base = {"presenter": {"face": [540, 600], "auto": {"every": 1, "zoom": 1.2}}, "transitions": {"kinds": ["flash"]}}
+    con, _ = construir(tmp_path / "con", base)
+    secos, _ = construir(tmp_path / "secos", {**base, "ritmo": {"tipos_corte": {"duro": 1.0}}})
+    flash = 'tl.to("#fx-flash",{opacity:1,'
+    assert con.count(flash) >= 3 and secos.count(flash) == 0
+
+
 def test_ritmo_cuenta_los_cortes_que_ya_trae_el_video(tmp_path):
     """La muestra de la prueba real ya venía montada (un corte cada 0,94 s): reelkit no añade cambios de plano donde el
     vídeo ya corta más rápido que plano_medio_s; donde el vídeo tiene un plano largo, sí."""
@@ -321,7 +338,8 @@ def test_r4_contraste_minimo_sobre_el_video(tmp_path):
     _, caps = construir(oscuro, {"look": {"caption": {"color": "#202020", "stroke": 0, "shadow": "hard"}}, "modo": "identico"})
     regla = re.search(r"\.cap \.in, \.cap\.solo \.in \{[^}]*\}", caps).group(0)
     assert "color:#202020" in regla and "-webkit-text-stroke:4px #fff" in regla  # oscuro: contorno claro
-    assert re.search(r'color:"#202020"', caps)  # la palabra activa se apaga al color del estilo
+    # Sin resaltado_color, en «identico» no hay palabra activa: nada se enciende ni se apaga (antes, con el acento).
+    assert not re.search(r'color:"#202020"', caps)
 
 
 def test_r5_letras_nuevas_y_parecidas():
@@ -366,6 +384,13 @@ def test_contrato_sfx_eventos_y_musica():
         assert estilo.musica({"audio": {"musica": malo}}) is None, malo
 
 
+def test_d8_musica_desde_solo_fuerte_o_inicio():
+    """Contrato común (espejo de replica.ts): audio.musica_desde «fuerte» (por defecto) o «inicio»; otro valor se quita."""
+    assert estilo.musica_desde({"audio": {"musica_desde": "inicio"}}) == "inicio"
+    for spec in ({}, {"audio": {"musica_desde": "fuerte"}}, {"audio": {"musica_desde": "medio"}}, {"audio": "x"}, None):
+        assert estilo.musica_desde(spec) == "fuerte", spec
+
+
 def test_r4_identico_las_palabras_verdes_salen_con_el_resaltado_del_reel():
     """Prueba real 20-dic («preuba 05»): el reel solo resalta en amarillo; con «identico» el verde de la marca
     (brand.good, el que pone enfasis_auto a «gratis» y al dinero) no entra: la palabra verde sale como las demás."""
@@ -402,3 +427,74 @@ def test_partir_largos_sin_una_linea_no_toca_nada():
     g = [[["comentario", 0.0, 1.0], ["estúpidísimo", 1.0, 2.0], ["larguísimo", 2.0, 3.0]]]
     assert estilo.partir_largos(estilo.VACIO, g, 99) is g
     assert estilo.partir_largos(estilo.leer({"look": {"caption": {"lines": 2}}}), g, 99) is g
+
+
+def test_identico_sin_resaltado_del_reel_no_enciende_la_palabra_activa():
+    """Modo idéntico sin resaltado_color: ninguna palabra se colorea, tampoco la activa con el azul de la marca."""
+    spec = {"modo": "identico", "look": {"caption": {"color": "white"}}}
+    assert estilo.activa(estilo.leer(spec), spec) is False
+    con_color = {"modo": "identico", "look": {"caption": {"color": "white", "resaltado_color": "#FFE600"}}}
+    assert estilo.activa(estilo.leer(con_color), con_color) is True
+    marca = {"modo": "marca", "look": {"caption": {"color": "white"}}}
+    assert estilo.activa(estilo.leer(marca), marca) is True
+    sin_caption = {"modo": "identico", "look": {"font": "Inter"}}
+    assert estilo.activa(estilo.leer(sin_caption), sin_caption) is False
+
+
+def test_identico_sin_resaltado_no_pinta_con_el_azul_de_la_marca():
+    """lines:2 pintaba la línea grande y «resalte» barría cada palabra con ctx.BLUE: en idéntico, el color del texto."""
+    from types import SimpleNamespace
+    ctx = SimpleNamespace(BLUE="#1F7AF5", GREEN="#16A34A", INK="#111111")
+    for caption in ({"color": "white", "lines": 2}, {"color": "white", "anim": "resalte"}):
+        css = estilo.css_subtitulos(estilo.leer({"modo": "identico", "look": {"caption": caption}}), ctx)
+        assert "#1F7AF5" not in css, caption
+        assert "linear-gradient" not in css, caption  # ni una caja del color del texto que tape la palabra
+        assert "#1F7AF5" in estilo.css_subtitulos(estilo.leer({"look": {"caption": caption}}), ctx)  # marca: como hoy
+
+
+def test_resaltado_frecuencia_y_musica_desde_se_validan():
+    leer = lambda v: estilo.leer({"look": {"caption": {"resaltado_frecuencia": v}}})["caption"].get("frecuencia")
+    assert leer(0.4) == 0.4 and leer(0) == 0 and leer(1) == 1
+    for malo in (1.2, -0.1, "0.3", True, None, float("nan")):
+        assert leer(malo) is None, malo
+    assert estilo.musica_desde({}) == "fuerte" and estilo.musica_desde({"audio": {"musica_desde": "inicio"}}) == "inicio"
+    for malo in ("final", 0, ["inicio"], None):
+        assert estilo.musica_desde({"audio": {"musica_desde": malo}}) == "fuerte", malo
+
+
+def test_partir_largos_mide_con_la_letra_del_estilo():
+    """Antes, un ancho medio fijo por letra: una letra estrecha (League Gothic) partía grupos que cabían y una ancha
+    (Archivo Black) dejaba pasar grupos que saltaban a dos renglones. Ahora se mide con la letra del estilo."""
+    g = [("ESTO", 1.0, 1.3), ("NO", 1.3, 1.5), ("CABE", 1.5, 1.8), ("NUNCA", 1.8, 2.1), ("MAS", 2.1, 2.3)]
+    caption = {"size": 110, "upper": True, "lines": 1}
+    estrecha = estilo.leer({"look": {"font": "League Gothic", "caption": caption}})
+    ancha = estilo.leer({"look": {"font": "Archivo Black", "caption": caption}})
+    assert estilo.partir_largos(estrecha, [g], 99) == [g]
+    assert len(estilo.partir_largos(ancha, [g], 99)) == 2
+    assert estilo.ancho_texto(estrecha, "ESTO NO CABE", 100) < 0.7 * estilo.ancho_texto(ancha, "ESTO NO CABE", 100)
+
+
+def test_la_tabla_de_anchos_es_la_de_las_letras_del_repo():
+    pytest.importorskip("fontTools.ttLib")
+    import anchos_letras  # noqa: PLC0415
+    assert json.loads(anchos_letras.SALIDA.read_text(encoding="utf-8")) == anchos_letras.calcular()
+
+
+def test_partir_largos_cuenta_la_caja_de_las_resaltadas():
+    """Revisión 21-dic: Montserrat 900 en mayúsculas a 86 px, un grupo de ~950 px con 2 palabras en caja (28 px cada
+    una) ya no cabe en 1000 px y saltaba a dos renglones. Las cajas, «resalte», «crece» y «pildora» ocupan sitio."""
+    caption = {"size": 86, "upper": True, "lines": 1, "weight": 900}
+    E = estilo.leer({"look": {"font": "Montserrat", "caption": caption}})
+    palabras = "NADIE TE LO DICE AL"
+    g = [(w, i * 0.3, i * 0.3 + 0.3) for i, w in enumerate(palabras.split())]
+    assert 920 < estilo.ancho_texto(E, palabras, 86) <= 960  # sin cajas cabe
+    assert estilo.partir_largos(E, [g], 99) == [g]
+    assert len(estilo.partir_largos(E, [g], 99, {"NADIE", "DICE"})) == 2
+    # Con hl «text» las resaltadas no llevan caja: cabe igual.
+    texto = estilo.leer({"look": {"font": "Montserrat", "caption": {**caption, "hl": "text"}}})
+    assert estilo.partir_largos(texto, [g], 99, {"NADIE", "DICE"}) == [g]
+    crece = estilo.leer({"look": {"font": "Montserrat", "caption": {**caption, "hl": "text", "anim": "crece"}}})
+    assert len(estilo.partir_largos(crece, [g], 99, {"NADIE", "DICE"})) == 2
+    for anim in ("resalte", "pildora"):
+        otro = estilo.leer({"look": {"font": "Montserrat", "caption": {**caption, "anim": anim}}})
+        assert len(estilo.partir_largos(otro, [g], 99)) == 2, anim

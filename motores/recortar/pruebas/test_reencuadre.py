@@ -75,7 +75,7 @@ def test_voz_en_tramos():
 def test_detector_real_si_esta_el_modelo():
     modelo = os.environ.get("MCLIPS_YUNET_MODELO")
     if not modelo or not Path(modelo).is_file():
-        pytest.skip("define MCLIPS_YUNET_MODELO con la ruta de face_detection_yunet_2023mar.onnx")
+        pytest.skip("define MCLIPS_YUNET_MODELO con la ruta de face_detection_yunet_2026may.onnx")
     det = r.FaceFinder(Path(modelo))
     import numpy as np
     assert det.detect(np.zeros((360, 640, 3), dtype=np.uint8)) == []

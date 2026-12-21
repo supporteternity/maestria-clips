@@ -171,6 +171,21 @@ describe("POST /api/ediciones/:id/chat", () => {
     expect(act[0].resultado).toContain("cambio");
   });
 
+  it("D5: si Claude toca claves que el pedido no nombra, solo se registran (edicion.chat.de_paso, sin el pedido)", async () => {
+    const { base } = edicionBase();
+    claudeFalso([respuestaBuena([{ op: "poner", clave: "look.caption.size", valor: 100 }, { op: "poner", clave: "velocidad", valor: 1.15 }])]);
+    expect((await chatear(base, { texto: "Subtítulos más grandes" })).status).toBe(200);
+    const act = db.prepare("SELECT * FROM actividad WHERE donde = 'edicion.chat.de_paso'").all() as { tipo: string; resultado: string; quien: string }[];
+    expect(act).toEqual([expect.objectContaining({ tipo: "clip.editar", resultado: "velocidad", quien: "persona" })]);
+  });
+
+  it("D5: con solo lo pedido no se registra nada de paso", async () => {
+    const { base } = edicionBase();
+    claudeFalso([respuestaBuena([{ op: "poner", clave: "look.caption.size", valor: 100 }])]);
+    expect((await chatear(base, { texto: "Subtítulos más grandes" })).status).toBe(200);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM actividad WHERE donde = 'edicion.chat.de_paso'").get()).toEqual({ n: 0 });
+  });
+
   it("música de la marca: el prompt lleva las pistas y un cambio de Claude encola el render con la pista", async () => {
     const { base } = edicionBase();
     const pista = nuevoId();

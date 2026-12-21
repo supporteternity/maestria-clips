@@ -4,13 +4,16 @@
 // Los colores son variables de globals.css, así que claro y oscuro salen solos. Los datos completos siguen en la tabla.
 import { useId, useMemo, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CalendarDays, ChartArea, ChartBarBig } from "lucide-react";
+import { CalendarDays, ChartArea, ChartBarBig, Clock, UserPlus } from "lucide-react";
 import { useIdioma } from "./Idioma";
 import { formatoMetrica } from "@/lib/publicar-ui";
 import { CLAVES_GRAFICO, comparativa, serieVideo, ultimaPorVideo, videoPorDefecto, type ClaveGrafico, type FilaComparativa, type LecturaGrafico, type PuntoSerie } from "@/lib/metricas-graficos";
 import { diaLocal, serieCuenta, type FechasPublicacion, type PuntoDiaSerie } from "@/lib/crecimiento";
 import type { ClaveTexto } from "@/i18n/textos";
 import { compacto, diaCorto, EJE, localDe, numero, porcentaje, recortar } from "@/lib/formato-graficos";
+import { horasLocales } from "@/lib/metricas-mas";
+import { horaLocal } from "@/lib/reels-calculos";
+import type { AnaliticaZernio as DatosZernio } from "@/lib/metricas";
 
 const ROTULO: Record<ClaveGrafico, ClaveTexto> = {
   vistas: "c.met_col_vistas",
@@ -193,6 +196,75 @@ export function GraficosMetricas({ lecturas, nombre, corto }: { lecturas: Lectur
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const DIAS_SEMANA: ClaveTexto[] = ["f5.mas_lun", "f5.mas_mar", "f5.mas_mie", "f5.mas_jue", "f5.mas_vie", "f5.mas_sab", "f5.mas_dom"];
+
+/**
+ * A5: mejores horas y seguidores por día según Zernio (GET /api/metricas/zernio). Lo que Zernio no da (analíticas sin
+ * contratar, 402/403) llega null y su tarjeta no sale. `local` se inyecta en las pruebas.
+ */
+export function AnaliticaZernio({ datos, local = horaLocal }: { datos: DatosZernio | null; local?: (iso: string) => { dia: number; hora: number } | null }) {
+  const { t, idioma } = useIdioma();
+  const horas = datos?.horas?.length ? horasLocales(datos.horas, new Date(), local) : [];
+  const seg = datos?.seguidores?.seguidores?.ganados != null ? datos.seguidores : null;
+  if (!horas.length && !seg) return null;
+  const num = (n: number) => numero(n, idioma);
+  const signo = (n: number) => `${n > 0 ? "+" : ""}${num(n)}`;
+  const ganados = seg?.seguidores?.ganados ?? 0;
+  const antes = seg?.antes?.ganados;
+  return (
+    <div className="rejilla g2">
+      {horas.length > 0 && (
+        <div className="vidrio tarjeta" role="region" aria-labelledby="titulo-zer-horas">
+          <h2 id="titulo-zer-horas" className="flex items-center gap-2 text-base font-bold"><Clock className="i14" />{t("f5.zer_horas_titulo")}</h2>
+          <p className="sub mt-1">{t("f5.zer_horas_sub")}</p>
+          <ol className="mt-3 flex flex-col gap-2">
+            {horas.map((h) => (
+              <li key={`${h.dia}-${h.hora}`} className="flex items-baseline justify-between gap-3">
+                <b className="tabular-nums">{t(DIAS_SEMANA[h.dia])} · {String(h.hora).padStart(2, "0")}:00</b>
+                <small className="sub">{t("f5.zer_horas_fila", { n: h.publicaciones, media: num(Math.round(h.interaccion)) })}</small>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {seg && (
+        <div className="vidrio tarjeta" role="region" aria-labelledby="titulo-zer-seg">
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 id="titulo-zer-seg" className="flex items-center gap-2 text-base font-bold"><UserPlus className="i14" />{t("f5.zer_seg_titulo")}</h2>
+              <p className="sub mt-1">{t("f5.zer_seg_sub")}</p>
+            </div>
+            <p className="text-right">
+              <b className="block text-[22px] font-bold tabular-nums">{signo(ganados)}</b>
+              <small className="sub">{t("f5.zer_seg_total")}</small>
+              {antes != null && <small className="sub block">{t("f5.zer_seg_antes", { n: signo(antes) })}</small>}
+            </p>
+          </div>
+          {seg.dias.length > 0 && (
+            <div className="mt-4 h-[180px]" role="img" aria-label={t("f5.zer_seg_aria", { n: signo(ganados) })}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={seg.dias} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap={3}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--borde)" />
+                  <XAxis dataKey="dia" tickFormatter={(d: string) => diaCorto(d, idioma)} axisLine={false} tickLine={false} tick={EJE} minTickGap={16} />
+                  <YAxis tickFormatter={(n: number) => compacto(n, idioma)} axisLine={false} tickLine={false} tick={EJE} width={44} allowDecimals={false} />
+                  <Tooltip
+                    cursor={{ fill: "var(--panel-2)" }}
+                    content={({ active, payload }) => {
+                      const p = active ? (payload?.[0]?.payload as { dia: string; ganados: number | null } | undefined) : undefined;
+                      return p && p.ganados !== null ? <CajaTooltip titulo={diaCorto(p.dia, idioma)} filas={[[t("f5.zer_seg_titulo"), signo(p.ganados)]]} /> : null;
+                    }}
+                  />
+                  <Bar dataKey="ganados" fill="var(--primario)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

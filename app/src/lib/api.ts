@@ -13,6 +13,8 @@ import { dentroDelLimite } from "./limite";
 export interface ExtraError {
   mensaje_en?: string;
   campo?: string;
+  /** A2: qué puede hacer la persona ante un error de Zernio (lib/errores-zernio.ts, AccionZernio). */
+  accion?: string;
 }
 
 /** Regla 41: un `datos_invalidos` sin mensaje en inglés propio lleva este. */
@@ -21,6 +23,7 @@ export const DATOS_INVALIDOS_EN = "Some of the data sent is not valid. Check it 
 export class ErrorApiLocal extends Error {
   public mensaje_en?: string;
   public campo?: string;
+  public accion?: string;
   constructor(
     public codigo: string,
     mensaje: string,
@@ -30,6 +33,7 @@ export class ErrorApiLocal extends Error {
     super(mensaje);
     if (extra.mensaje_en !== undefined) this.mensaje_en = extra.mensaje_en;
     if (extra.campo !== undefined) this.campo = extra.campo;
+    if (extra.accion !== undefined) this.accion = extra.accion;
   }
 }
 
@@ -42,7 +46,7 @@ export function ok(datos: unknown, estado = 200, cabeceras: Record<string, strin
 
 export function fallo(codigo: string, mensaje: string, estado = 400, cabeceras: Record<string, string> = {}, extra: ExtraError = {}): Response {
   const mensaje_en = extra.mensaje_en ?? (codigo === "datos_invalidos" ? DATOS_INVALIDOS_EN : undefined);
-  return ok({ error: { codigo, mensaje, ...(mensaje_en !== undefined ? { mensaje_en } : {}), ...(extra.campo !== undefined ? { campo: extra.campo } : {}) } }, estado, cabeceras);
+  return ok({ error: { codigo, mensaje, ...(mensaje_en !== undefined ? { mensaje_en } : {}), ...(extra.campo !== undefined ? { campo: extra.campo } : {}), ...(extra.accion !== undefined ? { accion: extra.accion } : {}) } }, estado, cabeceras);
 }
 
 export async function leerJson(req: Request): Promise<Record<string, unknown>> {
@@ -218,7 +222,7 @@ export function conSesion<P = Record<string, never>>(
             resultado: `error ${e.estado}`,
           });
         }
-        return fallo(e.codigo, e.message, e.estado, {}, { mensaje_en: e.mensaje_en, campo: e.campo });
+        return fallo(e.codigo, e.message, e.estado, {}, { mensaje_en: e.mensaje_en, campo: e.campo, accion: e.accion });
       }
       registrarError(ctx.db, { marca_id: ctx.marca_id, persona_id: ctx.persona_id, sitio: donde, texto: (e as Error)?.message || String(e) });
       registrarActividad(ctx.db, { marca_id: ctx.marca_id, persona_id: ctx.persona_id, quien: ctx.quien, tipo, donde, resultado: "error 500" });

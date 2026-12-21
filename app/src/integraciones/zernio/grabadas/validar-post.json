@@ -1,0 +1,5 @@
+{
+  "_origen": "Forma de https://zernio.com/openapi.json (POST /v1/tools/validate/post → 200 { valid, message, warnings }), consultada el 21-dic-2026. NO es una respuesta real: no se ha llamado con una cuenta.",
+  "status": 200,
+  "cuerpo": { "valid": true, "message": "No validation issues found.", "warnings": [] }
+}

@@ -126,6 +126,8 @@ Todos los `error.codigo` que puede escribir un motor en `resultado.json`. «comu
 | `tramos_invalidos` | versiones | `opciones.tramos` no son de 3 a 8 tramos `[inicio, fin]` seguidos desde el segundo 0, de al menos 0,5 s y dentro del clip (v2) | Mensaje; sin Reintentar |
 | `ganchos_invalidos` | versiones | `opciones.ganchos` no son 5 textos distintos de 1 a 120 caracteres (v2; con `gancho_aspecto` «classic», de 1 a 44 en 2 líneas de 22) | Mensaje; sin Reintentar |
 | `aspecto_invalido` | comun, versiones | `opciones.gancho_aspecto` no es `maestria` ni `classic` (decisión 3.6, diseño 2026-12-16-ganchos-que-aprenden) | Mensaje; sin Reintentar |
+| `ffmpeg_sin_filtros` | versiones | No se pudo leer `ffmpeg -filters` al mirar si está `signature` (D10). Lo recoge el propio motor: cae a dHash y el trabajo sigue | Nunca llega a la app (mensaje en `trab_err` por si acaso) |
+| `signature_fallida` | versiones | `signature` de ffmpeg falla al comparar las versiones (D10). Lo recoge el propio motor: cae a dHash y el trabajo sigue | Nunca llega a la app (mensaje en `trab_err` por si acaso) |
 
 ### reelkit · `entradas.musica` (música de la marca, diseño 2026-12-14 parte B)
 

@@ -839,7 +839,7 @@ describe("N6 · 429 de Zernio y texto vacío", () => {
     const f = fetchFalso((_m, url) => (url.pathname.endsWith("/media/presign") ? grabada(429, { error: "rate limit" }) : grabada(200, null)));
     const e = await publicarDirecto(db, ids, preparar(), { fetch: f.fetch, simular: false }).catch((x) => x);
     expect(e.codigo).toBe("publicacion_fallida");
-    expect(e.message).toMatch(/demasiadas peticiones/);
+    expect(e.message).toMatch(/Zernio pide esperar/); // A2: mensaje por código (errores-zernio.ts)
     expect(f.llamadas.some((l) => l.url.pathname.endsWith("/v1/posts"))).toBe(false);
     await compruebaFallida429();
   });

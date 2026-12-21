@@ -74,7 +74,7 @@ export function AjContrasenaVista() {
           <CampoContrasena name="repetir" value={repetir} onChange={(e) => setRepetir(e.target.value)} maxLength={MAX} autoComplete="new-password" aria-invalid={mal("repetir")} aria-describedby={ayuda("repetir")} />
         </label>
         <div className="fila mt-1 flex-wrap gap-2">
-          <button type="button" className="btn btn-borde" onClick={() => void pedirEmail()} disabled={enviando}>
+          <button type="button" className="btn btn-borde whitespace-normal text-left" onClick={() => void pedirEmail()} disabled={enviando}>
             <Mail />{enviando ? t("v2.e4.contrasena_enviando") : t("v2.e4.cc_olvido")}
           </button>
           <span className="sp" />

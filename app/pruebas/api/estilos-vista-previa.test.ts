@@ -167,3 +167,43 @@ describe("revisión D9", () => {
     expect(fs.existsSync(path.join(datos, "vistas-previas", id))).toBe(false);
   });
 });
+
+describe("auditoría: gráficos en la vista previa", () => {
+  // Sin Claude, la vista previa lleva los gráficos de las reglas (graficosPorReglas) de la transcripción de la muestra.
+  function conFrases(): string {
+    const id = estilo();
+    const dir = path.join(datos, "estilos", id);
+    fs.copyFileSync(videoDePrueba(["-f", "lavfi", "-i", "testsrc=size=180x320:rate=30:duration=16", "-f", "lavfi", "-i", "sine=frequency=440:duration=16", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]), path.join(dir, "muestra.mp4"));
+    const texto = "Hola a todos. No es suerte sino trabajo duro cada día. Y esto es gratis para ti, de verdad. Antes grababa mal y ahora grabo bien. Gracias por verlo.";
+    const palabras = texto.split(" ").map((w, i) => ({ texto: w, inicio: i * 0.55, fin: i * 0.55 + 0.45 }));
+    fs.writeFileSync(path.join(dir, "transcripcion.json"), JSON.stringify({ palabras }));
+    return id;
+  }
+  const compuesto = async (id: string, cuerpo: unknown) => {
+    const r = await crear(id, cuerpo);
+    expect(r.status, await r.clone().text()).toBe(200);
+    const carpeta = path.join(datos, "vistas-previas", id, segmentos((await r.json()).url)[0]);
+    const spec = JSON.parse(fs.readFileSync(path.join(carpeta, "spec.json"), "utf8")) as { graficos_clip?: { tipo: string }[] };
+    const html = (fs.readdirSync(carpeta, { recursive: true }) as string[]).filter((f) => f.endsWith(".html")).sort().map((f) => fs.readFileSync(path.join(carpeta, f), "utf8")).join("\n");
+    return { spec, html };
+  };
+
+  it("con gráficos activos el spec de la vista previa lleva graficos_clip por reglas (sin objeto3d); sin gráficos, no", async () => {
+    const id = conFrases();
+    const con = await compuesto(id, { graficos: true, graficos_cada_s: 4 });
+    expect(con.spec.graficos_clip?.length).toBeGreaterThan(0);
+    expect(con.spec.graficos_clip!.some((g) => g.tipo === "objeto3d")).toBe(false);
+    const sin = await compuesto(id, { graficos: false });
+    expect(sin.spec.graficos_clip).toBeUndefined();
+  });
+
+  it("un ajuste de gráficos (versus partida, trazo a mano) cambia el HTML compuesto", async () => {
+    const id = conFrases();
+    const base = await compuesto(id, { graficos: true, graficos_cada_s: 4 });
+    expect(base.spec.graficos_clip!.some((g) => g.tipo === "versus")).toBe(true);
+    const partida = await compuesto(id, { graficos: true, graficos_cada_s: 4, versus: "partida" });
+    expect(partida.html).not.toBe(base.html);
+    const mano = await compuesto(id, { graficos: true, graficos_cada_s: 4, trazo: "mano" });
+    expect(mano.html).not.toBe(base.html);
+  });
+});

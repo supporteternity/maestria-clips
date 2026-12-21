@@ -27,7 +27,7 @@ import { useCarga } from "./useCarga";
 import { ArrowLeft, ChevronRight, Copy, Film, Link2, Palette, Send, Sparkles } from "lucide-react";
 import { estilosParaEditar, estilosPorDefecto, idsDelMenu, claveErrorEditar, clipDeEdicion, type EstiloLista } from "@/lib/edicion-ui";
 import { VGaleria } from "./VGaleria";
-import { VClipCabecera, VMigas, VVersiones } from "./VClip";
+import { VClipCabecera, VMigas, VVersiones, type DistintasDeVerdad } from "./VClip";
 import { VEstudio } from "./VEstudio";
 import { VEdiciones } from "./VEdiciones";
 import { VSubir } from "./VSubir";
@@ -227,6 +227,7 @@ export function BVersiones() {
   const faltaPalabra = exigePalabra && !palabra.trim();
 
   const [guardadas, setGuardadas] = useState<VersionLeida[]>([]);
+  const [distintas, setDistintas] = useState<DistintasDeVerdad | null>(null); // D10
   // U6-3: si la lectura de las versiones guardadas falla se dice, con Reintentar (antes salía «sin versiones»).
   const [falloGuardadas, setFalloGuardadas] = useState(false);
   const [vueltaGuardadas, setVueltaGuardadas] = useState(0);
@@ -253,12 +254,14 @@ export function BVersiones() {
   // Versiones ya creadas del clip elegido (y se vuelven a leer al terminar un trabajo).
   useEffect(() => {
     setFalloGuardadas(false);
+    setDistintas(null);
     if (!clipExiste) return setGuardadas([]);
     let vivo = true;
-    void llamar<{ versiones: VersionLeida[] }>(`/api/clips/${encodeURIComponent(clipId)}/versiones`).then((r) => {
+    void llamar<{ versiones: VersionLeida[]; distintas_de_verdad?: DistintasDeVerdad }>(`/api/clips/${encodeURIComponent(clipId)}/versiones`).then((r) => {
       if (!vivo) return;
       setFalloGuardadas(!!r.error);
       setGuardadas(r.error ? [] : r.datos.versiones);
+      setDistintas(r.error ? null : (r.datos.distintas_de_verdad ?? null));
     });
     return () => {
       vivo = false;
@@ -814,7 +817,7 @@ export function BVersiones() {
             {historial && <VEdiciones ediciones={historial} bloqueado={bloqueado} alElegir={elegirEdicion} />}
 
             {versiones.length > 0 ? (
-              <VVersiones clipId={clipId} versiones={versiones} etiquetaFormato={etiquetaFormato} />
+              <VVersiones clipId={clipId} versiones={versiones} etiquetaFormato={etiquetaFormato} distintas={distintas} />
             ) : falloGuardadas ? (
               <AvisoFallo tipo="red" reintentar={() => setVueltaGuardadas((n) => n + 1)} />
             ) : (

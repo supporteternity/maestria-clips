@@ -287,6 +287,7 @@ export function EComparar({ estilo, probando = false, alCambiar, acciones, alCam
         {estilo.origen && (
           <div>
             <h3 className="titulo-seccion">{t("est3.que_copio")}</h3>
+            <p className="sub mb-1.5" data-limite-copia>{t("enl.limite_copia")}</p>
             {filas.length === 0 ? (
               <p className="sub">{t("est3.nada_copiado")}</p>
             ) : (

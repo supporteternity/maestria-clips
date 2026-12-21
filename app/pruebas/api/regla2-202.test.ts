@@ -387,7 +387,7 @@ describe("regla 2: las rutas largas responden 202 con un trabajo_id que existe e
     recorrer(API);
     // ediciones/[id]/chat responde 200 a propósito (diseño 2026-12-13 §9): espera a Claude y devuelve su respuesta; el render
     // que encola (trabajo_id) se sigue igual. Su 200 con trabajo_id se prueba en ediciones-chat.test.ts.
-    const cubiertas = ["brutos", "transcripciones", "brutos/[id]/recortar", "clips/[id]/versiones", "clips/[id]/editar", "clips/[id]/paginas", "estilos", "estilos/[id]/transcribir", "estilos/[id]/validar", "estilos/[id]/afinar", "estilos/enlace", "ediciones/[id]/cambios", "ediciones/[id]/chat",
+    const cubiertas = ["brutos", "transcripciones", "brutos/[id]/recortar", "clips/[id]/versiones", "clips/[id]/editar", "clips/[id]/paginas", "estilos", "estilos/[id]/transcribir", "estilos/[id]/reanalizar", "estilos/[id]/validar", "estilos/[id]/afinar", "estilos/enlace", "ediciones/[id]/cambios", "ediciones/[id]/chat",
       "carruseles/[id]/generar", "carruseles/[id]/slides/[n]/corregir", "carruseles/[id]/elegir", "carruseles/[id]/descripcion", "carruseles/[id]/cerrar", "carruseles/[id]/ficha-ia", "ganchos/etiquetar", "jugo",
       "videos-competencia/[id]/contenido", "competencia/[id]/buscar", "videos-competencia/[id]/clonar"];
     expect(conTrabajo.sort()).toEqual(cubiertas.sort());

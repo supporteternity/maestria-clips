@@ -9,7 +9,7 @@ import { registrarError } from "./registro";
 import { huellasParecidas, exigirClaveZernio } from "./publicaciones";
 import { crearClienteZernio, retiradaEn, type AnaliticaPost } from "@/integraciones/zernio/cliente";
 import { aplicarEstadoPost } from "./estado-publicacion";
-import type { Fetch } from "@/integraciones/comun/http";
+import { ErrorIntegracion, type Fetch } from "@/integraciones/comun/http";
 
 /** FR-030: valor por defecto (el de la migración 0004). El que manda es `marca.umbral_pegando` (regla 31). */
 export const UMBRAL_PEGANDO = 10_000;
@@ -109,6 +109,42 @@ export async function leerMetricasAhora(
     }
   })();
   return { lecturas, sin_datos, actualizadas, retiradas, a_cero };
+}
+
+/** A5: días de la ventana de seguidores (y del periodo anterior con el que se compara). */
+export const DIAS_ANALITICA_ZERNIO = 30;
+
+export interface AnaliticaZernio {
+  /** null = Zernio no la da (analíticas sin contratar: 402/403) o falló: la tarjeta no sale. */
+  horas: Awaited<ReturnType<ReturnType<typeof crearClienteZernio>["mejoresHoras"]>> | null;
+  seguidores: Awaited<ReturnType<ReturnType<typeof crearClienteZernio>["panelAnaliticas"]>> | null;
+}
+
+/**
+ * A5: mejores horas y seguidores por día (frente al periodo anterior) según Zernio. Sin clave no llama. Un 402/403 es
+ * «analíticas sin contratar»: esa parte sale null sin ruido; cualquier otro fallo también, pero queda en Logs.
+ */
+export async function leerAnaliticaZernio(
+  db: Database.Database,
+  ids: { marca_id: string; persona_id: string },
+  opciones: { fetch?: Fetch; simular?: boolean; ahora?: Date } = {},
+): Promise<AnaliticaZernio> {
+  const simular = opciones.simular ?? simulando();
+  if (!simular && !leerSecreto(db, ids.marca_id, "zernio")) return { horas: null, seguidores: null };
+  const zernio = crearClienteZernio({ clave: () => leerSecreto(db, ids.marca_id, "zernio"), simular, fetch: opciones.fetch });
+  const hasta = (opciones.ahora ?? new Date()).toISOString().slice(0, 10);
+  const desde = new Date(Date.parse(hasta) - (DIAS_ANALITICA_ZERNIO - 1) * 86_400_000).toISOString().slice(0, 10);
+  const oNull = async <T>(tarea: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await tarea();
+    } catch (e) {
+      if (e instanceof ErrorIntegracion && (e.status === 402 || e.status === 403)) return null;
+      registrarError(db, { ...ids, sitio: "metricas.zernio", texto: `No pude leer la analítica de Zernio: ${e instanceof Error ? e.message : String(e)}` });
+      return null;
+    }
+  };
+  const [horas, seguidores] = await Promise.all([oNull(() => zernio.mejoresHoras()), oNull(() => zernio.panelAnaliticas({ desde, hasta }))]);
+  return { horas, seguidores };
 }
 
 /** Las vistas más altas que se han leído de una publicación (0 si ninguna). */

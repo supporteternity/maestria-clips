@@ -162,3 +162,26 @@ def test_titulo_de_versiones_con_letra_league_gothic_no_abre_red(hyperframes, tm
                    marca={"accent": "#1F7AF5", "letra": "League Gothic"})
     destinos = red_hyperframes.leer(tmp_path / "vigia") + red_hyperframes.urls_externas(tmp_path / "t" / "proyecto")
     assert destinos == []
+
+
+def test_reel_con_las_piezas_de_a4_no_abre_red(hyperframes, tmp_path, clip_sintetico):
+    """A4 (21-dic): gancho «prisma», versus en pantalla partida y cierre «sting», renderizados enteros (a 5 fps)."""
+    proyecto = tmp_path / "proyecto"
+    (proyecto / "assets").mkdir(parents=True)
+    spec = json.loads((KIT / "examples" / "spec.template.json").read_text(encoding="utf-8"))
+    spec.pop("music", None)
+    spec.update(scenes=[], hook={"words": 3, "anim": "prisma"}, graficos={"cada_s": 6, "tipos": ["versus"], "versus": "partida"},
+                graficos_clip=[{"tipo": "versus", "t": 4, "dur": 2.5, "malo": "Improvisar", "bueno": "Técnica"}],
+                cta=dict(spec["cta"], style="sting", t=6.5, box_at=6.9, type_at=7.4, dm_at=8.0))  # dentro de los 10 s
+    spec.pop("teaser", None)
+    (proyecto / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
+    (proyecto / "segments.json").write_text(json.dumps({"speed": 1.0, "segments": [[0.0, 10.0]]}), encoding="utf-8")
+    (proyecto / "transcript.json").write_text(json.dumps(
+        {"words": [{"text": "hola", "start": i * 0.5, "end": i * 0.5 + 0.4} for i in range(20)]}), encoding="utf-8")
+    reelkit.preparar_letras(spec, proyecto)
+    proc = subprocess.run([sys.executable, str(KIT / "reelkit.py"), "build"], cwd=proyecto, capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    shutil.copyfile(clip_sintetico, proyecto / spec["footage"])
+    destinos = red_hyperframes.observar([*HF, "render", ".", "--format", "png-sequence", "-o", "f", "--fps", "5",
+                                         "--quiet"], cwd=proyecto, carpeta=tmp_path / "vigia")
+    assert destinos + red_hyperframes.urls_externas(proyecto) == []

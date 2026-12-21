@@ -6,6 +6,7 @@ entradas.video (clip vertical) y, opcional, entradas.titulo (PNG con transparenc
 dibujado; ffmpeg de este equipo no tiene drawtext). Si en vez del PNG llega opciones.titulo_texto, el PNG lo
 dibuja HyperFrames (comun/titulo.py, decisión P3); si llegan los dos, manda el PNG.
 -> salida/version_1.mp4 … version_5.mp4 y datos.versiones[{numero, formato, archivo, huella_dhash, cambios}].
+D10: datos.distintas_de_verdad = {distintas, total, pares_parecidos, metodo, umbral: "sin calibrar"}.
 
 Las 5 versiones son la base y los cuatro formatos de título (FR-022, tabla version.formato):
   1 base               vídeo completo, sin título
@@ -50,6 +51,7 @@ Diseño 2026-12-18 (marca y versiones entre estilos):
 """
 from __future__ import annotations
 
+import functools
 import itertools
 import json
 import re
@@ -631,6 +633,68 @@ def medida_titulo(png: Path, ancho: int) -> tuple[int, int]:
     return _par(w), _par(h)
 
 
+@functools.lru_cache(maxsize=1)
+def hay_signature() -> bool:
+    proc = motor.correr(["ffmpeg", "-hide_banner", "-filters"], "ffmpeg_sin_filtros",
+                        "No se pudo leer la lista de filtros de ffmpeg.", text=True)
+    return re.search(r"\bsignature\b", proc.stdout) is not None
+
+
+def cuantas_distintas(total: int, pares: list[list[int]]) -> int:
+    """Grupos de versiones parecidas (si 1~2 y 2~3, las tres cuentan como una)."""
+    grupo = list(range(total + 1))
+
+    def raiz(x: int) -> int:
+        while grupo[x] != x:
+            x = grupo[x]
+        return x
+    for a, b in pares:
+        grupo[raiz(a)] = raiz(b)
+    return len({raiz(n) for n in range(1, total + 1)})
+
+
+_SIG_PAR = re.compile(r"matching of video (\d+) at [\d.]+ and (\d+) at")
+
+
+def pares_signature(videos: list[Path]) -> list[list[int]] | None:
+    """D10: pares (desde 1) que signature (MPEG-7) ve iguales de principio a fin; None si no comparó nada.
+    Los vídeos entran con «movie=» y no con «-i»: con «-i» ffmpeg 9 a veces no escribe el resultado (medido el 21-dic,
+    de 1 de cada 20 con dos vídeos a casi siempre con cinco). Tienen que estar en la misma carpeta (la de salida).
+    shortcut: umbral sin calibrar (vídeo entero igual = parecido), calibrar con versiones reales."""
+    carpeta = {Path(v).parent for v in videos}
+    if len(carpeta) != 1 or any(not re.fullmatch(r"[\w.-]+", Path(v).name) for v in videos):
+        raise ValueError("las versiones tienen que estar en la misma carpeta y con nombres sencillos")
+    fuentes = ";".join(f"movie={Path(v).name},scale=-2:480[s{i}]" for i, v in enumerate(videos))  # más ligero
+    entradas = "".join(f"[s{i}]" for i in range(len(videos)))
+    args = ["ffmpeg", "-hide_banner", "-nostats", "-filter_complex",
+            f"{fuentes};{entradas}signature=nb_inputs={len(videos)}:detectmode=full", "-f", "null", "-"]
+    lineas = motor.correr(args, "signature_fallida", "No se pudo comparar las versiones.",
+                          cwd=carpeta.pop()).stderr.decode("utf-8", "replace").splitlines()
+    pares = []
+    for linea, siguiente in zip(lineas, lineas[1:] + [""]):
+        m = _SIG_PAR.search(linea)
+        if m and "no matching" not in linea and "whole video matching" in siguiente:
+            pares.append(sorted([int(m.group(1)) + 1, int(m.group(2)) + 1]))
+    return sorted(pares) if any("matching of video" in x for x in lineas) else None
+
+
+def distintas_de_verdad(videos: list, huellas: list) -> dict:
+    """D10: cuántas versiones son distintas de verdad: signature (si el ffmpeg lo trae y llega a comparar) más las
+    huellas dHash dobles de siempre; un par cuenta como parecido si lo dice cualquiera de los dos."""
+    pares = [[i + 1, j + 1] for i, j in itertools.combinations(range(len(huellas)), 2)
+             if huellas_dobles_iguales(huellas[i], huellas[j])]
+    metodo = "dhash"
+    try:  # solo informa: si signature falla, no se pierden las 5 versiones
+        sig = pares_signature(videos) if hay_signature() else None
+    except (motor.ErrorMotor, ValueError):
+        sig = None
+    if sig is not None:
+        metodo = "signature+dhash"
+        pares = [list(p) for p in sorted({tuple(p) for p in pares + sig})]
+    return {"distintas": cuantas_distintas(len(videos), pares), "total": len(videos), "pares_parecidos": pares,
+            "metodo": metodo, "umbral": "sin calibrar"}
+
+
 def trabajo(ctx: motor.Contexto) -> None:
     video = ctx.ruta_entrada("video")
     titulo_png = ctx.ruta_entrada("titulo") if "titulo" in ctx.entrada.get("entradas", {}) else None
@@ -724,8 +788,17 @@ def trabajo(ctx: motor.Contexto) -> None:
                           f"{cerca:.1f} de 8 o menos).")
     for a in avisos_de_hermanas(versiones, hermanas):
         ctx.aviso(a)
+    ctx.progreso(0.97, "comprobando que las versiones son distintas")
+    inicio = time.monotonic()
+    comprobacion = distintas_de_verdad([ctx.salida / f"version_{v['numero']}.mp4" for v in versiones],
+                                       [(v["huella_dhash"], v["huella_amplia"]) for v in versiones])
+    ctx.medir("distintas_de_verdad", inicio)
+    if comprobacion["pares_parecidos"]:
+        ctx.aviso(f"Distintas de verdad: {comprobacion['distintas']}/{comprobacion['total']} ({comprobacion['metodo']}, "
+                  "umbral sin calibrar); se parecen demasiado: "
+                  + ", ".join(f"{a} y {b}" for a, b in comprobacion["pares_parecidos"]) + ".")
     ctx.datos.update({"duracion_s": duracion, "tramos": tramos, "ordenes_distintos": distintos,
-                      "versiones": versiones})
+                      "versiones": versiones, "distintas_de_verdad": comprobacion})
 
 
 if __name__ == "__main__":

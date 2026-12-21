@@ -36,7 +36,10 @@ from typing import Any, Callable, Iterable
 import numpy as np
 
 
-YUNET = "face_detection_yunet_2023mar.onnx"  # OpenCV Zoo, licencia MIT
+# OpenCV Zoo, licencia MIT. El 2026may son los pesos del 2023mar con alto y ancho libres (lo pide el motor ONNX Runtime de
+# OpenCV 5); con los brutos de R3-11 los dos dan las mismas caras. El 2023mar sigue valiendo a quien ya lo tiene.
+YUNET = "face_detection_yunet_2026may.onnx"
+YUNET_ANTERIOR = "face_detection_yunet_2023mar.onnx"
 
 SAMPLE_FPS = 5.0
 ANALYSIS_WIDTH = 960  # caras de planos abiertos (dos o tres personas) todavía se detectan

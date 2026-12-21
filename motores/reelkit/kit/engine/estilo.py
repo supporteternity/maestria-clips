@@ -6,9 +6,11 @@ entra crudo en el CSS ni en el JavaScript del render. Sin estas claves `leer` de
 antes.
 """
 import html
+import json
 import math
 import random
 import re
+from pathlib import Path
 
 # Letras OFL de motores/comun/letras (letras.json, mismo orden; test_letras): R5 (Fase 7, 20-dic) añade de Bebas Neue en adelante.
 FUENTES = ("Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins", "Roboto",
@@ -51,7 +53,10 @@ PIEZAS = {"wipe": "directional-wipe", "whip_pan": "whip-pan-cut", "zoom_through"
           "camara": "yt-camera-move", "pildora": "caption-pill-karaoke", "resalte": "caption-highlight",
           "maquina": "typewriter", "crece": "caption-editorial-emphasis", "rebote": "caption-gradient-fill",
           "enfoque": "blur-in", "zoom_punch": "cinematic-zoom", "flash_blanco": "flash-through-white",
-          "desenfoque_mov": "transitions-blur"}
+          "desenfoque_mov": "transitions-blur",
+          # A4 (21-dic): cierre «sting», gancho «prisma» y versus en pantalla partida (HyperFrames 0.10.10)
+          "sting": "logo-sting", "prisma": "yt-prism-title", "partida": "comparison-split"}
+ANIM_GANCHO = ("desenfoque", "prisma")
 # Animaciones que traen su propia palabra activa (la de serie se apaga) y las que ya entran con su escala (sin el golpe
 # de escala de la palabra resaltada).
 KARAOKE_PROPIO = ("pildora", "resalte")
@@ -127,6 +132,8 @@ def leer(spec):
             "lines": _uno(c.get("lines"), (1, 2), 1), "anim": _uno(c.get("anim"), ANIM_SUBTITULO, "pop")}
         if _hex(c.get("resaltado_color")):  # R4: solo si viene, así lo leído de los estilos de antes no cambia
             E["caption"]["resaltado"] = c["resaltado_color"]
+        if _es_num(c.get("resaltado_frecuencia"), 0, 1):  # fracción de palabras resaltadas en el reel (enfasis_auto)
+            E["caption"]["frecuencia"] = c["resaltado_frecuencia"]
         # R4: con los colores de la marca puestos (modo «marca», lib/branding.ts) manda la marca: un hex del reel pasa a
         # blanco o tinta según lo claro que sea y el resaltado es el acento. Con «identico», los del reel.
         if spec.get("modo") != "identico" and _hex(_dic(spec.get("brand")).get("accent")):
@@ -135,6 +142,8 @@ def leer(spec):
             E["caption"].pop("resaltado", None)
         elif spec.get("modo") == "identico" and "resaltado" in E["caption"]:
             E["caption"]["verde"] = E["caption"]["resaltado"]  # el reel tiene un solo resaltado: el verde de la marca no entra
+        elif spec.get("modo") == "identico":
+            E["caption"]["sin_acento"] = True  # el reel no colorea palabras: nada sale con el azul de la marca
         E["caption"]["y"] = min(E["caption"]["y"], ZONA_SEGURA - alto_subtitulo(E["caption"]["size"], E["caption"]["lines"]))
     if isinstance(look.get("video"), dict):
         v = look["video"]
@@ -157,13 +166,15 @@ def leer(spec):
         h = spec["hook"]
         E["hook"] = {"words": _num(h.get("words"), 2, 8, 5, True), "dur": _num(h.get("dur"), 0.8, 4, 2.0),
                      "style": _uno(h.get("style"), ("box", "plain", "caption"), "box"), "y": _num(h.get("y"), 250, 900, 420, True)}
-        if h.get("anim") == "desenfoque":  # PARCHE T7d: solo si se pide, así lo leído de los estilos de serie no cambia
-            E["hook"]["anim"] = "desenfoque"
+        if h.get("anim") in ANIM_GANCHO:  # PARCHE T7d: solo si se pide, así lo leído de los estilos de serie no cambia
+            E["hook"]["anim"] = h["anim"]
     a = _dic(spec.get("audio"))
     if a.get("sfx") == "propios":
         E["audio"] = {k: _si(a.get(k), True) for k in ("whoosh", "pop", "impact")}
         E["audio"]["riser"] = _si(a.get("riser"), False)
         E["audio"] = {k: E["audio"][k] for k in ("whoosh", "pop", "riser", "impact")}
+    if _dic(spec.get("graficos")).get("versus") == "partida":  # A4: solo si se pide (E de los estilos de antes, igual)
+        E["versus"] = "partida"
     E["montaje"] = leer_montaje(spec)  # D4 (20-dic)
     E["trazo"] = _uno(spec.get("trazo"), TRAZOS, "limpio")  # D6 (20-dic)
     return E
@@ -215,6 +226,14 @@ def musica(spec):
               "claridad": lambda v: _es_num(v, 0, 1), "fase_s": lambda v: _es_num(v, 0, 10)}
     ok = isinstance(m, dict) and {"bpm", "energia"} <= set(m) and all(k in reglas and reglas[k](v) for k, v in m.items())
     return m if ok else None
+
+
+MUSICA_DESDE = ("fuerte", "inicio")
+
+
+def musica_desde(spec):
+    """audio.musica_desde: «inicio» (la pista desde el segundo 0) o «fuerte» (por defecto: los 4 compases más fuertes)."""
+    return _uno(_dic(_dic(spec).get("audio")).get("musica_desde"), MUSICA_DESDE, "fuerte")
 
 
 def _familia(E):
@@ -296,6 +315,8 @@ def activa(E, spec):
     el acento. `look.caption.activa: false` la apaga (diseño 18-dic §3.2)."""
     if _dic(_dic(_dic(spec).get("look")).get("caption")).get("activa") is False:
         return False
+    if _dic(spec).get("modo") == "identico" and not (E["caption"] or {}).get("resaltado"):
+        return False  # el reel no colorea palabras: tampoco la activa (con el acento de la marca)
     if E["caption"] and E["caption"]["anim"] in KARAOKE_PROPIO:  # R6: la pieza ya enciende la palabra a su manera
         return False
     return not (E["caption"] and E["caption"]["lines"] == 2)
@@ -357,8 +378,10 @@ def color_texto(E, ctx):
 
 
 def acento_subtitulo(E, ctx):
-    """Color de la palabra resaltada y de la activa: resaltado_color del estilo (R4) o el acento de la marca."""
-    return (E["caption"] or {}).get("resaltado") or ctx.BLUE
+    """Color de la palabra resaltada y de la activa: resaltado_color del estilo (R4), el del texto en idéntico sin él, o el
+    acento de la marca."""
+    c = E["caption"] or {}
+    return c.get("resaltado") or (color_texto(E, ctx) if c.get("sin_acento") else ctx.BLUE)
 
 
 def texto_sobre(fondo):
@@ -373,6 +396,8 @@ def _css_anim(c, color, acento):
                 "box-shadow:0 2px 8px rgba(0,0,0,.12); color:#1C1E1D; text-shadow:none; -webkit-text-stroke:0; }",
                 f".cap .in .hl, .cap.solo .in .hl {{ background:none; color:{acento}; padding:0; text-shadow:none; }}"]
     if c["anim"] == "resalte":  # caption-highlight: una caja del acento barre detrás de la palabra mientras se dice
+        if c.get("sin_acento"):  # idéntico sin resaltado: sin caja (del color del texto taparía la palabra)
+            return [".cap .w { padding:0 .12em; }", ".cap .hl, .cap.solo .hl { background-color:transparent; color:inherit; padding:0 .12em; }"]
         return [f".cap .w {{ background-image:linear-gradient({acento},{acento}); background-repeat:no-repeat; "
                 "background-size:0% 100%; border-radius:10px; padding:0 .12em; }",
                 ".cap .hl, .cap.solo .hl { background-color:transparent; color:inherit; padding:0 .12em; }"]
@@ -401,23 +426,49 @@ def juntar_sueltas(E, groups):
     return out
 
 
-def partir_largos(E, groups, t_cta):
-    """lines 1 (prueba real del 20-dic): un grupo que no cabe en un renglón (~960 px) saltaba a dos y parecían dos grupos a
-    la vez. Se parte por la palabra que deja las dos mitades más parejas, cada mitad con sus tiempos. El cierre va a 96 px."""
+_ANCHOS = json.loads((Path(__file__).resolve().parent / "anchos_letras.json").read_text(encoding="utf-8"))
+ESPACIADO_SUBTITULO = -0.02  # letter-spacing de .cap .in en build.py (em)
+
+
+def ancho_texto(E, texto, size):
+    """Ancho en px del subtítulo con la letra y el peso del estilo (anchos_letras.json, sin kerning)."""
+    c = E["caption"] or {}
+    pesos = _ANCHOS["familias"][E["font"] or "Inter"]  # Inter: la letra de serie del subtítulo (build.py)
+    tabla = pesos[min(pesos, key=lambda p: (abs(int(p) - c.get("weight", 900)), -int(p)))]
+    media = sum(tabla[_ANCHOS["alfabeto"].index(x)] for x in "aeiosnrtl") / 9
+    texto = texto.upper() if c.get("upper") else texto
+    por_letra = [tabla[i] if (i := _ANCHOS["alfabeto"].find(x)) >= 0 else media for x in texto]
+    return size * (sum(por_letra) / 1000 + ESPACIADO_SUBTITULO * len(texto))
+
+
+def partir_largos(E, groups, t_cta, hl=frozenset()):
+    """lines 1 (prueba real del 20-dic): un grupo que no cabe en un renglón saltaba a dos y parecían dos grupos a la vez.
+    Se parte por la palabra que deja las dos mitades más parejas, cada mitad con sus tiempos. El cierre va a 96 px.
+    `hl`: las palabras resaltadas (captions.highlight), que con caja o «crece» ocupan más que su texto."""
     c = E["caption"]
     if not c or c["lines"] != 1:
         return groups
-    # shortcut: ancho medio por letra medido en el render (Montserrat 900 en mayúsculas ≈ 0,70 em); medir de verdad si falla
-    por_letra = 0.70 if c["upper"] else 0.60
-    largo = lambda g: len(" ".join(w[0].strip(",.;:¿?¡!") for w in g))
+    tope = 960 - (40 if c["anim"] == "pildora" else 0)  # .cap .in deja 1000 px (1080 − 2×40); la píldora, 960 (2×60)
+
+    def ancho(g, size):
+        palabras = [w[0].strip(",.;:¿?¡!") for w in g]
+        px = ancho_texto(E, " ".join(palabras), size)
+        for p in palabras:
+            if c["anim"] == "resalte":  # .cap .w con padding 0 .12em en cada palabra
+                px += 0.24 * size
+            elif p in hl and c["hl"] == "box" and c["anim"] != "pildora":  # .cap .hl: padding 0 14px
+                px += 28
+            if p in hl and c["anim"] == "crece":  # las resaltadas a 1,3 em
+                px += 0.3 * ancho_texto(E, p, size)
+        return px
+
     out, pend = [], list(groups)
     while pend:
         g = pend.pop(0)
-        cabe = 960 / ((96 if g[0][1] >= t_cta - 0.05 else c["size"]) * por_letra)
-        if len(g) < 2 or largo(g) <= cabe:
+        if len(g) < 2 or ancho(g, 96 if g[0][1] >= t_cta - 0.05 else c["size"]) <= tope:
             out.append(g)
             continue
-        k = min(range(1, len(g)), key=lambda k: max(largo(g[:k]), largo(g[k:])))
+        k = min(range(1, len(g)), key=lambda k: max(ancho(g[:k], c["size"]), ancho(g[k:], c["size"])))
         pend[:0] = [g[:k], g[k:]]
     return out
 
@@ -521,15 +572,26 @@ def leer_montaje(spec):
             "adelanto_s": ms / 1000}
 
 
-def tiempos_de_transicion(E, cortes, t_cta):
+SECOS_MAYORIA = 0.8  # ritmo.tipos_corte con al menos esta fracción de cortes secos: transición solo en el resto
+
+
+def tiempos_de_transicion(E, cortes, t_cta, tipos=None):
+    """`tipos`: ritmo.tipos_corte del reel. Si los secos (duro) son mayoría, transición solo en la fracción de cortes
+    que no son secos, repartida a lo largo del vídeo (manda sobre transitions.every); el resto, corte seco."""
     T = E["trans"]
     if not T or not T["kinds"]:
         return []
     ts = sorted({round(t, 3) for t in cortes if 0.3 <= t <= t_cta - 0.3})
+    total = sum((tipos or {}).values())
+    if total and tipos.get("duro", 0) / total >= SECOS_MAYORIA - 1e-9:
+        p = 1 - tipos.get("duro", 0) / total
+        ts = [t for i, t in enumerate(ts) if math.floor((i + 1) * p + 1e-9) > math.floor(i * p + 1e-9)]
+    else:
+        ts = ts[::T["every"]]
     if not (E.get("montaje") or {}).get("variar"):
-        return [(t, T["kinds"][i % len(T["kinds"])]) for i, t in enumerate(ts[::T["every"]])]
+        return [(t, T["kinds"][i % len(T["kinds"])]) for i, t in enumerate(ts)]
     azar, salida = random.Random(SEMILLA_TRANSICIONES), []
-    for t in ts[::T["every"]]:
+    for t in ts:
         if salida and t - salida[-1][0] < SEPARACION_TRANSICIONES_S:
             continue
         previa = salida[-1][1] if salida else None
@@ -655,6 +717,25 @@ def camara(E, cortes, tf, fin):
     return out
 
 
+def _prisma(blur, franja, alfa):
+    """Filtro de yt-prism-title: desenfoque y las dos copias (roja a la izquierda, azul a la derecha) como sombras."""
+    return (f"blur({blur}px) drop-shadow(-{franja}px 0 0 rgba(255,42,77,{alfa})) "
+            f"drop-shadow({franja}px 0 0 rgba(42,127,255,{alfa}))")
+
+
+def _js_prisma(fin):
+    """yt-prism-title en el gancho: enfoca desde 12 px con las franjas abiertas (18 px) que se asientan en 4 px, con el arco
+    3D de la pieza (6°) y su deriva lenta de escala. Sin su fundido de entrada (retención: opaco desde el fotograma 0) y
+    sin su desenfoque de reposo (2,5 px): el gancho tiene que leerse."""
+    sale = max(0.3, fin - 0.25)
+    return (f'tl.set("#hook",{{rotationX:6,transformPerspective:950}},0.000);'
+            f'tl.fromTo("#hook",{{filter:"{_prisma(12, 18, .45)}"}},{{filter:"{_prisma(0, 4, .85)}",duration:.72,'
+            f'ease:"power2.out"}},0.000);'
+            f'tl.to("#hook",{{scale:1.035,duration:{max(0.1, sale - 0.25):.3f},ease:"sine.out"}},0.250);'
+            f'tl.to("#hook",{{opacity:0,filter:"{_prisma(12, 4, .85)}",duration:{fin - sale:.3f},ease:"power2.in"}},'
+            f'{sale:.3f});')
+
+
 def palabras_del_gancho(E, words):
     texto = " ".join(w[0].strip() for w in words[:E["hook"]["words"]])
     if E["caption"] and E["caption"]["upper"]:
@@ -703,7 +784,8 @@ def index(E, ctx, cortes, t_cta, words):
                         f'pointer-events:none;clip-path:inset(0% 100% 0% 0%);background:{ctx.BLUE}"></div>')
         if T["intro"]:
             js.append(_js_transicion(T["intro"], 0.05, ctx))
-        for t, kind in tiempos_de_transicion(E, cortes, t_cta):
+        tipos = (ritmo(getattr(ctx, "spec", None)) or {}).get("tipos_corte")
+        for t, kind in tiempos_de_transicion(E, cortes, t_cta, tipos):
             js.append(_js_transicion(kind, t, ctx))
     H = E["hook"]
     fin = fin_del_gancho(E, words, t_cta)
@@ -739,6 +821,8 @@ def index(E, ctx, cortes, t_cta, words):
                 sale = max(0.3, fin - 0.3)
                 js.append(f'{pieza("desenfoque")}tl.to("#hook",{{opacity:0,y:-40,filter:"blur(10px)",duration:{fin - sale:.3f},'
                           f'ease:"power2.in"}},{sale:.3f});')
+            elif H.get("anim") == "prisma":
+                js.append(pieza("prisma") + _js_prisma(fin))
             else:
                 js[-1] += f'tl.to("#hook",{{opacity:0,duration:.15}},{fin - 0.15:.3f});'
             if mano:
@@ -785,6 +869,8 @@ def audio_propio(E, ctx, add):
         elif kind == "hlpop":
             if A["pop"]:
                 f, p, v = PROPIOS["pop"]; add(f"hl-{k}", f, t, p, v * 0.7, 0.15)
+        elif kind == "sting":  # A4: el cierre sting suena siempre (el golpe propio o, si está quitado, el ding)
+            f, p, v = PROPIOS["impact" if A["impact"] else "ding"]; add(f"sting-{k}", f, t, p, v, 1.0)
         elif kind == "impact":
             if A["impact"]:
                 f, p, v = PROPIOS["impact"]; add(f"imp-{k}", f, t, p, v, 1.0)
@@ -796,21 +882,47 @@ def audio_propio(E, ctx, add):
 
 
 # ------------------------------------------------------------------ cierre en texto (cta.style "texto")
-def cta_texto(E, ctx, C, box, typ, dm, top=700):
+def cta_texto(E, ctx, C, box, typ, dm, top=700, sting=False):
     """Cierre sin caja blanca ni flecha: «Comenta» pequeño y blanco, la palabra grande en el acento y el texto del DM debajo,
-    con la letra y la sombra del subtítulo copiado. Los textos los escribe la persona: van escapados."""
+    con la letra y la sombra del subtítulo copiado. Los textos los escribe la persona: van escapados.
+    `sting` (A4, cta.style "sting"): la palabra entra como logo-sting y se queda quieta."""
     familia = familia_titular(E)
     peso = E["caption"]["weight"] if E["caption"] else 900
+    anillo = '<i id="cta-ring" aria-hidden="true"></i>' if sting else ""
     body = (f'<div id="cta-txt" style="position:absolute;left:60px;top:{top}px;width:960px;text-align:center;opacity:0">'
             f'<div id="cta-l">{html.escape(str(C.get("label", "Comenta")))}</div>'
-            f'<div id="cta-k">{html.escape(str(C["keyword"]))}</div>'
+            f'<div id="cta-k">{anillo}{html.escape(str(C["keyword"]))}</div>'
             f'<div id="cta-d">{html.escape(str(C.get("dm_text", "y te mando el link por DM")))}</div></div>')
     css = (f"\n  #cta-txt div {{ font-family:{familia}; font-weight:{peso}; line-height:1.0; {_sombra_y_trazo(E)} }}"
            f"\n  #cta-l {{ color:#fff; font-size:56px; }}"
            f"\n  #cta-k {{ color:{ctx.BLUE}; font-size:150px; margin:6px 0 14px; }}"
            f"\n  #cta-d {{ color:#fff; font-size:46px; }}")
+    if sting:
+        return body + '<div id="cta-flash" aria-hidden="true"></div>', pieza("sting") + _js_sting(box, typ, dm), css + (
+            f"\n  #cta-k {{ position:relative; }}"
+            f"\n  #cta-ring {{ position:absolute; left:50%; top:50%; width:420px; height:420px; margin:-210px 0 0 -210px; "
+            f"border:9px solid {ctx.BLUE}; border-radius:50%; opacity:0; }}"
+            f"\n  #cta-flash {{ position:absolute; inset:0; z-index:30; background:#fff; opacity:0; }}")
     js = (f'tl.fromTo("#cta-txt",{{opacity:0,y:40}},{{opacity:1,y:0,duration:.3,ease:"power3.out"}},{box:.3f});'
           f'tl.fromTo("#cta-k",{{scale:.4}},{{scale:1,duration:.32,ease:"back.out(2.4)"}},{typ:.3f});'
           f'tl.fromTo("#cta-d",{{opacity:0}},{{opacity:1,duration:.2}},{dm:.3f});'
           f'tl.to("#cta-k",{{scale:1.08,duration:.18,yoyo:true,repeat:3,ease:"sine.inOut"}},{dm + 0.3:.3f});')
     return body, js, css
+
+
+def golpe_sting(typ):
+    """Segundo (de la escena del cierre) en que la palabra de logo-sting aterriza: anillo, fotograma blanco y sonido."""
+    return typ + 0.55
+
+
+def _js_sting(box, typ, dm):
+    """logo-sting: la palabra cae de 1,15 a 1 (0,55 s, expo.out); al aterrizar, un anillo del acento se abre (0,4 s) y un
+    solo fotograma blanco; luego, quieta hasta el final."""
+    g = golpe_sting(typ)
+    return (f'tl.fromTo("#cta-txt",{{opacity:0}},{{opacity:1,duration:.2,ease:"power2.out"}},{box:.3f});'
+            f'tl.set("#cta-k",{{opacity:0}},0);tl.set("#cta-k",{{opacity:1}},{typ:.3f});'
+            f'tl.fromTo("#cta-k",{{scale:1.15}},{{scale:1,duration:.55,ease:"expo.out"}},{typ:.3f});'
+            f'tl.set("#cta-ring",{{scale:.34,opacity:.92}},{g:.3f});'
+            f'tl.to("#cta-ring",{{scale:2.4,opacity:0,duration:.4,ease:"power3.out"}},{g:.3f});'
+            f'tl.set("#cta-flash",{{opacity:1}},{g:.3f});tl.set("#cta-flash",{{opacity:0}},{g + 1 / 30:.3f});'
+            f'tl.fromTo("#cta-d",{{opacity:0}},{{opacity:1,duration:.2}},{max(dm, g):.3f});')

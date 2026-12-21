@@ -98,7 +98,10 @@ def momentos(ctx, cuts, punches, t_cta) -> dict:
     zs = sorted(cuts)
     zoom = [t for (t, z), (_, z0) in zip(zs[1:], zs) if z != z0] + [t for t, _ in punches[::2]]
     dentro = lambda ts: sorted({round(t, 3) for t in ts if 0.05 <= t < fin})  # noqa: E731
-    return {"corte": dentro(cortes), "zoom": dentro(zoom), "palabra_resaltada": dentro(t for t, _ in punches[::2]),
+    # D4: montaje.efectos_cortes también decide cuántos de estos cortes suenan (sin él, todos).
+    modo = estilo.leer(ctx.spec)["montaje"]["efectos_cortes"]
+    cortes = [t for _, t, _ in estilo.filtrar_efectos_cortes([("cut", t, {}) for t in dentro(cortes)], modo)]
+    return {"corte": cortes, "zoom": dentro(zoom), "palabra_resaltada": dentro(t for t, _ in punches[::2]),
             "gancho": [0.0], "cierre": [round(t_cta, 3)]}
 
 

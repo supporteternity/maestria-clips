@@ -128,7 +128,7 @@ function Get-PythonMotores {
 $Script:VersionHyperframes = '0.10.10'
 $Script:NodeMinimo = '22.18'
 $Script:ModeloWhisper = 'ggml-small.bin'
-$Script:YuNet = 'face_detection_yunet_2023mar.onnx'
+$Script:YuNet = 'face_detection_yunet_2026may.onnx'
 $Script:InstaladorClaude = 'irm https://claude.ai/install.ps1 | iex'
 $Script:GuiaClaude = 'https://docs.claude.com/en/docs/claude-code/setup'
 
@@ -174,7 +174,9 @@ function Test-ModeloWhisper([string]$Datos) {
 }
 function Test-YuNet([string]$Datos) {
   if ($env:MCLIPS_YUNET_MODELO) { return (Test-Path -LiteralPath $env:MCLIPS_YUNET_MODELO -PathType Leaf) }
-  return (Test-Path -LiteralPath (Join-Path (Join-Path $Datos 'modelos') $Script:YuNet) -PathType Leaf)
+  # El 2023mar de instalaciones anteriores también vale (mismos pesos; motores/recortar/ejecutar.py lo usa si falta el nuevo).
+  $modelos = Join-Path $Datos 'modelos'
+  return (Test-Path -LiteralPath (Join-Path $modelos $Script:YuNet) -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $modelos 'face_detection_yunet_2023mar.onnx') -PathType Leaf)
 }
 function Test-PaquetesPython {
   $py = Get-PythonMotores

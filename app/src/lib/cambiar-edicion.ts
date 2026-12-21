@@ -40,6 +40,8 @@ import { listarPistas, obtenerPista } from "./musica";
 import { finDelGanchoEnClip } from "./graficos";
 import { nuevoId } from "./ulid";
 import { rutaLogoDeLaMarca } from "./marca";
+import { registrarActividad } from "./registro";
+import type { Quien } from "@/contratos/tipos";
 import type { PasoRecortar } from "./pipeline";
 
 export const VELOCIDAD_POR_DEFECTO = 1.08;
@@ -726,6 +728,34 @@ export function archivoDeLaMusica(db: Database.Database, marca_id: string, spec:
   });
 }
 
+// D5 (INVESTIGACION-cinetic-cuadrantia §5): palabras del pedido que nombran cada grupo de claves (sin acentos, es y en).
+const PISTAS_DEL_PEDIDO: [RegExp, string[]][] = [
+  [/^transitions/, ["transic", "transition", "dinamic", "dynamic", "ritmo", "pace"]],
+  [/^(look\.caption|captions)/, ["subtitul", "letra", "texto", "palabra", "resalt", "destac", "lee", "caption", "subtitle", "word", "highlight", "arriba", "abajo"]],
+  [/^presenter/, ["plano", "encuadre", "zoom", "cara", "se me ve", "arriba", "abajo", "dinamic", "dynamic", "ritmo", "pace", "frame", "face"]],
+  [/^cta/, ["cierre", "llamada", "final", "comenta", "palabra", "cta", "ending", "keyword"]],
+  [/^teaser/, ["teaser", "texto", "cierre", "text"]],
+  [/^hook/, ["gancho", "principio", "inicio", "engancha", "3d", "objeto", "hook", "intro", "object"]],
+  [/^velocidad$/, ["velocidad", "rapid", "lent", "aceler", "speed", "fast", "slow"]],
+  [/^audio/, ["sonido", "efecto", "sound", "sfx", "whoosh", "pop", "impact", "riser"]],
+  [/^musica/, ["music", "cancion", "pista", "volumen", "song", "track", "volume"]],
+  [/^(quitar_tramo|recuperar_tramo)$/, ["quit", "cort", "pausa", "lent", "sobra", "tramo", "trozo", "recupera", "vuelve", "segundo", "cut", "remove", "pause", "slow", "restore", "back"]],
+  [/^recorte$/, ["principio", "final", "empiez", "empiec", "termin", "recort", "alarg", "acort", "engancha", "trim", "start", "end", "longer", "shorter"]],
+];
+const sinAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/**
+ * Claves (o la operación, si no lleva clave) que el lote toca sin que el pedido las nombre (reglas 9 y 10 del chat).
+ * shortcut: por palabras sueltas del pedido; da falsos avisos con pedidos raros. Si un día bloquea algo, usar a Claude.
+ */
+export function clavesDePaso(pedido: string, cambios: readonly unknown[]): string[] {
+  const bajo = sinAcentos(pedido);
+  const claves = cambios.map((c) => (objeto(c) ? (typeof c.clave === "string" ? c.clave : String(c.op)) : "")).filter(Boolean);
+  const nombrada = (k: string) =>
+    bajo.includes(sinAcentos(k.split(".").at(-1)!)) || PISTAS_DEL_PEDIDO.some(([re, pistas]) => re.test(k) && pistas.some((p) => bajo.includes(p)));
+  return [...new Set(claves.filter((k) => !nombrada(k)))];
+}
+
 /**
  * Crea la edición hija (origen 'cambio_directo' o 'chat'), su carpeta (spec.json, transcripcion.json, estado.json) y
  * encola el reelkit sobre el vídeo del clip base, todo en una transacción con el 409 de H45. Si el recorte se sale del clip
@@ -733,7 +763,7 @@ export function archivoDeLaMusica(db: Database.Database, marca_id: string, spec:
  */
 export function crearEdicionHija(
   db: Database.Database,
-  ids: { marca_id: string; persona_id: string },
+  ids: { marca_id: string; persona_id: string; quien?: Quien },
   base: EdicionCargada,
   nuevo: EstadoCambios,
   o: { origen: Exclude<OrigenEdicion, "estilo">; cambios: readonly unknown[]; pedido?: string | null },
@@ -820,6 +850,9 @@ export function crearEdicionHija(
         pedido: o.pedido ?? null,
         trabajo_id: t.id,
       });
+      // D5: lo tocado «de paso» solo se registra, sin copiar el pedido (§10 del diseño del chat).
+      const dePaso = o.origen === "chat" && o.pedido ? clavesDePaso(o.pedido, o.cambios) : [];
+      if (dePaso.length) registrarActividad(db, { ...ids, quien: ids.quien ?? "persona", tipo: "clip.editar", donde: "edicion.chat.de_paso", resultado: dePaso.join(",") });
       return { edicion_id, trabajo_id: t.id };
     } catch (err) {
       // Sin trabajo (p. ej. 507 sin_espacio) no se deja una carpeta suelta.

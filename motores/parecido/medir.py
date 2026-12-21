@@ -8,9 +8,8 @@ Solo numpy, opencv y ffmpeg. Cada aspecto da una nota de 0 a 100:
 - sonidos: golpes y subidas por minuto (sin audio de la referencia no se mide).
 - zooms: zooms (de golpe o suaves) por minuto dentro de cada plano.
 
-shortcut: detectores sencillos (contraste y bordes, sin OCR ni modelos) y golpes con energía; se afinan cuando el
-integrador lo pruebe con reels reales. El detector mejor de golpes vive en motores/analisis_reel (otro agente): cuando
-esté en main, `golpes_y_subidas` puede usarlo.
+shortcut: detectores de subtítulos sencillos (contraste y bordes, sin OCR ni modelos); se afinan cuando el integrador
+lo pruebe con reels reales. Los golpes usan el detector de motores/analisis_reel.
 """
 from __future__ import annotations
 
@@ -21,13 +20,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from analisis_reel import audio as analisis_audio
 from analisis_reel import video as analisis_video
 from comun import motor
 
 ANCHO, ALTO = 270, 480
 FPS = 5
 MAXIMO_S = 180  # un reel; lo que pase de 3 minutos no cambia el patrón
-TASA_AUDIO = 16000
+TASA_AUDIO = analisis_audio.SR  # la del detector de golpes de analisis_reel
 UMBRAL_AFINABLE = 70
 ASPECTOS = ("ritmo", "subtitulos", "color", "sonidos", "zooms")
 ILEGIBLE = "No se pudo leer el vídeo. Prueba con otro archivo o expórtalo de nuevo."
@@ -204,7 +204,7 @@ def medir_color(cuadros: list[Cuadro]) -> dict:
 # ── sonidos ──
 
 def audio_de(video: Path) -> np.ndarray | None:
-    """El audio mono a 16 kHz, o None si el vídeo no tiene sonido."""
+    """El audio mono a TASA_AUDIO, o None si el vídeo no tiene sonido."""
     proc = subprocess.run(["ffmpeg", "-v", "error", "-t", str(MAXIMO_S), "-i", str(video), "-vn", "-ac", "1", "-ar",
                            str(TASA_AUDIO), "-f", "s16le", "-"], capture_output=True)
     if proc.returncode != 0 or not proc.stdout:
@@ -213,28 +213,14 @@ def audio_de(video: Path) -> np.ndarray | None:
 
 
 def golpes_y_subidas(audio: np.ndarray) -> dict:
-    """shortcut: golpe = la energía salta ×3,5 sobre los 200 ms de antes; subida = 1 s de energía que crece ×4 sin parar.
-    La voz también da golpes: vale para comparar dos vídeos hablados, no para contar efectos exactos."""
-    salto = 256
-    n = len(audio) // salto
-    if n < 4:
+    """Golpes (whoosh, pop, click, impact) y subidas (riser) por minuto con el detector de analisis_reel: la voz y el
+    pulso de la música no cuentan."""
+    golpes = analisis_audio.analizar(audio)["golpes"] if len(audio) > TASA_AUDIO // 2 else []
+    subidas = sum(g.tipo == "riser" for g in golpes)
+    golpes = len(golpes) - subidas
+    minutos = len(audio) / TASA_AUDIO / 60
+    if not minutos:
         return {"golpes_min": 0.0, "subidas_min": 0.0}
-    e = np.sqrt((audio[: n * salto].reshape(n, salto) ** 2).mean(axis=1))
-    golpes, ultimo = 0, -10**9
-    for i in range(12, n):
-        if e[i] > 0.02 and e[i] > 3.5 * e[i - 12:i].mean() + 1e-4 and i - ultimo > 12:
-            golpes += 1
-            ultimo = i
-    ventana = TASA_AUDIO // salto  # ~1 s
-    subidas, i = 0, 0
-    while i + ventana < n:
-        tramo = e[i:i + ventana]
-        if tramo[-1] > 0.02 and tramo[-1] > 4 * (tramo[0] + 1e-4) and np.corrcoef(np.arange(ventana), tramo)[0, 1] > 0.9:
-            subidas += 1
-            i += ventana
-        else:
-            i += ventana // 4
-    minutos = n * salto / TASA_AUDIO / 60
     return {"golpes_min": round(golpes / minutos, 1), "subidas_min": round(subidas / minutos, 1)}
 
 

@@ -12,7 +12,8 @@ import { errorDeResultado } from "@/lib/pantallas-b";
 import type { TrabajoVisto } from "@/lib/seguir-trabajo";
 import type { ClaveTexto } from "@/i18n/textos";
 
-export function EOrigenEstilo({ origen }: { origen: OrigenEstilo }) {
+/** `estiloId` y `alCambiar` encienden «Volver a analizar (gratis)» si el reel original está guardado. */
+export function EOrigenEstilo({ origen, estiloId, alCambiar }: { origen: OrigenEstilo; estiloId?: string; alCambiar?: () => void }) {
   const { t, idioma } = useIdioma();
   const [abierto, setAbierto] = useState(false);
   const lista = (titulo: Parameters<typeof t>[0], puntos: PuntoOrigen[], extra: (p: PuntoOrigen) => string | undefined) => (
@@ -47,6 +48,7 @@ export function EOrigenEstilo({ origen }: { origen: OrigenEstilo }) {
           {t("enl.muestra_fallo", { motivo: idioma === "en" ? origen.muestra_fallo.mensaje_en : origen.muestra_fallo.mensaje })}
         </p>
       )}
+      {estiloId && origen.reel_guardado && <EReanalizar estiloId={estiloId} alCambiar={alCambiar} />}
       <button type="button" className="btn btn-borde btn-peq self-start" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
         {abierto ? t("enl.ocultar_que") : t("enl.ver_que")}
       </button>
@@ -57,6 +59,39 @@ export function EOrigenEstilo({ origen }: { origen: OrigenEstilo }) {
           {lista("enl.no_copiado", origen.no_copiado, (p) => p.por_que)}
         </div>
       )}
+    </div>
+  );
+}
+
+/** POST /api/estilos/:id/reanalizar: otra vez desde el reel guardado, sin gastar créditos. */
+function EReanalizar({ estiloId, alCambiar }: { estiloId: string; alCambiar?: () => void }) {
+  const { t, idioma } = useIdioma();
+  const [enviando, setEnviando] = useState(false);
+  const [trabajo, setTrabajo] = useState<string | null>(null);
+  const [fin, setFin] = useState<TrabajoVisto | null>(null);
+  const [fallo, setFallo] = useState<string | null>(null);
+
+  async function pedir() {
+    setFallo(null);
+    setFin(null);
+    setEnviando(true);
+    const r = await llamar<{ trabajo_id: string }>(`/api/estilos/${encodeURIComponent(estiloId)}/reanalizar`, { metodo: "POST" });
+    setEnviando(false);
+    if (r.error) return setFallo(r.error.codigo === "error_red" ? t("app.error_red") : traducirError(r.error, idioma).mensaje);
+    setTrabajo(r.datos.trabajo_id);
+  }
+
+  const enMarcha = enviando || (!!trabajo && !fin);
+  return (
+    <div className="flex flex-col gap-1" data-reanalizar={estiloId}>
+      <button type="button" className="btn btn-borde btn-peq self-start" disabled={enMarcha} onClick={() => void pedir()}>
+        {enMarcha ? t("enl.reanalizando") : t("enl.reanalizar")}
+      </button>
+      <p className="sub">{t("enl.reanalizar_ayuda")}</p>
+      {trabajo && !fin && <SeguirTrabajo id={trabajo} alTerminar={(f) => { setFin(f); alCambiar?.(); }} />}
+      {fin?.estado === "hecho" && <p role="status" className="aviso-caja info">{t("enl.reanalizado")}</p>}
+      {fin?.estado === "fallido" && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{t("enl.reanalizar_fallido", { error: errorDeResultado(fin.resultado, idioma) ?? t("trabajo.fallido") })}</p>}
+      {fallo && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{fallo}</p>}
     </div>
   );
 }

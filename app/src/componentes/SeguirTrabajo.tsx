@@ -33,6 +33,8 @@ const PASOS_EN: Record<string, string> = {
   "comprobando el estilo": "checking the style",
   // Réplica fiel (Fase 7): motor analisis_reel.
   "midiendo cortes y sonidos": "measuring cuts and sounds",
+  "midiendo los subtítulos": "measuring the subtitles",
+  "comprobando que las versiones son distintas": "checking that the versions are different",
   "buscando cortes": "finding cuts",
   "escuchando el audio": "listening to the audio",
   "sacando ráfagas": "taking frame bursts",

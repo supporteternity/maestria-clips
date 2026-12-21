@@ -1,0 +1,19 @@
+{
+  "_origen": "Construida a partir de https://zernio.com/openapi.json (GET /v1/analytics/dashboard?compare=previous_period, consultado el 21-dic-2026). NO es una respuesta real. Días en UTC; followersGained puede ser negativo.",
+  "status": 200,
+  "cuerpo": {
+    "dateRange": { "fromDate": "2026-12-06", "toDate": "2026-12-08" },
+    "totals": { "views": 14800, "likes": 342, "comments": 28, "shares": 12, "saves": 45 },
+    "previousTotals": { "views": 9100, "likes": 210, "comments": 15, "shares": 6, "saves": 20 },
+    "followers": { "current": 1250, "gained": 18, "byAccount": [{ "accountId": "66b2e19d8c3f5a7e9d0b1c2d", "platform": "instagram", "current": 1250, "gained": 18 }] },
+    "previousFollowers": { "current": 1232, "gained": 12, "byAccount": [] },
+    "daily": [
+      { "date": "2026-12-06", "views": 4000, "engagement": 90, "followersGained": 5 },
+      { "date": "2026-12-07", "views": 5300, "engagement": 140, "followersGained": -2 },
+      { "date": "2026-12-08", "views": 5500, "engagement": 197, "followersGained": 15 }
+    ],
+    "topPosts": [],
+    "recentPosts": [],
+    "dataAsOf": "2026-12-08T20:30:00Z"
+  }
+}

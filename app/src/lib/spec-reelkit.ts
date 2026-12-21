@@ -3,7 +3,7 @@
 // (motores/reelkit/kit/skill/reel-maestria/references/spec.md) y que el estilo sirva para CUALQUIER clip: nada con
 // tiempos fijos del vídeo original (escenas, cortes, música, force_times). No toca reelkit.
 import { huecosDeSpec } from "./capturas";
-import { AUDIO_REPLICA, validarAudioReplica, validarReplica } from "./replica";
+import { AUDIO_REPLICA, ESTILOS_CIERRE, validarAudioReplica, validarReplica } from "./replica";
 import { validarGraficosEstilo } from "./graficos-reglas";
 import { validarBrollEstilo } from "./broll-reglas";
 import { ADELANTOS_MS, EFECTOS_CORTES, TRAZOS } from "./ajustes-estilo";
@@ -93,7 +93,7 @@ export function validarSpecCopiado(spec: unknown): ResultadoSpec {
     if (!numero(c.desde_el_final) || c.desde_el_final < 1 || c.desde_el_final > 15) e.push("«cta.desde_el_final» tiene que ser un número de 1 a 15 (segundos antes del final).");
     for (const k of TIEMPOS_CTA) if (c[k] !== undefined && (!numero(c[k]) || (c[k] as number) < 0 || (c[k] as number) > 15)) e.push(`«cta.${k}» tiene que ser un número de 0 a 15.`);
     for (const k of ["label", "dm_text"]) if (c[k] !== undefined && !textoCorto(c[k], 80)) e.push(`«cta.${k}» tiene que ser un texto de hasta 80 caracteres.`);
-    if (c.style !== undefined && c.style !== "box" && c.style !== "texto") e.push('«cta.style» tiene que ser "box" (caja de comentario) o "texto" (sin caja, con la letra del estilo).');
+    if (c.style !== undefined && !(ESTILOS_CIERRE as readonly unknown[]).includes(c.style)) e.push('«cta.style» tiene que ser "box" (caja de comentario), "texto" (sin caja, con la letra del estilo) o "sting" (como texto, con la palabra que cae y un destello).');
   }
 
   // audio

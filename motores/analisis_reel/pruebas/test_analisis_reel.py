@@ -92,6 +92,32 @@ def test_tiras_de_5_fotogramas_a_12_fps(reel, tmp_path):
     assert np.abs(a - b).mean() > 30
 
 
+# ------------------------------------------------------------------ subtítulos · palabras resaltadas
+
+@pytest.mark.parametrize("cada, esperado", [(3, 1 / 3), (None, 0.0)])
+def test_resaltado_frecuencia(carpeta, cada, esperado):
+    ruta, palabras = s.video_subtitulos(carpeta, resaltar_cada=cada)
+    assert video.resaltado_frecuencia(ruta, palabras) == pytest.approx(esperado, abs=0.07)
+
+
+def test_resaltado_karaoke_cuenta_todas_las_palabras(carpeta):
+    # 3 palabras en pantalla y la que se dice en amarillo: cada palabra sale resaltada a su tiempo → 1, no 1/3
+    ruta, palabras = s.video_subtitulos(carpeta, karaoke=True)
+    assert video.resaltado_frecuencia(ruta, palabras) == 1.0
+
+
+def test_fotos_en_reduce_al_ancho_pedido(carpeta):
+    ruta, _ = s.video_subtitulos(carpeta, resaltar_cada=None)
+    (foto,) = video.fotos_en(ruta, [1.0], ancho=180)
+    assert foto.shape[:2] == (320, 180)
+
+
+def test_resaltado_sin_texto_es_null(carpeta):
+    ruta, palabras = s.video_subtitulos(carpeta, con_texto=False)
+    assert video.resaltado_frecuencia(ruta, palabras) is None
+    assert video.resaltado_frecuencia(ruta, []) is None  # sin transcripción, muestras repartidas: tampoco hay texto
+
+
 # ------------------------------------------------------------------ R2 · golpes
 
 def test_golpes_por_tipo_en_su_segundo_sin_contar_la_voz(golpes_wav):
@@ -165,6 +191,12 @@ def test_sfx_eventos_frecuencia_y_ganancia():
         {"tipo": "pop", "en": "palabra_resaltada", "frecuencia": 0.1, "ganancia_db": -10},
         {"tipo": "whoosh", "en": "corte", "frecuencia": 0.5, "ganancia_db": -2},
     ]
+    # medido: 1 de cada 20 palabras resaltada → 2 momentos de 40 palabras, el pop cae en 1 de 2
+    medido = sfx_eventos(golpes, n_cortes=4, n_zooms=0, n_palabras=40, referencia_db=-20.0, resaltado=0.05)
+    assert {"tipo": "pop", "en": "palabra_resaltada", "frecuencia": 0.5, "ganancia_db": -10} in medido
+    # sin palabras resaltadas sigue contando al menos un momento (no divide por cero)
+    cero = sfx_eventos(golpes, n_cortes=4, n_zooms=0, n_palabras=40, referencia_db=-20.0, resaltado=0.0)
+    assert {"tipo": "pop", "en": "palabra_resaltada", "frecuencia": 1.0, "ganancia_db": -10} in cero
 
 
 def test_ritmo_y_cortes_al_pulso():
@@ -224,6 +256,7 @@ def test_motor_resultado_valido_con_su_esquema(corrida):
     assert d["ritmo"]["tipos_corte"] == {"barrido": 0.25, "duro": 0.25, "fundido": 0.25, "zoom": 0.25}
     assert d["ritmo"]["cortes_al_ritmo"] is False
     assert d["audio"]["musica"] is None
+    assert d["resaltado_frecuencia"] == 0.0  # testsrc2 lleva números blancos con borde: texto sin resaltar
 
 
 def test_motor_golpes_en_su_momento(corrida):

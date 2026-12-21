@@ -14,6 +14,8 @@ export interface OrigenEstilo {
   no_copiado: PuntoOrigen[];
   /** Por qué falló la muestra automática del clon (se quita al poner una muestra). */
   muestra_fallo?: { mensaje: string; mensaje_en: string };
+  /** Hay reel original guardado (referencia/reel.mp4): se puede volver a analizar gratis. */
+  reel_guardado?: boolean;
 }
 
 /** Comprobación rápida (la de verdad la hace la API): enlace https de instagram.com con /reel/, /p/ o /tv/. */

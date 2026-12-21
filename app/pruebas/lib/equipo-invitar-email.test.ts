@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { prepararApp, peticion } from "../ayuda";
 import { entrarComo } from "../central-fixtura";
 import { DobleCentral, FERNANDO, ID_HUGO, activarModoCentral, desactivarModoCentral, jwtDePrueba } from "../doble-central";
-import { invitarPersona, crearCliente } from "@/lib/central/equipo";
+import { invitarPersona, crearCliente, enlaceInvitacion } from "@/lib/central/equipo";
 import * as invitar from "@/app/api/central/equipo/invitar/route";
 import * as clientesAdmin from "@/app/api/central/clientes-admin/route";
 
@@ -110,5 +110,44 @@ describe("las rutas pasan la dirección de esta app (del Host) y dicen si salió
     const r = await clientesAdmin.POST(peticion("POST", "/api/central/clientes-admin", { cookie, cuerpo: { nombre: "Marca", email_director: "dir@prueba.local" } }));
     expect(r.status).toBe(201);
     expect(invocadas.map((i) => i.body.app)).toEqual(["http://127.0.0.1:3000"]);
+  });
+});
+
+// A1 · invitar sin SMTP: la misma invitación guardada, pero la función devuelve el enlace (modo "enlace") en vez de mandar email.
+describe("enlaceInvitacion (sin SMTP)", () => {
+  it("guarda la invitación y pide a la función el enlace con modo enlace", async () => {
+    contestar = () => ({ data: { enlace: "http://127.0.0.1:54321/auth/v1/verify?token=t0k&type=invite" }, error: null });
+    const r = await enlaceInvitacion(token(NAVARRO.id), { email: " Nuevo@Prueba.local ", rol: "clipper", cliente_id: ID_HUGO }, { app: APP });
+    expect(r).toEqual({ enlace: "http://127.0.0.1:54321/auth/v1/verify?token=t0k&type=invite" });
+    expect(orden).toEqual(["rpc:invitar", "fn:invitar"]);
+    expect(invocadas[0].body).toMatchObject({ email: "nuevo@prueba.local", cliente: ID_HUGO, rol: "clipper", app: APP, modo: "enlace" });
+  });
+
+  it("si ya tiene cuenta: enlace null", async () => {
+    contestar = () => ({ data: { enlace: null, motivo: "ya_tiene_cuenta", mensaje: "Esa persona ya tiene cuenta" }, error: null });
+    expect(await enlaceInvitacion(token(NAVARRO.id), { email: "x@prueba.local", rol: "clipper", cliente_id: ID_HUGO }, { app: APP })).toEqual({ enlace: null });
+  });
+
+  it("auditoría 21-dic: con invitaciones de otros clientes, 409 otras_invitaciones que pide mandarla por email (es y en)", async () => {
+    contestar = () => ({ data: null, error: { name: "FunctionsHttpError", message: "non-2xx", context: new Response(JSON.stringify({ error: "otras_invitaciones", mensaje: "Esta persona tiene invitaciones de otros clientes" }), { status: 409 }) } });
+    const e = await enlaceInvitacion(token(NAVARRO.id), { email: "x@prueba.local", rol: "clipper", cliente_id: ID_HUGO }, { app: APP }).catch((x) => x);
+    expect(e).toMatchObject({ codigo: "otras_invitaciones", estado: 409 });
+    expect(e.message).toMatch(/otros clientes.*por email/);
+    expect(e.mensaje_en).toMatch(/other clients.*by email/);
+  });
+
+  it("si la función falla, lanza con su mensaje (aquí sí importa: sin enlace no hay nada que copiar)", async () => {
+    contestar = () => ({ data: null, error: { name: "FunctionsHttpError", message: "non-2xx", context: new Response(JSON.stringify({ error: "limite", mensaje: "Hoy ya van 20 invitaciones en este cliente. Prueba mañana." }), { status: 429 }) } });
+    await expect(enlaceInvitacion(token(NAVARRO.id), { email: "x@prueba.local", rol: "clipper", cliente_id: ID_HUGO }, { app: APP })).rejects.toMatchObject({ codigo: "sin_enlace", message: "Hoy ya van 20 invitaciones en este cliente. Prueba mañana." });
+    sinFunctions = true;
+    await expect(enlaceInvitacion(token(NAVARRO.id), { email: "x@prueba.local", rol: "clipper", cliente_id: ID_HUGO }, { app: APP })).rejects.toMatchObject({ codigo: "sin_enlace" });
+  });
+
+  it("POST /api/central/equipo/invitar con modo enlace → { ok, enlace }", async () => {
+    contestar = () => ({ data: { enlace: "http://x/verify" }, error: null });
+    const { cookie } = await entrarComo(NAVARRO);
+    const r = await invitar.POST(peticion("POST", "/api/central/equipo/invitar", { cookie, cuerpo: { email: "nuevo@prueba.local", rol: "clipper", cliente_id: ID_HUGO, modo: "enlace" } }));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, enlace: "http://x/verify" });
   });
 });

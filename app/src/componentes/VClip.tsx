@@ -153,15 +153,25 @@ export interface VersionV2 {
   gancho_origen?: string | null;
 }
 
+/** D10: lo que midió el motor de versiones (signature de ffmpeg + dHash): cuántas son distintas y qué pares se parecen. */
+export interface DistintasDeVerdad {
+  distintas: number;
+  total: number;
+  pares_parecidos: [number, number][];
+}
+
 /**
  * Las 5 versiones lado a lado. El chip del formato va DEBAJO del vídeo (M2: encima tapaba el título pintado), el gancho
  * de Instagram rotulado, Publicar (el enlace de siempre) y la descripción en una ventana. Cada ficha enseña un fotograma
  * real (segundo 1, preload="metadata") y se reproduce al pasar el ratón; el interruptor las reproduce todas a la vez.
  */
-export function VVersiones({ clipId, versiones, etiquetaFormato }: { clipId: string; versiones: VersionV2[]; etiquetaFormato: (f: string) => string }) {
+export function VVersiones({ clipId, versiones, etiquetaFormato, distintas }: { clipId: string; versiones: VersionV2[]; etiquetaFormato: (f: string) => string; distintas?: DistintasDeVerdad | null }) {
   const { t } = useIdioma();
   const [todas, setTodas] = useState(false);
   const [vivo, setVivo] = useState<string | null>(null);
+  // D10: el motor numera su última tanda 1..total; las publicadas de antes siguen delante (pipeline.ts), así que se corre.
+  // shortcut: si se borró alguna de la tanda los números no casan y no se pinta; afinar si se guarda el id de cada versión.
+  const corrimiento = distintas ? versiones.length - distintas.total : -1;
   const [abierta, setAbierta] = useState<VersionV2 | null>(null);
   const botones = useRef(new Map<string, HTMLButtonElement>());
 
@@ -183,6 +193,16 @@ export function VVersiones({ clipId, versiones, etiquetaFormato }: { clipId: str
         </label>
       </div>
       <p className="sub mb-3.5">{t("v2.versiones_sub")}</p>
+      {distintas && corrimiento >= 0 && (
+        <div className="mb-3.5 flex flex-col gap-1.5">
+          <span className={`chip self-start ${distintas.pares_parecidos.length ? "aviso" : "gris"}`}>{t("v2.distintas", { n: distintas.distintas, total: distintas.total })}</span>
+          {distintas.pares_parecidos.length > 0 && (
+            <p role="status" data-distintas-aviso className="alerta">
+              {t("v2.distintas_aviso", { pares: distintas.pares_parecidos.map(([a, b]) => `${a + corrimiento} ${t("v2.distintas_y")} ${b + corrimiento}`).join(", ") })}
+            </p>
+          )}
+        </div>
+      )}
       <ol className="v2-versiones5">
         {versiones.map((v) => {
           const vid = encodeURIComponent(v.id);

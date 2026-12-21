@@ -122,3 +122,16 @@ def test_versus_largo_se_tacha_con_css():
 def test_bucle_esconde_el_subrayado_del_gancho(tmp_path):
     index, _ = construir(tmp_path, {"trazo": "mano", "hook": {"words": 3, "dur": 2, "style": "box", "y": 400}})
     assert re.search(r'tl\.to\("#hook-mano",\{opacity:0,duration:\.3\}', index)
+
+
+def test_versus_partida_a_mano_tacha_y_subraya():
+    # Auditoría 21-dic: con trazo «mano» y versus «partida», la pantalla partida también va a mano.
+    partida = {**MANO, "versus": "partida"}
+    h = graficos.escena(VERSUS, "g0", Ctx(), partida)
+    assert "comparison-split" in h and 'id="mt"' in h and 'id="ms"' in h and len(TRAZO.findall(h)) == 2
+    assert "Caveat" in h and "line-through" not in h
+    assert 'tl.fromTo("#mt",{strokeDashoffset:1}' in h and 'tl.fromTo("#ms",{strokeDashoffset:1}' in h
+    largo = graficos.escena({**VERSUS, "malo": "Publicar sin revisar nada"}, "g0", Ctx(), partida)
+    assert 'id="mt"' not in largo and "line-through" in largo and '"#mt"' not in largo
+    limpio = graficos.escena(VERSUS, "g0", Ctx(), {**LIMPIO, "versus": "partida"})
+    assert "Caveat" not in limpio and 'class="mano"' not in limpio

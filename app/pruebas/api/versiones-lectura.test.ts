@@ -64,6 +64,40 @@ describe("GET /api/clips/:id/versiones", () => {
     });
   });
 
+  it("D10: trae cuántas son distintas de verdad del último trabajo de versiones hecho del clip", async () => {
+    const clip = clipNuevo();
+    versionNueva(clip, "base", 1, T);
+    const trabajo = (creado: string, distintas: unknown, clipId = clip) =>
+      db.prepare("INSERT INTO trabajo (id, marca_id, persona_id, tipo, pesado, estado, entrada_json, resultado_json, creado_en, actualizado_en) VALUES (?, ?, ?, 'versiones', 1, 'hecho', ?, ?, ?, ?)").run(
+        nuevoId(), ids.marca_id, ids.persona_id, JSON.stringify({ dominio: { clip_id: clipId } }), JSON.stringify({ datos: { distintas_de_verdad: distintas } }), creado, creado,
+      );
+    trabajo("2026-12-01T00:00:01Z", { distintas: 3, total: 5, pares_parecidos: [[1, 2], [2, 3]], metodo: "dhash", umbral: "sin calibrar" });
+    trabajo("2026-12-01T00:00:02Z", { distintas: 4, total: 5, pares_parecidos: [[2, 4]], metodo: "signature+dhash", umbral: "sin calibrar" });
+    trabajo("2026-12-01T00:00:03Z", { distintas: 1, total: 5, pares_parecidos: [], metodo: "dhash", umbral: "sin calibrar" }, clipNuevo()); // de otro clip
+    const cuerpo = await (await leer(clip)).json();
+    expect(cuerpo.distintas_de_verdad).toEqual({ distintas: 4, total: 5, pares_parecidos: [[2, 4]], metodo: "signature+dhash", umbral: "sin calibrar" });
+  });
+
+  it("D10: un resultado mal formado o con otra forma no tumba la lectura y se omite el dato", async () => {
+    const clip = clipNuevo();
+    versionNueva(clip, "base", 1, T);
+    const trabajo = (creado: string, resultado: string) =>
+      db.prepare("INSERT INTO trabajo (id, marca_id, persona_id, tipo, pesado, estado, entrada_json, resultado_json, creado_en, actualizado_en) VALUES (?, ?, ?, 'versiones', 1, 'hecho', ?, ?, ?, ?)").run(
+        nuevoId(), ids.marca_id, ids.persona_id, JSON.stringify({ dominio: { clip_id: clip } }), resultado, creado, creado,
+      );
+    trabajo("2026-12-01T00:00:01Z", "{roto");
+    const r = await leer(clip);
+    expect(r.status).toBe(200);
+    let cuerpo = await r.json();
+    expect(cuerpo.versiones).toHaveLength(1);
+    expect(cuerpo).not.toHaveProperty("distintas_de_verdad");
+    trabajo("2026-12-01T00:00:02Z", JSON.stringify({ datos: { distintas_de_verdad: { distintas: 4, total: 5, pares_parecidos: "2 y 4" } } }));
+    cuerpo = await (await leer(clip)).json();
+    expect(cuerpo).not.toHaveProperty("distintas_de_verdad");
+    trabajo("2026-12-01T00:00:03Z", JSON.stringify({ datos: { distintas_de_verdad: "texto" } }));
+    expect((await leer(clip)).status).toBe(200);
+  });
+
   it("un clip sin versiones devuelve la lista vacía", async () => {
     const r = await leer(clipNuevo());
     expect(r.status).toBe(200);

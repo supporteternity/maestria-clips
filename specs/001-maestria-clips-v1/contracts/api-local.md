@@ -15,7 +15,7 @@ Servidor en `http://127.0.0.1:<puerto>`; solo escucha en el equipo. Todas las ru
 | Estilos | `GET/POST /api/estilos` · `DELETE /api/estilos/:id` · `POST /api/estilos/:id/validar` · `POST /api/estilos/:id/transcribir` · `POST /api/estilos/enlace/vista-previa` · `POST /api/estilos/enlace` · `POST /api/estilos/:id/muestra` | Lista, añadir, borrar, prueba de 5 s, transcribir la muestra, copiar el estilo de un Reel y elegir muestra (regla 52) |
 | Créditos | `GET /api/creditos` | Créditos usados este mes y el tope |
 | Publicación | `POST /api/publicaciones/vista-previa` · `POST /api/publicaciones` | Vista previa y envío (siempre en dos pasos) |
-| Métricas | `GET /api/metricas?publicacion=` · `POST /api/metricas/leer-ahora` | Lecturas y lectura manual |
+| Métricas | `GET /api/metricas?publicacion=` · `POST /api/metricas/leer-ahora` · `GET /api/metricas/zernio` | Lecturas y lectura manual; mejores horas y seguidores por día de Zernio (A5: con 402/403 cada parte sale `null`) |
 | Ganadores | `GET /api/ganadores` · `POST /api/ganadores` | Lista y marcado manual |
 | Carruseles | `POST /api/carruseles` · `GET /api/carruseles/:id` | Crear y descargar |
 | Trabajos | `GET /api/trabajos` · `GET /api/trabajos/:id` · `GET /api/trabajos/:id/eventos` (SSE) · `POST /api/trabajos/:id/cancelar` | Cola y progreso en vivo; cancelar (M5-3, 17-dic) para el motor en curso de ese trabajo (rol de editar), que queda `fallido` con `cancelado`; sin motor en curso, **409** `no_en_curso`; `GET /api/trabajos/:id` trae también `paso` (el mismo texto que el SSE) mientras está `en_curso`, y `null` en los demás estados (informe 17, punto 4) |

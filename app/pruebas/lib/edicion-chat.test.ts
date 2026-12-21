@@ -7,6 +7,7 @@ import path from "node:path";
 import {
   CAPACIDADES,
   NO_SABE,
+  RECETARIO,
   SITIO_CHAT,
   TOPE_ESTILO,
   TOPE_HISTORIAL,
@@ -143,6 +144,52 @@ describe("construirPromptChat", () => {
     expect(p).toContain("600");
     expect(p).toMatch(/DATOS/);
     expect(p).toMatch(/no (son )?instrucciones/i);
+  });
+
+  it("D5 (método de Cinetic): solo lo pedido, un cambio por petición, lectura más pequeña, calidad no es objetivo", () => {
+    const p = construirPromptChat(datos());
+    expect(p).toMatch(/solo lo que (la persona )?pide/i);
+    expect(p).toMatch(/un (solo )?cambio por petición/i);
+    expect(p).toMatch(/lectura más pequeña/i);
+    expect(p).toMatch(/calidad[^.]*dónde mirar[^.]*no (es )?un objetivo/i);
+    expect(p).toMatch(/segundo/i);
+  });
+
+  it("D5: el recetario va en el prompt y cada receta trae cambios de ejemplo válidos, con la clave en el grupo de su operación", () => {
+    const p = construirPromptChat(datos());
+    const grupo: Record<string, readonly string[] | null> = {
+      poner: CLAVES_PONER, anadir: CLAVES_LISTA, quitar: CLAVES_LISTA, poner_par: CLAVES_PAR, quitar_par: CLAVES_PAR,
+      quitar_tramo: null, recuperar_tramo: null, recorte: null,
+    };
+    expect(RECETARIO.length).toBeGreaterThanOrEqual(5);
+    for (const r of RECETARIO) {
+      expect(p).toContain(r.pide);
+      expect(r.ejemplo.length, r.pide).toBeGreaterThan(0);
+      // La forma, validada como si la mandara Claude.
+      expect(leerRespuestaChat({ respuesta: "Hecho.", cambios: r.ejemplo, no_se_puede: [] }).ok, r.pide).toBe(true);
+      for (const c of r.ejemplo as readonly { op: string; clave?: string }[]) {
+        const claves = grupo[c.op];
+        if (claves === null) {
+          expect(c.clave, `${r.pide}: ${c.op} no lleva clave`).toBeUndefined();
+          expect(r.haz, `${r.pide} nombra ${c.op}`).toMatch(new RegExp(`\\b${c.op}\\b`));
+        } else {
+          expect(claves, `${r.pide}: ${c.op} ${c.clave}`).toContain(c.clave);
+          expect(r.haz, `${r.pide} nombra ${c.op} ${c.clave}`).toMatch(new RegExp(`(^|[^.\\w])${c.clave!.replace(/\./g, "\\.")}(?![.\\w])`));
+        }
+      }
+    }
+    const usadas = RECETARIO.flatMap((r) => r.ejemplo.map((c) => ("clave" in c ? c.clave : c.op)));
+    for (const k of ["transitions.every", "look.caption.size", "quitar_tramo", "recorte"]) expect(usadas).toContain(k);
+  });
+
+  it("D5: «más dinámico» dice desde dónde bajar y el tope (el motor usa 1 transición por corte y un salto cada 3 subtítulos)", () => {
+    const r = RECETARIO.find((x) => x.pide.includes("más dinámico"))!;
+    expect(r.haz).toMatch(/null/);
+    expect(r.haz).toMatch(/nunca menos de 1/);
+    expect(r.haz).toMatch(/ya están? en 1[^.]*respuesta/);
+    const p = construirPromptChat(datos());
+    expect(p).toMatch(/transitions\.every, entero 1–6[^.;]*1 si no hay/);
+    expect(p).toMatch(/presenter\.auto\.every, entero 1–6[^.;)]*3 si no hay/);
   });
 
   it("texto trampa: queda dentro de su bloque de datos y no puede cerrar la etiqueta", () => {

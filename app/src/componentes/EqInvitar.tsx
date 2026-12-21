@@ -3,7 +3,7 @@
 // quienPuedeInvitar(rol); el servidor lo vuelve a comprobar (403 sin_permiso). También la ventana común de F2.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Send, UserPlus, X, type LucideIcon } from "lucide-react";
+import { Link2, Send, UserPlus, X, type LucideIcon } from "lucide-react";
 import type { ClaveTexto } from "@/i18n/textos";
 import { llamar } from "@/lib/llamar";
 import { quienPuedeInvitar } from "@/lib/permisos";
@@ -51,27 +51,42 @@ export function FormInvitar({ rol, clientes, activo, alHecho, alCancelar }: { ro
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hecho, setHecho] = useState(false);
+  // A1: enlace de invitación (central sin SMTP). undefined: no pedido; null: ya tiene cuenta.
+  const [enlace, setEnlace] = useState<string | null | undefined>(undefined);
+  // Safari rechaza writeText tras esperar a la red: si no se copió, se dice y el foco va al campo con el enlace.
+  const [copiado, setCopiado] = useState(false);
   // Solo los clientes donde quien invita puede dar ese rol.
   const posibles = clientes.filter((c) => quienPuedeInvitar(c.rol).includes(rolNuevo));
 
+  const invitar = async (modo?: "enlace") => {
+    const destino = elegidos.filter((id) => posibles.some((c) => c.id === id));
+    if (!destino.length) return setError(t("v2.f2.elige_cliente"));
+    setEnviando(true);
+    setError(null);
+    setEnlace(undefined);
+    let ultimo: string | null = null;
+    // Con varios clientes, cada enlace anula el anterior: vale el último, que es el que se copia.
+    for (const cliente_id of destino) {
+      const r = await llamar<{ enlace?: string | null }>("/api/central/equipo/invitar", { metodo: "POST", cuerpo: { email, rol: rolNuevo, cliente_id, ...(modo && { modo }) } });
+      if (r.error) {
+        setEnviando(false);
+        return setError(r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje);
+      }
+      ultimo = r.datos.enlace ?? null;
+    }
+    setEnviando(false);
+    if (modo) {
+      setCopiado(ultimo ? ((await navigator.clipboard?.writeText(ultimo).then(() => true, () => false)) ?? false) : false);
+      setEnlace(ultimo);
+    } else setHecho(true);
+    alHecho();
+  };
+
   return (
     <form
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        const destino = elegidos.filter((id) => posibles.some((c) => c.id === id));
-        if (!destino.length) return setError(t("v2.f2.elige_cliente"));
-        setEnviando(true);
-        setError(null);
-        for (const cliente_id of destino) {
-          const r = await llamar("/api/central/equipo/invitar", { metodo: "POST", cuerpo: { email, rol: rolNuevo, cliente_id } });
-          if (r.error) {
-            setEnviando(false);
-            return setError(r.error.codigo === "error_red" ? t("app.error_red") : r.error.mensaje);
-          }
-        }
-        setEnviando(false);
-        setHecho(true);
-        alHecho();
+        void invitar();
       }}
     >
       <label className="et" htmlFor="f2-inv-email">{t("v2.f2.email")}</label>
@@ -100,9 +115,19 @@ export function FormInvitar({ rol, clientes, activo, alHecho, alCancelar }: { ro
       </fieldset>
       {error && <p role="alert" className="aviso-caja mt-3">{error}</p>}
       {hecho && <p role="status" className="aviso-caja info mt-3">{t("v2.f2.invitacion_hecha")}</p>}
+      {enlace !== undefined && (
+        <div role="status" className="aviso-caja info mt-3">
+          {enlace ? t(copiado ? "v2.f2.enlace_copiado" : "v2.f2.enlace_no_copiado") : t("v2.f2.enlace_ya_tiene_cuenta")}
+          {enlace && <input readOnly autoFocus={!copiado} aria-label={t("v2.f2.enlace_invitacion")} className="mt-2" value={enlace} onFocus={(e) => e.currentTarget.select()} />}
+        </div>
+      )}
       <div className="fila mt-[18px]">
         <span className="sp" />
-        <button type="button" className="btn btn-borde" onClick={alCancelar}>{hecho ? t("v2.f2.cerrar") : t("v2.f2.cancelar")}</button>
+        <button type="button" className="btn btn-borde" onClick={alCancelar}>{hecho || enlace !== undefined ? t("v2.f2.cerrar") : t("v2.f2.cancelar")}</button>
+        <button type="button" className="btn btn-borde" disabled={enviando} onClick={(e) => e.currentTarget.form?.reportValidity() && void invitar("enlace")}>
+          <Link2 aria-hidden="true" />
+          {t("v2.f2.copiar_enlace_invitacion")}
+        </button>
         <button className="btn btn-primario" disabled={enviando}>
           <Send aria-hidden="true" />
           {enviando ? t("v2.f2.enviando") : t("v2.f2.enviar_invitacion")}

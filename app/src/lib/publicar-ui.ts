@@ -282,3 +282,10 @@ export function clipsVisibles<T extends { id: string; estado?: string }>(clips: 
   if (filtro === "todos" || listos.length === 0) return clips;
   return clips.filter((c) => c.estado === "con_versiones" || c.id === elegido);
 }
+
+/** A2: adónde lleva el botón de la acción de un error de Zernio; null = no hay pantalla que lo arregle (esperar, cambiar el texto). */
+export function destinoAccionZernio(accion: string | undefined): string | null {
+  if (accion === "reconectar_cuenta") return "/cuentas";
+  if (accion === "revisar_clave") return "/ajustes";
+  return null;
+}

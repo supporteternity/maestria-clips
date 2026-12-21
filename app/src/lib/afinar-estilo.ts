@@ -13,7 +13,7 @@ import { ajustesGanchos, contarLlamada, descontarSiNoLlego, llamadasClaudeHoy } 
 import { llamadasApartadas } from "./jugo";
 import { carpetaDeEstilo, encolarValidacion, faltanParaValidar } from "./estilos";
 import { validarSpecCopiado } from "./spec-reelkit";
-import { CAMARAS, EJEMPLO_REPLICA, ENERGIAS, MOMENTOS_SFX, TIPOS_SFX } from "./replica";
+import { CAMARAS, EJEMPLO_REPLICA, ENERGIAS, MOMENTOS_SFX, TIPOS_CORTE, TIPOS_SFX } from "./replica";
 import { leerParecido, olvidarParecido, type Aspecto, type Parecido } from "./parecido";
 
 export const SITIO_AFINAR = "estilos.afinar";
@@ -21,10 +21,10 @@ const ACCION = "estilo_afinar";
 const TIEMPO_CLAUDE_MS = 5 * 60_000;
 
 /** Las rutas del spec que Claude puede tocar para cada aspecto (y nada más): solo lo que el render lee. De `ritmo`, el
- * motor solo usa cortes_al_ritmo (kit/engine/sonido.py y ejecutar.py); plano_medio_s, zoom_cada_s y tipos_corte son
- * medidas del reel original que no cambian el vídeo. */
+ * motor usa cortes_al_ritmo (cortes al pulso), plano_medio_s (cada cuánto corta), zoom_cada_s (cada cuánto hace zoom el
+ * presentador) y tipos_corte (con mayoría de cortes secos, menos transiciones). */
 export const RUTAS_POR_ASPECTO: Record<Aspecto, readonly string[]> = {
-  ritmo: ["ritmo.cortes_al_ritmo", "transitions"],
+  ritmo: ["ritmo.cortes_al_ritmo", "ritmo.plano_medio_s", "ritmo.zoom_cada_s", "ritmo.tipos_corte", "transitions"],
   subtitulos: ["look.caption", "look.font", "captions.max_words"],
   color: ["look.video", "look.caption.color"],
   sonidos: ["audio"],
@@ -98,7 +98,10 @@ export function aplicarCambios(spec: Obj, cambios: unknown, aspectos: readonly A
 
 /** Las claves de la Fase 7 que no salen en EJEMPLO_REPLICA (contrato de lib/replica.ts), por aspecto. */
 const VOCABULARIO: Partial<Record<Aspecto, string>> = {
-  ritmo: "ritmo.cortes_al_ritmo: true/false (true = los cortes de imagen caen en el pulso de la música).",
+  ritmo:
+    "ritmo.cortes_al_ritmo: true/false (true = los cortes de imagen caen en el pulso de la música); " +
+    "ritmo.plano_medio_s (0,2–30: segundos por plano); ritmo.zoom_cada_s (0,5–60: cada cuántos segundos hace zoom el presentador); " +
+    `ritmo.tipos_corte: { ${TIPOS_CORTE.join(", ")} } con la parte de 0 a 1 de cada tipo de corte (si los duros son mayoría, menos transiciones).`,
   sonidos:
     `audio.sfx_eventos: lista de hasta 20 { tipo: ${TIPOS_SFX.join("|")}, en: ${MOMENTOS_SFX.join("|")}, frecuencia (0–1, de esos momentos cuántos llevan el sonido), ganancia_db (-40 a 6, opcional) }; ` +
     `audio.musica: { bpm (40–240), energia: ${ENERGIAS.join("|")} }.`,
