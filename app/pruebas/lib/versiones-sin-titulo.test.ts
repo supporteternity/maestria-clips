@@ -95,3 +95,10 @@ describe("Versiones · crear sin título", () => {
     expect(traducir("en", "b.ver.sin_titulo_volver")).toBe("Type a title");
   });
 });
+
+describe("EV-4: la versión base", () => {
+  it("se llama «Base» a secas: lleva el gancho de 3 s, no va «sin título»", () => {
+    expect(traducir("es", "b.ver.formato_base")).toBe("Base");
+    expect(traducir("en", "b.ver.formato_base")).toBe("Base");
+  });
+});

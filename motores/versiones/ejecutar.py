@@ -48,6 +48,10 @@ Diseño 2026-12-18 (marca y versiones entre estilos):
     (los índices no señalan el mismo contenido de un reel a otro: la defensa de verdad es la huella).
   - opciones.marca = {accent: "#rrggbb", letra?}: el título (comun/titulo.py) y el subrayado usan el acento.
   Sin ninguna de las dos, la salida es la de siempre (más cambios.receta).
+
+Revisión 21-dic (EV-1): opciones.gancho_hasta_s (número, 0 < s <= 30) dice que el clip es la salida de una edición y lleva
+su gancho quemado hasta ese segundo. Entonces la base no pinta nada y el título de las demás no sale mientras se ve ese
+trozo del clip (ventanas_del_gancho: sigue al tramo que lo lleva, sea cual sea el orden, y a la velocidad).
 """
 from __future__ import annotations
 
@@ -284,6 +288,7 @@ SEGUNDOS_TITULO = 3.0
 ZONA_SEGURA_ARRIBA = 0.14   # las guías de reels piden dejar libre el 14 % de arriba
 ZONA_SEGURA_LADO = 0.06
 ANCHO_MAX_TITULO = 0.80
+BUCLE_S = 0.4              # lo que dura la vuelta al gancho del cierre en bucle de reelkit (ctx.DUR - 0.4)
 BANDA = 0.76                # alto del vídeo encogido en «franjas_titulo» (sin recortar: el cuadro entero)
 
 
@@ -291,10 +296,42 @@ def _par(n: float) -> int:
     return max(2, int(n) // 2 * 2)
 
 
+def ventanas_del_gancho(tramos: list[list[float]], orden: list[int], fin: float, hasta: float,
+                        velocidad: float) -> list[tuple[float, float]]:
+    """EV-1: en qué segundos de la versión (montada en `orden`, recortada a `fin` y con `velocidad`) se ve el gancho que
+    la edición ya lleva quemado: el trozo [0, hasta] del clip y los últimos BUCLE_S, donde el cierre en bucle de reelkit
+    lo vuelve a sacar (build.py, t_loop). Los trozos seguidos se juntan."""
+    duracion = max(b for _, b in tramos)  # los tramos siempre llegan al final del clip (tramos_para_versiones)
+    trozos = [(0.0, hasta), (duracion - BUCLE_S, duracion)]
+    ventanas, t = [], 0.0
+    for i in orden:
+        inicio, final = tramos[i][0], min(tramos[i][1], fin)
+        if final - inicio < 0.05:  # montaje() se salta estos tramos
+            continue
+        for c, d in trozos:
+            a, b = max(inicio, c), min(final, d)
+            if b > a:
+                v = (round((t + a - inicio) / velocidad, 3), round((t + b - inicio) / velocidad, 3))
+                if ventanas and abs(ventanas[-1][1] - v[0]) < 1e-6:
+                    v = (ventanas.pop()[0], v[1])
+                ventanas.append(v)
+        t += final - inicio
+    return ventanas
+
+
+def forma_de(formato: str, ganchos: list[str] | None, gancho_hasta: float | None) -> str:
+    """La base lleva su gancho solo los 3 primeros segundos (MaesTrials); sin gancho, o si el clip ya lleva el de su
+    edición quemado (EV-1), sin título."""
+    return "titulo_desaparece" if formato == "base" and ganchos and gancho_hasta is None else formato
+
+
 def filtro(formato: str, r: dict, ancho: int, alto: int, titulo: tuple[int, int] | None, aspecto: str = "maestria",
-           acento: str | None = None) -> str:
+           acento: str | None = None, tapado: list[tuple[float, float]] | None = None) -> str:
     """filter_complex de una versión: [0:v] el clip, [1:v] el título (si hay). Sale [v]. Con `acento` (#rrggbb de la
-    marca), el subrayado de «titulo_subrayado» es de ese color; sin él, blanco como siempre."""
+    marca), el subrayado de «titulo_subrayado» es de ese color; sin él, blanco como siempre. Con `tapado` (EV-1, las
+    ventanas_del_gancho), el título no sale en esos segundos y «titulo_desaparece» empieza cuando acaba el primero."""
+    libre = "*".join(f"not(between(t,{a:.3f},{b:.3f}))" for a, b in tapado or [])
+    cuando = f":enable='{libre}'" if libre else ""
     ritmo = f"setsar=1,setpts=PTS/{r['velocidad']}" + (f",{r['color']}" if r.get("color") else "")
     if formato == "franjas_titulo":
         # FR-022: franjas negras. El cuadro entero encogido al centro (antes se recortaba a una banda).
@@ -315,19 +352,25 @@ def filtro(formato: str, r: dict, ancho: int, alto: int, titulo: tuple[int, int]
         franja = (alto - _par(alto * (BANDA - r.get("encoge_banda", 0)))) // 2
         x = int(ancho * ZONA_SEGURA_LADO) if aspecto == "classic" else (ancho - tw) // 2
         y = max(0, (franja - th) // 2)
-        return f"{base};{escala};[b][t]overlay={x}:{y},format=yuv420p[v]"
+        return f"{base};{escala};[b][t]overlay={x}:{y}{cuando},format=yuv420p[v]"
     x, y = int(ancho * ZONA_SEGURA_LADO), int(alto * ZONA_SEGURA_ARRIBA)
     if formato == "titulo_subrayado":
         raya = max(4, alto // 240)
-        return (f"{base};{escala};[b][t]overlay={x}:{y},"
-                f"drawbox=x={x}:y={y + th + raya}:w={tw}:h={raya}:color={"0x" + acento[1:] if acento else "white"}:t=fill,format=yuv420p[v]")
-    hasta = SEGUNDOS_TITULO
+        return (f"{base};{escala};[b][t]overlay={x}:{y}{cuando},"
+                f"drawbox=x={x}:y={y + th + raya}:w={tw}:h={raya}:color={"0x" + acento[1:] if acento else "white"}:t=fill{cuando},format=yuv420p[v]")
     if formato == "vertical_completo":
-        return f"{base};{escala};[b][t]overlay={x}:{y},format=yuv420p[v]"
-    # titulo_desaparece: igual de arriba pero se funde y se va a los 3 s
+        return f"{base};{escala};[b][t]overlay={x}:{y}{cuando},format=yuv420p[v]"
+    # titulo_desaparece: igual de arriba pero se funde y se va a los 3 s (con gancho quemado al principio, 3 s después de él)
+    if not libre:
+        hasta = SEGUNDOS_TITULO
+        return (f"{base};[1:v]scale={tw}:{th},format=rgba,loop=-1:1,fps=30,"
+                f"fade=t=out:st={hasta - 0.4}:d=0.4:alpha=1[t];[b][t]overlay={x}:{y}:shortest=1:"
+                f"enable='lte(t,{hasta})',format=yuv420p[v]")
+    desde = max((b for a, b in tapado if a <= 0.05), default=0.0)
+    hasta = desde + SEGUNDOS_TITULO
     return (f"{base};[1:v]scale={tw}:{th},format=rgba,loop=-1:1,fps=30,"
-            f"fade=t=out:st={hasta - 0.4}:d=0.4:alpha=1[t];[b][t]overlay={x}:{y}:shortest=1:"
-            f"enable='lte(t,{hasta})',format=yuv420p[v]")
+            f"fade=t=out:st={round(hasta - 0.4, 3)}:d=0.4:alpha=1[t];[b][t]overlay={x}:{y}:shortest=1:"
+            f"enable='between(t,{desde:.3f},{hasta:.3f})*{libre}',format=yuv420p[v]")
 
 
 TRAMOS_POR_DEFECTO = 3
@@ -464,6 +507,21 @@ def marca_de_opciones(opciones: dict) -> dict | None:
         raise motor.ErrorMotor("opciones_invalidas", "La marca tiene que ser {accent: \"#rrggbb\", letra?: texto}.",
                                f"marca={dada!r}"[:500])
     return dada
+
+
+GANCHO_HASTA_MAX_S = 30
+
+
+def gancho_hasta_de_opciones(opciones: dict) -> float | None:
+    """opciones.gancho_hasta_s (EV-1): el clip es la salida de una edición y lleva su gancho quemado hasta ese segundo
+    (más de 0 y como mucho 30). Sin él, None: como siempre."""
+    if "gancho_hasta_s" not in opciones:
+        return None
+    dado = opciones["gancho_hasta_s"]
+    if isinstance(dado, bool) or not isinstance(dado, (int, float)) or not 0 < dado <= GANCHO_HASTA_MAX_S:
+        raise motor.ErrorMotor("opciones_invalidas", f"gancho_hasta_s tiene que ser un número de segundos entre 0 y {GANCHO_HASTA_MAX_S}.",
+                               repr(dado)[:200])
+    return float(dado)
 
 
 def aspecto_de_opciones(opciones: dict) -> str:
@@ -705,6 +763,7 @@ def trabajo(ctx: motor.Contexto) -> None:
     idioma = idioma_de_opciones(ctx.opciones)
     hermanas = hermanas_de_opciones(ctx.opciones)
     marca = marca_de_opciones(ctx.opciones)
+    gancho_hasta = gancho_hasta_de_opciones(ctx.opciones)
     giro = len(hermanas) // len(FORMATOS)  # más o menos, cuántos estilos van antes: reparte por turnos lo ya usado
     duracion, ancho, alto, con_audio = sondear(video)
     minimo = max(huella.SEGUNDOS) + 1 + max(r["recorte_final_s"] for r in CATALOGO)
@@ -743,8 +802,7 @@ def trabajo(ctx: motor.Contexto) -> None:
         inicio = time.monotonic()
         ctx.progreso(0.05 + 0.9 * (n - 1) / len(RECETAS), f"versión {n} de {len(RECETAS)}")
         destino = ctx.salida / f"version_{n}.mp4"
-        # la base lleva su gancho solo los 3 primeros segundos (MaesTrials); sin gancho, sin título como siempre
-        forma = "titulo_desaparece" if formato == "base" and ganchos else formato
+        forma = forma_de(formato, ganchos, gancho_hasta)
         usa_titulo = png is not None and forma != "base"
         titulo = medida_titulo(png, ancho) if usa_titulo else None
 
@@ -756,7 +814,9 @@ def trabajo(ctx: motor.Contexto) -> None:
             if usa_titulo:
                 args += ["-i", str(png)]
             # los tramos se montan en el orden de esta versión ([src], [srca]) y encima va su receta, como antes
-            grafo = montaje(tramos, orden, fin, con_audio) + ";" + filtro(forma, r, ancho, alto, titulo, aspecto, marca and marca["accent"]).replace("[0:v]", "[src]")
+            tapado = ventanas_del_gancho(tramos, orden, fin, gancho_hasta, r["velocidad"]) if gancho_hasta else None
+            grafo = montaje(tramos, orden, fin, con_audio) + ";" + filtro(forma, r, ancho, alto, titulo, aspecto,
+                                                                         marca and marca["accent"], tapado).replace("[0:v]", "[src]")
             if con_audio:
                 grafo += f";[srca]{filtro_audio(r)}[a]"
             args += ["-filter_complex", grafo, "-map", "[v]"]

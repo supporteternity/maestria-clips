@@ -50,8 +50,9 @@ describe("publicar-ui", () => {
     expect(etiquetaClip({ inicio_s: 0, fin_s: 30 }, 0)).toBe("Clip 1 · 0:00–0:30");
     expect(etiquetaClip({ inicio_s: 83.4, fin_s: 142.6 }, 2)).toBe("Clip 3 · 1:23–2:23");
   });
-  it("en Publicar, el clip editado con un estilo (sin puntuación) también lo dice", () => {
-    expect(etiquetaClip({ inicio_s: 0, fin_s: 54, puntuacion: null }, 0, "editado")).toBe("Clip 1 · 0:00–0:54 · editado");
+  it("en Publicar, el clip editado con un estilo (con su número de edición) también lo dice", () => {
+    expect(etiquetaClip({ inicio_s: 0, fin_s: 54, puntuacion: null }, 0, "editado", 3)).toBe("Clip 1 · 0:00–0:54 · editado 3");
+    expect(etiquetaClip({ inicio_s: 0, fin_s: 54, puntuacion: null }, 0, "editado")).toBe("Clip 1 · 0:00–0:54");
     expect(etiquetaClip({ inicio_s: 0, fin_s: 54, puntuacion: 65 }, 1, "editado")).toBe("Clip 2 · 0:00–0:54");
   });
   it("la vista previa enseña el vídeo de la versión con la ruta de la regla 18 (defecto 3)", () => {

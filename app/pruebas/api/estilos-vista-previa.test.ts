@@ -158,6 +158,35 @@ describe("revisión D9", () => {
     expect(cuerpo).toContain("No se pudo preparar la vista previa.");
   });
 
+  it("AV-2: si otra petición del mismo estilo la reemplaza, la primera da 409 vista_previa_reemplazada (no 500)", async () => {
+    const id = estilo();
+    const lento = path.join(datos, "python-lento.sh");
+    fs.writeFileSync(lento, "#!/bin/sh\nsleep 1\nexit 0\n", { mode: 0o755 });
+    process.env.MCLIPS_PYTHON = lento;
+    const primera = crear(id, { tam_subtitulos: 90 });
+    await new Promise((r) => setTimeout(r, 200));
+    const segunda = await crear(id, { tam_subtitulos: 100 });
+    const r = await primera;
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.codigo).toBe("vista_previa_reemplazada");
+    expect(segunda.status, await segunda.clone().text()).toBe(200);
+  });
+
+  it("AV-2 (navegador 21-dic): dos pestañas con los mismos ajustes comparten la composición en curso; las dos dan 200", async () => {
+    const id = estilo();
+    const cuenta = path.join(datos, "veces.txt");
+    const lento = path.join(datos, "python-lento-cuenta.sh");
+    fs.writeFileSync(lento, `#!/bin/sh\necho x >> "${cuenta}"\nsleep 1\nexit 0\n`, { mode: 0o755 });
+    process.env.MCLIPS_PYTHON = lento;
+    const a = crear(id, { tam_subtitulos: 90 });
+    await new Promise((r) => setTimeout(r, 200));
+    const [ra, rb] = await Promise.all([a, crear(id, { tam_subtitulos: 90 })]);
+    expect(ra.status, await ra.clone().text()).toBe(200);
+    expect(rb.status, await rb.clone().text()).toBe(200);
+    expect((await ra.json()).url).toBe((await rb.json()).url);
+    expect(fs.readFileSync(cuenta, "utf8").trim().split("\n")).toHaveLength(1);
+  });
+
   it("borrar el estilo borra sus vistas previas", async () => {
     const id = estilo();
     expect((await crear(id)).status).toBe(200);

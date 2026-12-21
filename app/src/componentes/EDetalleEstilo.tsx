@@ -136,7 +136,7 @@ export function EDetalleEstilo({ estilo: e, pistas, alCerrar, alCambiar, alBorra
             </div>
           )}
           {e.estado === "roto" && !prueba.trabajo && <p className="sub">{t("e.est_roto_ayuda")}</p>}
-          <EAjustesEstilo estiloId={e.id} fijo refresco={modoN} />
+          <EAjustesEstilo estiloId={e.id} fijo refresco={modoN} sinMuestra={sinMuestra(e)} />
           <EMusicaEstilo key={`${e.id}:${e.pista_id ?? ""}`} estiloId={e.id} pistaId={e.pista_id ?? null} cancion={e.cancion_original ?? null} pistas={pistas} bpmOriginal={e.bpm_original ?? null} energiaOriginal={e.energia_original ?? null} />
 
           {prueba.trabajo && !prueba.fin && <SeguirTrabajo id={prueba.trabajo} alTerminar={(fin) => { setPrueba({ trabajo: prueba.trabajo, fin }); alCambiar(); }} />}

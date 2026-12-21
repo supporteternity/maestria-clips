@@ -356,6 +356,38 @@ describe("respuestaSimuladaChat", () => {
     expect(aplicado.resultado.velocidad).toBe(1.15);
     expect(simular("mas rapido").r.cambios).toHaveLength(1);
   });
+  it("EV-3: «más dinámico» o «más ritmo» → el ejemplo del recetario (transiciones y saltos cada 2), también en inglés", () => {
+    for (const p of ["Hazlo más dinámico", "más ritmo", "More dynamic", "Faster pace"]) {
+      expect(simular(p).r.cambios).toEqual([
+        { op: "poner", clave: "transitions.kinds", valor: ["whip", "flash"] }, // sin tipos puestos, si no no se aplica
+        { op: "poner", clave: "transitions.every", valor: 2 },
+        { op: "poner", clave: "presenter.auto.every", valor: 2 },
+      ]);
+    }
+    const conTipos = respuestaSimuladaChat(construirPromptChat(datos({ pedido: "más dinámico", editable: { "transitions.kinds": ["flash"] } })));
+    const leida = leerRespuestaChat(conTipos);
+    expect(leida.ok && leida.respuesta.cambios.map((c) => ("clave" in c ? c.clave : c.op))).toEqual(["transitions.every", "presenter.auto.every"]);
+  });
+  it("EV-3 (navegador 21-dic): «más dinámico» baja lo que ya hay (nunca de 1) y, si ya está en 1, no cambia nada y lo dice", () => {
+    const con = (editable: Record<string, unknown>) => {
+      const leida = leerRespuestaChat(respuestaSimuladaChat(construirPromptChat(datos({ pedido: "más dinámico", editable: { "transitions.kinds": ["flash"], ...editable } }))));
+      if (!leida.ok) throw new Error("no se lee");
+      return leida.respuesta;
+    };
+    expect(con({ "transitions.every": 3, "presenter.auto.every": 2 }).cambios).toEqual([
+      { op: "poner", clave: "transitions.every", valor: 2 },
+      { op: "poner", clave: "presenter.auto.every", valor: 1 },
+    ]);
+    const ya = con({ "transitions.every": 1, "presenter.auto.every": 1 });
+    expect(ya.cambios).toEqual([]);
+    expect(ya.respuesta).toMatch(/ya/i);
+  });
+  it("EV-3: «pace» y «ritmo» solo como palabra, y un pedido doble con silencio sigue quitando el tramo", () => {
+    const claves = (p: string) => simular(p).r.cambios.map((c) => ("clave" in c ? c.clave : c.op));
+    expect(claves("more space between captions")).not.toContain("presenter.auto.every");
+    expect(claves("el algoritmo")).not.toContain("presenter.auto.every");
+    expect(claves("quita el silencio del segundo 12 y dale más ritmo")).toEqual(["quitar_tramo"]);
+  });
   it("F11: «gancho» → el gancho del motor (primeras palabras en grande) con zoom de entrada", () => {
     const { r, aplicado } = simular("Quiero un gancho más fuerte");
     expect(r.cambios).toEqual([

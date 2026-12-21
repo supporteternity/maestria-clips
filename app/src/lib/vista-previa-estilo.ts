@@ -17,10 +17,16 @@ import { nuevoId } from "./ulid";
 const TIEMPO_MAX_MS = 60_000;
 /** La composición en curso de cada estilo: al pedir otra, la anterior sobra y se para con todo su grupo de procesos. */
 const enCurso = new Map<string, ChildProcess>();
+/** AV-2: las que paró otra petición del mismo estilo (otra pestaña): no fallaron, se rechazan aparte. */
+const reemplazadas = new WeakSet<ChildProcess>();
+class Reemplazada extends Error {}
 
 function componer(estilo_id: string, args: string[]): Promise<void> {
   const anterior = enCurso.get(estilo_id);
-  if (anterior?.pid) matarGrupo(anterior.pid, "SIGTERM");
+  if (anterior?.pid) {
+    reemplazadas.add(anterior);
+    matarGrupo(anterior.pid, "SIGTERM");
+  }
   const l = lanzamientoMotor();
   return new Promise((bien, mal) => {
     const hijo = spawn(l.programa, args, { detached: l.detached, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
@@ -31,7 +37,9 @@ function componer(estilo_id: string, args: string[]): Promise<void> {
     const acabar = (e?: Error) => {
       clearTimeout(reloj);
       if (enCurso.get(estilo_id) === hijo) enCurso.delete(estilo_id);
-      if (e) mal(e);
+      // Solo si además falló: la que ya había salido bien (solo faltaba su «close») vale.
+      if (e && reemplazadas.has(hijo)) mal(new Reemplazada());
+      else if (e) mal(e);
       else bien();
     };
     hijo.on("error", (e) => acabar(e));
@@ -72,6 +80,10 @@ function conGraficosPorReglas(spec: Obj, carpeta: string): Obj {
 const noEncontrado = () => new ErrorApiLocal("no_encontrado", "No existe ese estilo.", 404, { mensaje_en: "That style doesn't exist." });
 const carpetaDeVistas = (estilo_id: string) => path.join(carpetaDatos(), "vistas-previas", estilo_id);
 
+/** AV-2 (navegador 21-dic): la composición en curso de cada estilo y la receta con la que se pidió. Otra pestaña con los
+ * mismos ajustes la comparte en vez de matarla (si no, las dos se reemplazaban una a otra y una se quedaba sin vista). */
+const pedidasEnCurso = new Map<string, { receta: string; promesa: Promise<{ url: string }> }>();
+
 /** Compone la vista previa con los ajustes pedidos (como PUT /ajustes) y devuelve su URL. Solo guarda la última del estilo. */
 export async function crearVistaPrevia(db: Database.Database, marca_id: string, estilo_id: string, pedido: Record<string, unknown>): Promise<{ url: string }> {
   const carpeta = carpetaDeEstilo(db, marca_id, estilo_id);
@@ -87,15 +99,31 @@ export async function crearVistaPrevia(db: Database.Database, marca_id: string, 
   if (faltanParaValidar(carpeta).some((a) => a !== "spec.json")) {
     throw new ErrorApiLocal("sin_muestra", "Este estilo no tiene un vídeo de muestra con el que verlo en vivo.", 409, { mensaje_en: "This style has no sample video to preview it live." });
   }
+  // Como la validación (encolarValidacion): la prueba sale con los colores y la letra de Mi marca si el estilo los pide.
+  const receta = JSON.stringify(conGraficosPorReglas(aplicarBranding(r.spec, leerBranding(marca_id)), carpeta));
+  const igual = pedidasEnCurso.get(estilo_id);
+  if (igual?.receta === receta) return igual.promesa;
+  const promesa = componerVista(estilo_id, carpeta, receta);
+  pedidasEnCurso.set(estilo_id, { receta, promesa });
+  try {
+    return await promesa;
+  } finally {
+    if (pedidasEnCurso.get(estilo_id)?.promesa === promesa) pedidasEnCurso.delete(estilo_id);
+  }
+}
+
+async function componerVista(estilo_id: string, carpeta: string, receta: string): Promise<{ url: string }> {
   const clave = nuevoId();
   const destino = path.join(carpetaDeVistas(estilo_id), clave);
   fs.mkdirSync(destino, { recursive: true });
-  // Como la validación (encolarValidacion): la prueba sale con los colores y la letra de Mi marca si el estilo los pide.
-  fs.writeFileSync(path.join(destino, "spec.json"), JSON.stringify(conGraficosPorReglas(aplicarBranding(r.spec, leerBranding(marca_id)), carpeta)));
+  fs.writeFileSync(path.join(destino, "spec.json"), receta);
   try {
     await componer(estilo_id, [path.join(raizProyecto(), "motores", "reelkit", "vista_previa.py"), carpeta, destino]);
   } catch (e) {
     fs.rmSync(destino, { recursive: true, force: true });
+    if (e instanceof Reemplazada) {
+      throw new ErrorApiLocal("vista_previa_reemplazada", "Otra petición de este estilo ha pedido una vista previa más nueva.", 409, { mensaje_en: "Another request for this style asked for a newer preview." });
+    }
     // El detalle (puede llevar rutas del equipo) va al registro del servidor, no a la pantalla.
     console.error(`[vista-previa] ${estilo_id}: ${(e as Error).message}`);
     throw new ErrorApiLocal("vista_previa_fallida", "No se pudo preparar la vista previa.", 500, { mensaje_en: "The preview could not be prepared." });

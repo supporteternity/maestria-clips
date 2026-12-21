@@ -33,6 +33,8 @@ interface Ajustes {
 
 const ET = "text-[12px] font-semibold text-[var(--texto-2)]";
 const ESPERA_VISTA_MS = 400;
+/** AV-5: la vista previa no lleva música ni limpieza del ruido (vista_previa.py), así que cambiarlas no la recompone. */
+const sinLoQueNoSeVe = ({ musica_desde: _m, limpiar_audio: _l, ...resto }: Record<string, unknown>) => resto;
 
 /** El <hyperframes-player> del repo (motores/comun/vendor), una sola vez por página. */
 function cargarPlayer(estiloId: string) {
@@ -45,7 +47,8 @@ function cargarPlayer(estiloId: string) {
 
 /** `fijo` (front fácil, ficha de un estilo): los ajustes salen ya abiertos, sin botón para plegarlos. */
 /** `refresco` sube cuando cambia algo que el panel no lleva pero la vista previa sí (el modo, en EModoEstilo). */
-export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0 }: { estiloId: string; fijo?: boolean; refresco?: number }) {
+/** `sinMuestra` (EC-4): sin muestra.mp4 la vista previa daría siempre 409; no se pide y se dice directamente. */
+export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0, sinMuestra = false }: { estiloId: string; fijo?: boolean; refresco?: number; sinMuestra?: boolean }) {
   const { t, idioma } = useIdioma();
   const [abierto, setAbierto] = useState(fijo);
   const [a, setA] = useState<Ajustes | null>(null);
@@ -53,15 +56,26 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0 }: { estil
   const [fallo, setFallo] = useState<string | null>(null);
   const [hecho, setHecho] = useState(false);
   const [vista, setVista] = useState<{ url?: string; aviso?: string; preparando?: boolean }>({});
-  const pedido = a ? JSON.stringify(cuerpoDeAjustes(a)) : null;
+  const pedido = a ? JSON.stringify(sinLoQueNoSeVe(cuerpoDeAjustes(a))) : null;
 
   useEffect(() => {
-    if (!pedido) return;
+    if (!pedido || sinMuestra) return;
     let vigente = true;
     const reloj = setTimeout(async () => {
       setVista((v) => ({ ...v, preparando: true }));
-      const r = await llamar<{ url: string }>(`/api/estilos/${estiloId}/vista-previa`, { metodo: "POST", cuerpo: JSON.parse(pedido) });
+      const pedir = () => llamar<{ url: string }>(`/api/estilos/${estiloId}/vista-previa`, { metodo: "POST", cuerpo: JSON.parse(pedido) });
+      let r = await pedir();
+      // AV-2: otra pestaña la reemplazó; se pide otra vez, hasta dos, con un respiro entre medias.
+      for (let i = 0; i < 2 && vigente && r.error?.codigo === "vista_previa_reemplazada"; i++) {
+        await new Promise((listo) => setTimeout(listo, 300 * i));
+        if (vigente) r = await pedir();
+      }
       if (!vigente) return;
+      // Si sigue igual: la de antes sin aviso; sin una de antes, el aviso, para no quedarse en «Preparando…» para siempre.
+      if (r.error?.codigo === "vista_previa_reemplazada") {
+        const aviso = traducirError(r.error, idioma).mensaje;
+        return setVista((v) => (v.url ? { url: v.url } : { aviso }));
+      }
       if (!r.error) {
         cargarPlayer(estiloId);
         return setVista({ url: r.datos.url });
@@ -76,7 +90,7 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0 }: { estil
     };
     // t e idioma no piden otra vista previa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pedido, estiloId, refresco]);
+  }, [pedido, estiloId, refresco, sinMuestra]);
 
   async function cargar() {
     const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`);
@@ -147,7 +161,7 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0 }: { estil
             <input type="checkbox" checked={a.graficos} onChange={(e) => setA({ ...a, graficos: e.target.checked })} />
             <span>{t("aj.graficos")}</span>
           </label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {numeroEn("graficos_cada_s", 4, 15, 0.5, "aj.graficos_cada_s", !a.graficos)}
             <label className="flex min-w-0 flex-col gap-1.5">
               <span className={ET}>{t("aj.destacar")}</span>
@@ -170,7 +184,7 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0 }: { estil
           <p className="sub -mt-1">{t("aj.trazo_ayuda")}</p>
           {/* A4 (21-dic): piezas de HyperFrames que se ven en la vista previa de al lado */}
           <span className={ET}>{t("aj.piezas")}</span>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {elegir("anim_subtitulo", ANIM_SUBTITULO, "aj.anim_subtitulo", "aj.anim")}
             {elegir("cierre", ESTILOS_CIERRE, "aj.cierre", "aj.cierre")}
             {a.gancho === null ? <p className="sub self-end">{t("aj.gancho_sin")}</p> : elegir("gancho", GANCHOS, "aj.gancho", "aj.gancho")}
@@ -221,9 +235,11 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0 }: { estil
             {ocupado ? t("aj.guardando") : t("aj.guardar")}
           </button>
         </div>
-        <section className="flex min-w-0 flex-col gap-2" aria-label={t("aj.vista_titulo")} data-vista-previa>
+        <section className="flex min-w-0 flex-col gap-2 md:sticky md:top-0 md:self-start" aria-label={t("aj.vista_titulo")} data-vista-previa>
           <span className={ET}>{t("aj.vista_titulo")}</span>
-          {vista.url ? (
+          {sinMuestra ? (
+            <p role="status" className="sub [overflow-wrap:anywhere]">{t("aj.vista_sin_muestra")}</p>
+          ) : vista.url ? (
             createElement("hyperframes-player", { key: vista.url, src: vista.url, controls: true, className: "block aspect-[9/16] w-full overflow-hidden rounded-2xl bg-black" })
           ) : (
             !vista.aviso && <div className="grid aspect-[9/16] w-full place-items-center rounded-2xl bg-[var(--fondo-2)] text-center text-[12px] text-[var(--texto-2)]">{t("aj.vista_preparando")}</div>

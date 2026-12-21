@@ -29,6 +29,8 @@ export interface EstiloLista {
   energia_original?: "baja" | "media" | "alta" | null;
   /** Front fácil · S2: si tiene vídeo de prueba o muestra, es decir, si GET /api/estilos/:id/poster da foto. */
   tiene_poster?: boolean;
+  /** EC-3: si tiene prueba.mp4, es decir, si GET /api/estilos/:id/video da vídeo. */
+  tiene_video?: boolean;
 }
 
 /** Solo los estilos en estado `validado` se pueden usar para editar (regla 14). */

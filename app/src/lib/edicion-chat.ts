@@ -390,6 +390,20 @@ export function respuestaSimuladaChat(prompt: string): Record<string, unknown> {
     if (elegidas.length) return responder(`Hecho. He resaltado ${elegidas.map((w) => `«${w}»`).join(" y ")}.`, [{ op: "anadir", clave: "captions.highlight", valores: elegidas }]);
     return responder("No hay palabras en el Reel que resaltar. ¿Puedes concretar cuáles?");
   }
+  // EV-3: el ejemplo de la primera receta del RECETARIO; sin tipos de transición puestos, los mismos que «transiciones» (si no, no se aplica).
+  // Después de silencio y resalta: un pedido doble («quita el silencio… y dale más ritmo») hace lo concreto; «ritmo» y «pace», palabras enteras («algoritmo», «space»).
+  if (/dinamic|dynamic|\britmo\b|\bpace\b/.test(bajo)) {
+    const kinds = editable?.["transitions.kinds"];
+    const sinTipos = !Array.isArray(kinds) || kinds.length === 0;
+    // Como pide la receta: bajar lo que ya hay (null → 2), nunca de 1; si ya está todo en 1, decirlo sin cambiar nada.
+    const bajar = (clave: string) => {
+      const v = editable?.[clave];
+      return typeof v === "number" ? Math.max(1, v - 1) : 2;
+    };
+    const cambios = ["transitions.every", "presenter.auto.every"].filter((k) => bajar(k) !== editable?.[k]).map((k) => poner(k, bajar(k)));
+    if (!cambios.length) return responder("Ya va con transiciones y saltos de plano en cada corte: no se puede más dinámico por ahí.");
+    return responder("Hecho. Transiciones y saltos de plano más seguidos.", [...(sinTipos ? [poner("transitions.kinds", ["whip", "flash"])] : []), ...cambios]);
+  }
   if (tiene("rapido", "faster", "quicker")) return responder("Hecho. El Reel va ahora un poco más rápido.", [{ op: "poner", clave: "velocidad", valor: 1.15 }]);
   return responder("No sé qué cambio quieres. ¿Puedes concretarlo? Por ejemplo: «quita el silencio del segundo 12».");
 }

@@ -61,6 +61,8 @@ export function FormInvitar({ rol, clientes, activo, alHecho, alCancelar }: { ro
   const invitar = async (modo?: "enlace") => {
     const destino = elegidos.filter((id) => posibles.some((c) => c.id === id));
     if (!destino.length) return setError(t("v2.f2.elige_cliente"));
+    // Opción a del dueño (21-dic): el enlace solo para quien no tiene otros clientes; con varios, por email.
+    if (modo && destino.length > 1) return setError(t("v2.f2.enlace_un_cliente"));
     setEnviando(true);
     setError(null);
     setEnlace(undefined);

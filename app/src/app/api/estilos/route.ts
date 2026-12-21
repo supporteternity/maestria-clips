@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 // FR-043 (regla 46): cada estilo añade `huecos`, los huecos de captura de su spec (para elegir qué página oficial va en cada uno).
 // Regla 50: y `apariencia`, lo que se ve del estilo (escenas, subtítulos, cierre, música), para dibujar su ficha.
-// `tiene_muestra`: si hay muestra.mp4 con la que volver a validar (el mismo criterio que POST /api/estilos/:id/validar).
+// `tiene_video`: si hay prueba.mp4 (lo que sirve /video). `tiene_muestra`: si hay muestra.mp4 con la que volver a validar (el mismo criterio que POST /api/estilos/:id/validar).
 // Estilo desde un enlace (diseño 2026-12-13): `origen` = { url, copiado, aproximado, no_copiado } de analisis.json, o null.
 // Regla 48: la primera vez que la marca mira sus estilos aparece el estilo de serie, ya validado.
 export const GET = conSesion("estilo.listar", async (_req, ctx) => {
@@ -30,7 +30,7 @@ export const GET = conSesion("estilo.listar", async (_req, ctx) => {
   const filas = ctx.db
     .prepare("SELECT e.id, e.nombre, e.motor, e.estado, e.validado_en, e.creado_en, e.carpeta, e.cancion_original, p.id AS pista_id FROM estilo e LEFT JOIN pista_musica p ON p.id = e.pista_id AND p.eliminado_en IS NULL WHERE e.marca_id = ? AND e.eliminado_en IS NULL ORDER BY e.id")
     .all(ctx.marca_id) as { carpeta: string | null; pista_id: string | null }[];
-  return ok({ estilos: filas.map(({ carpeta, ...e }) => ({ ...e, pista_id: e.pista_id ?? pistaDelSpec(rutaEnDatos(carpeta)), bpm_original: bpmDelSpec(rutaEnDatos(carpeta)), energia_original: energiaDelSpec(rutaEnDatos(carpeta)), tiene_poster: tienePoster(rutaEnDatos(carpeta)), huecos: huecosDeEstilo(rutaEnDatos(carpeta)), apariencia: aparienciaDeEstilo(rutaEnDatos(carpeta)), tiene_muestra: tieneMuestra(carpeta), origen: origenDeEstilo(rutaEnDatos(carpeta)) })) });
+  return ok({ estilos: filas.map(({ carpeta, ...e }) => ({ ...e, pista_id: e.pista_id ?? pistaDelSpec(rutaEnDatos(carpeta)), bpm_original: bpmDelSpec(rutaEnDatos(carpeta)), energia_original: energiaDelSpec(rutaEnDatos(carpeta)), tiene_poster: tienePoster(rutaEnDatos(carpeta)), tiene_video: tieneVideo(rutaEnDatos(carpeta)), huecos: huecosDeEstilo(rutaEnDatos(carpeta)), apariencia: aparienciaDeEstilo(rutaEnDatos(carpeta)), tiene_muestra: tieneMuestra(carpeta), origen: origenDeEstilo(rutaEnDatos(carpeta)) })) });
 });
 
 function pistaDelSpec(carpeta: string | null): string | null {
@@ -67,6 +67,11 @@ function energiaDelSpec(carpeta: string | null): (typeof ENERGIAS)[number] | nul
  *  galería no pide una imagen que daría 404. */
 function tienePoster(carpeta: string | null): boolean {
   return !!carpeta && !!(archivoQueExiste(path.join(carpeta, "prueba.mp4")) ?? archivoQueExiste(path.join(carpeta, "muestra.mp4")));
+}
+
+/** EC-3: si GET /api/estilos/:id/video tendrá vídeo (solo sirve prueba.mp4), así la galería no lo pide para dar 404. */
+function tieneVideo(carpeta: string | null): boolean {
+  return !!carpeta && !!archivoQueExiste(path.join(carpeta, "prueba.mp4"));
 }
 
 export const POST = conSesion("estilo.crear", async (req, ctx) => {

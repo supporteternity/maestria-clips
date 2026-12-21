@@ -7,7 +7,10 @@
 //    A1 · con {"modo":"enlace"} (central sin SMTP) no manda email: pide el enlace a /auth/v1/admin/generate_link y lo
 //    devuelve para que quien invita lo copie. Las llamadas admin no tienen límite de ritmo: freno de 20 al día por cliente.
 //    Auditoría 21-dic: abrir ese enlace confirma el email, y al confirmarse TODAS las invitaciones vivas de ese email pasan
-//    a membresía (membresias_invitadas). Por eso no hay enlace si ese email tiene otras que quien invita no podría dar.
+//    a membresía (membresias_invitadas). Decisión del dueño (21-dic, opción a): el enlace solo es para quien no tiene
+//    invitaciones en otros clientes; en el mismo cliente, solo si quien invita podría dar también esos otros roles.
+//    Y antes de pedir el enlace apunta su cliente en enlace_invitacion (20261231000700): al abrirlo, la base solo da
+//    las invitaciones de ese cliente, aunque otro invite a ese email mientras tanto.
 // Sin supabase-js: solo `fetch`, inyectable en las pruebas. Va sin verify_jwt (Preparar publica así todas las funciones):
 // el JWT lo comprueba PostgREST en el paso 1.
 type Entorno = Record<string, string | undefined>;
@@ -170,7 +173,7 @@ export function crearManejador(o: { env: Entorno; fetch?: typeof fetch; ahora?: 
     vuelta.searchParams.set('unirme', codigoUnirme({ url: servidor.toString().replace(/\/+$/, ''), anon }));
     if (d.modo === 'enlace') {
       // Auditoría 21-dic · A1: las otras invitaciones vivas de ese email (otro cliente u otro rol) que pasarían a membresía
-      // al abrir el enlace. Solo si quien invita podría darlas todas él mismo.
+      // al abrir el enlace. Opción a: ninguna de otro cliente; las de este, solo si quien invita podría darlas él mismo.
       const otras = await leer('solicitud_acceso', {
         select: 'cliente_id,rol',
         email: `eq.${email}`,
@@ -184,10 +187,10 @@ export function crearManejador(o: { env: Entorno; fetch?: typeof fetch; ahora?: 
       const pares = new Set((otras as { cliente_id?: unknown; rol?: unknown }[]).map((o) => JSON.stringify([o.cliente_id, o.rol])));
       for (const par of pares) {
         const [c, r] = JSON.parse(par) as [unknown, unknown];
-        const ok = typeof c === 'string' && typeof r === 'string' ? await puedeDar(c, r) : false;
+        const ok = c === cliente && typeof r === 'string' ? await puedeDar(c, r) : false;
         if (ok instanceof Response) return ok;
         if (!ok) {
-          return fallo('otras_invitaciones', 'Esta persona tiene invitaciones de otros clientes o con otro rol: mándale la invitación por email (el enlace le daría también esas).', 409);
+          return fallo('otras_invitaciones', 'El enlace solo es para quien no tiene invitaciones en otros clientes (ni con otro rol que tú no das): mándale la invitación por email.', 409);
         }
       }
       return await enlace(base, servicio, email, cliente, vuelta.toString());
@@ -223,6 +226,14 @@ export function crearManejador(o: { env: Entorno; fetch?: typeof fetch; ahora?: 
       if (!hoy.ok) return fallo('error_central', `La base respondió ${hoy.status}.`, 502);
       const filas = await hoy.json().catch(() => []);
       if (Array.isArray(filas) && filas.length > 20) return fallo('limite', 'Hoy ya van 20 invitaciones en este cliente. Prueba mañana.', 429);
+      // 20261231000700: al abrir el enlace, la base solo da las invitaciones de este cliente (vale el último apunte).
+      // Va antes del enlace: sin apunte, el enlace podría dar también las de otro cliente que invite después.
+      const apunte = await f(`${base}/rest/v1/enlace_invitacion?on_conflict=email`, {
+        method: 'POST',
+        headers: { ...cab, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ email, cliente_id: cliente }),
+      });
+      if (!apunte.ok) return fallo('error_central', `La base respondió ${apunte.status}.`, 502);
       gen = await f(`${base}/auth/v1/admin/generate_link`, {
         method: 'POST',
         headers: { ...cab, 'Content-Type': 'application/json' },

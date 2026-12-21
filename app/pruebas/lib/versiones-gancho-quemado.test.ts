@@ -1,0 +1,63 @@
+// EV-1 (revisión 21-dic): si el clip es la salida de una edición, ya lleva el gancho de reelkit quemado. La app se lo dice
+// al motor de versiones (`gancho_hasta_s`) para que no pinte su título encima; a un clip normal no se lo dice.
+import fs from "node:fs";
+import path from "node:path";
+import { describe, it, expect } from "vitest";
+import { prepararApp } from "../ayuda";
+import { opcionesDeVersiones } from "@/lib/versiones-opciones";
+import type { ClipPublico } from "@/lib/brutos";
+
+const T = "2026-12-10T10:00:00.000Z";
+
+function base() {
+  const { db, datos } = prepararApp();
+  db.prepare("INSERT INTO persona (id, email, hash_contrasena, hash_recuperacion, creado_en, actualizado_en) VALUES ('P', 'a@b.c', 'x', 'y', ?, ?)").run(T, T);
+  db.prepare("INSERT INTO marca (id, nombre, creado_en, actualizado_en) VALUES ('M', 'M', ?, ?)").run(T, T);
+  db.prepare("INSERT INTO bruto (id, marca_id, persona_id, origen, creado_en, actualizado_en) VALUES ('B', 'M', 'P', 'archivo', ?, ?)").run(T, T);
+  const clip = (id: string): ClipPublico => {
+    db.prepare("INSERT INTO clip (id, marca_id, persona_id, bruto_id, inicio_s, fin_s, creado_en, actualizado_en) VALUES (?, 'M', 'P', 'B', 0, 30, ?, ?)").run(id, T, T);
+    return { id, bruto_id: "B", inicio_s: 0, fin_s: 30, puntuacion: null, ruta: null, creado_en: T };
+  };
+  let numero = 0;
+  const edicion = (clip_id: string, eliminado_en: string | null = null) =>
+    db.prepare("INSERT INTO edicion (id, marca_id, persona_id, clip_origen_id, numero, carpeta, origen, clip_id, estado, creado_en, actualizado_en, eliminado_en) VALUES (?, 'M', 'P', 'C0', ?, 'ediciones/x', 'estilo', ?, 'hecha', ?, ?, ?)")
+      .run(`E-${clip_id}`, ++numero, clip_id, T, T, eliminado_en);
+  /** El trabajo reelkit que creó el clip, con su proyecto (spec, transcripción y segmentos) en la carpeta de datos. */
+  const reel = (clip_id: string, spec: unknown) => {
+    db.prepare("INSERT INTO trabajo (id, marca_id, persona_id, tipo, pesado, estado, entrada_json, resultado_json, creado_en, actualizado_en) VALUES (?, 'M', 'P', 'reelkit', 1, 'hecho', '{}', ?, ?, ?)")
+      .run(`R-${clip_id}`, JSON.stringify({ datos: { clip_id } }), T, T);
+    const carpeta = path.join(datos, "trabajos", `R-${clip_id}`, "salida", "proyecto");
+    fs.mkdirSync(carpeta, { recursive: true });
+    fs.writeFileSync(path.join(carpeta, "spec.json"), JSON.stringify(spec));
+    fs.writeFileSync(path.join(carpeta, "segments.json"), JSON.stringify({ speed: 1, segments: [[0, 30]] }));
+    const words = Array.from({ length: 20 }, (_, i) => ({ text: `p${i}.`, start: 0.4 + i, end: 0.4 + i + 0.5 }));
+    fs.writeFileSync(path.join(carpeta, "transcript.json"), JSON.stringify({ words }));
+  };
+  return { db, clip, edicion, reel };
+}
+
+describe("opcionesDeVersiones · gancho quemado (EV-1)", () => {
+  it("un clip normal no lleva gancho_hasta_s", () => {
+    const { db, clip } = base();
+    expect(opcionesDeVersiones(db, "M", clip("C0"), "Título")).not.toHaveProperty("gancho_hasta_s");
+  });
+
+  it("un clip editado lleva hasta dónde va su gancho: la primera palabra más spec.hook.dur", () => {
+    const { db, clip, edicion, reel } = base();
+    clip("C0");
+    const c = clip("C1");
+    edicion("C1");
+    reel("C1", { hook: { dur: 2.5 } });
+    expect(opcionesDeVersiones(db, "M", c, "Título").gancho_hasta_s).toBe(2.9);
+  });
+
+  it("sin spec.hook que leer, 3 s; con la edición borrada, nada", () => {
+    const { db, clip, edicion } = base();
+    clip("C0");
+    const c = clip("C1"), d = clip("C2");
+    edicion("C1");
+    edicion("C2", T);
+    expect(opcionesDeVersiones(db, "M", c, null).gancho_hasta_s).toBe(3);
+    expect(opcionesDeVersiones(db, "M", d, null)).not.toHaveProperty("gancho_hasta_s");
+  });
+});

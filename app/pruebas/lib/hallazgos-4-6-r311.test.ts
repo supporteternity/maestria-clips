@@ -50,18 +50,20 @@ describe("hallazgo 4: motivos de Zernio en el idioma de la interfaz", () => {
   });
 });
 
-describe("hallazgo 6: ediciones del mismo tramo numeradas", () => {
+describe("hallazgo 6 y EV-2: ediciones numeradas con su número de edición", () => {
   const clips = [
-    { id: "01A", bruto_id: "B", inicio_s: 10.85, fin_s: 53.99, puntuacion: 80 },
-    { id: "01C", bruto_id: "B", inicio_s: 10.85, fin_s: 53.99, puntuacion: null },
-    { id: "01B", bruto_id: "B", inicio_s: 10.85, fin_s: 53.99, puntuacion: null },
-    { id: "01D", bruto_id: "B", inicio_s: 60, fin_s: 90, puntuacion: null },
+    { id: "01A", bruto_id: "B", inicio_s: 10.85, fin_s: 53.99, puntuacion: 80, edicion_numero: null },
+    { id: "01C", bruto_id: "B", inicio_s: 10.85, fin_s: 53.99, puntuacion: null, edicion_numero: 2 },
+    { id: "01B", bruto_id: "B", inicio_s: 10.85, fin_s: 53.99, puntuacion: null, edicion_numero: 1 },
+    { id: "01D", bruto_id: "B", inicio_s: 60, fin_s: 90, puntuacion: null, edicion_numero: 3 },
+    { id: "01E", bruto_id: "B", inicio_s: 10.85, fin_s: 53.99, puntuacion: null, edicion_numero: null }, // recorte, no es edición
   ];
-  it("numera por orden de creación (id) solo cuando hay más de una edición del mismo tramo", () => {
+  it("usa el número de la edición (el «ed. N» del estudio) y no cuenta el recorte sin puntuación", () => {
     const n = numerosDeEdicion(clips);
     expect(n.get("01B")).toBe(1);
     expect(n.get("01C")).toBe(2);
-    expect(n.has("01D")).toBe(false); // única edición de su tramo
+    expect(n.get("01D")).toBe(3);
+    expect(n.has("01E")).toBe(false);
     expect(n.has("01A")).toBe(false); // el original no es una edición
   });
   it("las etiquetas de Versiones y de Publicar ya no se repiten", () => {
@@ -72,12 +74,16 @@ describe("hallazgo 6: ediciones del mismo tramo numeradas", () => {
     const p = clips.map((c) => etiquetaClipPublicar(c, 0, "editado", n.get(c.id)));
     expect(new Set(p.slice(0, 3)).size).toBe(3);
     expect(p[1]).toBe("Clip 1 · 0:11–0:54 · editado 2");
-    expect(etiquetaClipPublicar(clips[3], 1, "editado", n.get("01D"))).toBe("Clip 2 · 1:00–1:30 · editado");
+    // El recorte (sin puntuación, pero sin edición) no lleva «editado» en ninguna de las dos.
+    expect(etiquetaClipPublicar(clips[4], 1, "editado", n.get("01E"))).toBe("Clip 2 · 0:11–0:54");
+    expect(etiquetaClip(clips[4], 1, "Clip", "editado", n.get("01E"))).toBe("Clip 2 · 0:11–0:54");
   });
   it("Versiones y Publicar pasan el número a la etiqueta", async () => {
     const fs = await import("node:fs");
     for (const f of ["BVersiones.tsx", "CPublicar.tsx"]) {
       expect(fs.readFileSync(`src/componentes/${f}`, "utf8")).toMatch(/numerosDeEdicion\(/);
     }
+    // El estado «editado» de la tarjeta de Versiones también sale de la edición, no de la puntuación vacía.
+    expect(fs.readFileSync("src/componentes/BVersiones.tsx", "utf8")).not.toMatch(/estadoDeLista\(clipLista, clipLista\?\.puntuacion === null\)/);
   });
 });

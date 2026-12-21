@@ -196,8 +196,8 @@ export async function enlaceInvitacion(
     const cuerpo = await (r.error as { context?: Response }).context?.json?.().catch(() => null);
     // Auditoría 21-dic: abrir el enlace le daría también las invitaciones de otros clientes; por email sí puede ir.
     if (cuerpo?.error === "otras_invitaciones") {
-      throw new ErrorApiLocal("otras_invitaciones", "Esta persona tiene invitaciones de otros clientes (o con otro rol): mándale la invitación por email.", 409, {
-        mensaje_en: "This person has invitations from other clients (or with another role): send them the invitation by email.",
+      throw new ErrorApiLocal("otras_invitaciones", "El enlace solo es para quien no tiene invitaciones en otros clientes (ni con otro rol que tú no das): mándale la invitación por email.", 409, {
+        mensaje_en: "The link is only for people with no invitations from other clients (or with a role you can't give): send them the invitation by email.",
       });
     }
     throw sinEnlace(typeof cuerpo?.mensaje === "string" ? cuerpo.mensaje : undefined);

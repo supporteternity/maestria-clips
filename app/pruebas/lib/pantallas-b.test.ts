@@ -69,7 +69,8 @@ describe("A10: etiqueta del clip en Versiones (sin el id ULID en bruto)", () => 
   });
   it("un clip editado con un estilo (sin puntuación: pipeline.ts) lo dice, para no confundirlo con el original (ensayo R3-11)", async () => {
     const { etiquetaClip } = await import("@/lib/pantallas-b");
-    expect(etiquetaClip({ inicio_s: 0, fin_s: 54, puntuacion: null }, 0, "Clip", "editado")).toBe("Clip 1 · 0:00–0:54 · editado");
+    expect(etiquetaClip({ inicio_s: 0, fin_s: 54, puntuacion: null }, 0, "Clip", "editado", 2)).toBe("Clip 1 · 0:00–0:54 · editado 2");
+    expect(etiquetaClip({ inicio_s: 0, fin_s: 54, puntuacion: null }, 0, "Clip", "editado")).toBe("Clip 1 · 0:00–0:54");
     expect(etiquetaClip({ inicio_s: 0, fin_s: 54, puntuacion: 65 }, 1, "Clip", "editado")).toBe("Clip 2 · 0:00–0:54 · 65");
   });
 });

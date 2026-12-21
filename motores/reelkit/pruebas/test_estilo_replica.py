@@ -342,6 +342,17 @@ def test_r4_contraste_minimo_sobre_el_video(tmp_path):
     assert not re.search(r'color:"#202020"', caps)
 
 
+def test_ec1_identico_blanco_sin_resaltado_no_rompe(tmp_path):
+    """Revisión 21-dic (EC-1): blanco y sin resaltado_color, el acento es «#fff» (3 cifras) y luminancia petaba."""
+    construir(tmp_path, {"look": {"caption": {"color": "white"}}, "modo": "identico"})
+
+
+def test_ec1_luminancia_acepta_tres_cifras():
+    import core  # noqa: E402 (engine/ ya está en sys.path)
+    for f in (estilo.luminancia, core.luminancia):
+        assert f("#fff") == f("#ffffff") and f("#111") == f("#111111")
+
+
 def test_r5_letras_nuevas_y_parecidas():
     assert estilo.FUENTES[:13][-1] == "EB Garamond" and len(estilo.FUENTES) == 36
     assert estilo.leer({"look": {"font": "Bebas Neue"}})["font"] == "Bebas Neue"

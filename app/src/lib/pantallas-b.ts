@@ -169,29 +169,18 @@ export function unirVersiones(api: VersionClip[], delTrabajo: VersionVista[]): (
 }
 
 /** Texto del clip en el selector de Versiones (A10): número, tramo y puntuación, sin el id ULID en bruto. Con
- * `palabraEditado`, un clip sin puntuación (el que sale de editar con un estilo, pipeline.ts) lo dice. */
+ * `palabraEditado` y `numeroEdicion`, el clip que sale de una edición lo dice con su número («editado 2»). */
 export function etiquetaClip(c: { id?: string; inicio_s: number | null; fin_s: number | null; puntuacion: number | null }, indice: number, palabraClip: string, palabraEditado?: string, numeroEdicion?: number): string {
   const partes = [`${palabraClip} ${indice + 1}`, `${minutosSegundos(c.inicio_s)}–${minutosSegundos(c.fin_s)}`];
   if (c.puntuacion !== null) partes.push(String(Math.round(c.puntuacion * 100) / 100));
-  else if (palabraEditado) partes.push(numeroEdicion ? `${palabraEditado} ${numeroEdicion}` : palabraEditado);
+  else if (palabraEditado && numeroEdicion) partes.push(`${palabraEditado} ${numeroEdicion}`); // el recorte (sin edición) no
   return partes.join(" · ");
 }
 
-/** Ediciones (clips sin puntuación) de un mismo tramo, numeradas 1, 2… por orden de creación (id ULID). Solo los tramos con
- *  más de una edición llevan número (R3-11, hallazgo 6: salían tres «Clip 1 · 0:11–0:54 · editado» iguales). */
-export function numerosDeEdicion(clips: { id: string; bruto_id: string; inicio_s: number | null; fin_s: number | null; puntuacion?: number | null }[]): Map<string, number> {
-  const grupos = new Map<string, string[]>();
-  for (const c of clips) {
-    if (c.puntuacion !== null && c.puntuacion !== undefined) continue;
-    const k = `${c.bruto_id}|${c.inicio_s ?? 0}|${c.fin_s ?? 0}`;
-    grupos.set(k, [...(grupos.get(k) ?? []), c.id]);
-  }
-  const r = new Map<string, number>();
-  for (const ids of grupos.values()) {
-    if (ids.length < 2) continue;
-    [...ids].sort().forEach((id, i) => r.set(id, i + 1));
-  }
-  return r;
+/** Número de edición («ed. N» del estudio) de cada clip que sale de una edición (GET /api/clips da `edicion_numero`). Un clip sin
+ *  puntuación que no es salida de ninguna edición (el recorte) no cuenta (EV-2; antes se numeraba por tramo y lo contaba). */
+export function numerosDeEdicion(clips: { id: string; edicion_numero?: number | null }[]): Map<string, number> {
+  return new Map(clips.flatMap((c) => (typeof c.edicion_numero === "number" ? [[c.id, c.edicion_numero] as const] : [])));
 }
 
 /** Índice (0 = «Clip 1») de cada clip: el orden de su tramo dentro de su bruto, por inicio y fin. El clip que sale de editar

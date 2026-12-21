@@ -360,7 +360,7 @@ export function listarTodosLosClips(
   db: Database.Database,
   marca_id: string,
   filtro: { bruto_id?: string; estado?: EstadoClip } = {},
-): (ClipPublico & { estado: EstadoClip; editado: boolean })[] {
+): (ClipPublico & { estado: EstadoClip; editado: boolean; edicion_numero: number | null })[] {
   const estado = `CASE
       WHEN EXISTS (SELECT 1 FROM version v JOIN publicacion p ON p.version_id = v.id
                    WHERE v.clip_id = c.id AND v.marca_id = c.marca_id AND p.estado = 'publicada' AND p.eliminado_en IS NULL) THEN 'publicado'
@@ -370,12 +370,13 @@ export function listarTodosLosClips(
   if (filtro.bruto_id !== undefined) donde.push("c.bruto_id = @bruto_id");
   const sql = `SELECT * FROM (
       SELECT c.id, c.bruto_id, c.inicio_s, c.fin_s, c.puntuacion, c.ruta, c.creado_en, ${estado} AS estado,
-        EXISTS (SELECT 1 FROM edicion e WHERE e.clip_id = c.id AND e.eliminado_en IS NULL) AS editado
+        EXISTS (SELECT 1 FROM edicion e WHERE e.clip_id = c.id AND e.eliminado_en IS NULL) AS editado,
+        (SELECT e.numero FROM edicion e WHERE e.clip_id = c.id AND e.eliminado_en IS NULL ORDER BY e.numero LIMIT 1) AS edicion_numero
       FROM clip c WHERE ${donde.join(" AND ")}
     ) ${filtro.estado !== undefined ? "WHERE estado = @estado" : ""}
     ORDER BY creado_en DESC, inicio_s ASC, id ASC`;
-  // editado: el clip es la salida de una edición (no vale como muestra de un estilo).
-  return (db.prepare(sql).all({ marca_id, ...filtro }) as (ClipPublico & { estado: EstadoClip; editado: number })[]).map((c) => ({ ...c, editado: c.editado === 1 }));
+  // editado: el clip es la salida de una edición (no vale como muestra de un estilo); edicion_numero, su «ed. N» (EV-2).
+  return (db.prepare(sql).all({ marca_id, ...filtro }) as (ClipPublico & { estado: EstadoClip; editado: number; edicion_numero: number | null })[]).map((c) => ({ ...c, editado: c.editado === 1 }));
 }
 
 export function leerClip(db: Database.Database, marca_id: string, id: string): ClipPublico | null {

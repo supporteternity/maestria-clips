@@ -35,6 +35,7 @@ const TIEMPO_CLAUDE_MS = 120_000;
 const NO_VALIDO = "Claude no ha devuelto un cambio válido. No se ha tocado nada.";
 const NO_VALIDO_EN = "Claude did not return a valid change. Nothing has been touched.";
 const NO_APLICABLE = "Claude ha propuesto un cambio que no se puede hacer. No se ha tocado nada.";
+const YA_ESTABA = "Lo que pides ya estaba así en esta edición: no ha cambiado nada. Prueba a pedirlo con más detalle.";
 
 /** Logs (§10): el resultado del chat y la edición nueva, sin copiar el prompt ni el pedido. */
 function anotar(db: Database.Database, ctx: Contexto, resultado: string): void {
@@ -114,6 +115,8 @@ async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string, av
     return ok({ mensaje_id, respuesta, edicion_id: hecho.edicion_id, trabajo_id: hecho.trabajo_id, no_se_puede });
   }
   // Sin cambios: «no se puede» si Claude dice qué no se puede; si no (pide que se aclare algo), resultado null.
+  // Navegador 21-dic: si propuso cambios que ya estaban así, no se enseña su «Hecho…» como si se hubiera hecho algo.
+  if (cambios.length && !no_se_puede.length) respuesta = YA_ESTABA;
   const mensaje_id = guardarMensaje(db, { ...comun, rol: "claude", texto: respuesta, resultado: no_se_puede.length ? "no_se_puede" : null, no_se_puede });
   anotar(db, ctx, no_se_puede.length ? `no_se_puede: ${no_se_puede.length}` : "sin_cambios");
   return ok({ mensaje_id, respuesta, no_se_puede });

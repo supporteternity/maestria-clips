@@ -101,10 +101,10 @@ export function etiquetaVersion(formato: string, indice: number, traducir: (clav
 /** Cómo se nombra un clip en Publicar: «Clip 1 · 0:00–0:30» (número de orden y tiempos, como en Vídeos). */
 export function etiquetaClip(clip: { inicio_s: number; fin_s: number; puntuacion?: number | null }, indice: number, palabraEditado?: string, numeroEdicion?: number): string {
   const base = `Clip ${indice + 1} · ${minutosSegundos(clip.inicio_s)}–${minutosSegundos(clip.fin_s)}`;
-  // El clip que sale de editar con un estilo no tiene puntuación (pipeline.ts): se marca para no confundirlo con el original;
-  // si su tramo tiene varias ediciones, con su número (numerosDeEdicion).
-  if (!palabraEditado || clip.puntuacion !== null) return base;
-  return `${base} · ${numeroEdicion ? `${palabraEditado} ${numeroEdicion}` : palabraEditado}`;
+  // El clip que sale de una edición se marca con su número de edición (el «ed. N» del estudio, numerosDeEdicion) para no
+  // confundirlo con el original; sin número (el original o el recorte, aunque no tengan puntuación) no lleva marca.
+  if (!palabraEditado || !numeroEdicion) return base;
+  return `${base} · ${palabraEditado} ${numeroEdicion}`;
 }
 
 /** La cuenta con la que se publica: la elegida si sigue activa; si no hay ninguna elegida y solo hay una activa, esa

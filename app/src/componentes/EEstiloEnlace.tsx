@@ -255,11 +255,12 @@ export function EEstiloEnlace({ lista, alCambiar, alGuardar }: { lista: EstiloLi
 
       {paso === 3 && marcha && (
         <div className="flex flex-col gap-3">
-          {aviso && <p role={aviso.fallo ? "alert" : "status"} className={`aviso-caja ${aviso.fallo ? "" : "info"} [overflow-wrap:anywhere]`}>{aviso.texto}</p>}
+          {aviso && !(aviso.fallo && estilo?.estado === "validado") && <p role={aviso.fallo ? "alert" : "status"} className={`aviso-caja ${aviso.fallo ? "" : "info"} [overflow-wrap:anywhere]`}>{aviso.texto}</p>}
           {estilo ? (
             <EComparar
               estilo={estilo}
               alCambiar={alCambiar}
+              alProbar={() => setAviso(null)}
               acciones={
                 <div className="fila !gap-2">
                   <button type="button" className="btn btn-primario" data-guardar-estilo onClick={guardar}>

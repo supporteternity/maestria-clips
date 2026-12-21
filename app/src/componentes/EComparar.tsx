@@ -243,7 +243,8 @@ const ICONO = { igual: Check, parecido: Waves, no: Minus } as const;
 const CHIP = { igual: "ok", parecido: "aviso", no: "gris" } as const;
 const TEXTO = { igual: "est3.igual", parecido: "est3.parecido", no: "est3.no" } as const;
 
-export function EComparar({ estilo, probando = false, alCambiar, acciones, alCambiarModo }: { estilo: EstiloLista; probando?: boolean; alCambiar: () => void; acciones?: ReactNode; alCambiarModo?: () => void }) {
+/** `alProbar`: se lanza otra prueba, así quien pinta el fallo de la anterior lo quita (EC-2). */
+export function EComparar({ estilo, probando = false, alCambiar, acciones, alCambiarModo, alProbar }: { estilo: EstiloLista; probando?: boolean; alCambiar: () => void; acciones?: ReactNode; alCambiarModo?: () => void; alProbar?: () => void }) {
   const { t, idioma } = useIdioma();
   const filas = estilo.origen ? filasCopiado(estilo.origen) : [];
   // Tras cambiar el interruptor, la prueba ya no enseña el estilo como queda: se ofrece probar otra vez (sin créditos).
@@ -255,6 +256,7 @@ export function EComparar({ estilo, probando = false, alCambiar, acciones, alCam
 
   async function probarOtra() {
     setFallo(null);
+    alProbar?.();
     const r = await llamar<{ trabajo_id: string }>(ruta(estilo.id, "validar"), { metodo: "POST" });
     if (r.error) return setFallo(r.error.codigo === "error_red" ? t("app.error_red") : traducirError(r.error, idioma).mensaje);
     setCambiado(false);

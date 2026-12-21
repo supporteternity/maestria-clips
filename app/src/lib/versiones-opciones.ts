@@ -141,6 +141,28 @@ export function transcripcionDelClip(db: Database.Database, marca_id: string, cl
   return palabras ? { palabras: palabrasDelClip(palabras, clip), cierreDesde: null } : null;
 }
 
+/** Sin poder leer el gancho de la edición, se supone que dura esto (EV-1). */
+const GANCHO_QUEMADO_S = 3;
+
+/**
+ * EV-1 (revisión 21-dic): si el clip es la salida de una edición (una fila viva en `edicion` con ese clip_id), hasta qué
+ * segundo del vídeo lleva quemado el gancho de reelkit: el inicio de la primera palabra (como mínimo 0,05) más
+ * spec.hook.dur (0,8–4 s, 2 por defecto, como motores/reelkit/kit/engine/estilo.py). Sin spec.hook legible, 3 s. null si
+ * no es un clip editado (el motor de versiones pinta su título como siempre).
+ */
+export function ganchoQuemadoHasta(db: Database.Database, marca_id: string, clip_id: string, palabras: readonly PalabraBruto[] | null): number | null {
+  const editado = db.prepare("SELECT 1 FROM edicion WHERE marca_id = ? AND clip_id = ? AND eliminado_en IS NULL LIMIT 1").get(marca_id, clip_id);
+  if (!editado) return null;
+  const reel = db
+    .prepare("SELECT id FROM trabajo WHERE marca_id = ? AND tipo = 'reelkit' AND estado = 'hecho' AND eliminado_en IS NULL AND json_extract(resultado_json, '$.datos.clip_id') = ? ORDER BY creado_en DESC LIMIT 1")
+    .get(marca_id, clip_id) as { id: string } | undefined;
+  const spec = reel ? leerJson(rutaEnDatos(`trabajos/${reel.id}/salida/proyecto/spec.json`)) : undefined;
+  const hook = objeto(spec) && objeto(spec.hook) ? spec.hook : null;
+  if (!hook) return GANCHO_QUEMADO_S;
+  const dur = numero(hook.dur) ? Math.min(4, Math.max(0.8, hook.dur)) : 2;
+  return r3(Math.max(0.05, palabras?.[0]?.inicio ?? 0) + dur);
+}
+
 /** Diseño 2026-12-18 §1: como mucho, las que admite el motor (MAX_HERMANAS). */
 const MAX_HERMANAS = 40;
 const HUELLA = /^[0-9a-f]{16}$/;
@@ -220,7 +242,8 @@ export function hermanasDelClip(db: Database.Database, marca_id: string, clip_id
 /**
  * `opciones` del trabajo «versiones»: `titulo_texto` (el título o, sin él, la primera frase), `tramos` en los límites de
  * frase, `idioma` si la marca escribe en inglés (sin él el motor usa sus plantillas en español), `hermanas` si otros
- * estilos ya hicieron versiones de este clip y `marca` ({accent, letra?}) si la marca tiene branding. Sin nada de eso,
+ * estilos ya hicieron versiones de este clip, `marca` ({accent, letra?}) si la marca tiene branding y `gancho_hasta_s` si el
+ * clip es la salida de una edición (EV-1). Sin nada de eso,
  * {} (el motor hace sus cortes y no hay gancho).
  */
 export function opcionesDeVersiones(db: Database.Database, marca_id: string, clip: ClipPublico, titulo: string | null): Record<string, unknown> {
@@ -240,6 +263,9 @@ export function opcionesDeVersiones(db: Database.Database, marca_id: string, cli
   if (hermanas.length) opciones.hermanas = hermanas;
   const branding = leerBranding(marca_id);
   if (branding) opciones.marca = { accent: branding.accent, ...(branding.letra ? { letra: branding.letra } : {}) };
+  // EV-1: el clip editado ya lleva su gancho quemado: el motor no pinta el título encima.
+  const gancho_hasta_s = ganchoQuemadoHasta(db, marca_id, clip.id, tr?.palabras ?? null);
+  if (gancho_hasta_s !== null) opciones.gancho_hasta_s = gancho_hasta_s;
   return opciones;
 }
 

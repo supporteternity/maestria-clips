@@ -94,6 +94,13 @@ describe("GET /api/estilos · tiene_poster (S2: sin 404 del póster en la galer�
     // Y coincide con lo que responde /poster.
     expect((await pedir(poster, n)).status).toBe(404);
   });
+
+  it("EC-3: tiene_video solo con prueba.mp4 (lo único que sirve /video)", async () => {
+    const [p, m, n] = [estilo({ "prueba.mp4": "P" }), estilo({ "muestra.mp4": "M" }), estilo({ "spec.json": "{}" })];
+    const r = await lista.GET(peticion("GET", "/api/estilos", { cookie }));
+    const de = new Map(((await r.json()).estilos as { id: string; tiene_video: boolean }[]).map((e) => [e.id, e.tiene_video]));
+    expect([de.get(p), de.get(m), de.get(n)]).toEqual([true, false, false]);
+  });
 });
 
 describe("GET /api/estilos/:id/original y /original/foto", () => {

@@ -54,8 +54,18 @@ describe("GET /api/clips", () => {
     const r = await leer();
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({
-      clips: [{ id: c, bruto_id: b, inicio_s: 5, fin_s: 15, puntuacion: 0.8, ruta: "clips/x.mp4", creado_en: "2026-12-01T00:00:01Z", estado: "sin_versiones", editado: false, gancho: null }],
+      clips: [{ id: c, bruto_id: b, inicio_s: 5, fin_s: 15, puntuacion: 0.8, ruta: "clips/x.mp4", creado_en: "2026-12-01T00:00:01Z", estado: "sin_versiones", editado: false, edicion_numero: null, gancho: null }],
     });
+  });
+
+  it("EV-2: el clip que sale de una edición trae su número (el «ed. N» del estudio); el recorte sin puntuación, null", async () => {
+    const b = brutoNuevo();
+    const origen = clipNuevo(b, 0, T, { puntuacion: 0.8 });
+    const recorte = clipNuevo(b, 0, T);
+    const salida = clipNuevo(b, 0, T);
+    db.prepare("INSERT INTO edicion (id, marca_id, persona_id, clip_origen_id, numero, carpeta, origen, clip_id, estado, creado_en, actualizado_en) VALUES (?, ?, ?, ?, 3, 'ediciones/x', 'chat', ?, 'hecha', ?, ?)").run(nuevoId(), ids.marca_id, ids.persona_id, origen, salida, T, T);
+    const lista = ((await (await leer()).json()) as { clips: { id: string; edicion_numero: number | null }[] }).clips;
+    expect(Object.fromEntries(lista.map((c) => [c.id, c.edicion_numero]))).toEqual({ [origen]: null, [recorte]: null, [salida]: 3 });
   });
 
   it("front fácil P: cada clip trae el gancho de su versión más nueva con gancho (sin borradas); sin gancho, null", async () => {

@@ -20,7 +20,7 @@ const CODIGO_FIJO = 'eyJ1cmwiOiJodHRwOi8vMTI3LjAuMC4xOjU0MzIxIiwiYW5vbiI6ImV5Smh
 type Vista = { metodo: string; url: string; cabeceras: Headers; cuerpo: unknown };
 
 type Otra = { cliente_id: string; rol: string };
-function mundo(o: { puede?: boolean; invite?: { status: number; cuerpo: unknown }; enlace?: { status: number; cuerpo: unknown }; rpcStatus?: number; solicitud?: boolean; hoy?: number; otras?: Otra[]; puedeEn?: (cliente: string, rol: string) => boolean; miembro?: boolean } = {}) {
+function mundo(o: { puede?: boolean; invite?: { status: number; cuerpo: unknown }; enlace?: { status: number; cuerpo: unknown }; rpcStatus?: number; solicitud?: boolean; hoy?: number; otras?: Otra[]; puedeEn?: (cliente: string, rol: string) => boolean; miembro?: boolean; apunteStatus?: number } = {}) {
   const vistas: Vista[] = [];
   const f = (async (entrada: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(entrada));
@@ -41,6 +41,8 @@ function mundo(o: { puede?: boolean; invite?: { status: number; cuerpo: unknown 
     // A1: el freno del modo enlace pregunta las solicitudes del cliente en 24 h (sin filtro de email).
     if (url.pathname === '/rest/v1/solicitud_acceso' && !url.searchParams.has('email')) return Response.json(Array.from({ length: o.hoy ?? 1 }, (_, i) => ({ id: `S-${i}` })));
     if (url.pathname === '/rest/v1/solicitud_acceso') return Response.json(o.solicitud === false ? [] : [{ id: 'S-1' }]);
+    // 20261231000700: el apunte del cliente del enlace (enlace_invitacion), antes de pedirlo a Auth.
+    if (url.pathname === '/rest/v1/enlace_invitacion') return new Response(null, { status: o.apunteStatus ?? 201 });
     if (url.pathname === '/auth/v1/admin/generate_link') {
       const r = o.enlace ?? { status: 200, cuerpo: { id: 'u-nuevo', action_link: `${CENTRAL}/auth/v1/verify?token=t0k&type=invite`, email_otp: '123456', hashed_token: 'h' } };
       return Response.json(r.cuerpo, { status: r.status });
@@ -285,15 +287,36 @@ Deno.test('A1 auditoría: sin enlace si el email tiene invitaciones vivas que qu
   });
 });
 
-Deno.test('A1 auditoría: si quien invita podría dar todas esas otras invitaciones (las suyas en varios clientes), sí hay enlace', async () => {
+// Decisión del dueño (21-dic, opción a): el enlace solo para quien no tiene invitaciones en otros clientes, aunque
+// quien invita también esté en ellos. Si no, el que abra el enlace se llevaría las de todos esos clientes.
+Deno.test('A1 opción a: con invitaciones en otro cliente no hay enlace, aunque quien invita pueda darlas (sin preguntarlo)', async () => {
   const m = mundo({ otras: [{ cliente_id: 'C-DOS', rol: 'clipper' }] });
+  const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo({ modo: 'enlace' })));
+  igual(r.status, 409);
+  const d = await r.json();
+  igual(d.error, 'otras_invitaciones');
+  igual(/otros clientes/.test(d.mensaje) && /por email/.test(d.mensaje), true);
+  igual(m.vistas.some((v) => v.url.includes('generate_link')), false);
+  // Solo la comprobación de su propio rol: la del otro cliente ya no se pregunta.
+  igual(m.vistas.filter((v) => v.url.endsWith('/rpc/puede_dar_rol')).map((v) => v.cuerpo), [{ cliente: 'C-HUGO', rol: 'clipper' }]);
+});
+
+Deno.test('A1 opción a: en el mismo cliente con otro rol que quien invita puede dar, sí hay enlace (lo pregunta con SU JWT)', async () => {
+  const m = mundo({ otras: [{ cliente_id: 'C-HUGO', rol: 'usuario' }] });
   const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo({ modo: 'enlace' })));
   igual(r.status, 200);
   igual(typeof (await r.json()).enlace, 'string');
-  // Lo pregunta con SU JWT, por cada otra invitación.
   const rpcs = m.vistas.filter((v) => v.url.endsWith('/rpc/puede_dar_rol'));
-  igual(rpcs.map((v) => v.cuerpo), [{ cliente: 'C-HUGO', rol: 'clipper' }, { cliente: 'C-DOS', rol: 'clipper' }]);
+  igual(rpcs.map((v) => v.cuerpo), [{ cliente: 'C-HUGO', rol: 'clipper' }, { cliente: 'C-HUGO', rol: 'usuario' }]);
   igual(rpcs[1].cabeceras.get('Authorization'), `Bearer ${JWT}`);
+});
+
+Deno.test('A1 opción a: en el mismo cliente con un rol que quien invita no puede dar, 409 sin enlace', async () => {
+  const m = mundo({ otras: [{ cliente_id: 'C-HUGO', rol: 'admin' }], puedeEn: (_c, r) => r === 'clipper' });
+  const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo({ modo: 'enlace' })));
+  igual(r.status, 409);
+  igual((await r.json()).error, 'otras_invitaciones');
+  igual(m.vistas.some((v) => v.url.includes('generate_link')), false);
 });
 
 Deno.test('A1 auditoría: el modo email no mira las otras invitaciones (el enlace solo llega al buzón de esa persona)', async () => {
@@ -327,4 +350,32 @@ Deno.test('A1 auditoría: el freno de 20 al día solo cuenta las invitaciones de
   await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo({ modo: 'enlace' })));
   const freno = m.vistas.find((v) => v.url.includes('/rest/v1/solicitud_acceso') && !new URL(v.url).searchParams.has('email'))!;
   igual(new URL(freno.url).searchParams.get('estado'), 'eq.aprobada');
+});
+
+// Opción a (20261231000700): al abrir el enlace, la base solo da el cliente apuntado. El apunte va antes que el enlace.
+Deno.test('A1 opción a: apunta el cliente del enlace (enlace_invitacion, clave de servicio, vale el último) antes de generate_link', async () => {
+  const m = mundo();
+  const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo({ modo: 'enlace' })));
+  igual(r.status, 200);
+  const rutas = m.vistas.map((v) => new URL(v.url).pathname);
+  const i = rutas.indexOf('/rest/v1/enlace_invitacion');
+  igual(i >= 0 && i < rutas.indexOf('/auth/v1/admin/generate_link'), true);
+  const v = m.vistas[i];
+  igual([v.metodo, v.cuerpo], ['POST', { email: 'nuevo@prueba.local', cliente_id: 'C-HUGO' }]);
+  igual(new URL(v.url).searchParams.get('on_conflict'), 'email');
+  igual(/resolution=merge-duplicates/.test(v.cabeceras.get('Prefer') ?? ''), true);
+  igual(v.cabeceras.get('Authorization'), `Bearer ${SERVICIO}`);
+});
+
+Deno.test('A1 opción a: si no se puede apuntar el cliente, 502 y sin enlace', async () => {
+  const m = mundo({ apunteStatus: 500 });
+  const r = await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo({ modo: 'enlace' })));
+  igual(r.status, 502);
+  igual(m.vistas.some((v) => v.url.includes('generate_link')), false);
+});
+
+Deno.test('A1 opción a: el modo email no apunta nada', async () => {
+  const m = mundo();
+  await crearManejador({ env: env(), fetch: m.f })(pedir(cuerpo()));
+  igual(m.vistas.some((v) => v.url.includes('enlace_invitacion')), false);
 });

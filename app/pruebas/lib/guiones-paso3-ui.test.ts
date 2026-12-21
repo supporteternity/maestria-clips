@@ -144,3 +144,18 @@ describe("Guiones · textos y enlace en móvil", () => {
     expect(campo.className).toMatch(/\bsm:basis-auto\b/);
   });
 });
+
+describe("G1: tras rehacer sale el aviso del guion nuevo", () => {
+  it("pulsar rehacer pone el guion nuevo, su texto y el aviso «Guion nuevo (versión n)»", async () => {
+    await montar([GUION]);
+    const anterior = globalThis.fetch;
+    const NUEVO = { ...GUION, id: "G2", texto: "texto nuevo del guion", version: 2 };
+    vi.stubGlobal("fetch", vi.fn(async (entrada: RequestInfo | URL, init?: RequestInit) => (String(entrada) === "/api/guiones/G1/rehacer" ? json({ guion: NUEVO }) : anterior(entrada, init))));
+    const tarjeta = () => caja.querySelector<HTMLButtonElement>(`button[aria-label="${ES("gui3.abrir", { tema: GUION.tema })}"]`);
+    await esperar(tarjeta, "el guion en Mis guiones");
+    await act(async () => tarjeta()!.click());
+    await act(async () => boton(ES("p.reh_otro_gancho"))!.click());
+    await esperar(() => caja.querySelector("[role=status]")?.textContent === ES("p.reh_hecho", { n: 2 }), "el aviso del guion nuevo");
+    expect(caja.querySelector<HTMLTextAreaElement>("#gui3-texto")!.value).toBe(NUEVO.texto);
+  });
+});

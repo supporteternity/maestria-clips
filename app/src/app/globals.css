@@ -318,7 +318,7 @@ background: radial-gradient(1100px 640px at 82% -10%, rgb(43 89 209 / .16), tran
 .v2-dur { font: 700 11px/1 ui-monospace, Menlo, monospace; padding: 4px 7px; border-radius: 7px; background: rgb(6 10 24 / .72); color: #fff; white-space: nowrap; }
 .chip.v2-osc, .dark .chip.v2-osc { background: rgb(6 10 24 / .72); color: #fff; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 /* Nota 165: encima de la foto, fondo opaco y letra blanca (el «-suave» se perdía en fotos claras; igual en claro y oscuro). */
-.v2-sup .chip.gris, .dark .v2-sup .chip.gris { background: rgb(6 10 24 / .72); color: #fff; }
+.v2-sup .chip.gris, .dark .v2-sup .chip.gris, .v2-inf .chip.gris, .dark .v2-inf .chip.gris { background: rgb(6 10 24 / .72); color: #fff; }
 .v2-sup .chip.ok, .dark .v2-sup .chip.ok { background: #0f7a3d; color: #fff; }
 .v2-sup .chip.morado, .dark .v2-sup .chip.morado { background: #6a3fc9; color: #fff; }
 .v2-pie { padding: 10px 11px 12px; display: flex; flex-direction: column; gap: 6px; }
@@ -530,6 +530,8 @@ background: radial-gradient(1100px 640px at 82% -10%, rgb(43 89 209 / .16), tran
 .pub3-recorrido button.hecho i { background: var(--ok); color: #fff; }
 .dark .pub3-recorrido button.hecho i { color: #06210f; }
 .pub3-recorrido .flecha { color: var(--texto-3); }
+/* G3: a 375 px los pasos bajan de línea y la flecha quedaba suelta al final o al principio de una. */
+@media (max-width: 479px) { .gui3-recorrido .flecha, .pub3-recorrido .flecha { display: none; } }
 .pub3-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 @media (max-width: 520px) { .pub3-galeria { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
 .pub3-galeria > li { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -696,8 +698,10 @@ button.pub3-vid:disabled { opacity: .5; cursor: not-allowed; }
 /* front-facil:D7 · Fase 7 R8: el parecido con el reel en Comparar (nota grande y una barra por aspecto). */
 @layer components {
   .parecido-nota { font-size: 30px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
-  .parecido-barras { padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 7px; }
-  .parecido-barras li { list-style: none; display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; }
+  /* EC-5: una rejilla común (subgrid) para que todas las barras empiecen y acaben igual, con el valor a la derecha. */
+  .parecido-barras { padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) auto; column-gap: 10px; row-gap: 7px; }
+  .parecido-barras li { list-style: none; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; font-size: 13px; }
+  .parecido-barras li > :last-child { text-align: right; }
   .parecido-barra { height: 8px; border-radius: 99px; background: var(--borde-fuerte); overflow: hidden; }
   .parecido-barra > span { display: block; height: 100%; border-radius: inherit; background: var(--ok); }
   .parecido-barras li[data-afinable] .parecido-barra > span { background: var(--aviso); }

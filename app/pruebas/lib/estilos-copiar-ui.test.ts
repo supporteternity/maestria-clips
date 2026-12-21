@@ -30,14 +30,14 @@ let pedidos: { url: string; metodo: string; cuerpo: unknown }[];
 let analisis: object[];
 let estadoEstilo: string;
 
-function falso({ conVideos = true } = {}) {
+function falso({ conVideos = true, primeraFalla = false } = {}) {
   return vi.fn(async (url: string, init?: RequestInit) => {
     const metodo = init?.method ?? "GET";
     pedidos.push({ url, metodo, cuerpo: init?.body ? JSON.parse(String(init.body)) : null });
     if (url === "/api/estilos/carpetas") return json({ central: false, carpetas: [], rotos: [], puede: {} });
     if (url === "/api/estilos") {
       const copiado = pedidos.some((p) => p.url === "/api/estilos/enlace" && p.metodo === "POST");
-      return json({ estilos: copiado ? [{ id: "NUEVO", nombre: "Hormozi", motor: "reelkit", estado: estadoEstilo, validado_en: null, creado_en: "x", origen: ORIGEN, tiene_muestra: estadoEstilo === "validado" }] : [] });
+      return json({ estilos: copiado ? [{ id: "NUEVO", nombre: "Hormozi", motor: "reelkit", estado: estadoEstilo, validado_en: null, creado_en: "x", origen: ORIGEN, tiene_muestra: primeraFalla || estadoEstilo === "validado" }] : [] });
     }
     if (url === "/api/estilos/enlace/vista-previa") return json(PREVIA);
     if (url === "/api/estilos/enlace") return json({ trabajo_id: "T1", estilo_id: "NUEVO" }, 202);
@@ -45,8 +45,11 @@ function falso({ conVideos = true } = {}) {
     if (url === "/api/clips") return json({ clips: conVideos ? [{ id: "C1", bruto_id: "B1", inicio_s: 0, fin_s: 10 }] : [] });
     if (url === "/api/brutos") return json({ brutos: conVideos ? [{ id: "B1", nombre: "Mi bruto", transcripcion_ruta: "x" }] : [] });
     if (url === "/api/estilos/NUEVO/muestra") return json({ estilo: { id: "NUEVO" } });
-    if (url === "/api/estilos/NUEVO/validar") return json({ trabajo_id: "T2" }, 202);
+    if (url === "/api/estilos/NUEVO/validar") return json({ trabajo_id: primeraFalla && pedidos.filter((p) => p.url === url).length === 1 ? "T0" : "T2" }, 202);
+    if (url === "/api/trabajos/T0") return json({ id: "T0", tipo: "reelkit", estado: "fallido", progreso: 1, paso: "terminado", resultado: { error: { codigo: "x", mensaje: "falló el render" } } });
     if (url === "/api/trabajos/T2") {
+      // Con primeraFalla, la prueba nueva sigue en marcha la primera vez: el aviso se tiene que ir ya al pulsar.
+      if (primeraFalla && pedidos.filter((p) => p.url === url).length === 1) return json({ id: "T2", tipo: "reelkit", estado: "en_curso", progreso: 0.5, paso: "render" });
       estadoEstilo = "validado";
       return json({ id: "T2", tipo: "reelkit", estado: "hecho", progreso: 1, paso: "terminado", resultado: {} });
     }
@@ -165,5 +168,23 @@ describe("Copiar el estilo de un reel en 3 pasos", () => {
     expect(caja.textContent).toContain(ES("est3.sin_videos"));
     expect(pedidos.some((p) => p.url === "/api/estilos/NUEVO/muestra")).toBe(false);
     expect(caja.querySelector("[data-tu-video=nada]")).not.toBeNull();
+  });
+
+  it("EC-2: tras «Probar otra vez» que sale bien, el aviso rojo de la prueba fallida se va", async () => {
+    vi.stubGlobal("fetch", falso({ primeraFalla: true }));
+    await hastaConfirmar();
+    await act(async () => boton(ES("est3.confirmar_si"))!.click());
+    await esperar(() => caja.querySelector("[data-comparar=NUEVO]"), "el paso 3");
+    await esperar(() => caja.querySelector("[role=alert]")?.textContent?.includes("falló el render"), "el aviso de la prueba fallida");
+    await esperar(() => caja.querySelector("[data-modo-estilo=identico]"), "el interruptor");
+    const marca = [...caja.querySelectorAll<HTMLButtonElement>("[role=radio]")].find((b) => b.textContent === ES("est3.modo_marca"))!;
+    await act(async () => marca.click());
+    await esperar(() => boton(ES("est3.probar_otra")), "probar otra vez");
+    await act(async () => boton(ES("est3.probar_otra"))!.click());
+    // Antes de que acabe T2 (el estilo aún no está validado): esto solo lo quita alProbar.
+    expect(estadoEstilo).not.toBe("validado");
+    expect([...caja.querySelectorAll("[role=alert]")].some((a) => a.textContent?.includes("falló el render"))).toBe(false);
+    await esperar(() => caja.querySelector("[data-tu-video=video]"), "la prueba nueva");
+    expect(caja.textContent).not.toContain("falló el render");
   });
 });

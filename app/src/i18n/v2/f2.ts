@@ -69,6 +69,7 @@ export const es = {
   "v2.f2.enlace_copiado": "Invitación hecha y enlace copiado. No se manda ningún email: mándaselo tú a la persona (WhatsApp, email…). Caduca en un día y solo vale el último que copies.",
   "v2.f2.enlace_no_copiado": "Invitación hecha, pero no pude copiar el enlace: cópialo tú del campo de abajo (ya está seleccionado) y mándaselo a la persona. No se manda ningún email. Caduca en un día y solo vale el último.",
   "v2.f2.enlace_ya_tiene_cuenta": "Invitación hecha. Esa persona ya tiene cuenta, así que no necesita enlace: que entre con su email y su contraseña.",
+  "v2.f2.enlace_un_cliente": "El enlace solo vale para un solo cliente (es para quien no tiene otros clientes). Para varios, usa «Enviar invitación»: le llega por email.",
   "v2.f2.elige_cliente": "Elige al menos un cliente.",
   // Pide acceso
   "v2.f2.nuevo_pregunta": "¿Nuevo?",
@@ -191,6 +192,7 @@ export const en: typeof es = {
   "v2.f2.enlace_copiado": "Invitation done and link copied. No email is sent: send it to the person yourself (WhatsApp, email…). It expires in one day and only the last one you copy works.",
   "v2.f2.enlace_no_copiado": "Invitation done, but I couldn't copy the link: copy it yourself from the field below (it's already selected) and send it to the person. No email is sent. It expires in one day and only the last one works.",
   "v2.f2.enlace_ya_tiene_cuenta": "Invitation done. That person already has an account, so they don't need a link: they sign in with their email and password.",
+  "v2.f2.enlace_un_cliente": "The link only works for a single client (it's for people with no other clients). For several, use «Send invitation»: it arrives by email.",
   "v2.f2.elige_cliente": "Choose at least one client.",
   "v2.f2.nuevo_pregunta": "New here?",
   "v2.f2.pide_acceso": "Request access",

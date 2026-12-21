@@ -24,7 +24,7 @@ import { BotonReintentar, useFalloRed } from "./Conexion";
 
 interface Cuenta { id: string; red?: string; usuario: string; estado: string; zernio_cuenta_id: string | null }
 interface Reciente { id: string; estado: string; tipo: string; version_id: string | null; carrusel_id?: string | null; cuenta_social_id: string; publicada_en: string | null; retirada_en?: string | null; creado_en: string; error: string | null; error_en?: string | null; reintentable: boolean; url?: string | null; vistas?: number | null; gancho?: string | null }
-interface ClipOpcion { id: string; bruto_id: string; inicio_s: number; fin_s: number; puntuacion?: number | null; estado?: string; gancho?: string | null }
+interface ClipOpcion { id: string; bruto_id: string; inicio_s: number; fin_s: number; puntuacion?: number | null; estado?: string; gancho?: string | null; edicion_numero?: number | null }
 interface VersionOpcion { id: string; formato: string; limpio: boolean; descripcion?: string | null }
 interface Hecha { id: string; estado: "pendiente" | "publicada"; zernio_post_id: string | null; url: string | null; avisos?: string[] }
 

@@ -47,7 +47,7 @@ describe("Estilos · galería con foto y vídeo (S2)", () => {
   });
 
   it("con tiene_poster: foto de su prueba, icono de play y, al pasar el ratón, su vídeo", async () => {
-    pintar([{ ...base, id: "S1", nombre: "con vídeo", tiene_poster: true }]);
+    pintar([{ ...base, id: "S1", nombre: "con vídeo", tiene_poster: true, tiene_video: true }]);
     await esperar(() => caja.querySelector("[data-estilo-tarjeta=S1] img"), "la foto");
     const tarjeta = caja.querySelector<HTMLButtonElement>("[data-estilo-tarjeta=S1]")!;
     expect(tarjeta.querySelector("img")!.getAttribute("src")).toBe("/api/estilos/S1/poster");
@@ -64,6 +64,14 @@ describe("Estilos · galería con foto y vídeo (S2)", () => {
     Object.defineProperty(fuera, "pointerType", { value: "mouse" });
     await act(async () => tarjeta.dispatchEvent(fuera));
     await esperar(() => !tarjeta.querySelector(".v2-marco.vivo"), "el vídeo parado");
+  });
+
+  it("EC-3: con foto (muestra.mp4) pero sin prueba.mp4 no pide el vídeo ni pinta el play", async () => {
+    pintar([{ ...base, id: "S1", nombre: "solo muestra", tiene_poster: true, tiene_video: false }]);
+    await esperar(() => caja.querySelector("[data-estilo-tarjeta=S1] img"), "la foto");
+    const tarjeta = caja.querySelector("[data-estilo-tarjeta=S1]")!;
+    expect(tarjeta.querySelector("video")).toBeNull();
+    expect(tarjeta.querySelector(".v2-play")).toBeNull();
   });
 
   it("sin estilos: estado vacío con un botón que lleva al enlace del paso 1", async () => {

@@ -59,6 +59,6 @@ describe("GET /api/estilos con huecos", () => {
     expect(de(a).huecos).toEqual(["producto"]);
     expect(de(b).huecos).toEqual([]);
     expect(de(c).huecos).toEqual([]);
-    expect(Object.keys(de(a)).sort()).toEqual(["apariencia", "bpm_original", "cancion_original", "creado_en", "energia_original", "estado", "huecos", "id", "motor", "nombre", "origen", "pista_id", "tiene_muestra", "tiene_poster", "validado_en"]);
+    expect(Object.keys(de(a)).sort()).toEqual(["apariencia", "bpm_original", "cancion_original", "creado_en", "energia_original", "estado", "huecos", "id", "motor", "nombre", "origen", "pista_id", "tiene_muestra", "tiene_poster", "tiene_video", "validado_en"]);
   });
 });

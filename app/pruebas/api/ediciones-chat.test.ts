@@ -300,6 +300,17 @@ describe("POST /api/ediciones/:id/chat", () => {
     expect(c.llamadas).toHaveLength(2);
   });
 
+  it("navegador 21-dic: si los cambios de Claude ya estaban así, no dice «Hecho»: dice que no ha cambiado nada", async () => {
+    const { base } = edicionBase();
+    claudeFalso([respuestaBuena([{ op: "poner", clave: "cta.keyword", valor: "GRATIS" }], "Hecho. La palabra es GRATIS.", [])]);
+    const { status, cuerpo } = await chatear(base, { texto: "Pon GRATIS de palabra" });
+    expect(status).toBe(200);
+    expect(cuerpo.respuesta).not.toMatch(/^Hecho/);
+    expect(cuerpo.respuesta).toMatch(/ya estaba/i);
+    expect(cuerpo.edicion_id).toBeUndefined();
+    expect(mensajes()[1]).toMatchObject({ rol: "claude", texto: cuerpo.respuesta, resultado: null, edicion_nueva_id: null });
+  });
+
   it("sin cambios y sin «no se puede» (Claude pide que se aclare algo) → el mensaje se guarda con resultado null", async () => {
     const { base } = edicionBase();
     claudeFalso([respuestaBuena([], "¿Qué trozo quieres quitar exactamente?", [])]);

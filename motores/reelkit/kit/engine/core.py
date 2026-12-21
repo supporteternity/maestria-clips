@@ -40,7 +40,9 @@ def _color(b, clave, defecto):
 
 
 def luminancia(hexa):
-    """Luminancia relativa (WCAG) de un #rrggbb."""
+    """Luminancia relativa (WCAG) de un #rrggbb o #rgb."""
+    if len(hexa) == 4:  # #rgb (p. ej. el «#fff» de color_texto) → #rrggbb
+        hexa = "#" + "".join(x * 2 for x in hexa[1:])
     v = [int(hexa[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
     return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]

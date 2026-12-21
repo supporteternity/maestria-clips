@@ -30,6 +30,8 @@ function TuGuion({ abierto, video, alRehacer }: { abierto: GuionAbierto; video: 
   const { guion } = abierto;
   // Los retoques a mano son de esta vista (el teleprompter los lee); «Rehacer» guarda una versión nueva y la pone aquí.
   const [texto, setTexto] = useState(guion.texto);
+  // G1: sin `key` (remontar perdía el aviso de PRehacerGuion); al cambiar de guion se carga su texto.
+  useEffect(() => setTexto(guion.texto), [guion.id, guion.texto]);
   const [teleprompter, setTeleprompter] = useState(false);
   const grabar = urlGrabar({ id: guion.id, tema: guion.tema });
   return (
@@ -172,7 +174,7 @@ export function GGuiones() {
         <GSacarGuion key={video.id} v={video} alTranscrito={competencia.refrescar} alListo={(guion) => nuevo({ guion, videoId: video.id })} />
       )}
 
-      {paso === 3 && abierto && <TuGuion key={abierto.guion.id} abierto={abierto} video={videoAbierto} alRehacer={nuevo} />}
+      {paso === 3 && abierto && <TuGuion abierto={abierto} video={videoAbierto} alRehacer={nuevo} />}
 
       <PBiblioteca videos={videos} grabados={grabados} abierto={abierto?.guion.id ?? null} alAbrir={abrir} alElegir={() => { setPaso(1); subir(); }} />
     </Pantalla>

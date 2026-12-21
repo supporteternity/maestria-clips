@@ -18,14 +18,15 @@ let caja: HTMLDivElement;
 let cuerpos: Record<string, unknown>[];
 let writeText: ReturnType<typeof vi.fn>;
 
-async function pintar(respuesta: () => Response) {
+const DOS = "01JCD0S0000000000000000000";
+async function pintar(respuesta: () => Response, dos = false) {
   cuerpos = [];
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
     cuerpos.push(JSON.parse(String(init?.body)));
     return respuesta();
   }));
   await act(async () => {
-    raiz.render(createElement(ProveedorIdioma, null, createElement(FormInvitar, { rol: "director", clientes: [{ id: HUGO, nombre: "Hugo", rol: "director" }] as never, activo: HUGO, alHecho: () => {}, alCancelar: () => {} })));
+    raiz.render(createElement(ProveedorIdioma, null, createElement(FormInvitar, { rol: "director", clientes: [{ id: HUGO, nombre: "Hugo", rol: "director" }, ...(dos ? [{ id: DOS, nombre: "Dos", rol: "director" }] : [])] as never, activo: HUGO, alHecho: () => {}, alCancelar: () => {} })));
   });
   const email = document.querySelector<HTMLInputElement>("#f2-inv-email")!;
   await act(async () => {
@@ -92,5 +93,15 @@ describe("FormInvitar · Copiar enlace de invitación", () => {
     await pulsarCopiar();
     expect(writeText).not.toHaveBeenCalled();
     expect(document.querySelector('[role="alert"]')!.textContent).toMatch(/20 invitaciones/);
+  });
+
+  it("opción a (21-dic): con varios clientes no pide enlace (solo es para quien no tiene otros clientes) y pide el email", async () => {
+    await pintar(() => json({ ok: true, enlace: ENLACE }), true);
+    const dos = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((c) => !c.checked)!;
+    await act(async () => dos.click());
+    await pulsarCopiar();
+    expect(cuerpos).toEqual([]);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alert"]')!.textContent).toMatch(/un solo cliente.*Enviar invitación/);
   });
 });

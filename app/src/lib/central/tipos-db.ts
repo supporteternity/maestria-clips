@@ -236,6 +236,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"enlace_invitacion": {
+                  Row: {
+                    "cliente_id": string,"creado_en": string,"email": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cliente_id": string,"creado_en"?: string,"email": string
+                  }
+                  Update: {
+                    "cliente_id"?: string,"creado_en"?: string,"email"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "enlace_invitacion_cliente_id_fkey"
+      columns: ["cliente_id"]
+isOneToOne: false
+      referencedRelation: "cliente"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"envio_revision": {
                   Row: {
                     "cliente_id": string,"clipper_id": string,"comentario": string | null,"creado_en": string,"cuenta_social_id": string,"eliminado_en": string | null,"enlace_drive": string,"enlaces_version": NonNullable<Json>,"estado": string,"huellas_version": NonNullable<Json>,"id": string,"revisado_en": string | null,"revisado_por": string | null,"tipo": string,"version_ids": (string)[]
@@ -596,14 +616,14 @@ isOneToOne: false
                   ]
                 },"publicacion": {
                   Row: {
-                    "al_feed_en": string | null,"al_feed_por": string | null,"cliente_id": string,"creado_en": string,"cuenta_social_id": string,"eliminado_en": string | null,"estado": string,"gancho": string | null,"gancho_origen": string | null,"gancho_tipo": string | null,"huella_dhash": string,"id": string,"persona_id": string,"publicada_en": string | null,"tipo": string,"version_id": string,"zernio_post_id": string | null
+                    "al_feed_en": string | null,"al_feed_por": string | null,"cliente_id": string,"creado_en": string,"cuenta_social_id": string,"eliminado_en": string | null,"estado": string,"gancho": string | null,"gancho_origen": string | null,"gancho_tipo": string | null,"huella_dhash": string,"id": string,"persona_id": string,"por_clipper": boolean,"publicada_en": string | null,"tipo": string,"version_id": string,"zernio_post_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "al_feed_en"?: string | null,"al_feed_por"?: string | null,"cliente_id": string,"creado_en"?: string,"cuenta_social_id": string,"eliminado_en"?: string | null,"estado": string,"gancho"?: string | null,"gancho_origen"?: string | null,"gancho_tipo"?: string | null,"huella_dhash": string,"id": string,"persona_id": string,"publicada_en"?: string | null,"tipo": string,"version_id": string,"zernio_post_id"?: string | null
+                    "al_feed_en"?: string | null,"al_feed_por"?: string | null,"cliente_id": string,"creado_en"?: string,"cuenta_social_id": string,"eliminado_en"?: string | null,"estado": string,"gancho"?: string | null,"gancho_origen"?: string | null,"gancho_tipo"?: string | null,"huella_dhash": string,"id": string,"persona_id": string,"por_clipper"?: boolean,"publicada_en"?: string | null,"tipo": string,"version_id": string,"zernio_post_id"?: string | null
                   }
                   Update: {
-                    "al_feed_en"?: string | null,"al_feed_por"?: string | null,"cliente_id"?: string,"creado_en"?: string,"cuenta_social_id"?: string,"eliminado_en"?: string | null,"estado"?: string,"gancho"?: string | null,"gancho_origen"?: string | null,"gancho_tipo"?: string | null,"huella_dhash"?: string,"id"?: string,"persona_id"?: string,"publicada_en"?: string | null,"tipo"?: string,"version_id"?: string,"zernio_post_id"?: string | null
+                    "al_feed_en"?: string | null,"al_feed_por"?: string | null,"cliente_id"?: string,"creado_en"?: string,"cuenta_social_id"?: string,"eliminado_en"?: string | null,"estado"?: string,"gancho"?: string | null,"gancho_origen"?: string | null,"gancho_tipo"?: string | null,"huella_dhash"?: string,"id"?: string,"persona_id"?: string,"por_clipper"?: boolean,"publicada_en"?: string | null,"tipo"?: string,"version_id"?: string,"zernio_post_id"?: string | null
                   }
                   Relationships: [
                     {

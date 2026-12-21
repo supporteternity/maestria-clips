@@ -29,7 +29,7 @@ function FotoEstilo({ e, vivo }: { e: EstiloLista; vivo: boolean }) {
   return (
     <div className="foto" aria-hidden="true">
       <EFichaEstilo apariencia={e.apariencia} soloMovil className="!mb-0 !aspect-auto !h-full !max-h-none !rounded-none !border-0" />
-      {e.tiene_poster && <VMarco poster={`/api/estilos/${id}/poster`} video={`/api/estilos/${id}/video`} vivo={vivo} />}
+      {e.tiene_poster && <VMarco poster={`/api/estilos/${id}/poster`} video={e.tiene_video ? `/api/estilos/${id}/video` : null} vivo={vivo} play={!!e.tiene_video} />}
     </div>
   );
 }

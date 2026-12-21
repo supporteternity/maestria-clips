@@ -53,7 +53,7 @@ import {
   type VistaVersiones,
 } from "@/lib/galeria-vista";
 
-interface ClipLista { id: string; inicio_s: number; fin_s: number; puntuacion: number | null; bruto_id: string; creado_en?: string; estado?: string }
+interface ClipLista { id: string; inicio_s: number; fin_s: number; puntuacion: number | null; bruto_id: string; creado_en?: string; estado?: string; edicion_numero?: number | null }
 interface VersionLeida extends VersionClip { gancho?: string | null; descripcion?: string | null; gancho_pantalla?: string | null; gancho_origen?: string | null }
 const FORMATOS_CONOCIDOS = ["base", "vertical_completo", "franjas_titulo", "titulo_subrayado", "titulo_desaparece"];
 
@@ -442,7 +442,7 @@ export function BVersiones() {
   const tarjeta: ClipGaleria | null = encontrado
     ? encontrado.tarjeta.id === clipId
       ? encontrado.tarjeta
-      : { ...encontrado.tarjeta, id: clipId, estado: estadoDeLista(clipLista, clipLista?.puntuacion === null), primera_frase: null, estilo: clipLista?.puntuacion === null ? encontrado.tarjeta.estilo : null }
+      : { ...encontrado.tarjeta, id: clipId, estado: estadoDeLista(clipLista, clipLista?.edicion_numero != null), primera_frase: null, estilo: clipLista?.edicion_numero != null ? encontrado.tarjeta.estilo : null }
     : null;
   const brutoDelClip = encontrado?.bruto ?? galeria?.find((b) => b.id === clipLista?.bruto_id) ?? null;
   const nombreDelBruto = nombreBruto(brutoDelClip ?? { nombre: null, creado_en: "" }, idioma, t("v2.bruto_sin_nombre"));
