@@ -18,6 +18,7 @@ import * as carruseles from "@/app/api/carruseles/route";
 import * as carruselesVp from "@/app/api/carruseles/vista-previa/route";
 import * as carrusel from "@/app/api/carruseles/[id]/route";
 import * as cerrar from "@/app/api/carruseles/[id]/cerrar/route";
+import * as cerrarVp from "@/app/api/carruseles/[id]/cerrar/vista-previa/route";
 import * as descripcion from "@/app/api/carruseles/[id]/descripcion/route";
 import * as descripcionVp from "@/app/api/carruseles/[id]/descripcion/vista-previa/route";
 import * as elegir from "@/app/api/carruseles/[id]/elegir/route";
@@ -76,6 +77,7 @@ function llamadasEditar(h: Hacer): Llamada[] {
     ["carruseles/vista-previa", () => carruselesVp.POST(h("POST", "/api/carruseles/vista-previa", { modo: "instagram", enlace: "no-es-un-enlace" }))],
     ["carruseles/:id (borrar)", () => carrusel.DELETE(h("DELETE", `/api/carruseles/${NO}`), params(id))],
     ["carruseles/cerrar", () => cerrar.POST(h("POST", `/api/carruseles/${NO}/cerrar`, {}), params(id))],
+    ["carruseles/cerrar/vista-previa", () => cerrarVp.POST(h("POST", `/api/carruseles/${NO}/cerrar/vista-previa`, {}), params(id))],
     ["carruseles/descripcion", () => descripcion.POST(h("POST", `/api/carruseles/${NO}/descripcion`, {}), params(id))],
     ["carruseles/descripcion/vista-previa", () => descripcionVp.POST(h("POST", `/api/carruseles/${NO}/descripcion/vista-previa`, {}), params(id))],
     ["carruseles/elegir", () => elegir.POST(h("POST", `/api/carruseles/${NO}/elegir`, { orden: [1] }), params(id))],

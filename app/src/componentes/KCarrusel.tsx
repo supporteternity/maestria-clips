@@ -80,7 +80,6 @@ export function DetalleCarrusel({ carrusel: c, poner, recargar }: { carrusel: Ca
   const [fichaSucia, setFichaSucia] = useState(false);
   const [visor, setVisor] = useState<{ src: string; titulo: string } | null>(null);
   const [borrar, setBorrar] = useState<"pregunta" | "borrando" | null>(null);
-  const [cerrando, setCerrando] = useState(false);
 
   const seguido = lanzado ?? (trabajoVivo(c) ? c.trabajo!.id : null);
   const vista: CarruselPublico = lanzado ? { ...c, trabajo: { id: lanzado, estado: "en_cola", paso: null, error: null } } : c;
@@ -118,15 +117,8 @@ export function DetalleCarrusel({ carrusel: c, poner, recargar }: { carrusel: Ca
 
   const generar = useDosPasos<{ trabajo_id: string }>(`/api/carruseles/${encodeURIComponent(c.id)}/generar`, (r) => trabajo(r.trabajo_id), alError);
   const rehacer = useDosPasos<{ trabajo_id: string }>(`/api/carruseles/${encodeURIComponent(c.id)}/ficha-ia`, (r) => trabajo(r.trabajo_id), alError);
-
-  async function cerrar() {
-    setAviso(null);
-    setCerrando(true);
-    const r = await llamar<{ trabajo_id: string }>(`/api/carruseles/${encodeURIComponent(c.id)}/cerrar`, { metodo: "POST" });
-    setCerrando(false);
-    if (r.error) return alError(r.error as ErrorCarrusel, mensajeErrorCarrusel(r.error, idioma));
-    trabajo(r.datos.trabajo_id);
-  }
+  // Cerrar no gasta pero no tiene vuelta atrás: también con vista previa y confirmación (dueño 20-dic).
+  const cerrar = useDosPasos<{ trabajo_id: string }>(`/api/carruseles/${encodeURIComponent(c.id)}/cerrar`, (r) => trabajo(r.trabajo_id), alError);
 
   async function borrarlo() {
     setBorrar("borrando");
@@ -272,12 +264,22 @@ export function DetalleCarrusel({ carrusel: c, poner, recargar }: { carrusel: Ca
             <section className="vidrio tarjeta flex flex-col gap-2" aria-labelledby="car-cierre-titulo" data-car-cierre>
               <h2 id="car-cierre-titulo" className="flex items-center gap-2 text-lg font-semibold"><Lock className="text-[var(--primario)]" aria-hidden="true" />{t("car.paso.cerrar")}</h2>
               {acciones.cerrar && <p className="sub">{t("car.cerrar_ayuda")}</p>}
+              {cerrar.previa && <CajaGasto previa={cerrar.previa} enviando={cerrar.enviando} etiqueta={t("car.cerrar")} alConfirmar={() => void cerrar.confirmar()} alCancelar={cerrar.cancelar} />}
               <div className="fila">
                 <span className="sp" />
-                {acciones.cerrar && (
-                  <button type="button" className="btn btn-primario" data-car-cerrar disabled={cerrando || fichaSucia} onClick={() => void cerrar()}>
+                {acciones.cerrar && !cerrar.previa && (
+                  <button
+                    type="button"
+                    className="btn btn-primario"
+                    data-car-cerrar
+                    disabled={cerrar.preparando || fichaSucia}
+                    onClick={() => {
+                      setAviso(null);
+                      void cerrar.pedir({});
+                    }}
+                  >
                     <Lock aria-hidden="true" />
-                    {cerrando ? t("car.cerrando") : t("car.cerrar")}
+                    {cerrar.preparando ? t("car.preparando") : t("car.cerrar")}
                   </button>
                 )}
                 {acciones.zip && (

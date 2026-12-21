@@ -151,6 +151,8 @@ function comandoConfirmar(h: Herramienta, args: Record<string, string>, tokenCon
       return `mclips jugo ${args.clip_id} --confirmar ${tokenConf}`;
     case 'rehacer_ficha_carrusel':
       return `mclips carrusel rehacer-ficha ${args.carrusel_id} --confirmar ${tokenConf}`;
+    case 'cerrar_carrusel':
+      return `mclips carrusel cerrar ${args.carrusel_id} --confirmar ${tokenConf}`;
     default:
       return `mclips publicar --confirmar ${tokenConf}`;
   }

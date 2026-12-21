@@ -1170,14 +1170,16 @@ export const HERRAMIENTAS: Herramienta[] = [
   },
   {
     nombre: 'cerrar_carrusel',
-    uso: 'mclips carrusel cerrar <carrusel>',
+    uso: 'mclips carrusel cerrar <carrusel> [--confirmar <token>]',
     descripcion:
       'Cierra un carrusel: deja los JPG limpios de 1080×1350 con la ubicación por defecto de la marca, listo para publicar (vista_previa_publicacion ' +
-      'con carrusel_id). No gasta. Devuelve el trabajo.',
-    confirmacion: 'no',
-    esquema: esquema({ carrusel_id: CARRUSEL_ID }, ['carrusel_id']),
-    cli: { posicionales: ['carrusel_id'] },
-    ejecutar: (api, a) => api.llamar('POST', `${rutaCarrusel(a)}/cerrar`),
+      'con carrusel_id). No gasta, pero no tiene vuelta atrás: sin token devuelve la vista previa (qué pasará y gasto 0); con el token_confirmacion ' +
+      'de esa vista previa encola el trabajo (devuelve trabajo_id). Úsalo con token solo cuando la persona haya dicho que sí.',
+    // 'si_gasta' es el flujo de dos pasos de dosPasos (como generar_carrusel), aunque aquí el gasto sea 0.
+    confirmacion: 'si_gasta',
+    esquema: esquema({ carrusel_id: CARRUSEL_ID, token_confirmacion: TOKEN_CARRUSEL }, ['carrusel_id']),
+    cli: { posicionales: ['carrusel_id'], opciones: { '--confirmar': 'token_confirmacion' } },
+    ejecutar: (api, a) => dosPasos(api, a, `${rutaCarrusel(a)}/cerrar`),
   },
   {
     nombre: 'marca_carrusel',

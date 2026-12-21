@@ -23,6 +23,7 @@ import * as elegir from "@/app/api/carruseles/[id]/elegir/route";
 import * as descripcion from "@/app/api/carruseles/[id]/descripcion/route";
 import * as previaDescripcion from "@/app/api/carruseles/[id]/descripcion/vista-previa/route";
 import * as cerrar from "@/app/api/carruseles/[id]/cerrar/route";
+import * as previaCerrar from "@/app/api/carruseles/[id]/cerrar/vista-previa/route";
 import * as zip from "@/app/api/carruseles/[id]/zip/route";
 import * as revisar from "@/app/api/carruseles/[id]/revisar/[k]/route";
 import * as original from "@/app/api/carruseles/[id]/original/[n]/route";
@@ -459,6 +460,14 @@ describe("ficha", () => {
   });
 });
 
+/** Cerrar va en dos pasos (dueño 20-dic): vista previa y su token. Si la vista previa falla, devuelve ese error. */
+async function cerrarConfirmado(id: string): Promise<Response> {
+  const vp = await previaCerrar.POST(pedir("POST", "/x"), params({ id }));
+  if (vp.status !== 200) return vp;
+  const { token_confirmacion } = await vp.json();
+  return cerrar.POST(pedir("POST", "/x", { confirmar: true, token_confirmacion }), params({ id }));
+}
+
 describe("generar, corregir, elegir, descripción, cerrar y zip", () => {
   it("generar sin marca completa da 409 marca_incompleta con lo que falta", async () => {
     const c = await crearGuion();
@@ -580,7 +589,7 @@ describe("generar, corregir, elegir, descripción, cerrar y zip", () => {
     const z0 = await zip.GET(pedir("GET", "/x"), params({ id: c.id }));
     expect(z0.status).toBe(409);
     expect((await z0.json()).error.codigo).toBe("no_cerrado");
-    expect((await cerrar.POST(pedir("POST", "/x"), params({ id: c.id }))).status).toBe(409);
+    expect((await cerrarConfirmado(c.id)).status).toBe(409);
     await generado(c.id);
 
     const vp = await (await previaDescripcion.POST(pedir("POST", "/x"), params({ id: c.id }))).json();
@@ -594,7 +603,7 @@ describe("generar, corregir, elegir, descripción, cerrar y zip", () => {
     const u = { id: "01UBICACION000000000000000", ciudad: "Mazatlán", estado: "Sinaloa", pais: "México", codigo: "82000", latitud: 23.2, longitud: -106.4 };
     db.prepare("INSERT INTO ubicacion (id, marca_id, ciudad, estado, pais, codigo, latitud, longitud, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'x', 'x')").run(u.id, marca_id, u.ciudad, u.estado, u.pais, u.codigo, u.latitud, u.longitud);
     db.prepare("UPDATE marca SET ubicacion_defecto_id = ? WHERE id = ?").run(u.id, marca_id);
-    const r = await cerrar.POST(pedir("POST", "/x"), params({ id: c.id }));
+    const r = await cerrarConfirmado(c.id);
     expect(r.status).toBe(202);
     await esperarCola();
     expect(pedidos[pedidos.length - 1].opciones).toMatchObject({ orden: "cerrar", ubicacion: { ciudad: "Mazatlán", estado: "Sinaloa", pais: "México", codigo: "82000", lat: 23.2, lon: -106.4 } });
@@ -613,7 +622,8 @@ describe("generar, corregir, elegir, descripción, cerrar y zip", () => {
     const lista = execFileSync("unzip", ["-Z1", path.join(tmp, "c.zip")], { encoding: "utf8" }).trim().split("\n").sort();
     expect(lista).toEqual(["1.jpg", "2.jpg", "3.jpg", "descripcion.txt", "variaciones.txt"]);
     expect(execFileSync("unzip", ["-p", path.join(tmp, "c.zip"), "variaciones.txt"], { encoding: "utf8" })).toContain("v5");
-    expect(actividad("carrusel.cerrar")).toEqual(["error 409", "ok"]);
+    expect(actividad("carrusel.cerrar")).toEqual(["ok"]);
+    expect(actividad("carrusel.cerrar_vista_previa")).toEqual(["error 409", "ok"]);
     expect(actividad("carrusel.descripcion")).toEqual(["ok"]);
   });
 
@@ -634,15 +644,33 @@ describe("arreglos de la revisión independiente (14-dic)", () => {
     db.prepare("UPDATE marca SET ubicacion_defecto_id = '01UBI' WHERE id = ?").run(marca_id);
   };
 
+  it("cerrar pide vista previa y su token (dueño 20-dic): sin token 400, la vista previa dice qué borra y no gasta", async () => {
+    await marcaCompleta();
+    const c = await crearGuion();
+    await generado(c.id);
+    ponerUbicacion("Sinaloa", "82000");
+    const sin = await cerrar.POST(pedir("POST", "/x"), params({ id: c.id }));
+    expect(sin.status).toBe(400);
+    expect((await sin.json()).error.codigo).toBe("sin_confirmacion");
+    const vp = await (await previaCerrar.POST(pedir("POST", "/x"), params({ id: c.id }))).json();
+    expect(vp.gasto).toEqual({ creditos_scrapecreators: 0, imagenes_codex: 0, llamadas_claude: 0 });
+    expect(vp.que_pasara).toMatch(/Mazatlán/);
+    expect(vp.que_pasara).toMatch(/Codex/);
+    expect(vp.que_pasara).toMatch(/no se podrá cambiar/i);
+    const otro = await crearGuion();
+    expect((await cerrar.POST(pedir("POST", "/x", { confirmar: true, token_confirmacion: vp.token_confirmacion }), params({ id: otro.id }))).status).toBeGreaterThanOrEqual(400);
+    expect((await cerrarConfirmado(c.id)).status).toBe(202);
+  });
+
   it("cerrar sin ubicación por defecto da 409 sin_ubicacion; estado y código en null van vacíos", async () => {
     await marcaCompleta();
     const c = await crearGuion();
     await generado(c.id);
-    const r = await cerrar.POST(pedir("POST", "/x"), params({ id: c.id }));
+    const r = await cerrarConfirmado(c.id);
     expect(r.status).toBe(409);
     expect((await r.json()).error.codigo).toBe("sin_ubicacion");
     ponerUbicacion(null, null);
-    expect((await cerrar.POST(pedir("POST", "/x"), params({ id: c.id }))).status).toBe(202);
+    expect((await cerrarConfirmado(c.id)).status).toBe(202);
     await esperarCola();
     expect(pedidos[pedidos.length - 1].opciones).toMatchObject({ orden: "cerrar", ubicacion: { ciudad: "Mazatlán", estado: "", codigo: "" } });
   });
@@ -660,7 +688,7 @@ describe("arreglos de la revisión independiente (14-dic)", () => {
     expect(f.trabajo.error.codigo).toBe("codex_limite");
     ponerUbicacion("Sinaloa", "82000");
     fallos.cerrar = { codigo: "fallo_carrusel", mensaje: "No se pudo limpiar." };
-    expect((await cerrar.POST(pedir("POST", "/x"), params({ id: c.id }))).status).toBe(202);
+    expect((await cerrarConfirmado(c.id)).status).toBe(202);
     await esperarCola();
     expect((await verCarrusel(c.id)).fase).toBe("revision");
   });
@@ -712,7 +740,7 @@ describe("arreglos de la revisión independiente (14-dic)", () => {
     const c = await crearGuion();
     await generado(c.id);
     ponerUbicacion("Sinaloa", "82000");
-    await cerrar.POST(pedir("POST", "/x"), params({ id: c.id }));
+    await cerrarConfirmado(c.id);
     await esperarCola();
     expect((await verCarrusel(c.id)).fase).toBe("cerrado");
     const vp = await previaDescripcion.POST(pedir("POST", "/x"), params({ id: c.id }));

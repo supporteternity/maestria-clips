@@ -341,13 +341,17 @@ describe('rehacer_ficha_carrusel: vista previa → confirmar (1 llamada a Claude
   });
 });
 
-describe('cerrar_carrusel: POST …/cerrar (no gasta)', () => {
-  it('MCP y CLI', async () => {
+describe('cerrar_carrusel: vista previa y token (no gasta, pero no tiene vuelta atrás)', () => {
+  it('MCP y CLI: sin token, la vista previa; con él, POST …/cerrar con confirmar', async () => {
     const { api: a, llamadas } = api();
     await ejecutarHerramienta('cerrar_carrusel', { carrusel_id: 'K1' }, a);
-    const r = await correr(['carrusel', 'cerrar', 'K1']);
-    expect([...llamadas, ...r.llamadas].map(ruta)).toEqual(['POST /api/carruseles/K1/cerrar', 'POST /api/carruseles/K1/cerrar']);
-    expect(h('cerrar_carrusel').confirmacion).toBe('no');
+    await ejecutarHerramienta('cerrar_carrusel', { carrusel_id: 'K1', token_confirmacion: 'tok' }, a);
+    expect(llamadas.map(ruta)).toEqual(['POST /api/carruseles/K1/cerrar/vista-previa', 'POST /api/carruseles/K1/cerrar']);
+    expect(llamadas[1].cuerpo).toEqual({ confirmar: true, token_confirmacion: 'tok' });
+    const r = await correr(['carrusel', 'cerrar', 'K1'], () => ({ cuerpo: { ...VISTA, gasto: { creditos_scrapecreators: 0, imagenes_codex: 0, llamadas_claude: 0 } } }));
+    expect(r.codigo, r.errores).toBe(0);
+    expect(r.salida).toContain('mclips carrusel cerrar K1 --confirmar tok-car');
+    expect(h('cerrar_carrusel').confirmacion).toBe('si_gasta');
   });
 });
 

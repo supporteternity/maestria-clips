@@ -22,6 +22,7 @@ import * as previaCorregir from "@/app/api/carruseles/[id]/slides/[n]/corregir/v
 import * as descripcion from "@/app/api/carruseles/[id]/descripcion/route";
 import * as previaDescripcion from "@/app/api/carruseles/[id]/descripcion/vista-previa/route";
 import * as cerrar from "@/app/api/carruseles/[id]/cerrar/route";
+import * as previaCerrar from "@/app/api/carruseles/[id]/cerrar/vista-previa/route";
 import * as zip from "@/app/api/carruseles/[id]/zip/route";
 import { colaDeLaApp } from "@/lib/trabajos";
 import { olvidarTokens } from "@/lib/confirmacion";
@@ -115,7 +116,9 @@ describe("carruseles de punta a punta con el motor real en simulación", () => {
     const marca_id = (db.prepare("SELECT id FROM marca LIMIT 1").get() as { id: string }).id;
     db.prepare("INSERT INTO ubicacion (id, marca_id, ciudad, estado, pais, codigo, latitud, longitud, creado_en, actualizado_en) VALUES ('01UBI', ?, 'Mazatlán', NULL, 'México', NULL, 23.2, -106.4, 'x', 'x')").run(marca_id);
     db.prepare("UPDATE marca SET ubicacion_defecto_id = '01UBI' WHERE id = ?").run(marca_id);
-    expect((await cerrar.POST(pedir("POST", `/api/carruseles/${id}/cerrar`, {}), params({ id }))).status).toBe(202);
+    await confirmar(await previaCerrar.POST(pedir("POST", `/api/carruseles/${id}/cerrar/vista-previa`, {}), params({ id })), (token) =>
+      cerrar.POST(pedir("POST", `/api/carruseles/${id}/cerrar`, { confirmar: true, token_confirmacion: token }), params({ id })),
+    );
     await esperarCola();
     c = await ver(id);
     expect(c.trabajo?.error ?? null, JSON.stringify(c.trabajo)).toBeNull();

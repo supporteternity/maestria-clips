@@ -30,6 +30,7 @@ import * as carElegir from "@/app/api/carruseles/[id]/elegir/route";
 import * as carDescripcionPrevia from "@/app/api/carruseles/[id]/descripcion/vista-previa/route";
 import * as carDescripcion from "@/app/api/carruseles/[id]/descripcion/route";
 import * as carCerrar from "@/app/api/carruseles/[id]/cerrar/route";
+import * as carCerrarVp from "@/app/api/carruseles/[id]/cerrar/vista-previa/route";
 import * as carFichaIaPrevia from "@/app/api/carruseles/[id]/ficha-ia/vista-previa/route";
 import * as carFichaIa from "@/app/api/carruseles/[id]/ficha-ia/route";
 import * as ganchos from "@/app/api/ganchos/etiquetar/route";
@@ -268,11 +269,12 @@ const RUTAS: { ruta: string; tipo: string; pedir: () => Promise<Response> }[] = 
     },
   },
   {
-    ruta: "POST /api/carruseles/:id/cerrar",
+    ruta: "POST /api/carruseles/:id/cerrar { confirmar, token_confirmacion }",
     tipo: "carrusel",
     pedir: async () => {
       const id = carrusel({ imagenes: 2 });
-      return carCerrar.POST(peticion("POST", "/x", { cookie }), params({ id }));
+      const v = await (await carCerrarVp.POST(peticion("POST", "/x", { cookie }), params({ id }))).json();
+      return carCerrar.POST(peticion("POST", "/x", { cookie, cuerpo: { confirmar: true, token_confirmacion: v.token_confirmacion } }), params({ id }));
     },
   },
   {

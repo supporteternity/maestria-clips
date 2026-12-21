@@ -778,15 +778,22 @@ export function elegirOrden(db: Database.Database, ids: Ids, id: string, cuerpo:
   return encolarCarrusel(db, ids, id, [{ orden: "elegir", lista: orden as number[] }]);
 }
 
-export function cerrarCarrusel(db: Database.Database, ids: Ids, id: string): string {
-  const { fila, estado } = carruselParaCambiar(db, ids.marca_id, id);
+/** Lo que cerrar comprueba antes de encolar; la vista previa lo repite para decir qué pasará. */
+export function comprobarCerrar(db: Database.Database, marca_id: string, id: string): { slides: number; lugar: string } {
+  const { fila, estado } = carruselParaCambiar(db, marca_id, id);
   if (!imagenesCompletas(estado, fila.slides)) throw sinImagenes();
   // Sin ubicación el kit escribe la de Newark en los JPG (carrusel.sh ubicacion): mejor pedirla.
-  if (!opcionesComunes(db, ids.marca_id, id).ubicacion) {
+  const u = opcionesComunes(db, marca_id, id).ubicacion;
+  if (!u) {
     throw new ErrorApiLocal("sin_ubicacion", "Para cerrar el carrusel, pon antes la ubicación por defecto de la marca en Ajustes → Marca: va en los datos de las imágenes.", 409, {
       mensaje_en: "To close the carousel, first set the brand's default location in Settings → Brand: it goes in the images' data.",
     });
   }
+  return { slides: fila.slides, lugar: [u.ciudad, u.estado, u.pais].filter(Boolean).join(", ") };
+}
+
+export function cerrarCarrusel(db: Database.Database, ids: Ids, id: string): string {
+  comprobarCerrar(db, ids.marca_id, id);
   return encolarCarrusel(db, ids, id, [{ orden: "cerrar" }]);
 }
 
@@ -806,6 +813,10 @@ export const quePasara = {
   ficha_ia: () => ({
     que_pasara: "Claude volverá a redactar la ficha mirando los slides del original ya bajado, sin volver a bajarlo (1 llamada, 0 créditos).",
     que_pasara_en: "Claude will write the card again by looking at the slides of the original already downloaded, without downloading it again (1 call, 0 credits).",
+  }),
+  cerrar: (n: number, lugar: string) => ({
+    que_pasara: `Se dejarán ${n} JPG de 1080×1350 listos para subir, sin metadatos y con la ubicación ${lugar}. El carrusel quedará cerrado y no se podrá cambiar; las copias de trabajo de Codex van a la papelera. No gasta.`,
+    que_pasara_en: `${n} JPG files of 1080×1350 will be left ready to upload, without metadata and with the location ${lugar}. The carousel will be closed and can't be changed; Codex's working copies go to the trash. It costs nothing.`,
   }),
   descripcion: () => ({
     que_pasara: "Claude escribirá la descripción del carrusel con 5 hashtags y 5 variaciones (2 llamadas).",
