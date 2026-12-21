@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// C5 (v2): Estilos en modo central como la maqueta v2 (V.estilos): las carpetas van arriba y un solo botón
-// «Añadir nuevo estilo de edición» abre copiar desde un enlace y añadir estilo. En modo local nada cambia.
+// C5 (v2), rehecho en el front fácil (Fase 5, maqueta v3): copiar el estilo de un reel va siempre arriba; subir archivos de
+// estilo y, en modo central, las carpetas van en «Más opciones», al final.
 // También: mientras «Tus estilos» carga, se dice con texto visible (no solo tarjetas vacías).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
@@ -67,42 +67,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("EEstilos en modo central (C5)", () => {
-  it("las carpetas van arriba y copiar/añadir quedan tras un solo botón", async () => {
+describe("EEstilos (front fácil, Fase 5): copiar arriba, «Tus estilos» y «Más opciones» al final", () => {
+  const masOpciones = () => caja.querySelector("details[data-mas-opciones]");
+  it("en modo central: copiar un reel arriba; carpetas y subir archivos de estilo en «Más opciones»", async () => {
     await pintar(falso(true));
     await esperar(() => titulo(ES("v2.f7.titulo")) && titulo(ES("e.est_lista")) && caja.textContent?.includes("Explosivo"), "carpetas y lista");
-    // Sin abrir el botón no se ven los dos bloques.
-    expect(titulo(ES("enl.titulo"))).toBeNull();
-    expect(titulo(ES("e.add_titulo"))).toBeNull();
-    const b = boton(ES("v2.c5.anadir"));
-    expect(b).not.toBeNull();
-    expect(b!.getAttribute("aria-expanded")).toBe("false");
-    // Las carpetas, antes que la lista propia.
-    expect(antes(titulo(ES("v2.f7.titulo"))!, titulo(ES("e.est_lista"))!)).toBe(true);
-    await act(async () => b!.click());
-    expect(b!.getAttribute("aria-expanded")).toBe("true");
-    const panel = document.getElementById(b!.getAttribute("aria-controls")!);
-    expect(panel).not.toBeNull();
-    expect(panel!.getAttribute("aria-label")).toBe(ES("v2.c5.panel"));
-    expect(panel!.contains(titulo(ES("enl.titulo")))).toBe(true);
-    expect(panel!.contains(titulo(ES("e.add_titulo")))).toBe(true);
-    // El panel sale debajo de la cabecera de carpetas, antes de «Tus estilos».
-    expect(antes(b!, panel!)).toBe(true);
-    expect(antes(panel!, titulo(ES("e.est_lista"))!)).toBe(true);
-    await act(async () => b!.click());
-    expect(titulo(ES("enl.titulo"))).toBeNull();
+    const copiar = titulo(ES("est3.accion_titulo"))!;
+    expect(copiar).not.toBeNull();
+    expect(antes(copiar, titulo(ES("e.est_lista"))!)).toBe(true);
+    expect(antes(titulo(ES("e.est_lista"))!, masOpciones()!)).toBe(true);
+    expect(masOpciones()!.contains(titulo(ES("v2.f7.titulo")))).toBe(true);
+    expect(masOpciones()!.contains(titulo(ES("e.add_titulo")))).toBe(true);
+    // El botón de C5 ya no hace falta: copiar está siempre a la vista.
+    expect(boton(ES("v2.c5.anadir"))).toBeNull();
   });
 
-  it("en modo local no hay botón y los dos bloques siguen a la vista, como en la v1", async () => {
+  it("en modo local: lo mismo sin carpetas", async () => {
     await pintar(falso(false));
-    await esperar(() => titulo(ES("enl.titulo")) && titulo(ES("e.add_titulo")), "los dos bloques");
-    expect(boton(ES("v2.c5.anadir"))).toBeNull();
+    await esperar(() => titulo(ES("est3.accion_titulo")) && titulo(ES("e.add_titulo")), "los dos bloques");
+    expect(masOpciones()!.contains(titulo(ES("e.add_titulo")))).toBe(true);
     expect(titulo(ES("v2.f7.titulo"))).toBeNull();
   });
 
-  it("si /api/estilos/carpetas falla, se porta como en local (los bloques no se pierden)", async () => {
+  it("si /api/estilos/carpetas falla, copiar y añadir no se pierden", async () => {
     await pintar(falso("fallo"));
-    await esperar(() => titulo(ES("enl.titulo")) && titulo(ES("e.add_titulo")), "los dos bloques");
+    await esperar(() => titulo(ES("est3.accion_titulo")) && titulo(ES("e.add_titulo")), "los dos bloques");
   });
 });
 

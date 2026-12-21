@@ -25,6 +25,22 @@ describe("validarSpecCopiado", () => {
     if (r.ok) expect(r.spec).toMatchObject({ footage: "assets/talk_tight.mp4", segments: "segments.json", transcript: "transcript.json" });
   });
 
+  // Front fácil R4: un estilo copiado nace «Idéntico al reel» salvo que diga otra cosa; un modo raro no vale.
+  it("modo: por defecto identico; marca se respeta; otro valor no vale", () => {
+    const r = validarSpecCopiado(base());
+    expect(r.ok && r.spec.modo).toBe("identico");
+    const m = validarSpecCopiado({ ...base(), modo: "marca" });
+    expect(m.ok && m.spec.modo).toBe("marca");
+    expect(errores({ ...base(), modo: "rosa" }).join(" ")).toMatch(/modo/);
+  });
+
+  // D3 (20-dic): el panel de ajustes puede guardar limpiar_audio; tiene que ser true o false.
+  it("limpiar_audio: true o false vale; otro valor no", () => {
+    expect(errores({ ...base(), limpiar_audio: true })).toEqual([]);
+    expect(errores({ ...base(), limpiar_audio: false })).toEqual([]);
+    expect(errores({ ...base(), limpiar_audio: "sí" }).join(" ")).toMatch(/limpiar_audio/);
+  });
+
   it("un spec que no es objeto no vale", () => {
     expect(errores([])).not.toEqual([]);
     expect(errores(null)).not.toEqual([]);

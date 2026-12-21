@@ -9,7 +9,8 @@ import { CTarjetaReel, MarcaRed, type VideoGaleria } from "./CTarjetaReel";
 
 export type { VideoGaleria };
 
-const REJILLA = "grid grid-cols-2 gap-3 @xl:grid-cols-3 @3xl:grid-cols-4";
+// Front fácil (plan 2026-12-20 §2b): densa, 2 → 4 → 6 → 8 por fila (tarjetas de ~110 px, como la maqueta v3).
+const REJILLA = "grid grid-cols-2 gap-2.5 @md:grid-cols-4 @2xl:grid-cols-6 @4xl:grid-cols-8";
 
 export function CGaleria({ videos, alAbrir }: { videos: VideoGaleria[] | null; alAbrir: (id: string) => void }) {
   const { t } = useIdioma();
@@ -23,7 +24,10 @@ export function CGaleria({ videos, alAbrir }: { videos: VideoGaleria[] | null; a
 
   return (
     <div className="vidrio tarjeta">
-      <h2 className="titulo-seccion">{t("b.comp2.galeria")}</h2>
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h2 className="titulo-seccion">{t("b.comp2.galeria")}</h2>
+        <span className="sub">· {t("com.toca")}</span>
+      </div>
       {videos === null ? (
         <div role="status" className={`@container mt-3`}>
           <span className="sr-only">{t("app.cargando")}</span>

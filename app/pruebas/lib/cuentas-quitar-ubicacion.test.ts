@@ -20,9 +20,13 @@ const DATOS: Record<string, unknown> = {
 vi.mock("@/componentes/useCarga", () => ({
   useCarga: (ruta: string) => ({ carga: { cargando: false, datos: DATOS[ruta] }, recargar: () => undefined, refrescar: () => undefined }),
 }));
-const llamadas: { ruta: string; metodo?: string }[] = [];
+const llamadas: { ruta: string; metodo?: string; cuerpo?: unknown }[] = [];
 vi.mock("@/lib/llamar", () => ({
-  llamar: async (ruta: string, o?: { metodo?: string }) => {
+  llamar: async (ruta: string, o?: { metodo?: string; cuerpo?: unknown }) => {
+    if (ruta === "/api/cuentas" && o?.metodo === "POST") {
+      llamadas.push({ ruta, metodo: o.metodo, cuerpo: o.cuerpo });
+      return { datos: { cuenta: { usuario: "mi.marca" } }, error: null };
+    }
     llamadas.push({ ruta, metodo: o?.metodo });
     return { datos: {}, error: null };
   },
@@ -48,6 +52,16 @@ function montar() {
 const boton = (c: HTMLElement, texto: string) => [...c.querySelectorAll("button")].find((b) => b.textContent?.trim() === texto) as HTMLButtonElement | undefined;
 
 describe("Cuentas · quitar una ubicación", () => {
+  it("las ubicaciones viven en su pestaña: al elegirla se ven y las cuentas se ocultan", () => {
+    const c = montar();
+    const panel = c.querySelector("#cue-panel-ubicaciones") as HTMLElement;
+    expect(panel.hidden).toBe(true);
+    act(() => (c.querySelector("#cue-pestana-ubicaciones") as HTMLButtonElement).click());
+    expect(panel.hidden).toBe(false);
+    expect((c.querySelector("#cue-panel-cuentas") as HTMLElement).hidden).toBe(true);
+    expect(c.querySelector("#cue-pestana-ubicaciones")!.getAttribute("aria-selected")).toBe("true");
+  });
+
   it("pide confirmar en la fila y llama a DELETE", async () => {
     const c = montar();
     expect(c.textContent).toContain("Tus ubicaciones");
@@ -65,5 +79,25 @@ describe("Cuentas · quitar una ubicación", () => {
     act(() => boton(c, "Cancelar")!.click());
     expect(boton(c, "Sí, quitar")).toBeUndefined();
     expect(llamadas).toEqual([]);
+  });
+});
+
+describe("Cuentas · «Conectar cuenta»", () => {
+  it("abre la ventana de 3 pasos, manda red, usuario y código de Zernio, y al terminar se cierra con el aviso", async () => {
+    const c = montar();
+    act(() => (c.querySelector("button[data-conectar]") as HTMLButtonElement).click());
+    const ventana = document.querySelector('[role="dialog"]') as HTMLElement;
+    expect(ventana.textContent).toContain("Conectar una cuenta");
+    const escribir = (el: HTMLInputElement, v: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, v);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    act(() => escribir(ventana.querySelector('input[placeholder="@tu_marca"]') as HTMLInputElement, "@mi.marca"));
+    act(() => escribir(ventana.querySelector("#conectar-zernio") as HTMLInputElement, " acc_123 "));
+    expect(ventana.querySelector('[aria-current="step"]')).toBeNull(); // los 3 pasos hechos
+    await act(async () => (ventana.querySelector("form") as HTMLFormElement).requestSubmit());
+    expect(llamadas).toEqual([{ ruta: "/api/cuentas", metodo: "POST", cuerpo: { red: "instagram", usuario: "mi.marca", zernio_cuenta_id: "acc_123" } }]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(c.textContent).toContain("@mi.marca añadida.");
   });
 });

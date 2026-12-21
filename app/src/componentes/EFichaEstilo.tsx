@@ -9,7 +9,9 @@ import { useIdioma } from "./Idioma";
 const VACIA: Apariencia = { acento: null, escenas: [], musica: false, subtitulos: { palabras: null, resaltadas: [] }, cierre: null };
 const ETIQUETA = "rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold leading-tight text-[#0f1a33] [overflow-wrap:anywhere]";
 
-export function EFichaEstilo({ apariencia }: { apariencia?: Apariencia }) {
+/** `className`: para encajarla en otro marco (la foto de la tarjeta de la galería la usa de fondo si no hay póster). */
+/** `soloMovil`: solo el móvil dibujado, centrado (la foto 9:12 de la galería no tiene sitio para las etiquetas de al lado). */
+export function EFichaEstilo({ apariencia, className = "", soloMovil = false }: { apariencia?: Apariencia; className?: string; soloMovil?: boolean }) {
   const { t } = useIdioma();
   const a = apariencia ?? VACIA;
   const acento = a.acento ?? "#2b59d1";
@@ -21,7 +23,7 @@ export function EFichaEstilo({ apariencia }: { apariencia?: Apariencia }) {
     cierre: a.cierre ? `${a.cierre.texto} ${palabra}`.trim() : "—",
   });
   return (
-    <div data-ficha role="img" aria-label={resumen} className="mb-1 flex aspect-[16/10] max-h-40 w-full items-center gap-3 overflow-hidden rounded-[18px] border border-[var(--borde)] bg-[linear-gradient(170deg,#c9d7fb,#7d9ff0_55%,#2b59d1)] p-3">
+    <div data-ficha role="img" aria-label={resumen} className={`mb-1 flex aspect-[16/10] max-h-40 w-full items-center gap-3 overflow-hidden rounded-[18px] border border-[var(--borde)] bg-[linear-gradient(170deg,#c9d7fb,#7d9ff0_55%,#2b59d1)] p-3 ${soloMovil ? "justify-center" : ""} ${className}`}>
       {/* El móvil: la persona a pantalla completa, la escena arriba, los subtítulos y el cierre abajo. */}
       <div className="relative aspect-[9/16] h-full shrink-0 overflow-hidden rounded-[10px] bg-[#16203a] shadow-[0_6px_16px_rgb(0_0_0/.25)] ring-1 ring-white/40">
         <UserRound className="absolute left-1/2 top-[38%] !h-[46%] !w-[80%] -translate-x-1/2 -translate-y-1/2 text-white/25" strokeWidth={1.4} />
@@ -47,7 +49,7 @@ export function EFichaEstilo({ apariencia }: { apariencia?: Apariencia }) {
         )}
       </div>
       {/* Lo que lleva, en palabras. */}
-      <div className="flex min-w-0 flex-col items-start gap-1.5">
+      <div className={`flex min-w-0 flex-col items-start gap-1.5 ${soloMovil ? "hidden" : ""}`}>
         {escenas.length ? escenas.map((e) => <span key={e} className={ETIQUETA}>{e}</span>) : <span className={ETIQUETA}>{t("e.fic_sin_escenas")}</span>}
         {a.musica && (
           <span className={`${ETIQUETA} inline-flex items-center gap-1`}>

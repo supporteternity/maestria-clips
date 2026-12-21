@@ -12,6 +12,7 @@ import type { ContextoTrabajo } from "./cola";
 import { edicionDeTrabajo, marcarEdicion, estiloDeClip } from "./ediciones";
 import { alTerminarVersiones } from "./central/bandeja";
 import { ORIGENES_GANCHO, type OrigenGancho } from "./ganchos-aprenden";
+import { encolarParecido, guardarParecido } from "./parecido";
 
 export type Dominio = Record<string, string>;
 
@@ -85,6 +86,7 @@ function leerVersiones(r: ResultadoMotor): { ruta: string; formato: string; huel
 type Gancho = (db: Database.Database, ctx: ContextoTrabajo, dominio: Dominio, r: ResultadoMotor, ids: { persona_id: string }) => Promise<void>;
 
 const alTerminar: Record<string, Gancho> = {
+  parecido: guardarParecido, // R8 (lib/parecido.ts)
   async descargar(db, ctx, d, r, ids) {
     const video = r.archivos.find((a) => a.tipo === "video");
     if (!video) throw new ErrorMotorApp("resultado_invalido", "El motor de descarga no devolvió el vídeo.");
@@ -177,6 +179,7 @@ const alTerminar: Record<string, Gancho> = {
       const fila = db.prepare("SELECT carpeta FROM estilo WHERE id = ? AND marca_id = ?").get(d.validar_estilo_id, ctx.marca_id) as { carpeta: string | null } | undefined;
       const carpeta = rutaEnDatos(fila?.carpeta ?? null);
       if (prueba && carpeta) fs.copyFileSync(prueba.ruta_absoluta, path.join(carpeta, "prueba.mp4"));
+      if (prueba && carpeta) encolarParecido(db, { marca_id: ctx.marca_id, persona_id: ids.persona_id }, d.validar_estilo_id); // R8: nota de parecido
       return;
     }
     // Versiones v2 (diseño 2026-12-13 §6): la edición con nombre de este trabajo (si la hay) se cierra aquí: hecha con su clip,

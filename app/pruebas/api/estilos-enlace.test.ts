@@ -23,6 +23,20 @@ const RAIZ_REAL = path.resolve(__dirname, "../../..");
 const SERIE = JSON.parse(fs.readFileSync(path.join(RAIZ_REAL, "motores/reelkit/estilos/maestria/spec.json"), "utf8"));
 const URL_REEL = "https://www.instagram.com/reel/DLDXI0fylTC/";
 const TRANSCRIPCION = { idioma: "es", palabras: [{ texto: "Hola", inicio: 0.2, fin: 0.6 }, { texto: "mundo.", inicio: 0.7, fin: 1.1 }] };
+const MEDIDO = {
+  duracion_s: 4,
+  cortes: [{ t: 2, tipo: "duro", dur_s: 0.067, flash: false }],
+  zooms: [],
+  flashes: [],
+  ritmo: { plano_medio_s: 2, cortes_al_ritmo: false, tipos_corte: { duro: 1 } },
+  audio: {
+    referencia_db: -20,
+    golpes: [{ t: 2.05, tipo: "whoosh", forma: "ascendente", dur_s: 0.4, nivel_db: -22, en: "corte" }],
+    sfx_eventos: [{ tipo: "whoosh", en: "corte", frecuencia: 1, ganancia_db: -2 }],
+    musica: null,
+  },
+  rafagas: [{ archivo: "tira_00_2.00s_corte.jpg", t: 2, motivo: "corte", tiempos: [1.833, 1.917, 2, 2.083, 2.167] }],
+};
 
 let db: Database.Database;
 let datos: string;
@@ -46,6 +60,23 @@ beforeAll(() => {
     "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", reel]);
   motorFalso("descargar", `    d = ctx.salida / "video.mp4"\n    shutil.copyfile(${JSON.stringify(reel)}, d)\n    ctx.anadir_archivo(d, "video")\n    ctx.datos.update({"url": ctx.opciones["url"]})`);
   motorFalso("transcribir", `    ctx.ruta_entrada("video")\n    d = ctx.salida / "transcripcion.json"\n    d.write_text(${JSON.stringify(JSON.stringify(TRANSCRIPCION))})\n    ctx.anadir_archivo(d, "json")`);
+  // analisis_reel falso: lo medido de un corte duro a los 2 s con un whoosh, y una tira de ráfaga. Con MEDIR_FALLA, falla.
+  motorFalso(
+    "analisis_reel",
+    `    import os
+    from PIL import Image
+    ctx.ruta_entrada("video")
+    if os.environ.get("MEDIR_FALLA"):
+        raise motor.ErrorMotor("video_ilegible", "No se pudo medir.")
+    (ctx.salida / "rafagas").mkdir()
+    t = ctx.salida / "rafagas" / "tira_00_2.00s_corte.jpg"
+    Image.new("RGB", (40, 20)).save(t)
+    ctx.anadir_archivo(t, "imagen")
+    ctx.datos.update(json.loads(${JSON.stringify(JSON.stringify(MEDIDO))}))
+    j = ctx.salida / "analisis_reel.json"
+    j.write_text(json.dumps(ctx.datos))
+    ctx.anadir_archivo(j, "json")`,
+  );
   fs.symlinkSync(path.join(RAIZ_REAL, "motores", "reelkit"), path.join(raiz, "motores", "reelkit"));
 });
 
@@ -58,6 +89,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   delete process.env.MCLIPS_RAIZ;
+  delete process.env.MEDIR_FALLA;
   fijarEjecutorIA(null);
 });
 
@@ -182,7 +214,9 @@ describe("POST /api/estilos/enlace", () => {
     expect(spec.brand.accent).toBe("#FFD400");
     expect(spec.footage).toBe("assets/talk_tight.mp4");
     const analisis = JSON.parse(fs.readFileSync(path.join(dir, "analisis.json"), "utf8"));
-    expect(analisis).toMatchObject({ version: 1, url: URL_REEL, ...ANALISIS });
+    expect(analisis).toMatchObject({ version: 1, url: URL_REEL, no_copiado: ANALISIS.no_copiado });
+    expect(analisis.copiado).toEqual(expect.arrayContaining(ANALISIS.copiado));
+    expect(analisis.aproximado).toEqual(expect.arrayContaining(ANALISIS.aproximado));
     expect(analisis.duracion_s).toBeGreaterThan(3);
     expect(fs.existsSync(path.join(dir, "referencia", "reel.mp4"))).toBe(true);
     const fotos = fs.readdirSync(path.join(dir, "referencia", "fotogramas"));
@@ -201,6 +235,32 @@ describe("POST /api/estilos/enlace", () => {
     expect(prompt).toContain("Style bible");
     expect(prompt).toContain(fotos.sort()[0]);
     expect(prompt).toContain("Hola mundo.");
+
+    // Fase 7 (réplica fiel): lo medido por analisis_reel va al prompt, a referencia/ y al spec (manda lo medido).
+    expect(prompt).toContain("Cortes (segundo y tipo): 2.00 duro");
+    expect(prompt).toContain("tira_00_2.00s_corte.jpg — corte en 2.00 s");
+    expect(fs.existsSync(path.join(dir, "referencia", "rafagas", "tira_00_2.00s_corte.jpg"))).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, "referencia", "analisis_reel.json"), "utf8")).cortes).toEqual(MEDIDO.cortes);
+    expect(spec.ritmo).toEqual(MEDIDO.ritmo);
+    expect(spec.audio).toMatchObject({ sfx: "propios", sfx_eventos: MEDIDO.audio.sfx_eventos, whoosh: true, pop: false });
+    expect(spec.audio.musica).toBeUndefined();
+    expect(analisis.copiado.map((p: { que: string }) => p.que)).toContain("Ritmo medido: un plano cada 2 s (1 duro)");
+    expect(analisis.aproximado.map((p: { que: string }) => p.que)).toContain("Música: sin pulso claro que medir");
+  });
+
+  it("si el motor analisis_reel falla, el estilo sale igual (como antes) y aproximado dice que el ritmo no se midió", async () => {
+    process.env.MEDIR_FALLA = "1";
+    claude({ spec: SPEC_BUENO, analisis: ANALISIS });
+    const { estilo_id, trabajo } = await crear();
+    expect(trabajo.estado, JSON.stringify(trabajo.resultado)).toBe("hecho");
+    const dir = path.join(datos, "estilos", estilo_id);
+    const spec = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8"));
+    expect(spec.ritmo).toBeUndefined();
+    const prompt = llamadas[0][llamadas[0].indexOf("-p") + 1];
+    expect(prompt).toContain("posibles whooshes");
+    expect(prompt).not.toContain("Ráfagas");
+    const analisis = JSON.parse(fs.readFileSync(path.join(dir, "analisis.json"), "utf8"));
+    expect(analisis.aproximado.at(-1).que).toMatch(/^Ritmo, sonidos y música sin medir \(No se pudo medir\.\)/);
   });
 
   it("si el spec no vale, un reintento con el error; con el segundo bueno, se crea", async () => {

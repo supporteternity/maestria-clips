@@ -13,6 +13,7 @@ import * as cambiosRuta from "@/app/api/ediciones/[id]/cambios/route";
 import { colaDeLaApp } from "@/lib/trabajos";
 import { crearEdicion } from "@/lib/ediciones";
 import { fijarEjecutorIA } from "@/lib/ia";
+import { chatEnVuelo } from "@/lib/chat-edicion";
 import { nuevoId } from "@/lib/ulid";
 import type { Ejecutor } from "@/integraciones/comun/ejecutor";
 import type Database from "better-sqlite3";
@@ -386,5 +387,131 @@ describe("POST /api/ediciones/:id/chat", () => {
     expect((await chatear("NOEXISTE", { texto: "hola" })).status).toBe(404);
     expect(c.llamadas).toHaveLength(0);
     expect(mensajes()).toHaveLength(0);
+  });
+});
+
+// Front fácil 4b: con «Accept: text/event-stream» la ruta responde en vivo (eventos `data: {fase,…}`); sin él, igual que siempre
+// (la CLI y el MCP). Las comprobaciones (texto, 404, tope, un chat a la vez, edición en curso) siguen respondiendo en JSON.
+type Evento = { fase: string; [k: string]: unknown };
+const chatearEnVivo = async (id: string, cuerpo: unknown) => {
+  const req = peticion("POST", `/api/ediciones/${id}/chat`, { cookie, cuerpo });
+  req.headers.set("accept", "text/event-stream");
+  const r = await chatRuta.POST(req, params({ id }));
+  const tipo = r.headers.get("content-type") ?? "";
+  const texto = await r.text();
+  const eventos: Evento[] = tipo.includes("text/event-stream") ? texto.split("\n\n").filter((b) => b.trim()).map((b) => JSON.parse(b.replace(/^data: /, ""))) : [];
+  return { status: r.status, tipo, eventos, cuerpo: tipo.includes("json") ? JSON.parse(texto) : null };
+};
+
+/** Claude falso en vivo: salida stream-json (como la CLI 2.1.353) en trozos por alStdout. `fallo` = cuota agotada a mitad. */
+function claudeFalsoEnVivo(respuestas: ({ json: object; esperar?: Promise<void> } | { fallo: string })[]) {
+  const llamadas: string[][] = [];
+  const linea = (o: unknown) => `${JSON.stringify(o)}\n`;
+  const delta = (text: string) => linea({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } } });
+  const ejecutor: Ejecutor = async (_programa, args, opciones) => {
+    if (args.includes("--version")) return { codigo: 0, salida: "2.1.353 (Claude Code)" };
+    if (args[0] === "auth") return { codigo: 0, salida: JSON.stringify({ loggedIn: true }) };
+    llamadas.push(args);
+    const r = respuestas.shift()!;
+    if ("esperar" in r && r.esperar) await r.esperar;
+    const texto = "json" in r ? JSON.stringify(r.json) : '{"respuesta": "Voy a';
+    const mitad = Math.floor(texto.length / 2);
+    const salida = delta(texto.slice(0, mitad)) + delta(texto.slice(mitad)) + linea({ type: "result", is_error: "fallo" in r, result: "fallo" in r ? r.fallo : texto });
+    for (let i = 0; i < salida.length; i += 50) opciones?.alStdout?.(salida.slice(i, i + 50));
+    return { codigo: "fallo" in r ? 1 : 0, salida, stdout: salida, stderr: "" };
+  };
+  fijarEjecutorIA(ejecutor);
+  return { llamadas };
+}
+
+describe("POST /api/ediciones/:id/chat en vivo (text/event-stream)", () => {
+  it("fases en orden: leyendo → texto de Claude según llega → aplicando → fin (el mismo cuerpo de siempre) → render N % → lista", async () => {
+    const { clip, base } = edicionBase();
+    // Con el vídeo de 6 s y 3 s de voz el kit falso no puede montar (clip_muy_corto): aquí 20 s y 16 s de voz, para que acabe bien.
+    const kit16 = fs.mkdtempSync(path.join(os.tmpdir(), "mclips-chat-kit-"));
+    fs.writeFileSync(path.join(kit16, "reelkit.py"), KIT_FALSO.replace("[[0.0, 3.0]]", "[[0.0, 16.0]]"));
+    process.env.MCLIPS_REELKIT = kit16;
+    fs.copyFileSync(videoDePrueba(["-f", "lavfi", "-i", "testsrc=size=320x180:rate=15", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "20", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]), path.join(datos, `clips/${clip}.mp4`));
+    const c = claudeFalsoEnVivo([{ json: respuestaBuena([{ op: "poner", clave: "captions.max_words", valor: 2 }], "Vale: subtítulos de 2 en 2.") }]);
+    const { status, tipo, eventos } = await chatearEnVivo(base, { texto: "Subtítulos de 2 en 2" });
+    expect(status).toBe(200);
+    expect(tipo).toContain("text/event-stream");
+    expect(c.llamadas[0]).toContain("--include-partial-messages");
+    const fases = eventos.map((e) => e.fase).filter((f, i, a) => f !== a[i - 1]);
+    expect(fases).toEqual(["leyendo", "texto", "aplicando", "fin", "render", "lista"]);
+    const textos = eventos.filter((e) => e.fase === "texto").map((e) => e.texto);
+    expect(textos.at(-1)).toBe("Vale: subtítulos de 2 en 2.");
+    const fin = eventos.find((e) => e.fase === "fin")!;
+    expect(fin.status).toBe(200);
+    expect(fin.cuerpo).toEqual({ mensaje_id: expect.any(String), respuesta: "Vale: subtítulos de 2 en 2.", edicion_id: expect.any(String), trabajo_id: expect.any(String), no_se_puede: [] });
+    const render = eventos.filter((e) => e.fase === "render");
+    expect(render.every((e) => e.numero === 2 && typeof e.progreso === "number" && e.progreso >= 0 && e.progreso <= 1)).toBe(true);
+    expect(eventos.at(-1)).toEqual({ fase: "lista", numero: 2 });
+    expect(ediciones()[1]).toMatchObject({ estado: "hecha" });
+    expect(chatEnVuelo().has(ids.marca_id)).toBe(false);
+  });
+
+  it("render que falla: el flujo acaba con render_fallido { numero }", async () => {
+    const { base } = edicionBase();
+    claudeFalsoEnVivo([{ json: respuestaBuena([{ op: "poner", clave: "velocidad", valor: 1.15 }]) }]);
+    const { eventos } = await chatearEnVivo(base, { texto: "Más rápido" });
+    expect(eventos.find((e) => e.fase === "fin")).toMatchObject({ status: 200 });
+    expect(eventos.at(-1)).toEqual({ fase: "render_fallido", numero: 2 });
+  });
+
+  it("sin cambios: fin y se cierra, sin render", async () => {
+    const { base } = edicionBase();
+    claudeFalsoEnVivo([{ json: respuestaBuena([], "¿Qué trozo exactamente?") }]);
+    const { eventos } = await chatearEnVivo(base, { texto: "Quita eso" });
+    expect(eventos.at(-1)).toMatchObject({ fase: "fin", status: 200, cuerpo: { respuesta: "¿Qué trozo exactamente?", no_se_puede: [] } });
+    expect(eventos.some((e) => e.fase === "render" || e.fase === "aplicando")).toBe(false);
+  });
+
+  it("error a mitad (cuota agotada tras empezar a escribir): fin con el 502 de siempre, nada tocado y el chat libre", async () => {
+    const { base } = edicionBase();
+    claudeFalsoEnVivo([{ fallo: "Claude AI usage limit reached" }]);
+    const { status, eventos } = await chatearEnVivo(base, { texto: "Hazlo más corto" });
+    expect(status).toBe(200);
+    expect(eventos.map((e) => e.fase)).toContain("texto");
+    expect(eventos.at(-1)).toMatchObject({ fase: "fin", status: 502, cuerpo: { error: { codigo: "respuesta_invalida" } } });
+    expect(ediciones()).toHaveLength(1);
+    expect(mensajes().map((m) => [m.rol, m.resultado])).toEqual([["persona", null], ["claude", "error"]]);
+    expect(chatEnVuelo().has(ids.marca_id)).toBe(false);
+  });
+
+  it("reintento: como mucho dos llamadas también en vivo; la segunda vuelve a «leyendo»", async () => {
+    const { base } = edicionBase();
+    const c = claudeFalsoEnVivo([{ json: { nada: true } }, { json: respuestaBuena([], "Nada.") }, { json: respuestaBuena([]) }]);
+    const { eventos } = await chatearEnVivo(base, { texto: "Algo" });
+    expect(c.llamadas).toHaveLength(2);
+    expect(eventos.filter((e) => e.fase === "leyendo")).toHaveLength(2);
+    expect(eventos.at(-1)).toMatchObject({ fase: "fin", status: 200 });
+  });
+
+  it("tope diario: 429 tope_chat en JSON, sin abrir el flujo ni llamar a Claude", async () => {
+    const { base } = edicionBase();
+    process.env.MCLIPS_CHAT_TOPE_DIA = "1";
+    db.prepare("INSERT INTO chat_mensaje (id, marca_id, persona_id, clip_origen_id, edicion_base_id, rol, texto, creado_en, actualizado_en) SELECT ?, marca_id, persona_id, clip_origen_id, id, 'persona', 'x', ?, ? FROM edicion WHERE id = ?").run(nuevoId(), new Date().toISOString(), new Date().toISOString(), base);
+    const c = claudeFalsoEnVivo([{ json: respuestaBuena([]) }]);
+    const r = await chatearEnVivo(base, { texto: "uno" });
+    expect(r.status).toBe(429);
+    expect(r.tipo).toContain("application/json");
+    expect(r.cuerpo.error.codigo).toBe("tope_chat");
+    expect(c.llamadas).toHaveLength(0);
+  });
+
+  it("un chat a la vez: mientras el flujo espera a Claude, otro pedido de la marca → 409 chat_en_curso", async () => {
+    const { base } = edicionBase();
+    let soltar!: () => void;
+    const esperar = new Promise<void>((r) => (soltar = r));
+    claudeFalsoEnVivo([{ json: respuestaBuena([], "Nada."), esperar }]);
+    const primera = chatearEnVivo(base, { texto: "primera" });
+    await new Promise((r) => setTimeout(r, 50));
+    const segunda = await chatearEnVivo(base, { texto: "segunda" });
+    expect(segunda.status).toBe(409);
+    expect(segunda.cuerpo.error.codigo).toBe("chat_en_curso");
+    soltar();
+    expect((await primera).eventos.at(-1)).toMatchObject({ fase: "fin", status: 200 });
+    expect(chatEnVuelo().has(ids.marca_id)).toBe(false);
   });
 });

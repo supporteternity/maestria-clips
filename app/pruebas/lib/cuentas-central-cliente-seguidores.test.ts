@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// R4 · Cuentas en modo central como la maqueta v2 (V.cuentas): columnas Cuenta, Cliente, Clipper, Seguidores,
-// Ubicación y Estado. El cliente es el activo (su marca local lleva su nombre). Los seguidores no se guardan en la
-// base local ni en el central: se enseña un guion (no se llama a Zernio para pintar la tabla).
+// R4 · Cuentas en modo central: cada tarjeta dice el cliente activo (su marca local lleva su nombre) y los seguidores.
+// Los seguidores no se guardan en la base local ni en el central: se enseña un guion (no se llama a Zernio para pintar).
+// Front fácil (plan 2026-12-20 §2a): de columnas de tabla a la línea de debajo del @usuario en la tarjeta.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -47,24 +47,21 @@ afterEach(() => {
   estado.marca = { ubicacion_defecto_id: null, nombre: "Hugo · Digital Guidance" };
 });
 
-describe("Cuentas en modo central: columnas Cliente y Seguidores (maqueta v2)", () => {
-  it("las columnas van en el orden de la maqueta", () => {
-    const cols = textos(pantalla(), 'thead th[scope="col"]').slice(0, 6);
-    expect(cols).toEqual(["Cuenta", "Cliente", "Clipper", "Seguidores", "Ubicación", "Estado"]);
-  });
-
-  it("cada fila lleva el nombre del cliente activo y un guion en seguidores (no hay dato guardado)", () => {
+describe("Cuentas en modo central: cliente y seguidores en la tarjeta", () => {
+  it("cada tarjeta lleva el nombre del cliente activo y un guion en seguidores (no hay dato guardado)", () => {
     const b = pantalla();
-    expect(textos(b, "tbody td[data-cliente]")).toEqual(["Hugo · Digital Guidance", "Hugo · Digital Guidance"]);
-    expect(textos(b, "tbody td[data-seguidores]")).toEqual(["—", "—"]);
+    expect(textos(b, "article.cuenta [data-cliente]")).toEqual(["Hugo · Digital Guidance", "Hugo · Digital Guidance"]);
+    expect(textos(b, "article.cuenta [data-seguidores]")).toEqual(["—", "—"]);
   });
 
   it("sin el nombre del cliente, guion", () => {
     estado.marca = undefined;
-    expect(textos(pantalla(), "tbody td[data-cliente]")).toEqual(["—", "—"]);
+    expect(textos(pantalla(), "article.cuenta [data-cliente]")).toEqual(["—", "—"]);
   });
 
   it("en inglés", () => {
-    expect(textos(pantalla("en"), 'thead th[scope="col"]').slice(0, 6)).toEqual(["Account", "Client", "Clipper", "Followers", "Location", "Status"]);
+    const b = pantalla("en");
+    expect(textos(b, '[role="tab"]')).toEqual(["Accounts · 2", "Locations"]);
+    expect(textos(b, "article.cuenta [data-estado]")).toEqual(["Ready", "Ready"]);
   });
 });

@@ -41,17 +41,17 @@ describe("textos de P8", () => {
 });
 
 describe("pantallas de P8", () => {
-  it("Estilos usa <Pantalla>, borra con DELETE y transcribe con su ruta", () => {
-    const s = fuente("EEstilos.tsx");
-    expect(s).toMatch(/<Pantalla titulo="e\.est_titulo"/);
+  it("Estilos usa <Pantalla>, borra con DELETE y transcribe con su ruta (en la ficha, front fácil)", () => {
+    expect(fuente("EEstilos.tsx")).toMatch(/<Pantalla titulo="e\.est_titulo"/);
+    const s = fuente("EDetalleEstilo.tsx");
     expect(s).toMatch(/metodo: "DELETE"/);
     expect(s).toMatch(/\/transcribir`/);
     expect(s).toMatch(/estilo_completo/);
   });
 
   it("N11: «Cancelar» de borrar un estilo sale neutro, no rojo como el aviso que lo envuelve", () => {
-    const s = fuente("EEstilos.tsx");
-    const boton = s.match(/<button[^>]*onClick=\{\(\) => accion\(e\.id, \{\}\)\}[^>]*>\s*\{t\("est8\.borrar_no"\)\}/);
+    const s = fuente("EDetalleEstilo.tsx");
+    const boton = s.match(/<button[^>]*onClick=\{\(\) => setConfirmar\(false\)\}[^>]*>\s*\{t\("est8\.borrar_no"\)\}/);
     expect(boton, "botón Cancelar").not.toBeNull();
     expect(boton![0]).toMatch(/className="btn btn-borde text-\[var\(--texto\)\][^"]*"/);
   });
@@ -67,10 +67,9 @@ describe("F4: Versiones y Estilos con las piezas de la maqueta v1", () => {
     }
   });
 
-  it("Estilos: el resumen de la izquierda solo cuenta (sin botones) y la carga es un esqueleto con texto visible", () => {
+  it("Estilos: sin resumen a la izquierda (front fácil: galería y ficha) y la carga es un esqueleto con texto visible", () => {
     const s = fuente("EEstilos.tsx");
-    const resumen = s.slice(s.indexOf("<aside"), s.indexOf("</aside>"));
-    expect(resumen).not.toMatch(/<button|onClick/);
+    expect(s).not.toMatch(/<aside/);
     expect(s).toMatch(/className="esqueleto/);
     // C5: el texto de carga ya es visible (antes solo para lectores), dentro del role="status".
     expect(s).toMatch(/<p className="sub">\{t\("v2\.c5\.cargando"\)\}<\/p>/);

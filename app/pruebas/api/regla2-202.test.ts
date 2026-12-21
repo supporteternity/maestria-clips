@@ -18,6 +18,8 @@ import * as versiones from "@/app/api/clips/[id]/versiones/route";
 import * as estilos from "@/app/api/estilos/route";
 import * as estiloTranscribir from "@/app/api/estilos/[id]/transcribir/route";
 import * as validar from "@/app/api/estilos/[id]/validar/route";
+import * as afinarPrevia from "@/app/api/estilos/[id]/afinar/vista-previa/route";
+import * as afinar from "@/app/api/estilos/[id]/afinar/route";
 import * as enlacePrevia from "@/app/api/estilos/enlace/vista-previa/route";
 import * as enlace from "@/app/api/estilos/enlace/route";
 import * as trabajo from "@/app/api/trabajos/[id]/route";
@@ -171,6 +173,18 @@ const RUTAS: { ruta: string; tipo: string; pedir: () => Promise<Response> }[] = 
     pedir: async () => {
       const v = await (await enlacePrevia.POST(peticion("POST", "/api/estilos/enlace/vista-previa", { cookie, cuerpo: { url: "https://www.instagram.com/reel/ABC/", nombre: "Copiado" } }))).json();
       return enlace.POST(peticion("POST", "/api/estilos/enlace", { cookie, cuerpo: { confirmar: true, token_confirmacion: v.token_confirmacion } }));
+    },
+  },
+  {
+    // Fase 7 · R8 «Afinar»: vista previa (no llama a Claude) y confirmación con su token; el trabajo es el que espera a Claude.
+    ruta: "POST /api/estilos/:id/afinar",
+    tipo: "estilo_afinar",
+    pedir: async () => {
+      const id = estilo("validado");
+      const parecido = { nota: 50, por_aspecto: { ritmo: 40, subtitulos: 90, color: 90, sonidos: null, zooms: 90 }, afinable: ["ritmo"], cuenta_color: true, medidas: {}, desde: "video", calculado_en: T };
+      escribir(`estilos/${id}/analisis.json`, JSON.stringify({ version: 1, parecido }));
+      const v = await (await afinarPrevia.POST(peticion("POST", `/api/estilos/${id}/afinar/vista-previa`, { cookie }), params({ id }))).json();
+      return afinar.POST(peticion("POST", `/api/estilos/${id}/afinar`, { cookie, cuerpo: { confirmar: true, token_confirmacion: v.token_confirmacion } }), params({ id }));
     },
   },
   {
@@ -373,7 +387,7 @@ describe("regla 2: las rutas largas responden 202 con un trabajo_id que existe e
     recorrer(API);
     // ediciones/[id]/chat responde 200 a propósito (diseño 2026-12-13 §9): espera a Claude y devuelve su respuesta; el render
     // que encola (trabajo_id) se sigue igual. Su 200 con trabajo_id se prueba en ediciones-chat.test.ts.
-    const cubiertas = ["brutos", "transcripciones", "brutos/[id]/recortar", "clips/[id]/versiones", "clips/[id]/editar", "clips/[id]/paginas", "estilos", "estilos/[id]/transcribir", "estilos/[id]/validar", "estilos/enlace", "ediciones/[id]/cambios", "ediciones/[id]/chat",
+    const cubiertas = ["brutos", "transcripciones", "brutos/[id]/recortar", "clips/[id]/versiones", "clips/[id]/editar", "clips/[id]/paginas", "estilos", "estilos/[id]/transcribir", "estilos/[id]/validar", "estilos/[id]/afinar", "estilos/enlace", "ediciones/[id]/cambios", "ediciones/[id]/chat",
       "carruseles/[id]/generar", "carruseles/[id]/slides/[n]/corregir", "carruseles/[id]/elegir", "carruseles/[id]/descripcion", "carruseles/[id]/cerrar", "carruseles/[id]/ficha-ia", "ganchos/etiquetar", "jugo",
       "videos-competencia/[id]/contenido", "competencia/[id]/buscar", "videos-competencia/[id]/clonar"];
     expect(conTrabajo.sort()).toEqual(cubiertas.sort());

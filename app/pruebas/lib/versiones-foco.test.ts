@@ -47,7 +47,7 @@ async function esperar(condicion: () => unknown, que: string) {
 }
 
 const boton = (texto: string) => [...caja.querySelectorAll("button")].find((b) => b.textContent?.trim() === texto) ?? null;
-const EDITAR = traducir("es", "e.edi_boton");
+const EDITAR = traducir("es", "edi3.editar_con", { estilo: "Estilo" });
 
 async function pintarYConfirmar(editar: () => Response) {
   vi.stubGlobal("fetch", api(editar));

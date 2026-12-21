@@ -65,7 +65,7 @@ describe("Versiones · al terminar la edición con un estilo", () => {
     document.body.appendChild(caja);
     raiz = createRoot(caja);
     raiz.render(createElement(ProveedorIdioma, null, createElement(BVersiones)));
-    const EDITAR = traducir("es", "e.edi_boton");
+    const EDITAR = traducir("es", "edi3.editar_con", { estilo: "Estilo" });
     await esperar(() => boton(EDITAR) && !boton(EDITAR)!.disabled, "el botón de editar");
     boton(EDITAR)!.click();
     await new Promise((r) => setTimeout(r, 1500));

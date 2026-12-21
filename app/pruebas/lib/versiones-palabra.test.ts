@@ -53,7 +53,7 @@ describe("Versiones · palabra para comentar", () => {
     document.body.appendChild(caja);
     raiz = createRoot(caja);
     raiz.render(createElement(ProveedorIdioma, null, createElement(BVersiones)));
-    const EDITAR = traducir("es", "e.edi_boton");
+    const EDITAR = traducir("es", "edi3.editar_con", { estilo: "Maestria (de serie)" });
     await esperar(() => boton(EDITAR) && !boton(EDITAR)!.disabled, "el botón de editar");
     const campo = caja.querySelector("input#edi-palabra") as HTMLInputElement;
     expect(campo).not.toBeNull();

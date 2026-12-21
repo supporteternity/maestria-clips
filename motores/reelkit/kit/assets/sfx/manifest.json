@@ -1,0 +1,156 @@
+{
+ "version": 1,
+ "formato": "wav mono 44,1 kHz 16 bits, pico −3 dBFS",
+ "sonidos": [
+  {
+   "archivo": "whoosh-01.wav",
+   "nombre": "whoosh-01",
+   "tipo": "whoosh",
+   "duracion_s": 0.7,
+   "golpe_s": 0.3,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «whoosh-01»)",
+   "sha256": "f39d4d0c395e4dc5a564365e991b277dbe2f16e5266c4e0bc28de24c5f1920ca"
+  },
+  {
+   "archivo": "whoosh-02.wav",
+   "nombre": "whoosh-02",
+   "tipo": "whoosh",
+   "duracion_s": 0.5,
+   "golpe_s": 0.22,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «whoosh-02»)",
+   "sha256": "104833ee1cf7491baad565754cffae7c135fcd5e07a4f037c79d6d665cf6b82c"
+  },
+  {
+   "archivo": "whoosh-03.wav",
+   "nombre": "whoosh-03",
+   "tipo": "whoosh",
+   "duracion_s": 0.85,
+   "golpe_s": 0.38,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «whoosh-03»)",
+   "sha256": "91791525da6cc1474244cfe396d87ad5ee615c3c73ffe355f0065ead53c6d027"
+  },
+  {
+   "archivo": "whoosh-04.wav",
+   "nombre": "whoosh-04",
+   "tipo": "whoosh",
+   "duracion_s": 0.6,
+   "golpe_s": 0.26,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «whoosh-04»)",
+   "sha256": "768cb827050646ab1984690f022cccf633c0948219efa4bccbd007a1ce7752a3"
+  },
+  {
+   "archivo": "pop-01.wav",
+   "nombre": "pop-01",
+   "tipo": "pop",
+   "duracion_s": 0.16,
+   "golpe_s": 0.005,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «pop-01»)",
+   "sha256": "9eb31a65628fab48d7a35014a415de481f9dc966b21f51382a9b502dfb2daa80"
+  },
+  {
+   "archivo": "pop-02.wav",
+   "nombre": "pop-02",
+   "tipo": "pop",
+   "duracion_s": 0.16,
+   "golpe_s": 0.005,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «pop-02»)",
+   "sha256": "610fab8dffce87bf893edacddfe560d4e5fd1f8d74bcfd62cd32f3b0cfb67b4b"
+  },
+  {
+   "archivo": "pop-03.wav",
+   "nombre": "pop-03",
+   "tipo": "pop",
+   "duracion_s": 0.16,
+   "golpe_s": 0.005,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «pop-03»)",
+   "sha256": "4d663100a1bff166000281d2796b59308f809dab8f26a9634ffd560674a22940"
+  },
+  {
+   "archivo": "impact-01.wav",
+   "nombre": "impact-01",
+   "tipo": "impact",
+   "duracion_s": 1.0,
+   "golpe_s": 0.01,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «impact-01»)",
+   "sha256": "8bbe5f3c3b2a18d8c5ddb3f9e086b24742c5bb87ad4e728a962bad06580a33a1"
+  },
+  {
+   "archivo": "impact-02.wav",
+   "nombre": "impact-02",
+   "tipo": "impact",
+   "duracion_s": 1.0,
+   "golpe_s": 0.01,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «impact-02»)",
+   "sha256": "e96313c07d4d45d55a0f69e90b9f946442bd60c2e11c82cff8b063f625971145"
+  },
+  {
+   "archivo": "impact-03.wav",
+   "nombre": "impact-03",
+   "tipo": "impact",
+   "duracion_s": 0.8,
+   "golpe_s": 0.01,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «impact-03»)",
+   "sha256": "a48c5faeb7b278ffcf371612d3bd332fbe9e1f5ac53566c14e81fa4f3349ea02"
+  },
+  {
+   "archivo": "riser-01.wav",
+   "nombre": "riser-01",
+   "tipo": "riser",
+   "duracion_s": 1.2,
+   "golpe_s": 1.19,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «riser-01»)",
+   "sha256": "c4a4c6449b7a02b4aefe4c55d1f5235e12bf78d20c33fe4071851ec25ff24b45"
+  },
+  {
+   "archivo": "riser-02.wav",
+   "nombre": "riser-02",
+   "tipo": "riser",
+   "duracion_s": 1.6,
+   "golpe_s": 1.59,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «riser-02»)",
+   "sha256": "d6ba851f061647baa4db421e172fb033a8ba98c7ec7be0333cc8cc3f4af95e4d"
+  },
+  {
+   "archivo": "click-01.wav",
+   "nombre": "click-01",
+   "tipo": "click",
+   "duracion_s": 0.06,
+   "golpe_s": 0.002,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «click-01»)",
+   "sha256": "9e1a4f2500c12e368c9ba8e7e394df9e079daa6029cb60e1603daa9b777ad479"
+  },
+  {
+   "archivo": "click-02.wav",
+   "nombre": "click-02",
+   "tipo": "click",
+   "duracion_s": 0.06,
+   "golpe_s": 0.002,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «click-02»)",
+   "sha256": "6c255797dea3606968c3b7c47522320cc5084550a1508baa35c62ab367537dbf"
+  },
+  {
+   "archivo": "click-03.wav",
+   "nombre": "click-03",
+   "tipo": "click",
+   "duracion_s": 0.06,
+   "golpe_s": 0.002,
+   "licencia": "CC0-1.0",
+   "origen": "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «click-03»)",
+   "sha256": "faa6c5c3c370c9348bd630ed3f2940e471bc77027af5b100568e305d8f60083a"
+  }
+ ]
+}

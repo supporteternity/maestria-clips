@@ -8,7 +8,7 @@ import type Database from "better-sqlite3";
 import { ErrorApiLocal } from "./api";
 import { carpetaDatos } from "./base";
 import { ahoraIso } from "./fechas";
-import { FUENTES } from "./replica";
+import { FUENTES, modoDeSpec } from "./replica";
 
 export const COLORES_BRANDING = ["accent", "good", "bad", "ink"] as const;
 export const LETRA_MAXIMA = 60;
@@ -124,12 +124,13 @@ export function brandingDeLaMarca(db: Database.Database, marca_id: string): Bran
 /** Pone los colores (y la letra, si es de la lista, y el @usuario) de la marca en spec.brand: mandan sobre los del estilo
  * (diseño 2026-12-14 estilo-replica). `estilo_accent` guarda el acento original del estilo (§2 de 2026-12-18); al volver a
  * aplicarlo sobre un spec ya con marca (ediciones hijas) se conserva el que ya traía. Sin branding, el spec queda igual.
- * No cambia el spec que recibe. */
+ * Con spec.modo «identico» (front fácil R4) los colores y la letra del reel se quedan: solo se pone el @usuario (el logo
+ * va aparte, en las entradas del render). No cambia el spec que recibe. */
 export function aplicarBranding(spec: Record<string, unknown>, b: BrandingDelRender | null): Record<string, unknown> {
   if (!b) return spec;
   const antes = spec.brand && typeof spec.brand === "object" ? (spec.brand as Record<string, unknown>) : {};
   // Solo el @usuario: los colores (y la letra) del estilo se quedan.
-  if (!("accent" in b)) return HANDLE.test(b.handle) ? { ...spec, brand: { ...antes, handle: b.handle } } : spec;
+  if (!("accent" in b) || modoDeSpec(spec) === "identico") return b.handle && HANDLE.test(b.handle) ? { ...spec, brand: { ...antes, handle: b.handle } } : spec;
   const original = [antes.estilo_accent, antes.accent].find((x): x is string => typeof x === "string" && HEX.test(x));
   const font = b.letra && (FUENTES as readonly string[]).includes(b.letra) ? { font: b.letra } : {};
   const handle = b.handle && HANDLE.test(b.handle) ? { handle: b.handle } : {};

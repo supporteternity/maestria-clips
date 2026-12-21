@@ -87,6 +87,21 @@ describe("GET /api/trials en modo central", () => {
     expect((j.datos ?? j).puede_pasar_feed).toBe(true);
   });
 
+  it("front fácil 2c: las programadas del central salen en «pendientes» y «por subir» son las versiones locales sin subir", async () => {
+    const { cookie, ids } = await como(NAVARRO);
+    const libre = crearVersion(db, datos, ids).version;
+    // Una versión local que el central ya tiene publicada (desde otro ordenador) no está «por subir».
+    const enCentral = crearVersion(db, datos, ids).version;
+    doble.tabla("publicacion").get(TRIAL_MATEO)!.version_id = enCentral;
+    const j = await (await rutaTrials.GET(peticion("GET", "/api/trials", { cookie }))).json();
+    const d = j.datos ?? j;
+    expect(d.pendientes.map((f: { publicacion_id: string }) => f.publicacion_id)).toEqual(["01JPUBPROGRAMADA0000000000"]);
+    expect(d.pendientes[0]).toMatchObject({ usuario: "hugo.clips.mateo", red: "instagram" });
+    const porSubir = d.por_subir.map((v: { version_id: string }) => v.version_id);
+    expect(porSubir).toContain(libre);
+    expect(porSubir).not.toContain(enCentral);
+  });
+
   it("un Trial pasado al feed en el central deja «Trials activos» aunque en local siga sin marcar", async () => {
     const { cookie, ids } = await como(NAVARRO);
     const cuenta = crearCuenta(db, ids, "hugo.clips.mateo", CUENTA_MATEO);

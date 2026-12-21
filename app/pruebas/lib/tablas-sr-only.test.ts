@@ -21,9 +21,9 @@ function contenedores(): { archivo: string; clases: string; conSrOnly: boolean }
 }
 
 describe("Repaso 22 · tablas con texto solo para lectores de pantalla dentro de un contenedor con scroll", () => {
-  it("encuentra las tablas de Publicar, Métricas y Logs › Errores (la búsqueda no se ha quedado vacía)", () => {
+  it("encuentra las tablas de Métricas y Logs › Errores (la búsqueda no se ha quedado vacía; Publicar ya no tiene tabla)", () => {
     const con = contenedores().filter((c) => c.conSrOnly).map((c) => c.archivo);
-    for (const a of ["CPublicar.tsx", "CMetricas.tsx", "Logs.tsx"]) expect(con).toContain(a);
+    for (const a of ["CMetricas.tsx", "Logs.tsx"]) expect(con).toContain(a);
   });
 
   it("cada contenedor overflow-x-auto con un sr-only dentro es `relative`", () => {

@@ -17,8 +17,13 @@ export interface ResultadoEjecucion {
   fallo?: 'no_instalado' | 'tiempo' | 'otro';
 }
 
-/** `maxBuffer`: bytes de salida como máximo (1 MB si no se dice); el DOM de una página web puede pasar de eso. */
-export type Ejecutor = (programa: string, args: string[], opciones?: { timeoutMs?: number; maxBuffer?: number }) => Promise<ResultadoEjecucion>;
+/** `maxBuffer`: bytes de salida como máximo (1 MB si no se dice); el DOM de una página web puede pasar de eso.
+ *  `alStdout`: cada trozo de stdout según llega (chat en vivo); el resultado final sigue trayendo la salida entera. */
+export type Ejecutor = (
+  programa: string,
+  args: string[],
+  opciones?: { timeoutMs?: number; maxBuffer?: number; alStdout?: (trozo: string) => void },
+) => Promise<ResultadoEjecucion>;
 
 const esArchivo = (ruta: string) => {
   try {
@@ -56,6 +61,7 @@ export const crearEjecutorReal = (o: OpcionesPlataforma & { existe?: (ruta: stri
         resolve({ codigo: null, ...partes, fallo: 'otro' });
       },
     );
+    if (opciones.alStdout) hijo.stdout?.on('data', (d) => opciones.alStdout?.(String(d)));
     hijo.stdin?.end();
   });
 

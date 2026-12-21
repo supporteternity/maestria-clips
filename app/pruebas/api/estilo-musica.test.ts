@@ -63,6 +63,14 @@ describe("PUT /api/estilos/:id/musica", () => {
     expect(lista.find((x) => x.id === e)).toMatchObject({ pista_id: p, cancion_original: "Flowers — Miley Cyrus" });
   });
 
+  it("Fase 7 · R3: GET /api/estilos da el ritmo del original (audio.musica.bpm del spec) o null", async () => {
+    const con = estilo(null, { audio: { musica: { bpm: 124.5, energia: "alta" } } }), sin = estilo(), raro = estilo(null, { audio: { musica: { bpm: "120" } } });
+    const lista = (await (await estilos.GET(peticion("GET", "/api/estilos", { cookie }))).json()).estilos as { id: string; bpm_original: number | null }[];
+    expect(lista.find((x) => x.id === con)?.bpm_original).toBe(124.5);
+    expect(lista.find((x) => x.id === sin)?.bpm_original).toBeNull();
+    expect(lista.find((x) => x.id === raro)?.bpm_original).toBeNull();
+  });
+
   it("«Sin música» (null) borra la elección y la música que traiga el spec del estilo", async () => {
     const p = pista();
     const e = estilo(null, { captions: { style: "pop" }, music: { pista: p, src: "assets/music.m4a", bed: 0.2 } });

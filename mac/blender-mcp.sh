@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Maestria Clips · servidor MCP de Blender para Claude Code (.mcp.json), SIN tener Blender abierto (2026-12-14).
-#   mac/blender-mcp.sh                 deja vivo Blender sin ventana (puerto 9876) y arranca `uvx blender-mcp`
+#   mac/blender-mcp.sh                 deja vivo Blender sin ventana (puerto 9876) y arranca `uvx mcp-for-blender` (2.4.0)
 #   mac/blender-mcp.sh --solo-arrancar solo deja vivo Blender sin ventana y sale (0 si contesta)
 # MCP habla por la salida estándar: aquí nada escribe en ella; el registro va a ~/Library/Logs/maestria-blender-mcp.log.
 set -u
@@ -41,5 +41,9 @@ fi
 
 [ "${1:-}" = "--solo-arrancar" ] && exit 0
 export BLENDER_HOST=127.0.0.1 BLENDER_PORT="$PUERTO"
-# C7-5: versión fija (la que había en la caché de uv el 17-dic). Para subirla, revisar sus cambios y cambiarla aquí.
-exec uvx blender-mcp==2.0.0
+# D1 (20-dic): sin datos de uso del servidor (el complemento ya viene sin ellos: telemetry_consent=False y --factory-startup).
+export DISABLE_TELEMETRY=true
+# C7-5 y D1: el paquete real fijado. blender-mcp==2.0.0 solo era un envoltorio (mcp-for-blender>=2.0.0) que bajaba la última.
+# 2.4.0 es la última MIT (GPL-3.0 desde la 2.4.1) y se entiende con el complemento 2.2 (pide protocolo ≥17; el 2.2 da 18).
+# Para subirla: revisar la licencia y los cambios, y cambiarla aquí.
+exec uvx --from mcp-for-blender==2.4.0 mcp-for-blender

@@ -28,13 +28,24 @@ export const GET = conSesion("estilo.listar", async (_req, ctx) => {
   const filas = ctx.db
     .prepare("SELECT e.id, e.nombre, e.motor, e.estado, e.validado_en, e.creado_en, e.carpeta, e.cancion_original, p.id AS pista_id FROM estilo e LEFT JOIN pista_musica p ON p.id = e.pista_id AND p.eliminado_en IS NULL WHERE e.marca_id = ? AND e.eliminado_en IS NULL ORDER BY e.id")
     .all(ctx.marca_id) as { carpeta: string | null; pista_id: string | null }[];
-  return ok({ estilos: filas.map(({ carpeta, ...e }) => ({ ...e, pista_id: e.pista_id ?? pistaDelSpec(rutaEnDatos(carpeta)), huecos: huecosDeEstilo(rutaEnDatos(carpeta)), apariencia: aparienciaDeEstilo(rutaEnDatos(carpeta)), tiene_muestra: tieneMuestra(carpeta), origen: origenDeEstilo(rutaEnDatos(carpeta)) })) });
+  return ok({ estilos: filas.map(({ carpeta, ...e }) => ({ ...e, pista_id: e.pista_id ?? pistaDelSpec(rutaEnDatos(carpeta)), bpm_original: bpmDelSpec(rutaEnDatos(carpeta)), huecos: huecosDeEstilo(rutaEnDatos(carpeta)), apariencia: aparienciaDeEstilo(rutaEnDatos(carpeta)), tiene_muestra: tieneMuestra(carpeta), origen: origenDeEstilo(rutaEnDatos(carpeta)) })) });
 });
 
 function pistaDelSpec(carpeta: string | null): string | null {
   try {
     const m = carpeta ? (JSON.parse(fs.readFileSync(path.join(carpeta, "spec.json"), "utf8")) as { music?: { pista?: unknown } }).music : null;
     return typeof m?.pista === "string" ? m.pista : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Fase 7 · R3: el ritmo medido del reel original (`audio.musica.bpm` del spec), para proponer una pista parecida. */
+function bpmDelSpec(carpeta: string | null): number | null {
+  try {
+    const a = carpeta ? (JSON.parse(fs.readFileSync(path.join(carpeta, "spec.json"), "utf8")) as { audio?: { musica?: { bpm?: unknown } } }).audio : null;
+    const bpm = a?.musica?.bpm;
+    return typeof bpm === "number" && Number.isFinite(bpm) && bpm >= 30 && bpm <= 300 ? bpm : null;
   } catch {
     return null;
   }

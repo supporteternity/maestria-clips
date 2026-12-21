@@ -146,7 +146,7 @@ describe("EAnadirEstilo · carpeta al crear", () => {
 describe("EEstiloEnlace · carpeta al copiar", () => {
   it("manda la carpeta elegida en la vista previa", async () => {
     const previa = { que_pasara: "x", coste_creditos: 1, avisos: [], token_confirmacion: "conf_1", requiere_confirmacion_extra: false };
-    await pintar(createElement(EEstiloEnlace, { alCambiar: () => {} }), true, (url) => (url === "/api/estilos/enlace/vista-previa" ? json(previa) : null));
+    await pintar(createElement(EEstiloEnlace, { lista: null, alCambiar: () => {} }), true, (url) => (url === "/api/estilos/enlace/vista-previa" ? json(previa) : null));
     await esperar(() => caja.querySelector("select#enlace-carpeta"), "el desplegable de carpeta");
     await poner(caja.querySelector("input#enlace-url") as HTMLInputElement, "https://www.instagram.com/reel/ABC/");
     await poner(caja.querySelector("input#enlace-nombre") as HTMLInputElement, "Copiado");

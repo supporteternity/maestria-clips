@@ -87,12 +87,12 @@ describe("CGaleria", () => {
     expect(t[2]).toContain("Normal");
   });
 
-  it("la tarjeta dice veces en corto, vistas en corto y la duración", () => {
+  it("la tarjeta dice veces en corto y vistas en corto; la duración queda para la ficha", () => {
     pintar([video("a", 4)]);
     const t = tarjetas()[0].textContent?.replace(/\s/g, " "); // Intl separa «120 mil» con espacio duro
     expect(t).toContain("4× su media");
     expect(t).toContain("120 mil vistas");
-    expect(t).toContain("0:32");
+    expect(t).not.toContain("0:32");
   });
 
   it("foto con loading lazy y alt con el usuario", () => {
@@ -152,5 +152,17 @@ describe("CGaleria", () => {
     pintar([video("a", 4)]);
     expect(caja.querySelector(".\\@container")).not.toBeNull();
     expect(caja.querySelector(".grid-cols-2")).not.toBeNull();
+  });
+
+  // Front fácil (plan 2026-12-20 §2b): rejilla densa, 2 → 4 → 6 → 8 por fila según el ancho de su caja.
+  it("rejilla densa: 2, 4, 6 y hasta 8 vídeos por fila", () => {
+    pintar([video("a", 4)]);
+    const rejilla = caja.querySelector(".grid-cols-2")!.className.split(" ");
+    for (const c of ["@md:grid-cols-4", "@2xl:grid-cols-6", "@4xl:grid-cols-8"]) expect(rejilla).toContain(c);
+  });
+
+  it("cada vídeo enseña la foto de su gancho", () => {
+    pintar([video("a", 4), video("b", 3)]);
+    for (const t of tarjetas()) expect(t.querySelector("img")?.getAttribute("src")).toMatch(/\/fotograma$/);
   });
 });

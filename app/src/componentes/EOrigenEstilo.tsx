@@ -7,6 +7,10 @@ import { llamar } from "@/lib/llamar";
 import { traducirError } from "@/lib/errores-ui";
 import { opcionesMuestra, segundoLegible, type OrigenEstilo, type PuntoOrigen } from "@/lib/estilo-enlace-ui";
 import { useIdioma } from "./Idioma";
+import { SeguirTrabajo } from "./SeguirTrabajo";
+import { errorDeResultado } from "@/lib/pantallas-b";
+import type { TrabajoVisto } from "@/lib/seguir-trabajo";
+import type { ClaveTexto } from "@/i18n/textos";
 
 export function EOrigenEstilo({ origen }: { origen: OrigenEstilo }) {
   const { t, idioma } = useIdioma();
@@ -69,9 +73,13 @@ interface Clip {
   fin_s: number;
 }
 
-/** Elegir uno de tus clips o brutos transcritos como muestra (POST /api/estilos/:id/muestra). */
-export function EElegirMuestra({ estiloId, alPoner }: { estiloId: string; alPoner: () => void }) {
+/** Elegir uno de tus clips o brutos transcritos como muestra (POST /api/estilos/:id/muestra). Front fácil (Fase 5): la
+ *  prueba se lanza sola al elegirla (POST /api/estilos/:id/validar), como cuando viene de Competencia; `alPoner` se llama
+ *  al ponerla y otra vez al terminar la prueba. */
+export function EElegirMuestra({ estiloId, alPoner, etiqueta }: { estiloId: string; alPoner: () => void; etiqueta?: ClaveTexto }) {
   const { t, idioma } = useIdioma();
+  const [trabajo, setTrabajo] = useState<string | null>(null);
+  const [fin, setFin] = useState<TrabajoVisto | null>(null);
   const [opciones, setOpciones] = useState<{ valor: string; etiqueta: string }[] | null>(null);
   const [elegida, setElegida] = useState("");
   const [poniendo, setPoniendo] = useState(false);
@@ -94,12 +102,16 @@ export function EElegirMuestra({ estiloId, alPoner }: { estiloId: string; alPone
     setPoniendo(false);
     if (r.error) return setFallo(r.error.codigo === "error_red" ? t("app.error_red") : traducirError(r.error, idioma).mensaje);
     alPoner();
+    const v = await llamar<{ trabajo_id: string }>(`/api/estilos/${encodeURIComponent(estiloId)}/validar`, { metodo: "POST" });
+    if (v.error) return setFallo(v.error.codigo === "error_red" ? t("app.error_red") : traducirError(v.error, idioma).mensaje);
+    setFin(null);
+    setTrabajo(v.datos.trabajo_id);
   }
 
   const campo = `muestra-${estiloId}`;
   return (
     <div className="flex flex-col gap-1.5" data-elegir-muestra={estiloId}>
-      <label className="et !mt-0" htmlFor={campo}>{t("enl.muestra")}</label>
+      <label className="et !mt-0" htmlFor={campo}>{t(etiqueta ?? "enl.muestra")}</label>
       {opciones === null && !fallo ? (
         <div aria-hidden="true" className="esqueleto h-9" />
       ) : opciones && opciones.length === 0 ? (
@@ -111,11 +123,18 @@ export function EElegirMuestra({ estiloId, alPoner }: { estiloId: string; alPone
             {(opciones ?? []).map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
           </select>
           <p id={`${campo}-ayuda`} className="sub">{t("enl.muestra_ayuda")}</p>
-          <button type="button" className="btn btn-primario btn-peq self-start" disabled={!elegida || poniendo} onClick={() => void poner()}>
+          <button type="button" className="btn btn-primario btn-peq self-start" disabled={!elegida || poniendo || (!!trabajo && !fin)} onClick={() => void poner()}>
             {poniendo ? t("enl.muestra_poniendo") : t("enl.muestra_usar")}
           </button>
         </>
       )}
+      {trabajo && !fin && (
+        <div className="flex flex-col gap-1.5">
+          <span className="sub">{t("est3.validando")}</span>
+          <SeguirTrabajo id={trabajo} alTerminar={(f) => { setFin(f); alPoner(); }} />
+        </div>
+      )}
+      {fin?.estado === "fallido" && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{t("est3.prueba_fallida", { error: errorDeResultado(fin.resultado, idioma) ?? t("trabajo.fallido") })}</p>}
       {fallo && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{fallo}</p>}
     </div>
   );

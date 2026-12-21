@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import type Database from "better-sqlite3";
 import { ErrorApiLocal } from "./api";
 import { carpetaDatos } from "./base";
@@ -149,21 +151,10 @@ export async function guardarBruto(
   origen: string,
   aceptarGrande: boolean,
   procedencia: { origen: "archivo" | "url"; url?: string; guion_id?: string | null } = { origen: "archivo" },
+  /** El archivo ya está dentro de datos/ (subida por la app): se mueve en vez de copiarlo. */
+  mover = false,
 ): Promise<BrutoPublico> {
-  const bytes = fs.statSync(origen).size;
-  if (bytes > espacioLibre()) {
-    throw new ErrorApiLocal("sin_espacio", `«${path.basename(origen)}» pesa ${(bytes / 1024 ** 3).toFixed(1)} GB y no cabe en el disco. Libera espacio o mueve la carpeta de datos a otro disco.`, 507);
-  }
-  if (bytes > AVISO_ARCHIVO_GRANDE_BYTES && !aceptarGrande) {
-    // H36: en lenguaje de persona (la interfaz reenvía con `aceptar_grande` al confirmar; regla 41: también en inglés).
-    const gb = (bytes / 1024 ** 3).toFixed(1);
-    throw new ErrorApiLocal(
-      "archivo_grande",
-      `«${path.basename(origen)}» pesa ${gb.replace(".", ",")} GB, más de 5 GB: tardará bastante y ocupará mucho. Si quieres guardarlo igualmente, vuelve a intentarlo aceptando el tamaño.`,
-      409,
-      { mensaje_en: `“${path.basename(origen)}” is ${gb} GB, more than 5 GB: it will take a while and use a lot of space. If you want to save it anyway, try again accepting the size.` },
-    );
-  }
+  comprobarTamano(path.basename(origen), fs.statSync(origen).size, aceptarGrande, mover);
   const duracion = await medirDuracion(origen);
   if (duracion === null) {
     throw new ErrorApiLocal("video_ilegible", `No se puede leer «${path.basename(origen)}» como vídeo. Prueba con otro archivo o expórtalo de nuevo.`, 400, {
@@ -174,7 +165,8 @@ export async function guardarBruto(
   const destino = path.join(carpetaDatos(), "brutos", id, `original${path.extname(origen).toLowerCase()}`);
   fs.mkdirSync(path.dirname(destino), { recursive: true });
   // Copia propia (en APFS es un clon que no gasta disco): un enlace duro cambiaría si la persona re-exporta sobre su archivo.
-  fs.copyFileSync(origen, destino, fs.constants.COPYFILE_FICLONE);
+  if (mover) fs.renameSync(origen, destino);
+  else fs.copyFileSync(origen, destino, fs.constants.COPYFILE_FICLONE);
   const ahora = ahoraIso();
   // FR-016: el guion solo si sigue vivo en la marca (una descarga termina tarde y el guion pudo borrarse entretanto).
   db.prepare(
@@ -182,6 +174,26 @@ export async function guardarBruto(
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT g.id FROM guion g WHERE g.id = ? AND g.marca_id = ? AND g.eliminado_en IS NULL), ?, ?)`,
   ).run(id, ids.marca_id, ids.persona_id, procedencia.origen, procedencia.url ?? null, procedencia.origen === "archivo" ? path.basename(origen) : null, relativaADatos(destino), duracion, fs.statSync(destino).size, procedencia.guion_id ?? null, ids.marca_id, ahora, ahora);
   return db.prepare(`SELECT ${COLUMNAS_BRUTO} FROM bruto WHERE id = ?`).get(id) as BrutoPublico;
+}
+
+/**
+ * Disco y FR-046 (>5 GB) antes de guardar. `yaEnDisco`: los bytes ya ocupan el disco (subida recibida), no se vuelven a
+ * pedir al espacio libre.
+ */
+function comprobarTamano(nombre: string, bytes: number, aceptarGrande: boolean, yaEnDisco = false): void {
+  if (!yaEnDisco && bytes > espacioLibre()) {
+    throw new ErrorApiLocal("sin_espacio", `«${nombre}» pesa ${(bytes / 1024 ** 3).toFixed(1)} GB y no cabe en el disco. Libera espacio o mueve la carpeta de datos a otro disco.`, 507);
+  }
+  if (bytes > AVISO_ARCHIVO_GRANDE_BYTES && !aceptarGrande) {
+    // H36: en lenguaje de persona (la interfaz reenvía con `aceptar_grande` al confirmar; regla 41: también en inglés).
+    const gb = (bytes / 1024 ** 3).toFixed(1);
+    throw new ErrorApiLocal(
+      "archivo_grande",
+      `«${nombre}» pesa ${gb.replace(".", ",")} GB, más de 5 GB: tardará bastante y ocupará mucho. Si quieres guardarlo igualmente, vuelve a intentarlo aceptando el tamaño.`,
+      409,
+      { mensaje_en: `“${nombre}” is ${gb} GB, more than 5 GB: it will take a while and use a lot of space. If you want to save it anyway, try again accepting the size.` },
+    );
+  }
 }
 
 /** Sube un vídeo o una carpeta de vídeos del equipo. La descarga por enlace es otro camino: motor `descargar` (ruta /api/brutos con { url }). */
@@ -244,6 +256,62 @@ export async function subirBrutos(
     }
   }
   return { brutos, saltados };
+}
+
+/** El nombre del archivo que manda el navegador, sin ruta ni caracteres de control; null si no sirve. */
+export function nombreDeSubida(valor: string | null): string | null {
+  const nombre = path.posix.basename((valor ?? "").replace(/\\/g, "/")).trim();
+  if (!nombre || nombre.startsWith(".") || nombre.length > 200 || /[\x00-\x1f\x7f]/.test(nombre)) return null;
+  return nombre;
+}
+
+/**
+ * Front fácil · Fase 4a: el vídeo que se suelta en Editar llega en el cuerpo (binario). Se escribe en flujo a
+ * datos/subidas/<id>/<nombre> (sin cargarlo en memoria) y se mueve a datos/brutos/<id>/ con `guardarBruto`. Si algo falla,
+ * no queda nada a medias. `bytesDichos`: el Content-Length (si viene), para frenar antes de leer.
+ */
+export async function subirArchivo(
+  db: Database.Database,
+  ids: { marca_id: string; persona_id: string },
+  cuerpo: ReadableStream<Uint8Array> | null,
+  o: { nombre: string | null; bytesDichos: number | null; aceptarGrande: boolean; guion_id: unknown },
+): Promise<BrutoPublico> {
+  const nombre = nombreDeSubida(o.nombre);
+  if (!nombre) throw new ErrorApiLocal("datos_invalidos", "Falta el nombre del archivo o no es válido.", 400, { mensaje_en: "The file name is missing or not valid.", campo: "nombre" });
+  if (!EXTENSIONES.has(path.extname(nombre).toLowerCase())) {
+    throw new ErrorApiLocal("formato_no_admitido", `«${nombre}» no es un formato de vídeo admitido (${[...EXTENSIONES].join(", ")}).`, 400, {
+      mensaje_en: `"${nombre}" not supported video format (${[...EXTENSIONES].join(", ")}).`,
+    });
+  }
+  const guion_id = guionDelCuerpo(db, ids.marca_id, o.guion_id);
+  if (o.bytesDichos !== null) comprobarTamano(nombre, o.bytesDichos, o.aceptarGrande);
+  if (!cuerpo) throw new ErrorApiLocal("datos_invalidos", "No ha llegado ningún archivo.", 400, { mensaje_en: "No file arrived.", campo: "archivo" });
+  const carpeta = path.join(carpetaDatos(), "subidas", nuevoId());
+  const temporal = path.join(carpeta, nombre);
+  fs.mkdirSync(carpeta, { recursive: true });
+  try {
+    let recibidos = 0;
+    const tope = Math.min(espacioLibre(), o.aceptarGrande ? Infinity : AVISO_ARCHIVO_GRANDE_BYTES);
+    const contar = new Transform({
+      transform(trozo: Buffer, _cod, seguir) {
+        recibidos += trozo.length;
+        // Sin Content-Length (o si miente), se corta en cuanto pasa del tope: el mismo aviso o «no cabe».
+        if (recibidos > tope) {
+          try {
+            comprobarTamano(nombre, recibidos, o.aceptarGrande);
+          } catch (e) {
+            return seguir(e as Error);
+          }
+        }
+        seguir(null, trozo);
+      },
+    });
+    await pipeline(Readable.fromWeb(cuerpo as import("node:stream/web").ReadableStream<Uint8Array>), contar, fs.createWriteStream(temporal, { flags: "wx" }));
+    if (recibidos === 0) throw new ErrorApiLocal("datos_invalidos", "El archivo llegó vacío.", 400, { mensaje_en: "The file arrived empty.", campo: "archivo" });
+    return await guardarBruto(db, ids, temporal, o.aceptarGrande, { origen: "archivo", guion_id }, true);
+  } finally {
+    fs.rmSync(carpeta, { recursive: true, force: true });
+  }
 }
 
 export function listarBrutos(db: Database.Database, marca_id: string): BrutoPublico[] {

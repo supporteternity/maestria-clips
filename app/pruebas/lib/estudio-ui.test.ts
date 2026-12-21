@@ -180,8 +180,12 @@ describe("Estudio: chat", () => {
     expect(h.textContent).toContain("11,8 s → 12,4 s");
     expect(h.textContent).toContain(ES("v2.est.no_se_puede"));
     expect(h.textContent).toContain("Resaltar más palabras en verde");
-    // Contador del día: los 1 mensajes de hoy de la persona, de 40.
-    expect(caja.textContent).toContain(ES("v2.est.hoy", { n: 1, m: 40 }));
+    // Barra de la terminal: edición que se ve y contador del día (los 1 mensajes de hoy de la persona, de 40).
+    expect(caja.querySelector(".terminal .barra-t")!.textContent).toContain(ES("chat3.edicion_hoy", { n: 2, h: 1, m: 40 }));
+    // Lo tuyo con «›» (clase tu), los cambios como líneas «✓ …» y la introducción con lo que de verdad se puede tocar.
+    expect(h.querySelector(".tu")!.textContent).toContain("Cambia la palabra del cierre a GRATIS");
+    expect([...h.querySelectorAll(".hecho")].map((x) => x.textContent)).toContain(`✓ ${ES("v2.cambio.cta.keyword")}: GRATIS`);
+    expect(h.textContent).toContain(ES("v2.est.intro"));
     expect(caja.textContent).toContain(ES("v2.est.suscripcion"));
   });
 
@@ -232,6 +236,49 @@ describe("Estudio: chat", () => {
     await esperar(() => caja.querySelector(".v2-reproductor video")?.getAttribute("src") === "/api/clips/c3/video" && !caja.querySelector(".v2-estado-render"), "el vídeo nuevo");
   });
 
+  it("en vivo: pide text/event-stream y enseña las fases según llegan (leyendo, texto de Claude, aplicando, renderizando N %)", { timeout: 20000 }, async () => {
+    const codificador = new TextEncoder();
+    let empujar!: (e: Record<string, unknown>) => void;
+    let cerrar!: () => void;
+    const f = api((url, metodo) => {
+      if (url !== "/api/ediciones/E2/chat" || metodo !== "POST") return null;
+      const flujo = new ReadableStream<Uint8Array>({
+        start(c) {
+          empujar = (e) => c.enqueue(codificador.encode(`data: ${JSON.stringify(e)}\n\n`));
+          cerrar = () => c.close();
+        },
+      });
+      return new Response(flujo, { headers: { "content-type": "text/event-stream" } });
+    });
+    await pintar("/versiones?clip=c2&estudio=1", f);
+    await listo();
+    await act(async () => escribir(caja.querySelector("textarea")!, "Subtítulos de 2 en 2"));
+    // Enter envía (Mayús + Enter no).
+    await act(async () => caja.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true })));
+    expect(enviados("/chat")).toHaveLength(0);
+    await act(async () => caja.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(enviados("/chat")).toHaveLength(1);
+    const ultimaVa = () => [...hilo()!.querySelectorAll(".va")].pop()?.textContent;
+    await act(async () => empujar({ fase: "leyendo" }));
+    await esperar(() => ultimaVa() === ES("chat3.leyendo"), "leyendo");
+    expect([...hilo()!.querySelectorAll(".tu")].pop()!.textContent).toContain("Subtítulos de 2 en 2");
+    await act(async () => empujar({ fase: "texto", texto: "Vale: subo los subtítulos" }));
+    await esperar(() => hilo()!.textContent?.includes("Vale: subo los subtítulos"), "el texto de Claude");
+    await act(async () => empujar({ fase: "aplicando" }));
+    await esperar(() => ultimaVa() === ES("chat3.aplicando"), "aplicando");
+    expect(hilo()!.textContent).toContain("Vale: subo los subtítulos");
+    estudio.ediciones.push(ed({ id: "E3", numero: 3, padre_id: "E2", origen: "chat", estado: "en_cola", trabajo_id: "T9", creado_en: AHORA }));
+    await act(async () => empujar({ fase: "fin", status: 200, cuerpo: { mensaje_id: "M6", respuesta: "Vale", edicion_id: "E3", trabajo_id: "T9", no_se_puede: [] } }));
+    await act(async () => empujar({ fase: "render", numero: 3, progreso: 0.35 }));
+    await esperar(() => ultimaVa() === ES("chat3.renderizando", { n: 3, p: 35 }), "renderizando 35 %");
+    await act(async () => {
+      empujar({ fase: "lista", numero: 3 });
+      cerrar();
+    });
+    await esperar(() => ultimaVa() !== ES("chat3.renderizando", { n: 3, p: 35 }), "fin del render en vivo");
+    expect(new Headers((f.mock.calls.find((c) => String(c[0]).endsWith("/chat"))![1] as RequestInit).headers).get("accept")).toBe("text/event-stream");
+  });
+
   it("al recargar con una edición en marcha, enseña «renderizando» con su trabajo", async () => {
     estudio.ediciones.push(ed({ id: "E3", numero: 3, padre_id: "E2", origen: "chat", estado: "en_curso", trabajo_id: "T9", creado_en: AHORA }));
     await pintar("/versiones?clip=c2&estudio=1", api());
@@ -262,7 +309,7 @@ describe("Estudio: chat", () => {
       await esperar(() => caja.querySelector('[role="alert"]'), "el error");
       comprobar(caja.querySelector('[role="alert"]')!.textContent ?? "");
       expect(campo.value).toBe("Hazlo más corto");
-      if (codigo === "tope_chat") expect(caja.textContent).toContain(ES("v2.est.hoy", { n: 1, m: 40 }));
+      if (codigo === "tope_chat") expect(caja.textContent).toContain(ES("chat3.edicion_hoy", { n: 2, h: 1, m: 40 }));
     });
 
   it("409 edicion_en_curso con trabajo: avisa y sigue ese render", async () => {
@@ -328,7 +375,7 @@ describe("Estudio: revisión v2", () => {
     estudio = { ...datosEstudio(), hoy: { usados: 17, tope: 30 } } as ReturnType<typeof datosEstudio>;
     await pintar("/versiones?clip=c2&estudio=1", api());
     await listo();
-    expect(caja.textContent).toContain(ES("v2.est.hoy", { n: 17, m: 30 }));
+    expect(caja.textContent).toContain(ES("chat3.edicion_hoy", { n: 2, h: 17, m: 30 }));
   });
 
   it("Claude sin cambios ni «no se puede» (pide aclarar): sin el chip «No se puede todavía»", async () => {

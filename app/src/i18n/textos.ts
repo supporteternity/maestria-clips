@@ -24,6 +24,18 @@ import { es as es_e2, en as en_e2 } from "./v2/e2";
 import { es as es_e3, en as en_e3 } from "./v2/e3";
 import { es as es_gan, en as en_gan } from "./v2/ganchos";
 import { es as es_comp2, en as en_comp2 } from "./v2/comp2";
+// front-facil:C
+import { es as es_ffc, en as en_ffc } from "./v2/front-facil-c";
+import { es as es_ffsfx, en as en_ffsfx } from "./v2/front-facil-sfx";
+// front-facil:G · pantalla Guiones (claves «gui3.*»).
+import { es as es_gui3, en as en_gui3 } from "./v2/gui3";
+// front-facil:E · pantalla Editar en 3 pasos (claves «edi3.*»).
+import { es as es_edi3, en as en_edi3 } from "./v2/front-facil-e";
+// front-facil:P
+import { es as es_front_p, en as en_front_p } from "./v2/front-p";
+import { es as es_parecido, en as en_parecido } from "./v2/parecido"; // front-facil:D7
+// front-facil:S (Fase 5, Estilos)
+import { es as es_est3, en as en_est3 } from "./v2/est3";
 export type IdiomaInterfaz = "es" | "en";
 
 const es = {
@@ -43,7 +55,7 @@ const es = {
   "nav.grupo_marca": "Marca y sistema",
   "nav.competencia": "Competencia",
   "nav.videos": "Vídeos y clips",
-  "nav.versiones": "Versiones",
+  "nav.versiones": "Editar",
   "nav.publicar": "Publicar",
   "nav.metricas": "Métricas",
   "nav.reels": "Reels",
@@ -419,10 +431,10 @@ const es = {
   "c.pub_version": "Versión",
   "c.pub_clip": "Clip",
   "c.pub_clip_elegir": "Elige un clip",
-  "c.pub_sin_clips": "Aún no hay clips. Crea uno en Vídeos y clips.",
+  "c.pub_sin_clips": "Aún no hay clips. Crea uno en Editar.",
   "c.pub_version_elegir": "Elige una versión",
   "c.pub_version_sucia": "sin limpiar",
-  "c.pub_sin_versiones": "Este clip aún no tiene versiones. Créalas en Versiones.",
+  "c.pub_sin_versiones": "Este clip aún no tiene versiones. Créalas en Editar.",
   "c.pub_version_ayuda": "Solo se pueden publicar versiones ya limpias de metadatos.",
   "c.pub_tipo": "Tipo",
   "c.pub_tipo_ayuda": "Instagram solo deja publicar Trial Reels en cuentas con 200 seguidores o más. Si la cuenta tiene menos, elige Reel normal.",
@@ -517,7 +529,7 @@ const es = {
   "e.err_incompleto": "A la carpeta del estilo le falta el archivo spec.json. Revísala en la pantalla Estilos.",
   "e.err_en_curso": "Este clip ya se está editando. Espera a que acabe.",
   "e.est_titulo": "Estilos",
-  "e.est_sub": "Los estilos de edición que usa el Editor. Cada estilo se prueba con una muestra corta antes de poder usarlo: solo los validados salen en Versiones.",
+  "e.est_sub": "Los estilos de edición que usa el Editor. Cada estilo se prueba con una muestra corta antes de poder usarlo: solo los validados salen en Editar.",
   "e.est_lista": "Tus estilos",
   "e.est_vacio": "Aún no hay ningún estilo. Añade el primero arriba: su spec.json, una muestra de unos 5 s de cara a cámara y, si la tienes, su transcripción.",
   "e.est_motor": "Motor: {motor}",
@@ -533,7 +545,7 @@ const es = {
   "e.est_enviando": "Enviando…",
   "e.est_faltan": "A la carpeta de «{nombre}» le falta: {faltan}. Añádelo y vuelve a validar.",
   "e.est_roto_ayuda": "La última prueba falló. Mira el detalle en Logs → Errores.",
-  "e.est_hecho": "Prueba superada: «{nombre}» ya se puede usar en Versiones.",
+  "e.est_hecho": "Prueba superada: «{nombre}» ya se puede usar en Editar.",
   "e.est_fallido": "La prueba de «{nombre}» falló: {error}",
   "e.add_titulo": "Añadir estilo",
   "e.add_sub": "Sube el spec del estilo, una muestra corta y, si la tienes, su transcripción. El estilo queda pendiente de validar: pulsa «Validar» cuando esté listo.",
@@ -1237,6 +1249,10 @@ const es = {
   "f1.abrir_menu": "Abrir el menú",
   "f1.cerrar_menu": "Cerrar el menú",
   // ── Fin zona F1 ──
+  // ── front-facil:L (barra lateral contraíble) ──
+  "lat.contraer": "Contraer el menú",
+  "lat.abrir": "Abrir el menú",
+  // ── fin front-facil:L ──
   // ── Zona F2 (entrada y onboarding) ──
   "f2.capa_antes": "Bienvenida a",
   "f2.capa_pista": "Preparando tu espacio…",
@@ -1528,6 +1544,8 @@ const es = {
   "aj.destacar_ninguno": "Ninguno (variados)",
   "aj.broll": "B-roll (planos de recurso)",
   "aj.broll_cada_s": "Un plano cada (segundos)",
+  "aj.limpiar_audio": "Limpiar ruido de fondo",
+  "aj.limpiar_audio_ayuda": "Quita el siseo del micro del móvil. Déjalo apagado si el audio ya suena limpio.",
   "aj.ayuda": "Se aplica en las próximas ediciones con este estilo. Menos segundos = más gráficos y planos.",
   "aj.guardar": "Guardar ajustes",
   "aj.guardando": "Guardando…",
@@ -1668,7 +1686,16 @@ const es = {
   "v2.est.estado_rojo": "mal",
   "v2.est.arreglar": "Pedir a Claude que lo arregle",
   "v2.est.hoy": "Hoy: {n} de {m} cambios",
-  "v2.est.intro": "Di qué quieres cambiar. Claude toca solo la edición (subtítulos, cortes, cierre, velocidad) y la vuelve a montar. El clip original no cambia.",
+  "v2.est.intro": "Dime qué quieres cambiar del vídeo, como se lo dirías a un editor. Puedo tocar: subtítulos (palabras a la vez, tamaño, altura, animación, resaltar, unir y corregir palabras), cortes y recorte (hasta 10 s antes o después), gancho y su objeto 3D, cierre y su palabra, aviso de arriba, velocidad, encuadre y zoom, transiciones, música de tu marca y efectos de sonido. No puedo: cambiar el color o la letra de los subtítulos, añadir B-roll o imágenes encima, ni alejar el vídeo. El clip original no cambia.",
+  /* front-facil:H · chat como Claude Code */
+  "chat3.barra": "Claude · editando con «{estilo}»",
+  "chat3.barra_sin_estilo": "Claude · editando el clip",
+  "chat3.edicion_hoy": "edición {n} · hoy {h} de {m}",
+  "chat3.leyendo": "Leyendo tu petición",
+  "chat3.aplicando": "Aplicando cambios",
+  "chat3.renderizando": "Renderizando edición {n} · {p} %",
+  "chat3.caja_ph": "Escribe un cambio y pulsa Enter…",
+  "chat3.enter": "Enter envía · Mayús + Enter, salto de línea",
   "v2.est.hilo_aria": "Conversación con Claude",
   "v2.est.vacio": "Todavía no has pedido ningún cambio en este clip.",
   "v2.est.tu": "Tú",
@@ -1802,9 +1829,9 @@ const es = {
   "jugo.codex": "Los slides del carrusel se generan después con Codex, con su propia confirmación.",
   "jugo.confirmar": "Sacar el jugo",
   "jugo.cancelar": "Cancelar",
-  "jugo.vacio": "Todavía no has sacado el jugo de ningún contenido. Hazlo desde un clip, en Versiones.",
+  "jugo.vacio": "Todavía no has sacado el jugo de ningún contenido. Hazlo desde un clip, en Editar.",
   "vacio.ir_competencia": "Ir a Competencia",
-  "vacio.ir_versiones": "Ir a Versiones",
+  "vacio.ir_versiones": "Ir a Editar",
   "vacio.ir_publicar": "Ir a Publicar",
   "vacio.crear_versiones": "Crear las versiones",
   "vacio.subir_video": "Subir un vídeo",
@@ -2061,6 +2088,13 @@ const es = {
   ...es_e3,
   ...es_gan,
   ...es_comp2,
+  ...es_ffc, // front-facil:C
+  ...es_ffsfx, // Fase 7 · R3 (sonidos y música)
+  ...es_gui3, // front-facil:G
+  ...es_edi3, // front-facil:E
+  ...es_front_p, // front-facil:P
+  ...es_parecido, // front-facil:D7
+  ...es_est3, // front-facil:S
 };
 
 type Claves = keyof typeof es;
@@ -2082,7 +2116,7 @@ const en: Record<Claves, string> = {
   "nav.grupo_marca": "Brand & system",
   "nav.competencia": "Competitors",
   "nav.videos": "Videos and clips",
-  "nav.versiones": "Versions",
+  "nav.versiones": "Edit",
   "nav.publicar": "Publish",
   "nav.metricas": "Metrics",
   "nav.reels": "Reels",
@@ -2457,10 +2491,10 @@ const en: Record<Claves, string> = {
   "c.pub_version": "Version",
   "c.pub_clip": "Clip",
   "c.pub_clip_elegir": "Choose a clip",
-  "c.pub_sin_clips": "No clips yet. Create one in Videos and clips.",
+  "c.pub_sin_clips": "No clips yet. Create one in Edit.",
   "c.pub_version_elegir": "Choose a version",
   "c.pub_version_sucia": "not cleaned",
-  "c.pub_sin_versiones": "This clip has no versions yet. Create them in Versions.",
+  "c.pub_sin_versiones": "This clip has no versions yet. Create them in Edit.",
   "c.pub_version_ayuda": "Only versions already cleaned of metadata can be published.",
   "c.pub_tipo": "Type",
   "c.pub_tipo_ayuda": "Instagram only allows Trial Reels on accounts with 200 or more followers. If the account has fewer, choose Regular Reel.",
@@ -2554,7 +2588,7 @@ const en: Record<Claves, string> = {
   "e.err_incompleto": "The style folder is missing its spec.json file. Check it on the Styles screen.",
   "e.err_en_curso": "This clip is already being edited. Wait for it to finish.",
   "e.est_titulo": "Styles",
-  "e.est_sub": "The editing styles the Editor uses. Each style is tested with a short sample before it can be used: only validated ones show up in Versions.",
+  "e.est_sub": "The editing styles the Editor uses. Each style is tested with a short sample before it can be used: only validated ones show up in Edit.",
   "e.est_lista": "Your styles",
   "e.est_vacio": "There are no styles yet. Add the first one above: its spec.json, a sample of about 5 s talking to camera and, if you have it, its transcript.",
   "e.est_motor": "Engine: {motor}",
@@ -2570,7 +2604,7 @@ const en: Record<Claves, string> = {
   "e.est_enviando": "Sending…",
   "e.est_faltan": "The folder of “{nombre}” is missing: {faltan}. Add it and validate again.",
   "e.est_roto_ayuda": "The last test failed. See the details in Logs → Errors.",
-  "e.est_hecho": "Test passed: “{nombre}” can now be used in Versions.",
+  "e.est_hecho": "Test passed: “{nombre}” can now be used in Edit.",
   "e.est_fallido": "The test of “{nombre}” failed: {error}",
   "e.add_titulo": "Add style",
   "e.add_sub": "Upload the style spec, a short sample and, if you have it, its transcript. The style waits for validation: press “Validate” when it is ready.",
@@ -3272,6 +3306,10 @@ const en: Record<Claves, string> = {
   "f1.abrir_menu": "Open menu",
   "f1.cerrar_menu": "Close menu",
   // ── Fin zona F1 ──
+  // ── front-facil:L (barra lateral contraíble) ──
+  "lat.contraer": "Collapse menu",
+  "lat.abrir": "Expand menu",
+  // ── fin front-facil:L ──
   // ── Zona F2 (entrada y onboarding) ──
   "f2.capa_antes": "Welcome to",
   "f2.capa_pista": "Getting your workspace ready…",
@@ -3563,6 +3601,8 @@ const en: Record<Claves, string> = {
   "aj.destacar_ninguno": "None (mixed)",
   "aj.broll": "B-roll (cutaway shots)",
   "aj.broll_cada_s": "One shot every (seconds)",
+  "aj.limpiar_audio": "Clean background noise",
+  "aj.limpiar_audio_ayuda": "Removes the hiss of a phone mic. Leave it off if the audio already sounds clean.",
   "aj.ayuda": "Applies to the next edits with this style. Fewer seconds = more graphics and shots.",
   "aj.guardar": "Save settings",
   "aj.guardando": "Saving…",
@@ -3703,7 +3743,16 @@ const en: Record<Claves, string> = {
   "v2.est.estado_rojo": "needs a fix",
   "v2.est.arreglar": "Ask Claude to fix it",
   "v2.est.hoy": "Today: {n} of {m} changes",
-  "v2.est.intro": "Say what you want to change. Claude only touches the edit (captions, cuts, closing, speed) and renders it again. The original clip does not change.",
+  "v2.est.intro": "Tell me what to change in the video, as you would tell an editor. I can change: captions (words at a time, size, height, animation, highlighting, joining and fixing words), cuts and trim (up to 10 s earlier or later), the hook and its 3D object, the closing and its word, the top notice, speed, framing and zoom, transitions, your brand's music and sound effects. I can't: change the caption colour or font, add B-roll or images on top, or zoom the video out. The original clip does not change.",
+  /* front-facil:H · chat como Claude Code */
+  "chat3.barra": "Claude · editing with «{estilo}»",
+  "chat3.barra_sin_estilo": "Claude · editing the clip",
+  "chat3.edicion_hoy": "edit {n} · today {h} of {m}",
+  "chat3.leyendo": "Reading your request",
+  "chat3.aplicando": "Applying changes",
+  "chat3.renderizando": "Rendering edit {n} · {p} %",
+  "chat3.caja_ph": "Type a change and press Enter…",
+  "chat3.enter": "Enter sends · Shift + Enter, new line",
   "v2.est.hilo_aria": "Conversation with Claude",
   "v2.est.vacio": "You have not asked for any change on this clip yet.",
   "v2.est.tu": "You",
@@ -3836,9 +3885,9 @@ const en: Record<Claves, string> = {
   "jugo.codex": "The carousel slides are generated later with Codex, with their own confirmation.",
   "jugo.confirmar": "Get the juice",
   "jugo.cancelar": "Cancel",
-  "jugo.vacio": "You haven't got the juice out of any content yet. Do it from a clip, in Versions.",
+  "jugo.vacio": "You haven't got the juice out of any content yet. Do it from a clip, in Edit.",
   "vacio.ir_competencia": "Go to Competitors",
-  "vacio.ir_versiones": "Go to Versions",
+  "vacio.ir_versiones": "Go to Edit",
   "vacio.ir_publicar": "Go to Publish",
   "vacio.crear_versiones": "Create the versions",
   "vacio.subir_video": "Upload a video",
@@ -4095,6 +4144,13 @@ const en: Record<Claves, string> = {
   ...en_e3,
   ...en_gan,
   ...en_comp2,
+  ...en_ffc, // front-facil:C
+  ...en_ffsfx, // Fase 7 · R3 (sonidos y música)
+  ...en_gui3, // front-facil:G
+  ...en_edi3, // front-facil:E
+  ...en_front_p, // front-facil:P
+  ...en_parecido, // front-facil:D7
+  ...en_est3, // front-facil:S
 };
 
 export type ClaveTexto = Claves;

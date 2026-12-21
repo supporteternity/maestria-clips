@@ -47,7 +47,8 @@ export function PRehacerGuion({ guion, alRehacer }: { guion: GuionVisto; alRehac
           return (
             <button key={a.accion} className="btn btn-borde btn-peq" disabled={ocupado !== null} onClick={() => void rehacer(a.accion)}>
               <Icono className="i14" />
-              {ocupado === a.accion ? t(a.claveOcupado) : t(a.clave)}
+              {/* Front fácil: «Reforzar el final» (maqueta v3) en vez de «Reforzar CTA». */}
+              {a.accion === "reforzar_cta" ? t(ocupado === a.accion ? "gui3.reforzar_final_ocupado" : "gui3.reforzar_final") : ocupado === a.accion ? t(a.claveOcupado) : t(a.clave)}
             </button>
           );
         })}

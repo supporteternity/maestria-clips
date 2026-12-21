@@ -369,3 +369,14 @@ export function topeDiario(entorno: Record<string, string | undefined> = process
 export function inicioDelDiaLocal(ahora: Date): string {
   return new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate()).toISOString();
 }
+
+/** Chat en vivo (front fácil 4b): el campo «respuesta» del JSON de Claude a medio llegar, ya sin escapes. */
+export function respuestaParcial(texto: string): string {
+  const m = /"respuesta"\s*:\s*"((?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*)/.exec(texto);
+  if (!m) return "";
+  try {
+    return JSON.parse(`"${m[1]}"`) as string;
+  } catch {
+    return m[1];
+  }
+}

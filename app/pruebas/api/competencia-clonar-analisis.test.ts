@@ -167,7 +167,8 @@ describe("analizarReel desde Competencia (video_competencia_id)", () => {
     const [v] = validaciones();
     expect(v.dominio).toEqual({ validar_estilo_id: estilo_id });
     expect(v.entradas.logo).toBe(path.join(datos, "marca/logo.limpio.png"));
-    expect(JSON.parse(fs.readFileSync(v.entradas.spec, "utf8")).brand).toEqual({ ...DE_LA_MARCA, font: "Poppins", estilo_accent: DEL_REEL.accent }); // aplicarBranding guarda el acento del estilo (§2 de 2026-12-18)
+    // Front fácil R4: el estilo copiado nace «Idéntico al reel»: la prueba lleva los colores del reel, no los de la marca.
+    expect(JSON.parse(fs.readFileSync(v.entradas.spec, "utf8")).brand).toEqual(DEL_REEL);
     // La validación (reelkit falso) acaba: estilo validado y su render de prueba en la carpeta (regla 49).
     expect(fila(estilo_id)?.estado).toBe("validado");
     expect(fs.existsSync(path.join(dir, "prueba.mp4"))).toBe(true);

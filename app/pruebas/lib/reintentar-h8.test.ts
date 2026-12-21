@@ -67,10 +67,6 @@ const pulsar = async (b: HTMLElement | null) => {
   expect(b).not.toBeNull();
   await act(async () => b!.click());
 };
-function elegir(sel: HTMLSelectElement, valor: string) {
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(sel, valor);
-  sel.dispatchEvent(new Event("change", { bubbles: true }));
-}
 const posts = (ruta: string) => llamadas.filter((l) => l.metodo === "POST" && l.url === ruta);
 
 describe("Publicar sin conexión (H8)", () => {
@@ -89,8 +85,8 @@ describe("Publicar sin conexión (H8)", () => {
   }
 
   async function prepararFormulario() {
-    await esperar(() => caja.querySelector("select") && caja.querySelectorAll("option[value=V1]").length > 0, "el formulario con la versión");
-    await act(async () => elegir(caja.querySelector("select")!, "A1"));
+    await esperar(() => caja.querySelector("[data-cuenta=A1]") && caja.querySelector("[data-version=V1]"), "el formulario con la versión");
+    await act(async () => caja.querySelector<HTMLButtonElement>("[data-cuenta=A1]")!.click());
   }
 
   it("si la vista previa falla sin red, sale Reintentar y al pulsarlo se pide otra vez (una sola)", async () => {
@@ -148,7 +144,7 @@ describe("Publicar · reintento de una fallida sin conexión (revisión de H8)",
       if (l.url === "/api/clips") return json({ clips: [] });
       return json({ error: { codigo: "no_encontrado", mensaje: l.url } }, 404);
     });
-    const deLaFila = () => caja.querySelector<HTMLButtonElement>("table button");
+    const deLaFila = () => caja.querySelector<HTMLButtonElement>("ul.pub3-recientes button");
     const delAviso = () => caja.querySelector<HTMLButtonElement>("[role=alert] button");
     await esperar(() => deLaFila(), "la fila con Reintentar");
     await pulsar(deLaFila());

@@ -1,8 +1,8 @@
 "use client";
 // Panel «Ajustes» en la tarjeta de un estilo copiado (14-dic): tamaño de los subtítulos, gráficos (sí/no, cada cuántos
-// segundos y cuál destacar) y B-roll (sí/no y cada cuántos segundos). GET/PUT /api/estilos/:id/ajustes. Solo piezas y
+// segundos y cuál destacar), B-roll (sí/no y cada cuántos segundos) y, D3 (20-dic), limpiar el ruido de fondo. GET/PUT /api/estilos/:id/ajustes. Solo piezas y
 // clases que ya existen (maqueta-v1).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SlidersHorizontal, Save } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { traducirError } from "@/lib/errores-ui";
@@ -17,35 +17,47 @@ interface Ajustes {
   destacar: string | null;
   broll: boolean;
   broll_cada_s: number;
+  limpiar_audio: boolean;
 }
 
 const ET = "text-[12px] font-semibold text-[var(--texto-2)]";
 
-export function EAjustesEstilo({ estiloId }: { estiloId: string }) {
+/** `fijo` (front fácil, ficha de un estilo): los ajustes salen ya abiertos, sin botón para plegarlos. */
+export function EAjustesEstilo({ estiloId, fijo = false }: { estiloId: string; fijo?: boolean }) {
   const { t, idioma } = useIdioma();
-  const [abierto, setAbierto] = useState(false);
+  const [abierto, setAbierto] = useState(fijo);
   const [a, setA] = useState<Ajustes | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [hecho, setHecho] = useState(false);
+
+  async function cargar() {
+    const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`);
+    if (r.error) return setFallo(r.error.codigo === "error_red" ? t("app.error_red") : traducirError(r.error, idioma).mensaje);
+    setA(r.datos.ajustes);
+  }
 
   async function abrir() {
     const nuevo = !abierto;
     setAbierto(nuevo);
     setHecho(false);
     if (!nuevo || a) return;
-    const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`);
-    if (r.error) return setFallo(r.error.codigo === "error_red" ? t("app.error_red") : traducirError(r.error, idioma).mensaje);
-    setA(r.datos.ajustes);
+    await cargar();
   }
+
+  useEffect(() => {
+    if (fijo) void cargar();
+    // Solo al abrir la ficha.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function guardar() {
     if (!a) return;
     setOcupado(true);
     setFallo(null);
     setHecho(false);
-    const { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s } = a;
-    const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`, { metodo: "PUT", cuerpo: { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s } });
+    const { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio } = a;
+    const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`, { metodo: "PUT", cuerpo: { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio } });
     setOcupado(false);
     if (r.error) return setFallo(r.error.codigo === "error_red" ? t("app.error_red") : traducirError(r.error, idioma).mensaje);
     setA(r.datos.ajustes);
@@ -62,10 +74,12 @@ export function EAjustesEstilo({ estiloId }: { estiloId: string }) {
 
   return (
     <div className="flex flex-col gap-2 text-[13px]" data-ajustes-estilo>
-      <button type="button" className="btn btn-borde btn-peq self-start" aria-expanded={abierto} onClick={() => void abrir()}>
-        <SlidersHorizontal aria-hidden="true" />
-        {abierto ? t("aj.ocultar") : t("aj.ver")}
-      </button>
+      {!fijo && (
+        <button type="button" className="btn btn-borde btn-peq self-start" aria-expanded={abierto} onClick={() => void abrir()}>
+          <SlidersHorizontal aria-hidden="true" />
+          {abierto ? t("aj.ocultar") : t("aj.ver")}
+        </button>
+      )}
       {abierto && !a && !fallo && <p className="sub">{t("aj.cargando")}</p>}
       {abierto && a && (
         <div className="flex flex-col gap-3">
@@ -91,6 +105,11 @@ export function EAjustesEstilo({ estiloId }: { estiloId: string }) {
             <span>{t("aj.broll")}</span>
           </label>
           {numeroEn("broll_cada_s", 3, 20, 0.5, "aj.broll_cada_s", !a.broll)}
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={a.limpiar_audio} onChange={(e) => setA({ ...a, limpiar_audio: e.target.checked })} />
+            <span>{t("aj.limpiar_audio")}</span>
+          </label>
+          <p className="sub -mt-1">{t("aj.limpiar_audio_ayuda")}</p>
           <p className="sub">{t("aj.ayuda")}</p>
           <button type="button" className="btn btn-primario self-start" disabled={ocupado} onClick={() => void guardar()}>
             <Save aria-hidden="true" />

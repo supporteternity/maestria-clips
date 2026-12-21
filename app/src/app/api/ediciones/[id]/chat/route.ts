@@ -4,8 +4,13 @@
 // 200 { mensaje_id, respuesta, edicion_id?, trabajo_id?, no_se_puede } · 400 · 404 · 409 chat_en_curso / edicion_en_curso /
 // sin_segmentos / claude_no_conectado · 422 cambio_invalido { motivos } · 429 tope_chat { tope, reinicia_en } ·
 // 502 respuesta_invalida · 503 sin_conexion.
+// En vivo (front fácil 4b): con «Accept: text/event-stream», tras las comprobaciones responde con eventos `data: {fase,…}`:
+// leyendo → texto (la respuesta de Claude según llega) → aplicando → fin { status, cuerpo } (el cuerpo de siempre) y, si hay
+// edición nueva, render { numero, progreso 0–1 } → lista { numero } o render_fallido { numero }. Sin esa cabecera (CLI, MCP),
+// JSON como siempre.
 import type Database from "better-sqlite3";
 import { ok, fallo, conSesion, leerJson, ErrorApiLocal, type Contexto } from "@/lib/api";
+import { colaDeLaApp, leerTrabajo } from "@/lib/trabajos";
 import { exigirEditar } from "@/lib/central/rol-edicion";
 import { pedirJsonAClaude } from "@/lib/ia";
 import { registrarActividad, registrarError } from "@/lib/registro";
@@ -19,7 +24,7 @@ import {
   respuestaEnCurso,
   type EdicionCargada,
 } from "@/lib/cambiar-edicion";
-import { construirPromptChat, construirPromptReintento, inicioDelDiaLocal, SITIO_CHAT, TOPE_PEDIDO, topeDiario } from "@/lib/edicion-chat";
+import { construirPromptChat, construirPromptReintento, inicioDelDiaLocal, respuestaParcial, SITIO_CHAT, TOPE_PEDIDO, topeDiario } from "@/lib/edicion-chat";
 import { leerRespuestaChat } from "@/lib/edicion-cambios";
 import { chatEnVuelo, datosDelPrompt, guardarMensaje, historialReciente, mensajesDeHoy, reiniciaEn } from "@/lib/chat-edicion";
 
@@ -36,8 +41,12 @@ function anotar(db: Database.Database, ctx: Contexto, resultado: string): void {
   registrarActividad(db, { marca_id: ctx.marca_id, persona_id: ctx.persona_id, quien: ctx.quien, tipo: "clip.editar", donde: "edicion.chat", resultado });
 }
 
-async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string): Promise<Response> {
+const nada = () => {};
+type Evento = { fase: "leyendo" | "aplicando" } | { fase: "texto"; texto: string };
+
+async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string, avisar: (e: Evento) => void = nada): Promise<Response> {
   const { db } = ctx;
+  const conTexto = avisar !== nada;
   const ids = { marca_id: ctx.marca_id, persona_id: ctx.persona_id };
   const comun = { ...ids, clip_origen_id: base.clipOrigen.id, edicion_base_id: base.edicion.id };
   const historial = historialReciente(db, ctx.marca_id, base.clipOrigen.id);
@@ -47,8 +56,14 @@ async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string): P
   // Los errores de Claude (sin conexión, sin sesión, cuota, tiempo, salida que no es JSON) se propagan tal cual; el chat
   // guarda que hubo un error para que el historial no quede con una pregunta sin respuesta.
   const pedir = async (p: string) => {
+    avisar({ fase: "leyendo" });
+    let visto = "";
+    const alTexto = (acumulado: string) => {
+      const texto = respuestaParcial(acumulado);
+      if (texto && texto !== visto) avisar({ fase: "texto", texto: (visto = texto) });
+    };
     try {
-      return await pedirJsonAClaude(db, ids, SITIO_CHAT, p, { timeoutMs: TIEMPO_CLAUDE_MS });
+      return await pedirJsonAClaude(db, ids, SITIO_CHAT, p, { timeoutMs: TIEMPO_CLAUDE_MS, ...(conTexto ? { alTexto } : {}) });
     } catch (e) {
       guardarMensaje(db, { ...comun, rol: "claude", texto: (e as Error)?.message || "Error al hablar con Claude.", resultado: "error" });
       anotar(db, ctx, `error: ${(e as { codigo?: string })?.codigo ?? "desconocido"}`);
@@ -71,6 +86,7 @@ async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string): P
   }
 
   let { respuesta, cambios, no_se_puede } = leida.respuesta;
+  if (cambios.length) avisar({ fase: "aplicando" });
   let r = aplicarALaEdicion(db, ctx.marca_id, base, cambios);
   if (!r.ok && llamadas < 2) {
     const motivos = r.motivos.map((m) => (m.indice >= 0 ? `cambio ${m.indice + 1}: ${m.motivo}` : m.motivo));
@@ -140,9 +156,71 @@ export const POST = conSesion<{ id: string }>("clip.editar", async (req, ctx, { 
 
   // Mirar y marcar sin await en medio: nada se cuela entre los dos.
   enVuelo.add(ctx.marca_id);
+  if (req.headers.get("accept")?.includes("text/event-stream")) return enVivo(req, ctx, base, pedido);
   try {
     return await conversar(ctx, base, pedido);
   } finally {
     enVuelo.delete(ctx.marca_id);
   }
 });
+
+/** Lo que conSesion haría con un error lanzado, para el evento `fin` (el flujo ya respondió 200). */
+function respuestaDeError(ctx: Contexto, e: unknown): Response {
+  if (e instanceof ErrorApiLocal) return fallo(e.codigo, e.message, e.estado, {}, { mensaje_en: e.mensaje_en, campo: e.campo });
+  registrarError(ctx.db, { marca_id: ctx.marca_id, persona_id: ctx.persona_id, sitio: "POST /api/ediciones/:id/chat", texto: (e as Error)?.message || String(e) });
+  return fallo("error_interno", "Algo salió mal. Lo hemos anotado en Logs → Errores.", 500);
+}
+
+/** El chat en vivo: conversa avisando de cada fase y, si hay edición nueva, sigue su render hasta que termina. */
+function enVivo(req: Request, ctx: Contexto, base: EdicionCargada, pedido: string): Response {
+  const codificador = new TextEncoder();
+  let cerrar = () => {};
+  const flujo = new ReadableStream<Uint8Array>({
+    start(controlador) {
+      let cerrado = false;
+      let darDeBaja = () => {};
+      const enviar = (e: Record<string, unknown>) => {
+        if (!cerrado) controlador.enqueue(codificador.encode(`data: ${JSON.stringify(e)}\n\n`));
+      };
+      cerrar = () => {
+        if (cerrado) return;
+        cerrado = true;
+        darDeBaja();
+        try {
+          controlador.close();
+        } catch {
+          /* ya cerrado por el cliente */
+        }
+      };
+      req.signal.addEventListener("abort", () => cerrar());
+      void (async () => {
+        let r: Response;
+        try {
+          r = await conversar(ctx, base, pedido, enviar);
+        } catch (e) {
+          r = respuestaDeError(ctx, e);
+        } finally {
+          chatEnVuelo().delete(ctx.marca_id);
+        }
+        const cuerpo = (await r.json()) as { edicion_id?: string; trabajo_id?: string };
+        enviar({ fase: "fin", status: r.status, cuerpo });
+        const trabajo = r.ok ? cuerpo.trabajo_id : undefined;
+        if (!trabajo) return cerrar();
+        const numero = (ctx.db.prepare("SELECT numero FROM edicion WHERE id = ?").get(cuerpo.edicion_id) as { numero: number } | undefined)?.numero ?? null;
+        // Primero se escucha y luego se lee el estado (como /api/trabajos/:id/eventos): no se pierde el final.
+        const mirar = () => {
+          const t = leerTrabajo(ctx.db, ctx.marca_id, trabajo);
+          if (!t || t.estado === "fallido") return enviar({ fase: "render_fallido", numero }), cerrar();
+          if (t.estado === "hecho") return enviar({ fase: "lista", numero }), cerrar();
+          enviar({ fase: "render", numero, progreso: Math.min(Math.max(t.progreso ?? 0, 0), 1) });
+        };
+        darDeBaja = colaDeLaApp(ctx.db).escuchar(trabajo, mirar);
+        mirar();
+      })();
+    },
+    cancel() {
+      cerrar();
+    },
+  });
+  return new Response(flujo, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform", connection: "keep-alive" } });
+}

@@ -4,7 +4,7 @@
 import { Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { LogOut, Menu, Settings, X } from "lucide-react";
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { ZONA_APP } from "@/lib/fechas";
 import type { ClaveTexto, IdiomaInterfaz } from "@/i18n/textos";
@@ -18,6 +18,7 @@ import { Buscador } from "./Buscador";
 import { SelectorCliente } from "./EqClientes";
 import { ROLES, type Rol } from "@/lib/central/tipos";
 import { puede } from "@/lib/permisos";
+import { CLASE_PLEGADO, aplicarPlegado, guardarPlegado } from "@/lib/lateral";
 
 /** Aviso de Mi marca a la cabecera para que vuelva a pedir el logo al subirlo o quitarlo (regla 23) y el nombre al guardarlo (FR-006). */
 export const EVENTO_LOGO = "mclips:logo";
@@ -311,7 +312,7 @@ function TarjetaYo({ estado, nombreMarca }: { estado: EstadoCabecera; nombreMarc
   return (
     <div className="yo">
       <div className="ava" aria-hidden="true">{(quien ?? nombreMarca).charAt(0).toUpperCase()}</div>
-      <span className="min-w-0 flex-1 leading-tight">
+      <span className="txt min-w-0 flex-1 leading-tight">
         {quien && (
           <b className={`block ${estado.quien ? "truncate" : "break-all"}`} title={estado.email ?? quien}>
             {quien}
@@ -324,7 +325,9 @@ function TarjetaYo({ estado, nombreMarca }: { estado: EstadoCabecera; nombreMarc
       </Link>
       <BotonSalir />
       <span className="basis-full" aria-hidden="true" />
-      <SelectorIdioma compacto />
+      <span className="idioma-yo">
+        <SelectorIdioma compacto />
+      </span>
     </div>
   );
 }
@@ -349,21 +352,26 @@ function MenuPorRol({ menu, activo, errores }: { menu: ItemMenu[]; activo: strin
   });
 }
 
-/** Un enlace de la barra lateral, con su icono y, en «Errores», el contador (P4). */
+/**
+ * Un enlace de la barra lateral, con su icono y, en «Errores», el contador (P4). Front fácil: con la barra plegada solo queda el
+ * icono, el nombre sale al pasar el ratón o con el foco (data-tip) y el contador es un punto; aria-label lleva nombre y contador.
+ */
 function EnlaceLateral({ e, activo, errores }: { e: EnlaceNav; activo: boolean; errores: number }) {
   const { t } = useIdioma();
   const Icono = e.icono;
   const n = e.contador === "errores" ? errores : 0;
+  const nombre = t(e.clave);
   return (
-    <Link href={e.href} aria-current={activo ? "page" : undefined} className={activo ? "on" : undefined}>
+    <Link
+      href={e.href}
+      aria-current={activo ? "page" : undefined}
+      className={activo ? "on" : undefined}
+      aria-label={n > 0 ? `${nombre} · ${t("f1.errores_contador", { n })}` : nombre}
+      data-tip={nombre}
+    >
       <Icono />
-      {t(e.clave)}
-      {n > 0 && (
-        <>
-          <span className="num" aria-hidden="true">{n}</span>
-          <span className="sr-only">{` · ${t("f1.errores_contador", { n })}`}</span>
-        </>
-      )}
+      <span className="txt">{nombre}</span>
+      {n > 0 && <span className="num" aria-hidden="true">{n}</span>}
     </Link>
   );
 }
@@ -406,6 +414,24 @@ export function CabeceraVista({
 }) {
   const { t, idioma } = useIdioma();
   const [abierto, setAbierto] = useState(false);
+  // Front fácil: barra plegada (solo iconos). La clase de <html> ya la puso SCRIPT_LATERAL antes de pintar; aquí solo se lee.
+  const [plegado, setPlegado] = useState(false);
+  useEffect(() => setPlegado(document.documentElement.classList.contains(CLASE_PLEGADO)), []);
+  function alternarPlegado() {
+    const nuevo = !plegado;
+    setPlegado(nuevo);
+    aplicarPlegado(document.documentElement, nuevo);
+    guardarPlegado(window.localStorage, nuevo);
+  }
+  // El bocadillo del nombre (::after, globals.css) se coloca respecto a .lateral para que el <nav> no lo recorte; su altura
+  // se calcula aquí porque la posición estática no sigue al menú desplazado.
+  function colocarTip(e: React.SyntheticEvent) {
+    const a = (e.target as Element).closest("a");
+    const l = lateral.current;
+    if (!a || !l) return;
+    const r = a.getBoundingClientRect();
+    l.style.setProperty("--tip-y", `${r.top - l.getBoundingClientRect().top - l.clientTop + r.height / 2}px`);
+  }
   const [fecha, setFecha] = useState("");
   const [saludo, setSaludo] = useState<ClaveTexto>("nav.bienvenida");
   const botonMenu = useRef<HTMLButtonElement>(null);
@@ -469,13 +495,24 @@ export function CabeceraVista({
       {conMarco ? (
         <aside id="lateral" ref={lateral} className={`lateral vidrio${abierto ? " abierta" : ""}`}>
           <div className="marca">
-            <Link href="/" className="flex min-w-0 flex-1 items-center gap-[11px]">
+            <Link href="/" className="flex min-w-0 flex-1 items-center gap-[11px]" aria-label={nombre}>
               <LogoMarca ruta={ruta} />
-              <span className="min-w-0">
+              <span className="txt min-w-0">
                 <b className="block truncate">{nombre}</b>
                 <small>{t("f1.subtitulo")}</small>
               </span>
             </Link>
+            <button
+              type="button"
+              className="ic plegar"
+              aria-expanded={!plegado}
+              aria-controls="lateral"
+              aria-label={t(plegado ? "lat.abrir" : "lat.contraer")}
+              title={t(plegado ? "lat.abrir" : "lat.contraer")}
+              onClick={alternarPlegado}
+            >
+              {plegado ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </button>
             <button type="button" className="ic cerrar-cajon" aria-label={t("f1.cerrar_menu")} onClick={cerrarCajon}>
               <X />
             </button>
@@ -483,8 +520,12 @@ export function CabeceraVista({
           {sesion && estado && (
             <>
               {/* v2 (pintar() de la maqueta): el selector de cliente encima del menú, solo en modo central. */}
-              {estado.rol && <SelectorLateral rol={estado.rol} />}
-              <nav ref={menu} className="nav" aria-label={t("a3.nav_principal")}>
+              {estado.rol && (
+                <div className="selector-lateral">
+                  <SelectorLateral rol={estado.rol} />
+                </div>
+              )}
+              <nav ref={menu} className="nav" aria-label={t("a3.nav_principal")} onMouseOver={colocarTip} onFocus={colocarTip}>
                 {menuRol ? (
                   <MenuPorRol menu={menuRol} activo={activo} errores={estado.errores} />
                 ) : (
@@ -565,14 +606,8 @@ function LectorPestana({ alLeer }: { alLeer: (p: string | null) => void }) {
   const ruta = usePathname();
   const busqueda = useSearchParams();
   const p = busqueda?.get("pestana") ?? null;
-  const guion = busqueda?.has("guion") ?? false;
-  // Nota 165: un guion abierto (?guion=) o #guiones es la sección Guiones de /videos (el menú marca «Guiones»).
-  useEffect(() => {
-    const leer = () => alLeer(p ?? (guion || window.location.hash === "#guiones" ? "guiones" : null));
-    leer();
-    window.addEventListener("hashchange", leer);
-    return () => window.removeEventListener("hashchange", leer);
-  }, [ruta, p, guion, alLeer]);
+  // Guiones vive en /guiones (marca su entrada por la ruta); /videos#guiones y ?guion= redirigen allí (destinoGuiones).
+  useEffect(() => alLeer(p), [ruta, p, alLeer]);
   return null;
 }
 

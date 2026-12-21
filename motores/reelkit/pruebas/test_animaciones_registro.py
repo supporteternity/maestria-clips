@@ -27,6 +27,16 @@ CASOS = {
     "desenfoque": ({"hook": {"words": 3, "anim": "desenfoque"}}, "blur-out-up"),
     "punch_in": ({"presenter": {"camara": "punch_in"}}, "yt-camera-move"),
     "paneo": ({"presenter": {"camara": "paneo"}}, "yt-camera-move"),
+    # R6 (Fase 7, 20-dic)
+    "pildora": ({"look": {"caption": {"anim": "pildora"}}}, "caption-pill-karaoke"),
+    "resalte": ({"look": {"caption": {"anim": "resalte"}}}, "caption-highlight"),
+    "maquina": ({"look": {"caption": {"anim": "maquina"}}}, "typewriter"),
+    "crece": ({"look": {"caption": {"anim": "crece"}}}, "caption-editorial-emphasis"),
+    "rebote": ({"look": {"caption": {"anim": "rebote"}}}, "caption-gradient-fill"),
+    "enfoque": ({"look": {"caption": {"anim": "enfoque"}}}, "blur-in"),
+    "zoom_punch": ({"transitions": {"kinds": ["zoom_punch"]}}, "cinematic-zoom"),
+    "flash_blanco": ({"transitions": {"kinds": ["flash_blanco"]}}, "flash-through-white"),
+    "desenfoque_mov": ({"transitions": {"kinds": ["desenfoque_mov"]}}, "transitions-blur"),
 }
 MARCA = {"accent": "#F2E21B", "good": "#22C55E", "bad": "#EF4444", "ink": "#FFFFFF", "font": "Poppins"}
 
@@ -58,6 +68,7 @@ def test_cada_pieza_esta_copiada_con_su_fuente_y_su_licencia():
         licencia = (carpeta / "LICENCIA.md").read_text(encoding="utf-8")
         assert "Apache-2.0" in licencia and "../LICENSE-APACHE-2.0.txt" in licencia, pieza
     # Apache-2.0 §4(a): al redistribuir va una copia del texto de la licencia, no solo el enlace.
+    assert "0.10.10" in (PIEZAS / "caption-pill-karaoke" / "LICENCIA.md").read_text(encoding="utf-8")  # versión fijada
     texto = (PIEZAS / "LICENSE-APACHE-2.0.txt").read_text(encoding="utf-8")
     assert "Version 2.0, January 2004" in texto and "END OF TERMS AND CONDITIONS" in texto
 
@@ -167,3 +178,52 @@ def test_la_camara_nunca_pasa_del_corte_siguiente_ni_del_cierre():
         for dur, t in movs:
             hasta = min(next(s for s in siguientes if s > t), fin)
             assert t + dur <= hasta + 1e-6, (camara_, t, dur, hasta)
+
+
+GESTOS_R6 = {
+    "pildora": r'tl\.fromTo\("#w[\d-]+:not\(\.hl\)",\{color:"#A6A6A6"\},\{color:"#1C1E1D",duration:\.1,ease:"none"\}',
+    "resalte": r'tl\.to\("#w[\d-]+",\{backgroundSize:"100% 100%",duration:\.12,ease:"power2\.out"\}.*backgroundSize:"0% 100%"',
+    "maquina": r'clipPath:"inset\(0 0% 0 0\)",duration:[\d.]+,ease:"steps\(4\)".*"--caret":\.2',
+    "crece": r'tl\.to\("#w[\d-]+",\{scale:1\.15,duration:\.08\}.*tl\.to\("#w[\d-]+",\{scale:1,duration:\.15,ease:"power2\.out"\}',
+    "rebote": r'\{y:40,scale:\.6,opacity:0\},\{y:0,scale:1,opacity:1,duration:\.5,ease:"elastic\.out\(1,0\.5\)"\}',
+    "enfoque": r'\{opacity:0,y:8,filter:"blur\(10px\)"\},\{opacity:1,y:0,filter:"blur\(0px\)",duration:\.36,ease:"power3\.out"\}',
+}
+
+
+@pytest.mark.parametrize("anim", list(GESTOS_R6))
+def test_r6_cada_subtitulo_nuevo_tiene_su_gesto(tmp_path, anim):
+    _, caps = construir(tmp_path, {"look": {"caption": {"anim": anim}}})
+    assert re.search(GESTOS_R6[anim], caps, re.S), anim
+    for otro, g in GESTOS_R6.items():
+        if otro != anim:
+            assert not re.search(g, caps, re.S), (anim, otro)
+
+
+def test_r6_pildora_y_resalte_llevan_su_karaoke_y_no_el_de_serie(tmp_path):
+    for anim in ("pildora", "resalte"):
+        d = tmp_path / anim
+        d.mkdir()
+        _, caps = construir(d, {"look": {"caption": {"anim": anim}}, "brand": MARCA})
+        assert 'backgroundColor:"#F2E21B",borderRadius' not in caps and 'tl.set("#w0-1",{color:' not in caps
+    assert "border-radius:22px" in (tmp_path / "pildora" / "compositions" / "captions.html").read_text()
+
+
+def test_r6_el_resalte_usa_el_resaltado_del_estilo(tmp_path):
+    _, caps = construir(tmp_path, {"look": {"caption": {"anim": "resalte", "resaltado_color": "#E11D48"}}, "modo": "identico"})
+    assert "linear-gradient(#E11D48,#E11D48)" in caps
+
+
+GESTOS_TRANS = {
+    "zoom_punch": r'tl\.to\("#talk",\{scale:1\.18,duration:\.1,ease:"expo\.in"\}',
+    "flash_blanco": r'tl\.to\("#fx-blanco",\{opacity:1,',
+    "desenfoque_mov": r'tl\.to\("#talk",\{x:-80,skewX:-4,scale:1\.25,',
+}
+
+
+@pytest.mark.parametrize("kind", list(GESTOS_TRANS))
+def test_r6_cada_transicion_nueva_tiene_su_gesto(tmp_path, kind):
+    index, _ = construir(tmp_path, {"transitions": {"kinds": [kind], "intro": kind}})
+    assert re.search(GESTOS_TRANS[kind], index), kind
+    for otro, g in GESTOS_TRANS.items():
+        if otro != kind:
+            assert not re.search(g, index), (kind, otro)

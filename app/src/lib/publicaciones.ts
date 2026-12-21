@@ -412,8 +412,8 @@ export function prepararPublicacion(
     : descripcionPorRed(cuenta.red, { gancho: v.gancho, descripcion: texto(cuerpo.texto) ?? v.descripcion ?? "" });
   if (!textoFinal.trim()) {
     // Se deja publicar (decisión del dueño), pero que no pille por sorpresa.
-    avisos.push("Esta versión no tiene descripción: se publicará sin texto. Escríbela en Versiones («Escribir descripciones») o pon un texto arriba.");
-    avisos_en.push("This version has no description: it will be published without text. Write it in Versions (“Write descriptions”) or enter a text above.");
+    avisos.push("Esta versión no tiene descripción: se publicará sin texto. Escríbela en Editar («Escribir descripciones») o pon un texto arriba.");
+    avisos_en.push("This version has no description: it will be published without text. Write it in Edit (“Write descriptions”) or enter a text above.");
   }
   return {
     pedido: { version_id: v.id, carrusel_id: null, cuenta_social_id: cuenta.id, tipo, texto: textoFinal, programada_para: programada ? programada.toISOString() : null, reintentar_id, ...(delJugo ? { usar_jugo: true } : {}) },

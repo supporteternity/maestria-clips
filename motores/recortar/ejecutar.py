@@ -6,6 +6,8 @@ entradas.video y entradas.transcripcion (la que escribe el motor transcribir).
 opciones: max_clips (1 a 20; por defecto según la duración: 5 por debajo de 12 min, al menos 10 desde 20 min, hasta 20), min_s (15) y max_s (60), Q8.
 
 Los tramos empiezan y terminan en límite de frase y se puntúan con reglas medibles (puntuacion.py).
+Nitidez: si el recorte 9:16 mide menos de 1080 de ancho (un horizontal 1080p da 608 px) se le pasa cas=0.4 tras ampliarlo.
+HDR: si el bruto es HLG o PQ (iPhone) se avisa de que los colores pueden verse lavados; el corte sigue igual.
 Encuadre: si está el detector de caras YuNet (OpenCV Zoo, face_detection_yunet_2023mar.onnx) la cámara
 sigue la cara (reencuadre.py); si no está, o falla, el encuadre es el CENTRO del plano y se avisa.
 El modelo se busca en: MCLIPS_YUNET_MODELO (ruta completa), $MCLIPS_DATOS/modelos/ o <repo>/datos/modelos/.
@@ -33,6 +35,10 @@ from recortar import puntuacion as p  # noqa: E402
 # Primero se quita lo que sobra a los lados (vídeo horizontal) y luego se llena el 9:16 recortando, sin deformar:
 # un vídeo más estrecho que 9:16 (p. ej. un iPhone de 1170x2532) pierde un poco arriba y abajo en vez de estirarse.
 FILTRO = "crop='min(iw,ih*9/16)':ih,scale=1080:1920:flags=lanczos:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
+# D2 (20-dic): nitidez suave (Contrast Adaptive Sharpen) cuando el recorte mide menos de 1080 de ancho y se amplía.
+NITIDEZ = ",cas=0.4"
+# Transferencias HDR: HLG (iPhone) y PQ. Este ffmpeg no trae zscale para pasarlas bien a SDR, así que solo se avisa.
+HDR = {"arib-std-b67", "smpte2084"}
 RAIZ_REPO = Path(__file__).resolve().parents[2]
 MARGEN_FINAL_S = 0.25  # una palabra puede acabar un poco después de la última imagen (Whisper redondea)
 
@@ -76,6 +82,25 @@ def tamano(video: Path) -> tuple[int, int]:
     except (ValueError, KeyError, IndexError, TypeError) as e:
         raise motor.ErrorMotor("video_ilegible", "No se pudo leer el vídeo.", str(e))
     return (alto, ancho) if abs(int(giro)) % 180 == 90 else (ancho, alto)
+
+
+def con_nitidez(filtro: str, ancho: int, alto: int) -> str:
+    """El filtro con nitidez suave si el recorte 9:16 del bruto (el mismo ancho que crop_size) mide menos de 1080."""
+    return filtro + NITIDEZ if min(ancho, alto * 9 / 16) < 1080 else filtro
+
+
+def es_hdr(video: Path) -> bool:
+    """True si la primera pista de vídeo es HDR (HLG o PQ). Si no se puede leer, False: el corte sigue igual."""
+    proc = motor.correr(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer",
+                         "-of", "csv=p=0", str(video)], "video_ilegible", "No se pudo leer el vídeo.", text=True)
+    return proc.stdout.strip().split(",")[0] in HDR
+
+
+def avisar_si_hdr(ctx: motor.Contexto, video: Path) -> None:
+    if es_hdr(video):
+        ctx.aviso("Este vídeo es HDR (iPhone): los colores de los clips pueden verse lavados. "
+                  "Para que salgan bien, grábalo o expórtalo en SDR (en el iPhone: Ajustes → Cámara → "
+                  "Grabar vídeo → Vídeo HDR desactivado).")
 
 
 def filtro_con_cara(video: Path, ini: float, fin: float, ancho: int, alto: int, detector, tramos) -> tuple[str, str]:
@@ -157,6 +182,7 @@ def cortar(ctx: motor.Contexto, video: Path, ini: float, fin: float, destino: Pa
             filtro, encuadre = FILTRO, "centrado"
             ctx.aviso(f"No se pudo seguir la cara en el {cual}: su encuadre vertical es el centro del plano. "
                       f"({type(e).__name__})")
+    filtro = con_nitidez(filtro, *medidas)
     motor.correr(["ffmpeg", "-v", "error", "-y", "-ss", str(ini), "-to", str(fin), "-i", str(video), "-vf", filtro,
                   "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac",
                   "-movflags", "+faststart", str(destino)],
@@ -165,10 +191,11 @@ def cortar(ctx: motor.Contexto, video: Path, ini: float, fin: float, destino: Pa
 
 
 def preparar_cara(ctx: motor.Contexto, video: Path, palabras: list[dict]):
-    """(detector, (ancho, alto), tramos de voz) o (None, None, None) sin detector."""
+    """(detector, (ancho, alto), tramos de voz) o (None, (ancho, alto), None) sin detector: las medidas hacen falta
+    siempre para saber si el recorte se amplía (con_nitidez)."""
     detector = preparar_detector(ctx)
     if detector is None:
-        return None, None, None
+        return None, tamano(video), None
     from recortar import reencuadre as r  # noqa: PLC0415
     return detector, tamano(video), r.speech_spans(palabras)
 
@@ -182,6 +209,7 @@ def trabajo_tramo(ctx: motor.Contexto, video: Path, palabras: list[dict]) -> Non
                                f"{duracion:.1f} s.", f"inicio={inicio} fin={fin} duracion={duracion}")
     motor.exigir_programa("ffmpeg")
     detector, medidas, tramos = preparar_cara(ctx, video, palabras)
+    avisar_si_hdr(ctx, video)
     destino = ctx.salida / "clip_1.mp4"
     empieza = time.monotonic()
     ctx.progreso(0.1, "cortando el tramo")
@@ -225,6 +253,7 @@ def trabajo(ctx: motor.Contexto) -> None:
     elegidos = sorted(sorted(candidatos, key=lambda c: -c["regla"])[:cuantos], key=lambda c: c["inicio"])
     motor.exigir_programa("ffmpeg")
     detector, medidas, tramos = preparar_cara(ctx, video, palabras)
+    avisar_si_hdr(ctx, video)
 
     clips = []
     for i, c in enumerate(elegidos):

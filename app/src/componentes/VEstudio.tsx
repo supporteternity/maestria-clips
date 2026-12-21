@@ -6,6 +6,8 @@
 // Contrato (diseño 2026-12-13 §7–§9): GET /api/clips/:id/ediciones, GET /api/ediciones/:id, POST /api/ediciones/:id/chat
 // y POST /api/ediciones/:id/cambios. Si la ruta de ediciones no existe (404), un aviso amable. Mientras se renderiza una
 // edición nueva, la capa «Renderizando la edición N…» (SeguirTrabajo) deja ver la anterior; al terminar se pasa a la nueva.
+// Front fácil 4b: el chat se pide en vivo (Accept: text/event-stream) y sus fases van a la terminal (VChat); si la
+// respuesta llega en JSON (servidor viejo o pruebas), todo sigue como antes.
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Clapperboard, Construction, Layers, Palette } from "lucide-react";
 import { useIdioma } from "./Idioma";
@@ -13,9 +15,10 @@ import { AvisoFallo } from "./Estados";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 import { VLineaTiempo } from "./VLineaTiempo";
 import { VCalidad } from "./VCalidad";
-import { VChat, type Pendiente } from "./VChat";
+import { VChat, type EnVivo, type Pendiente } from "./VChat";
 import { llamar } from "@/lib/llamar";
-import type { ErrorApi } from "@/lib/errores-ui";
+import { idiomaGuardado, traducirError, type ErrorApi } from "@/lib/errores-ui";
+import type { Resultado } from "@/lib/llamar";
 import type { TrabajoVisto } from "@/lib/seguir-trabajo";
 import type { Cambio } from "@/lib/edicion-cambios";
 import { TOPE_DIA_POR_DEFECTO } from "@/lib/edicion-chat";
@@ -40,6 +43,57 @@ import {
   type Estudio,
 } from "@/lib/estudio-vista";
 
+type RespuestaChat = { edicion_id?: string; trabajo_id?: string };
+type EventoChat = { fase: string; texto?: unknown; numero?: unknown; progreso?: unknown; status?: unknown; cuerpo?: unknown };
+
+/** POST del chat en vivo: cada evento a `alEvento`; resuelve con el `fin` (como llamar) y sigue leyendo el render detrás. */
+async function chatEnVivo(ruta: string, texto: string, alEvento: (e: EventoChat) => void): Promise<Resultado<RespuestaChat>> {
+  const comoLlamar = (estado: number, json: { error?: ErrorApi } | null): Resultado<RespuestaChat> =>
+    estado >= 200 && estado < 300
+      ? { datos: json as RespuestaChat, estado }
+      : { error: traducirError(json?.error ?? { codigo: "error_red", mensaje: `HTTP ${estado}` }, idiomaGuardado(), ruta), estado };
+  try {
+    const r = await fetch(ruta, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "text/event-stream" },
+      body: JSON.stringify({ texto }),
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!r.body || !r.headers.get("content-type")?.includes("text/event-stream")) return comoLlamar(r.status, await r.json().catch(() => null));
+    const lector = r.body.getReader();
+    const decodificador = new TextDecoder();
+    return await new Promise((resolver) => {
+      let resto = "";
+      let resuelto = false;
+      void (async () => {
+        try {
+          for (;;) {
+            const { value, done } = await lector.read();
+            if (done) break;
+            const bloques = (resto + decodificador.decode(value, { stream: true })).split("\n\n");
+            resto = bloques.pop() ?? "";
+            for (const b of bloques) {
+              const e = JSON.parse(b.replace(/^data: /, "")) as EventoChat;
+              alEvento(e);
+              if (e.fase === "fin" && !resuelto) {
+                resuelto = true;
+                resolver(comoLlamar(Number(e.status), e.cuerpo as { error?: ErrorApi }));
+              }
+            }
+          }
+        } catch {
+          /* corte de red: abajo */
+        }
+        alEvento({ fase: "cerrado" });
+        if (!resuelto) resolver({ error: { codigo: "error_red", mensaje: "" }, estado: 0 });
+      })();
+    });
+  } catch {
+    return { error: { codigo: "error_red", mensaje: "" }, estado: 0 };
+  }
+}
+
 type CargaEstudio = { estado: "cargando" } | { estado: "sin_api" } | { estado: "fallo"; sin_sesion: boolean } | { estado: "ok"; datos: Estudio };
 type ErrorConExtras = ErrorApi & { trabajo_id?: unknown; motivos?: unknown; tope?: unknown; reinicia_en?: unknown };
 
@@ -50,6 +104,7 @@ export function VEstudio({ clipId, alIrA, alClipNuevo, alVolverClip }: { clipId:
   const [detalle, setDetalle] = useState<{ id: string; datos: DetalleEdicion | null } | null>(null);
   const [ab, setAb] = useState<"antes" | "despues">("despues");
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
+  const [vivo, setVivo] = useState<EnVivo | null>(null);
   const [render, setRender] = useState<{ trabajo: string; edicion: string | null } | null>(null);
   const [error, setError] = useState<{ mensaje: string; motivos: string[] } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -152,7 +207,12 @@ export function VEstudio({ clipId, alIrA, alClipNuevo, alVolverClip }: { clipId:
     setError(null);
     setAviso(null);
     setPendiente({ tipo: "chat", texto });
-    const r = await llamar<{ edicion_id?: string; trabajo_id?: string }>(`/api/ediciones/${encodeURIComponent(elegidaId)}/chat`, { metodo: "POST", cuerpo: { texto } });
+    const r = await chatEnVivo(`/api/ediciones/${encodeURIComponent(elegidaId)}/chat`, texto, (e) => {
+      if (e.fase === "leyendo" || e.fase === "aplicando") setVivo((v) => ({ fase: e.fase as "leyendo" | "aplicando", texto: v && v.fase !== "render" ? v.texto : undefined }));
+      else if (e.fase === "texto" && typeof e.texto === "string") setVivo({ fase: "texto", texto: e.texto });
+      else if (e.fase === "render") setVivo({ fase: "render", numero: typeof e.numero === "number" ? e.numero : null, progreso: typeof e.progreso === "number" ? e.progreso : 0 });
+      else setVivo(null); // fin, lista, render_fallido o cerrado: el hilo (y SeguirTrabajo) ya lo cuentan
+    });
     if (r.error) {
       setPendiente(null);
       tratarError(r.error);
@@ -206,7 +266,7 @@ export function VEstudio({ clipId, alIrA, alClipNuevo, alVolverClip }: { clipId:
   const historial = [...estudio.ediciones].reverse();
 
   return (
-    <div className="v2-estudio">
+    <div className="v2-estudio estudio3">
       <div className="vidrio tarjeta flex min-w-0 flex-col gap-3">
         <div className="fila">
           <div className="v2-ab" role="group" aria-label={t("v2.est.ab_aria")}>
@@ -270,11 +330,15 @@ export function VEstudio({ clipId, alIrA, alClipNuevo, alVolverClip }: { clipId:
         </div>
       </div>
 
-      <section className="vidrio tarjeta v2-panel-chat" aria-label={t("v2.cambiar_claude")}>
+      <section className="v2-panel-chat" aria-label={t("v2.cambiar_claude")}>
         <VChat
           pistas={det?.pistas ?? []}
           hilo={hiloDelChat(estudio)}
           pendiente={pendiente}
+          vivo={vivo}
+          numero={elegida.numero}
+          estilo={elegida.estilo?.nombre ?? null}
+          clip={det?.duracion_reel_s != null ? duracion(det.duracion_reel_s) : null}
           ocupado={ocupado}
           hoy={estudio.hoy?.usados ?? contarHoy(estudio.chat)}
           tope={estudio.hoy?.tope ?? tope}

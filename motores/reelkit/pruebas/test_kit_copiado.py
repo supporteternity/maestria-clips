@@ -1,6 +1,6 @@
 """El kit de reelkit copiado dentro del repositorio (decisión P5 del dueño).
 
-Reglas: sin efectos de sonido (assets/sfx, no tenemos derechos), sin ejemplos pesados (examples/apinex) y sin la
+Reglas: sin efectos de sonido sin derechos (solo la biblioteca CC0 propia de assets/sfx, Fase 7), sin ejemplos pesados (examples/apinex) y sin la
 ruta personal de quien hizo el ejemplo. El kit se parchea solo en estos sitios: `cmd_init` (ya no copia sfx), los inicios de los subtítulos (`caption_scene`: ver su prueba, R3-11), la persona a pantalla completa cuando el spec no tiene escenas (`build`, R3-11), `build_audio` (no pone etiquetas <audio> de
 archivos que no existen), el pill del DM de la escena CTA (`data-layout-ignore`: ver su prueba), los textos de la escena CTA (escapados: ver su prueba), los textos normales de las capas de `layers.py` (escapados salvo los campos HTML de spec.md: ver test_textos_de_escenas.py; sus valores de etiqueta, cadenas de la animación y números: ver test_valores_de_escenas.py; los campos HTML de spec.md solo admiten <b> y <span>: `core.html_limitado`, ver test_campos_html.py), el vocabulario de réplica de los estilos copiados (`engine/estilo.py`, 2026-12-14: ver test_estilo_replica.py) y `detect_speech`
 (horas, «Duration: N/A», silence_start negativo y `-vn`: ver sus pruebas, A4 del 2026-12-10 y auditoría del 20-dic) las letras locales en la página (`build`, assets/fonts/letras.css, regla 2: ver test_letras_locales.py) y `_programa` (F10 · Windows: npx.cmd con su ruta completa; ver comun/pruebas/test_windows.py).
@@ -34,12 +34,15 @@ def test_el_kit_copiado_trae_lo_necesario():
 
 
 def test_el_kit_copiado_no_trae_sonidos_ni_ejemplos_pesados():
-    assert not (KIT / "assets" / "sfx").exists()
+    # Fase 7 · R3 (20-dic): los únicos sonidos son los de la biblioteca propia (assets/sfx), cada uno en su manifiesto con
+    # licencia CC0 (los del kit original siguen fuera: sin derechos). El sha256 lo mira test_sfx.py.
     assert not (KIT / "examples" / "apinex").exists()
     grandes = [str(p.relative_to(KIT)) for p in KIT.rglob("*") if p.is_file() and p.stat().st_size > 2_000_000]
     assert grandes == []
-    sonidos = [str(p.relative_to(KIT)) for p in KIT.rglob("*") if p.suffix.lower() in {".mp3", ".wav", ".aiff", ".m4a"}]
-    assert sonidos == []
+    manifiesto = json.loads((KIT / "assets" / "sfx" / "manifest.json").read_text(encoding="utf-8"))
+    con_licencia = {f"assets/sfx/{s['archivo']}" for s in manifiesto["sonidos"] if s["licencia"] == "CC0-1.0"}
+    sonidos = {str(p.relative_to(KIT)) for p in KIT.rglob("*") if p.suffix.lower() in {".mp3", ".wav", ".aiff", ".m4a", ".ogg"}}
+    assert sonidos == con_licencia
 
 
 def test_el_kit_copiado_no_lleva_rutas_personales():

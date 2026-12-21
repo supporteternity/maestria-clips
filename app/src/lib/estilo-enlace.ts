@@ -13,10 +13,10 @@ import { carpetaDatos } from "./base";
 import { ahoraIso } from "./fechas";
 import { leerBruto, leerClip, medirDuracion, rutaEnDatos, urlHttpValida } from "./brutos";
 import { MUESTRA_MAXIMA_S, NOMBRE_MAXIMO, encolarValidacion, type EstiloPublico } from "./estilos";
-import { carpetaTrabajo, ejecutarMotor, raizProyecto } from "./motores";
+import { ErrorMotorApp, carpetaTrabajo, ejecutarMotor, raizProyecto } from "./motores";
 import { pedirJsonAClaude } from "./ia";
 import { validarSpecCopiado } from "./spec-reelkit";
-import { EJEMPLO_REPLICA, esErrorDeReplica, sanearReplica } from "./replica";
+import { EJEMPLO_REPLICA, esErrorDeReplica, sanearReplica, validarReplica } from "./replica";
 import { leerSecreto, simulando } from "./conexiones";
 import { apuntarGastoScrapeCreators, conIntegracion } from "./integraciones";
 import { mesDe } from "./competencia";
@@ -187,6 +187,151 @@ async function sacarFotogramas(video: string, carpeta: string, tiempos: number[]
   return r;
 }
 
+// ── Lo medido (motor analisis_reel; Fase 7 réplica fiel, agente A: R1, R2, R7) ──
+
+export interface SfxEvento {
+  tipo: string;
+  en: string;
+  frecuencia: number;
+  ganancia_db: number;
+}
+export interface Rafaga {
+  archivo: string;
+  t: number;
+  motivo: "corte" | "subtitulo";
+  tiempos: number[];
+}
+/** `datos` del motor analisis_reel (contracts/motores.md, «Motor analisis_reel»). */
+export interface Medido {
+  duracion_s: number;
+  cortes: { t: number; tipo: string; dur_s: number; flash: boolean }[];
+  zooms: { t: number; escala: number }[];
+  flashes: number[];
+  ritmo: { plano_medio_s: number; zoom_cada_s?: number; cortes_al_ritmo: boolean; tipos_corte?: Record<string, number>; cortes_en_pulso?: number };
+  audio: null | {
+    referencia_db: number;
+    golpes: { t: number; tipo: string; forma?: string; dur_s: number; nivel_db: number; en: string | null }[];
+    sfx_eventos: SfxEvento[];
+    musica: { bpm: number; energia: "baja" | "media" | "alta" | null; claridad: number } | null;
+  };
+  rafagas: Rafaga[];
+}
+
+/** Cuántas tiras de ráfaga pide la app: cada una es una imagen más para Claude y sale del tope de fotogramas. */
+export const RAFAGAS_MAXIMAS = 12;
+const TIEMPO_MEDIR_MS = 10 * 60_000;
+const TIPOS_SFX_DEL_SPEC = ["whoosh", "pop", "impact", "riser"] as const; // los que reelkit enciende con audio.<tipo>
+
+const objetoPlano = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Contrato del spec (diseño 2026-12-20 réplica fiel): lo medido manda sobre lo que Claude deduce de los fotogramas.
+ * `ritmo` sale entero del motor; `audio.sfx_eventos` y `audio.musica`, de lo que se oyó. Con golpes medidos, además
+ * `audio.sfx: "propios"` y cada tipo encendido o apagado según suene o no. Sin audio o sin golpes, el audio de Claude
+ * se queda como estaba.
+ */
+export function fusionarMedido(spec: Record<string, unknown>, m: Medido | null): Record<string, unknown> {
+  if (!m) return spec;
+  const { cortes_en_pulso: _, ...ritmo } = m.ritmo;
+  const r: Record<string, unknown> = { ...spec, ritmo };
+  const audio: Record<string, unknown> = objetoPlano(spec.audio) ? { ...spec.audio } : {};
+  const eventos = m.audio?.sfx_eventos ?? [];
+  if (eventos.length) {
+    audio.sfx = "propios";
+    audio.sfx_eventos = eventos;
+    for (const t of TIPOS_SFX_DEL_SPEC) audio[t] = eventos.some((e) => e.tipo === t || (t === "pop" && e.tipo === "click"));
+  }
+  if (m.audio?.musica?.energia) audio.musica = { bpm: m.audio.musica.bpm, energia: m.audio.musica.energia };
+  if (Object.keys(audio).length) r.audio = audio;
+  return r;
+}
+
+/** fusionarMedido y, si lo medido no cumple el contrato (un motor viejo o un reel raro), se quita lo que no vale:
+ * lo de Claude ya pasó validarSpecCopiado, así que `quitado` solo trae claves medidas. */
+export function fusionarMedidoValido(spec: Record<string, unknown>, m: Medido | null): { spec: Record<string, unknown>; quitado: string[] } {
+  const fusion = fusionarMedido(spec, m);
+  const e: string[] = [];
+  validarReplica(fusion, e);
+  return e.length ? sanearReplica(fusion) : { spec: fusion, quitado: [] };
+}
+
+const lista = (xs: string[], vacio: string) => (xs.length ? xs.join(", ") : vacio);
+const contar = (xs: string[]) => Object.entries(xs.reduce<Record<string, number>>((a, x) => ({ ...a, [x]: (a[x] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${k}`).join(", ");
+
+/** Lo medido en analisis.json: lo que se midió va a copiado; lo que no se pudo medir, a aproximado con cómo se suple. */
+export function medidoEnAnalisis(m: Medido | null, motivo: string | null, analisis: Analisis): Analisis {
+  const copiado = [...analisis.copiado];
+  const aproximado = [...analisis.aproximado];
+  if (!m) {
+    aproximado.push({ que: `Ritmo, sonidos y música sin medir${motivo ? ` (${motivo})` : ""}`.slice(0, TEXTO_MAXIMO), como: "los deduce Claude mirando los fotogramas", tiempo_s: null });
+  } else {
+    const tipos = m.cortes.length ? ` (${contar(m.cortes.map((c) => c.tipo))})` : "";
+    copiado.push({ que: `Ritmo medido: un plano cada ${m.ritmo.plano_medio_s} s${tipos}${m.ritmo.zoom_cada_s ? `, un zoom cada ${m.ritmo.zoom_cada_s} s` : ""}`.slice(0, TEXTO_MAXIMO), tiempo_s: null });
+    if (!m.audio) aproximado.push({ que: "Sonidos y música: el reel no tiene audio", como: "sin efectos medidos; la música la eliges tú", tiempo_s: null });
+    else {
+      const golpes = m.audio.golpes.filter((g) => g.en);
+      if (golpes.length) copiado.push({ que: `Efectos de sonido medidos: ${contar(golpes.map((g) => g.tipo))}, en los mismos tipos de momento (con sonidos propios de licencia libre)`.slice(0, TEXTO_MAXIMO), tiempo_s: null });
+      else aproximado.push({ que: "Efectos de sonido: no se oyó ninguno claro", como: "el estilo va sin efectos medidos; Claude decide por los fotogramas", tiempo_s: null });
+      if (m.audio.musica?.energia) aproximado.push({ que: `Música: ${m.audio.musica.bpm} bpm, energía ${m.audio.musica.energia}`, como: "se elige una pista propia o libre de ritmo parecido; la del reel no se copia", tiempo_s: null });
+      else aproximado.push({ que: "Música: sin pulso claro que medir", como: "la pista se elige por la energía del vídeo o la de tu marca", tiempo_s: null });
+    }
+  }
+  return { ...analisis, copiado: copiado.slice(0, LISTA_MAXIMA), aproximado: aproximado.slice(0, LISTA_MAXIMA) };
+}
+
+/** Las líneas del prompt con lo medido y las ráfagas. */
+export function lineasMedido(m: Medido, carpetaRafagas: string): string[] {
+  const f2 = (x: number) => x.toFixed(2);
+  const lineas = [
+    "- Medido en el vídeo y el audio (manda sobre lo que deduzcas de los fotogramas):",
+    `  - Cortes (segundo y tipo): ${lista(m.cortes.map((c) => `${f2(c.t)} ${c.tipo}${c.flash ? " con flash" : ""}`), "ninguno")}`,
+    `  - Flashes que NO son cortes: ${lista(m.flashes.map(f2), "ninguno")}`,
+    `  - Zooms dentro del mismo plano: ${lista(m.zooms.map((z) => `${f2(z.t)} (×${z.escala})`), "ninguno")}`,
+    `  - Ritmo: un plano cada ${m.ritmo.plano_medio_s} s${m.ritmo.zoom_cada_s ? `, un zoom cada ${m.ritmo.zoom_cada_s} s` : ""}; cortes al pulso de la música: ${m.ritmo.cortes_al_ritmo ? "sí" : "no"}`,
+  ];
+  if (!m.audio) lineas.push("  - Audio: el Reel no tiene sonido");
+  else {
+    lineas.push(`  - Golpes de sonido (segundo, tipo y momento): ${lista(m.audio.golpes.map((g) => `${f2(g.t)} ${g.tipo}${g.forma ? ` ${g.forma}` : ""}${g.en ? ` (${g.en})` : ""}`), "ninguno")}`);
+    lineas.push(`  - Música: ${m.audio.musica ? `${m.audio.musica.bpm} bpm, energía ${m.audio.musica.energia}` : "sin pulso claro"}`);
+  }
+  if (m.rafagas.length) {
+    lineas.push(`- Ráfagas en ${carpetaRafagas} (cada tira son 5 fotogramas seguidos a 12 fps, de izquierda a derecha: mira CÓMO entra cada palabra del subtítulo y cómo es cada transición; míralas con Read):`);
+    for (const r of m.rafagas) lineas.push(`  ${r.archivo} — ${r.motivo === "corte" ? "corte" : "cambio de subtítulo"} en ${f2(r.t)} s (${f2(r.tiempos[0])}–${f2(r.tiempos[r.tiempos.length - 1])} s)`);
+  }
+  return lineas;
+}
+
+/**
+ * Corre el motor analisis_reel dentro del trabajo y copia a referencia/ sus tiras (rafagas/) y su JSON. Si falla, el
+ * análisis sigue como antes (cambios de plano de ffmpeg y lo que vea Claude): el crédito ya está gastado. Cancelar o
+ * quedarse sin disco sí paran el trabajo.
+ */
+async function medirReel(ctx: Contexto, marca_id: string, reel: string, transcripcion: string | null, referencia: string): Promise<{ medido: Medido | null; motivo: string | null }> {
+  try {
+    const r = await ejecutarMotor({
+      motor: "analisis_reel",
+      trabajo_id: ctx.trabajo_id,
+      marca_id,
+      entradas: transcripcion ? { video: reel, transcripcion } : { video: reel },
+      opciones: { rafagas_max: RAFAGAS_MAXIMAS },
+      subcarpeta: "analisis_reel",
+      tiempoMaximoMs: TIEMPO_MEDIR_MS,
+    });
+    const medido = r.datos as unknown as Medido;
+    const carpetaRafagas = path.join(referencia, "rafagas");
+    fs.mkdirSync(carpetaRafagas, { recursive: true });
+    for (const a of r.archivos) {
+      if (a.tipo === "imagen") fs.copyFileSync(a.ruta_absoluta, path.join(carpetaRafagas, path.basename(a.ruta)));
+      if (a.tipo === "json") fs.copyFileSync(a.ruta_absoluta, path.join(referencia, "analisis_reel.json"));
+    }
+    medido.rafagas = (medido.rafagas ?? []).filter((x) => fs.existsSync(path.join(carpetaRafagas, x.archivo)));
+    return { medido, motivo: null };
+  } catch (e) {
+    if (e instanceof ErrorMotorApp && (e.codigo === "cancelado" || e.codigo === "sin_espacio")) throw e;
+    return { medido: null, motivo: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 // ── Análisis de Claude ──
 
 export interface PuntoAnalisis {
@@ -247,6 +392,9 @@ interface DatosReel {
   palabras: { texto: string; inicio: number; fin: number }[];
   fotogramas: { archivo: string; t: number }[];
   carpetaFotogramas: string;
+  /** Lo medido por analisis_reel (null o ausente si no se pudo medir). */
+  medido?: Medido | null;
+  carpetaRafagas?: string;
 }
 
 /** El prompt para Claude: datos del Reel, documentación de reelkit, spec de serie y las reglas del JSON. */
@@ -264,7 +412,9 @@ export function promptEnlace(d: DatosReel): string {
     `- Duración: ${d.duracion.toFixed(2)} s`,
     `- Cambios de plano (segundos): ${d.cambios.length ? d.cambios.map((c) => c.toFixed(2)).join(", ") : "ninguno detectado"}`,
     `- Silencios del audio (segundos): ${d.silencios === null ? "el Reel no tiene audio" : d.silencios.length ? d.silencios.map(([a, b]) => `${a}–${b}`).join(", ") : "ninguno (sonido continuo: puede haber música de fondo)"}`,
-    `- Golpes de sonido agudo en los cambios de plano (posibles whooshes): ${d.golpes === null || d.golpes === undefined ? "el Reel no tiene audio" : d.golpes.length ? d.golpes.map((c) => c.toFixed(2)).join(", ") : "ninguno"}`,
+    ...(d.medido
+      ? lineasMedido(d.medido, d.carpetaRafagas ?? "")
+      : [`- Golpes de sonido agudo en los cambios de plano (posibles whooshes): ${d.golpes === null || d.golpes === undefined ? "el Reel no tiene audio" : d.golpes.length ? d.golpes.map((c) => c.toFixed(2)).join(", ") : "ninguno"}`]),
     `- Lo que se dice: ${d.palabras.length ? d.palabras.map((p) => p.texto).join(" ").slice(0, 3000) : "(nada)"}`,
     `- Transcripción (segundo y palabra): ${transcripcion}`,
     `- Fotogramas en ${d.carpetaFotogramas} (míralos con la herramienta Read):`,
@@ -291,25 +441,46 @@ export function promptEnlace(d: DatosReel): string {
     "   - El objetivo es REPLICAR la edición lo más fiel posible con «Replicating a copied style» de spec.md: mira bien los fotogramas.",
     "   - brand: accent, good, bad, ink (#rrggbb) con los colores que se ven en el Reel (la marca de cada persona los cambia al editar).",
     "   - captions: max_words (1–6) = cuántas palabras salen a la vez; highlight y green solo con palabras genéricas; sin force_times.",
-    "   - look: font (la de la lista más parecida a la del Reel), caption (tamaño, grosor, mayúsculas, color, cómo se marcan las palabras clave, contorno, sombra, altura y, si el subtítulo va en dos líneas de distinto tamaño, lines 2; anim según cómo entran las palabras: pop, rise, type, none, barrido = cada palabra se descubre con un barrido de izquierda a derecha, golpe = cada palabra entra de golpe desde un lado distinto) y video (contraste, saturación, degradado, viñeta, grano).",
+    "   - look: font (la de la lista más parecida a la del Reel), caption (tamaño, grosor, mayúsculas, color (white, ink o el #RRGGBB exacto del Reel), resaltado_color (#RRGGBB de las palabras clave, si van de otro color), cómo se marcan las palabras clave, contorno, sombra, altura y, si el subtítulo va en dos líneas de distinto tamaño, lines 2; anim según cómo entran las palabras: pop, rise, type, none, barrido = cada palabra se descubre con un barrido de izquierda a derecha, golpe = cada palabra entra de golpe desde un lado distinto, pildora = el grupo en una píldora clara y la palabra dicha se oscurece, resalte = una caja de color barre detrás de la palabra dicha, maquina = letra a letra con cursor, crece = la palabra dicha crece y las clave van más grandes, rebote = cada palabra entra con un rebote elástico desde abajo, enfoque = cada palabra pasa de borrosa a nítida) y video (contraste, saturación, degradado, viñeta, grano).",
     "   - presenter: solo auto { every, zoom } con el ritmo de los cortes y zooms del Reel y, si la cámara se mueve hasta el zoom en vez de saltar, camara: punch_in (movimiento rápido) o paneo (lento) en presenter.camara. Sin cuts ni face (son de otro vídeo).",
-    "   - transitions: las que se ven entre planos (zoom_blur = desenfoque con zoom, flash = fogonazo de luz, whip = barrido, glitch, shake, wipe = franja de color que barre el corte, whip_pan = paneo rápido muy desenfocado, zoom_through = zoom que atraviesa el plano), intro si el Reel empieza con una, y every.",
+    "   - transitions: las que se ven entre planos (zoom_blur = desenfoque con zoom, flash = fogonazo de luz, whip = barrido, glitch, shake, wipe = franja de color que barre el corte, whip_pan = paneo rápido muy desenfocado, zoom_through = zoom que atraviesa el plano, zoom_punch = golpe de zoom hacia dentro con desenfoque radial, flash_blanco = sube a blanco y baja al plano nuevo, desenfoque_mov = el plano sale de lado torcido y borroso y entra el otro), intro si el Reel empieza con una, y every.",
     '   - hook: si el Reel abre con un título grande con sus primeras palabras, words, dur, style e y (style "caption" si el título tiene el mismo aspecto que el subtítulo de dos líneas; anim "desenfoque" si el título se va hacia arriba desenfocándose). Si no, no pongas la clave hook.',
     "   - look.progress: false salvo que el Reel tenga una barra de progreso arriba.",
     "   - graficos: si el Reel pone gráficos animados sobre la persona, { cada_s (cada cuántos segundos sale uno, 4–15), tipos } con los tipos más parecidos: nota (tarjeta con la frase clave), dato (número que cuenta), lista (puntos con check a pantalla completa), golpe (una palabra a pantalla completa), icono (icono o emoji que salta), versus (✗ una cosa / ✓ otra), objeto3d (objeto 3D que salta: carpeta, monedas, trofeo, cohete, bombilla, check, cruz, regalo, corazón, rayo, reloj, maletín, estrella, flecha, candado, megáfono, diana o casa; úsalo si el Reel tiene iconos u objetos en 3D). Sus textos NO van en el spec: al editar cada clip se escriben con lo que dice esa persona.",
     '   - broll: si el Reel corta a planos de recurso (sitios, objetos, acciones) mientras la persona habla, { cada_s (cada cuántos segundos, 3–20), fuentes: ["stock", "bruto", "captura"] } (captura = la página oficial de lo que se nombra, si el clip la tiene). Los planos concretos NO van en el spec: al editar cada clip se eligen con lo que dice esa persona.',
 
     '   - cta.style: "texto" si el Reel no enseña una caja de comentario en pantalla; "box" si la enseña.',
-    "   - Nada del Reel que sea contenido (frases, títulos con su texto, gráficos, B-roll) entra en el spec: el spec se usará con clips de otras personas.",
+    "   - Nada del Reel que sea contenido (frases, títulos con su texto, gráficos, planos de B-roll) entra en el spec: el spec se usará con clips de otras personas.",
     `   - Ejemplo de las claves de réplica (cambia los valores según el Reel; usa SOLO estos nombres y valores permitidos, sin inventar otros): ${JSON.stringify(EJEMPLO_REPLICA)}`,
     "   - scenes: [] siempre (las escenas llevan tiempos y textos del vídeo original).",
     '   - cta: keyword "PALABRA" (la pone la persona al editar), label, desde_el_final (1–15 s), box_at, type_at, punch_at, dm_at (0–15 s), dm_text, style.',
     '   - audio: sfx_gain (0–1,5) y, si hay golpes de sonido en los cortes o el Reel suena editado, sfx: "propios" con whoosh, pop, impact y riser (true/false). Sin music ni audio.extra.',
     '3. analisis: puntos {"que": texto corto en español, "tiempo_s": segundo del Reel o null si es de todo el vídeo}.',
     '   En aproximado añade "como" (cómo lo hace reelkit); en no_copiado añade "por_que".',
-    "   Lo que el vocabulario replica va a copiado; lo que replica a medias (otra letra parecida, otra transición) a aproximado con «como»; lo que no sabe hacer (B-roll, gráficos con texto del original, música, el sonido exacto del Reel…) a no_copiado.",
+    "   Lo que el vocabulario replica va a copiado; lo que replica a medias (otra letra parecida, otra transición) a aproximado con «como»; lo que no sabe hacer (gráficos con texto del original, música, el sonido exacto del Reel…) a no_copiado.",
+    "   El B-roll se replica como gramática: el ritmo y las fuentes del B-roll (broll.cada_s y broll.fuentes) van a aproximado con «como»; los planos concretos de B-roll del Reel van a no_copiado (son de otro vídeo).",
     "4. No inventes: si los fotogramas no lo muestran, no lo afirmes. Como mucho 30 puntos por lista.",
+    ...(d.medido
+      ? [
+          "5. ritmo, audio.sfx_eventos y audio.musica los pone la app con lo medido: no los escribas. Usa lo medido para decidir transitions (zoom → zoom_blur o zoom_through, barrido → whip o whip_pan, con flash → flash), presenter.auto (every parecido a cada cuánto hay un zoom), audio (sfx_gain) y, con las ráfagas, look.caption.anim y hook.",
+        ]
+      : []),
   ].join("\n");
+}
+
+/**
+ * R9 (front fácil): si el spec trae broll, analisis.json dice que su gramática (cada cuántos segundos y qué fuentes) se
+ * replica aunque Claude no lo pusiera; los planos concretos del original siguen en no_copiado.
+ */
+export function brollEnAnalisis(spec: Record<string, unknown>, analisis: Analisis): Analisis {
+  const b = spec.broll && typeof spec.broll === "object" && !Array.isArray(spec.broll) ? (spec.broll as { cada_s?: unknown; fuentes?: unknown }) : null;
+  if (!b || [...analisis.copiado, ...analisis.aproximado].some((p) => /b-?roll/i.test(p.que))) return analisis;
+  const fuentes = Array.isArray(b.fuentes) && b.fuentes.length ? ` (${b.fuentes.join(", ")})` : "";
+  const cada = typeof b.cada_s === "number" ? ` cada ${b.cada_s} s` : "";
+  return {
+    ...analisis,
+    aproximado: [...analisis.aproximado, { que: `B-roll${cada}${fuentes}`, como: "los planos se eligen al editar cada clip con lo que dice esa persona; los del Reel no se copian", tiempo_s: null }],
+  };
 }
 
 // ── El trabajo ──
@@ -370,38 +541,44 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     const duracion = await medirDuracion(reel);
     if (duracion === null) throw new ErrorApiLocal("video_ilegible", "El vídeo del Reel no se puede leer.", 502, { mensaje_en: "The Reel's video can't be read." });
 
-    // 3. Fotogramas (cambios de plano + cada 0,5 s, ≤ 60) y audio aparte con sus silencios.
-    ctx.avisar(0.3, "sacando fotogramas");
-    const cambios = await cambiosDePlano(reel);
-    const carpetaFotogramas = path.join(referencia, "fotogramas");
-    const fotogramas = await sacarFotogramas(reel, carpetaFotogramas, elegirTiempos(duracion, cambios), duracion);
-    if (!fotogramas.length) throw new ErrorApiLocal("video_ilegible", "No se pudo sacar ningún fotograma del Reel.", 502, { mensaje_en: "No frame could be taken from the Reel." });
+    // 3. Transcripción local (motor transcribir). Sin audio no hay nada que transcribir.
     const conAudio = await tieneAudio(reel);
+    let palabras: DatosReel["palabras"] = [];
+    let rutaTranscripcion: string | null = null;
+    if (conAudio) {
+      ctx.avisar(0.25, "transcribiendo");
+      const tr = await ejecutarMotor({ motor: "transcribir", trabajo_id: ctx.trabajo_id, marca_id: ids.marca_id, entradas: { video: reel }, opciones: {}, subcarpeta: "transcribir" });
+      const archivo = tr.archivos.find((a) => a.ruta.endsWith("transcripcion.json"));
+      if (archivo) {
+        rutaTranscripcion = path.join(referencia, "transcripcion.json");
+        fs.copyFileSync(archivo.ruta_absoluta, rutaTranscripcion);
+        const p = (JSON.parse(fs.readFileSync(archivo.ruta_absoluta, "utf8")) as { palabras?: unknown }).palabras;
+        if (Array.isArray(p)) palabras = p as DatosReel["palabras"];
+      }
+    }
+
+    // 4. Medir la edición (motor analisis_reel): cortes, zooms, golpes, pulso y ráfagas. Si falla, como antes.
+    ctx.avisar(0.4, "midiendo cortes y sonidos");
+    const { medido, motivo } = await medirReel(ctx, ids.marca_id, reel, rutaTranscripcion, referencia);
+
+    // 5. Fotogramas (cortes + cada 0,5 s; con las ráfagas, ≤ 60 imágenes en total) y audio aparte con sus silencios.
+    ctx.avisar(0.5, "sacando fotogramas");
+    const cambios = medido ? medido.cortes.map((c) => c.t) : await cambiosDePlano(reel);
+    const carpetaFotogramas = path.join(referencia, "fotogramas");
+    const fotogramas = await sacarFotogramas(reel, carpetaFotogramas, elegirTiempos(duracion, cambios, FOTOGRAMAS_MAXIMOS - (medido?.rafagas.length ?? 0)), duracion);
+    if (!fotogramas.length) throw new ErrorApiLocal("video_ilegible", "No se pudo sacar ningún fotograma del Reel.", 502, { mensaje_en: "No frame could be taken from the Reel." });
     let huecos: [number, number][] | null = null;
     let golpes: number[] | null = null;
     if (conAudio) {
       const audio = path.join(referencia, "audio.wav");
       await ejecutar("ffmpeg", ["-v", "error", "-y", "-i", reel, "-vn", "-ac", "1", "-ar", "16000", audio], { timeout: 300_000 });
       huecos = await silencios(audio);
-      golpes = golpesEnCortes(await rmsAgudos(audio), cambios);
+      if (!medido) golpes = golpesEnCortes(await rmsAgudos(audio), cambios);
     }
 
-    // 4. Transcripción local (motor transcribir). Sin audio no hay nada que transcribir.
-    let palabras: DatosReel["palabras"] = [];
-    if (conAudio) {
-      ctx.avisar(0.45, "transcribiendo");
-      const tr = await ejecutarMotor({ motor: "transcribir", trabajo_id: ctx.trabajo_id, marca_id: ids.marca_id, entradas: { video: reel }, opciones: {}, subcarpeta: "transcribir" });
-      const archivo = tr.archivos.find((a) => a.ruta.endsWith("transcripcion.json"));
-      if (archivo) {
-        fs.copyFileSync(archivo.ruta_absoluta, path.join(referencia, "transcripcion.json"));
-        const p = (JSON.parse(fs.readFileSync(archivo.ruta_absoluta, "utf8")) as { palabras?: unknown }).palabras;
-        if (Array.isArray(p)) palabras = p as DatosReel["palabras"];
-      }
-    }
-
-    // 5. Claude mira los fotogramas (Read solo en referencia/) y devuelve spec + análisis. 6. Un reintento si no vale.
+    // 6. Claude mira los fotogramas y las ráfagas (Read solo en referencia/) y devuelve spec + análisis. Un reintento si no vale.
     ctx.avisar(0.6, "analizando con Claude");
-    const prompt = promptEnlace({ url: e.url, duracion, cambios, silencios: huecos, golpes, palabras, fotogramas, carpetaFotogramas });
+    const prompt = promptEnlace({ url: e.url, duracion, cambios, silencios: huecos, golpes, palabras, fotogramas, carpetaFotogramas, medido, carpetaRafagas: path.join(referencia, "rafagas") });
     const pedir = async (p: string) => {
       // Diseño §7.4: el clon de Competencia cuenta en el tope diario de Claude (salvo si no llegó al modelo, B4);
       // «Estilo desde un enlace» sigue como hoy.
@@ -441,10 +618,13 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
       });
     }
 
-    // 7. Archivos y fila (en borrador). El nombre se mira otra vez: pudo cogerlo otro estilo mientras tanto.
+    // 7. Archivos y fila (en borrador). Lo medido entra en el spec después de validar lo de Claude (manda lo medido).
+    // El nombre se mira otra vez: pudo cogerlo otro estilo mientras tanto.
     ctx.avisar(0.9, "comprobando el estilo");
-    fs.writeFileSync(path.join(dir, "spec.json"), JSON.stringify(r.spec, null, 2));
-    fs.writeFileSync(path.join(dir, "analisis.json"), JSON.stringify({ version: 1, url: e.url, creado_en: ahoraIso(), duracion_s: +duracion.toFixed(2), ...r.analisis }, null, 2));
+    const { spec, quitado } = fusionarMedidoValido(r.spec as Record<string, unknown>, medido);
+    if (quitado.length) r.analisis.aproximado.push({ que: `Medidas fuera de lo que acepta el editor: ${quitado.join(", ")}`.slice(0, TEXTO_MAXIMO), como: "se usa el valor por defecto del editor", tiempo_s: null });
+    fs.writeFileSync(path.join(dir, "spec.json"), JSON.stringify(spec, null, 2));
+    fs.writeFileSync(path.join(dir, "analisis.json"), JSON.stringify({ version: 1, url: e.url, creado_en: ahoraIso(), duracion_s: +duracion.toFixed(2), ...medidoEnAnalisis(medido, motivo, brollEnAnalisis(spec, r.analisis)) }, null, 2));
     // Desde Competencia, un nombre ocupado no tira el crédito gastado: se pone el siguiente libre.
     let nombre = e.nombre;
     if (competencia) nombre = nombreLibre(db, ids.marca_id, e.nombre);
@@ -459,13 +639,25 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     if (!db.prepare("SELECT 1 FROM estilo WHERE id = ?").get(e.estilo_id)) fs.rmSync(dir, { recursive: true, force: true });
     throw err;
   } finally {
-    // Derechos (diseño §9): el reel ajeno no se queda; sí los fotogramas, la transcripción y analisis.json.
-    // Las carpetas de los motores también: transcribir/entrada tiene un enlace duro (o copia) del reel y descargar/ la bajada.
-    if (competencia) {
-      for (const a of ["reel.mp4", "audio.wav"]) fs.rmSync(path.join(referencia, a), { force: true });
-      for (const m of ["descargar", "transcribir"]) fs.rmSync(path.join(carpetaTrabajo(ctx.trabajo_id), m), { recursive: true, force: true });
-    }
+    if (borrarReelDescargado(competencia)) quitarReelDescargado(referencia, ctx.trabajo_id);
   }
+}
+
+/**
+ * ¿Se borra el reel descargado (referencia/reel.mp4) al acabar? Los fotogramas (referencia/fotogramas), la transcripción y
+ * analisis.json se quedan siempre. Desde Competencia sí se borra (derechos, diseño competencia §7.4; cola.ts hace lo mismo
+ * tras un cierre). shortcut: «Estilo desde un enlace» aún guarda el mp4 porque la pantalla que compara el reel original
+ * con tu vídeo puede necesitarlo; cuando esa pantalla esté unida, decidir si usa los fotogramas y borrarlo también aquí.
+ */
+export function borrarReelDescargado(competencia: { red: string } | null): boolean {
+  return competencia !== null;
+}
+
+/** Quita el reel y su audio y las carpetas de los motores (transcribir/entrada y analisis_reel/entrada tienen un enlace
+ * duro o copia del reel). */
+function quitarReelDescargado(referencia: string, trabajo_id: string): void {
+  for (const a of ["reel.mp4", "audio.wav"]) fs.rmSync(path.join(referencia, a), { force: true });
+  for (const m of ["descargar", "transcribir", "analisis_reel"]) fs.rmSync(path.join(carpetaTrabajo(trabajo_id), m), { recursive: true, force: true });
 }
 
 /**

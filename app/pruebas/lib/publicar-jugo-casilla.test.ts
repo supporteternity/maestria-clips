@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Revisión de la tanda 3, JF4 (decisión del dueño, 18-dic): «Usar los textos del jugo» viene marcada solo si la versión
 // no tiene descripción; si la tiene, desmarcada y manda la descripción. Y solo sale si el jugo tiene texto para la red
-// de la cuenta elegida.
+// de la cuenta elegida. Front fácil (Fase 6): es un botón «Usar el texto del jugo» con aria-pressed (marcada = pulsado).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -19,7 +19,7 @@ const { CPublicar } = await import("@/componentes/CPublicar");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
-const CASILLA = traducir("es", "jugo.usar_en_publicar");
+const CASILLA = traducir("es", "pub3.usar_jugo");
 
 let raiz: Root | null = null;
 let caja: HTMLDivElement;
@@ -79,15 +79,18 @@ async function pintar(redes: string[], { versionesFallan = false, versionesEsper
   raiz = createRoot(caja);
   await act(async () => raiz!.render(createElement(ProveedorIdioma, null, createElement(CPublicar))));
 }
-const casilla = () => [...caja.querySelectorAll("label")].find((l) => l.textContent?.includes(CASILLA))?.querySelector("input") ?? null;
-const selects = () => caja.querySelectorAll("select") as NodeListOf<HTMLSelectElement>;
-async function elegir(sel: HTMLSelectElement, valor: string) {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(sel, valor);
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+/** El botón del jugo, como casilla: `checked` = aria-pressed. */
+const casilla = () => {
+  const b = [...caja.querySelectorAll("button")].find((x) => x.textContent?.trim() === CASILLA);
+  return b ? Object.assign(b, { get checked() { return b.getAttribute("aria-pressed") === "true"; } }) : null;
+};
+/** Pulsa la ficha de una cuenta (data-cuenta) o el botón de una versión (data-version). */
+async function elegir(selector: string) {
+  const b = caja.querySelector<HTMLButtonElement>(selector);
+  expect(b, selector).not.toBeNull();
+  await act(async () => b!.click());
 }
-const versionesListas = () => selects()[2]?.options.length === 3;
+const versionesListas = () => caja.querySelectorAll("[data-version]").length === 2;
 const pedirVista = async () => {
   const b = [...caja.querySelectorAll("button")].find((x) => x.textContent?.includes(traducir("es", "c.pub_publicar_ahora")))!;
   await act(async () => b.click());
@@ -99,7 +102,7 @@ describe("Publicar: «Usar los textos del jugo» (JF4)", () => {
     await esperar(() => !!casilla(), "la casilla del jugo");
     await esperar(versionesListas, "las versiones");
     expect(casilla()!.checked).toBe(false);
-    await elegir(selects()[2], "V2");
+    await elegir("[data-version=V2]");
     await esperar(() => casilla()?.checked === true, "marcada sin descripción");
   });
 
@@ -121,7 +124,7 @@ describe("Publicar: «Usar los textos del jugo» (JF4)", () => {
     await act(async () => casilla()!.click());
     expect(casilla()!.checked).toBe(false);
     await act(async () => soltar());
-    await esperar(() => selects()[2]?.options.length === 2, "las versiones");
+    await esperar(() => caja.querySelectorAll("[data-version]").length === 1 && !caja.querySelector("#ayuda-version")?.textContent?.includes("Cargando"), "las versiones");
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
@@ -154,17 +157,17 @@ describe("Publicar: «Usar los textos del jugo» (JF4)", () => {
   it("al cambiar de cuenta: con Instagram sale y con TikTok se va", async () => {
     await pintar(["instagram", "tiktok"]);
     await esperar(() => vistos.includes("/api/jugo?clip_id=C1") && versionesListas(), "el jugo y las versiones");
-    await elegir(selects()[0], "A1");
+    await elegir("[data-cuenta=A1]");
     await esperar(() => !!casilla(), "la casilla con Instagram");
-    await elegir(selects()[0], "A2");
+    await elegir("[data-cuenta=A2]");
     await esperar(() => casilla() === null, "sin casilla con TikTok");
   });
 
   it("la vista previa manda usar_jugo solo si la casilla está marcada y el jugo tiene texto para la red", async () => {
     await pintar(["instagram", "tiktok"]);
     await esperar(() => vistos.includes("/api/jugo?clip_id=C1") && versionesListas(), "el jugo y las versiones");
-    await elegir(selects()[0], "A1");
-    await elegir(selects()[2], "V2");
+    await elegir("[data-cuenta=A1]");
+    await elegir("[data-version=V2]");
     await esperar(() => casilla()?.checked === true, "marcada");
     await pedirVista();
     await esperar(() => cuerposVista.length === 1, "la primera vista previa");
@@ -174,7 +177,7 @@ describe("Publicar: «Usar los textos del jugo» (JF4)", () => {
     await esperar(() => cuerposVista.length === 2, "la segunda vista previa");
     expect(cuerposVista[1]).not.toHaveProperty("usar_jugo");
     await act(async () => casilla()!.click());
-    await elegir(selects()[0], "A2");
+    await elegir("[data-cuenta=A2]");
     await esperar(() => casilla() === null, "sin casilla con TikTok");
     await pedirVista();
     await esperar(() => cuerposVista.length === 3, "la tercera vista previa");

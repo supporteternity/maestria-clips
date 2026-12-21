@@ -142,6 +142,20 @@ const RESPUESTAS_SIMULADAS: Record<string, (prompt: string) => Record<string, un
       no_copiado: [{ que: "B-roll de la ciudad (simulado)", por_que: "es material del vídeo original", tiempo_s: 6.0 }],
     },
   }),
+  // Fase 7 · R8 «Afinar»: un cambio pequeño por cada ruta que el prompt deja tocar (aplicarCambios descarta los que no valgan).
+  "estilos.afinar": (prompt) => {
+    const rutas = (prompt.match(/Cambia SOLO estas rutas \(o claves dentro de ellas\): ([^\n]+)\./)?.[1] ?? "").split(", ");
+    const propuestos: Record<string, unknown> = {
+      transitions: { kinds: ["whip", "flash"], every: 2 },
+      "ritmo.plano_medio_s": 1.5,
+      "captions.max_words": 2,
+      "look.video.contrast": 1.05,
+      "audio.sfx_gain": 0.5,
+      "presenter.auto": { every: 2, zoom: 1.12 },
+    };
+    const cambios = Object.fromEntries(Object.entries(propuestos).filter(([r]) => rutas.some((p) => r === p || r.startsWith(`${p}.`))));
+    return { cambios, por_que: "Simulación (MCLIPS_SIMULAR=1): cambios de ejemplo, no se ha llamado a Claude." };
+  },
   // Diseño 2026-12-14 graficos-animados: un icono y una nota sobre palabras reales de la transcripción del prompt.
   "estilos.graficos": (prompt) => {
     const palabras = [...prompt.matchAll(/\[(\d+(?:\.\d+)?)\] (\S+)/g)].map((m) => ({ t: Number(m[1]), texto: m[2].replace(/[.,;:¿?¡!]/g, "") }));
@@ -284,6 +298,44 @@ export async function exigirClaude(): Promise<void> {
   }
 }
 
+const lineaJson = (l: string): Record<string, unknown> | null => {
+  try {
+    const v = JSON.parse(l);
+    return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+};
+const textoDelDelta = (o: Record<string, unknown> | null): string => {
+  const ev = o?.type === "stream_event" ? (o.event as { type?: string; delta?: { type?: string; text?: unknown } } | undefined) : undefined;
+  return ev?.type === "content_block_delta" && ev.delta?.type === "text_delta" && typeof ev.delta.text === "string" ? ev.delta.text : "";
+};
+
+/** Lee la salida stream-json de `claude -p` por trozos (cortados donde sea) y avisa con el texto acumulado. */
+function lectorStreamJson(alTexto: (acumulado: string) => void): (trozo: string) => void {
+  let resto = "";
+  let texto = "";
+  return (trozo) => {
+    const lineas = (resto + trozo).split("\n");
+    resto = lineas.pop() ?? "";
+    for (const l of lineas) {
+      const t = textoDelDelta(lineaJson(l));
+      if (t) alTexto((texto += t));
+    }
+  };
+}
+
+/** El texto final de una salida stream-json: el de la línea `result` (y si es un error) o, sin ella, el de los trozos. */
+function resultadoStreamJson(salida: string): { texto: string; error: boolean } {
+  let trozos = "";
+  for (const l of salida.split("\n")) {
+    const o = lineaJson(l);
+    if (o?.type === "result") return { texto: typeof o.result === "string" ? o.result : "", error: o.is_error === true };
+    trozos += textoDelDelta(o);
+  }
+  return { texto: trozos, error: false };
+}
+
 /** Herramientas de Claude que se pueden pedir. FR-043 (regla 46): WebSearch, para buscar páginas oficiales. Estilo desde un
  *  enlace (diseño 2026-12-13): Read, para mirar los fotogramas del Reel, solo dentro de las `carpetas` que se le abren. */
 export type HerramientaClaude = "WebSearch" | "Read";
@@ -298,13 +350,15 @@ export async function pedirJsonAClaude(
   ids: { marca_id: string; persona_id: string },
   sitio: string,
   prompt: string,
-  opciones: { herramientas?: HerramientaClaude[]; timeoutMs?: number; carpetas?: string[] } = {},
+  opciones: { herramientas?: HerramientaClaude[]; timeoutMs?: number; carpetas?: string[]; alTexto?: (acumulado: string) => void } = {},
 ): Promise<Record<string, unknown>> {
   if (!ejecutorInyectado && simulandoPorEntorno()) {
     // Simulación: respuestas grabadas por sitio, como las demás integraciones; no se llama a Claude de verdad.
     const simulada = RESPUESTAS_SIMULADAS[sitio];
     if (!simulada) throw new ErrorApiLocal("claude_no_conectado", "Estás en modo simulación: no se llama a Claude de verdad.", 409);
-    return simulada(prompt);
+    const r = simulada(prompt);
+    opciones.alTexto?.(JSON.stringify(r));
+    return r;
   }
   const ejecutor = ejecutorInyectado ?? ejecutorReal;
   await exigirClaude();
@@ -312,8 +366,12 @@ export async function pedirJsonAClaude(
   // Con herramientas: solo esas (--tools) y permitidas sin preguntar (--allowedTools), porque -p no puede preguntar.
   // Con carpetas: --add-dir para cada una (Read solo puede leer ahí y en la carpeta de trabajo).
   const carpetas = (opciones.carpetas ?? []).flatMap((c) => ["--add-dir", c]);
-  const args = ["-p", prompt, "--tools", herramientas, ...(herramientas ? ["--allowedTools", herramientas] : []), ...carpetas, "--no-session-persistence"];
-  const r = await ejecutor("claude", args, { timeoutMs: opciones.timeoutMs ?? TIEMPO_MAXIMO_MS });
+  // En vivo (alTexto): stream-json con mensajes parciales; con --print, la CLI exige --verbose para stream-json (2.1.353).
+  const alTexto = opciones.alTexto;
+  const enVivo = alTexto ? ["--output-format", "stream-json", "--verbose", "--include-partial-messages"] : [];
+  const args = ["-p", prompt, "--tools", herramientas, ...(herramientas ? ["--allowedTools", herramientas] : []), ...carpetas, "--no-session-persistence", ...enVivo];
+  const lector = alTexto ? lectorStreamJson(alTexto) : null;
+  const r = await ejecutor("claude", args, { timeoutMs: opciones.timeoutMs ?? TIEMPO_MAXIMO_MS, ...(lector ? { maxBuffer: 16 * 1024 * 1024, alStdout: lector } : {}) });
   // `causa`: la cuota y el tiempo agotado siguen siendo `respuesta_invalida` para las pantallas, pero el jugo no los reintenta.
   const invalida = (mensaje: string, detalle: string, causa?: "cuota_claude" | "tiempo_agotado"): never => {
     registrarError(db, { ...ids, sitio, texto: `respuesta_invalida: ${detalle}`.slice(0, 2000) });
@@ -321,11 +379,13 @@ export async function pedirJsonAClaude(
   };
   if (r.fallo === "tiempo") return invalida("Claude tardó demasiado en responder. Inténtalo otra vez.", "tiempo agotado", "tiempo_agotado");
   // La respuesta va en stdout; stderr solo trae avisos (con un ejecutor sin separar, se usa la salida entera).
-  const stdout = r.stdout ?? r.salida;
-  const json = !r.fallo && r.codigo === 0 ? extraerJson(stdout) : null;
+  const crudo = r.stdout ?? r.salida;
+  const final = lector ? resultadoStreamJson(crudo) : { texto: crudo, error: false };
+  const stdout = final.texto;
+  const json = !r.fallo && r.codigo === 0 && !final.error ? extraerJson(stdout) : null;
   if (json) return json;
   // Sin JSON: ¿es un aviso de cuota o de sesión? Puede llegar por stdout o stderr y con código 0 o distinto de 0.
-  const todo = [r.stdout, r.stderr].filter((x) => x !== undefined).join("\n").trim() || r.salida;
+  const todo = [lector ? stdout : r.stdout, r.stderr].filter((x) => x !== undefined).join("\n").trim() || r.salida;
   if (SESION_CADUCADA.test(todo)) {
     throw new ErrorApiLocal("claude_no_conectado", `La sesión de Claude ha caducado o no es válida. Vuelve a conectarlo con: ${COMO_CONECTAR}`, 409);
   }
@@ -343,7 +403,7 @@ export async function pedirJsonAClaude(
       "cuota_claude",
     );
   }
-  if (r.fallo || r.codigo !== 0) return invalida("Claude no pudo responder. Inténtalo otra vez.", `código ${r.codigo ?? r.fallo}: ${todo.slice(0, 300)}`);
+  if (r.fallo || r.codigo !== 0 || final.error) return invalida("Claude no pudo responder. Inténtalo otra vez.", `código ${r.codigo ?? r.fallo}: ${todo.slice(0, 300)}`);
   // Con el final y la longitud se distingue una respuesta cortada de una mal formada (T15).
   return invalida("Claude no devolvió una respuesta que se pueda usar. Inténtalo otra vez.", `no es JSON (${stdout.length} caracteres): ${stdout.slice(0, 300)} … ${stdout.slice(-600)}`);
 }

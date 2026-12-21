@@ -74,6 +74,6 @@ describe("Versiones v2 · «Editar con un estilo» en un clip ya editado", () =>
   it("un clip sin editar lo enseña de entrada", async () => {
     await pintar(0.9);
     await esperar(() => formulario(), "el formulario");
-    expect(formulario()!.textContent).toBe(traducir("es", "e.edi_titulo"));
+    expect(formulario()!.textContent).toBe(traducir("es", "edi3.estilo_titulo"));
   });
 });

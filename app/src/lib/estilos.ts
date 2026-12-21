@@ -216,6 +216,11 @@ export function deshacerEstilo(db: Database.Database, id: string): void {
 }
 
 /** Estilo vivo de la marca con su carpeta; null si no existe, es de otra marca o está borrado (todo da 404). */
+/** Carpeta absoluta (dentro de datos) de un estilo vivo de la marca; null si no existe, está borrado o es de otra marca. */
+export function carpetaDeEstilo(db: Database.Database, marca_id: string, id: string): string | null {
+  return rutaEnDatos(estiloVivo(db, marca_id, id)?.carpeta ?? null);
+}
+
 function estiloVivo(db: Database.Database, marca_id: string, id: string): (EstiloPublico & { carpeta: string }) | null {
   const e = db.prepare("SELECT id, nombre, motor, estado, validado_en, creado_en, carpeta FROM estilo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(id, marca_id) as
     | (EstiloPublico & { carpeta: string })

@@ -146,7 +146,9 @@ export function VGaleria({ galeria, alAbrir }: { galeria: BrutoGaleria[]; alAbri
                         <li key={c.id} className={c.ediciones > 1 ? "v2-pila" : ""}>
                           <VTarjetaVideo
                             etiqueta={t("v2.abrir_clip", { texto: titulo })}
-                            poster={c.poster}
+                            // La foto del gancho siempre (la de la API o la ruta de póster del clip); si falla, su frase.
+                            poster={c.poster ?? `/api/clips/${encodeURIComponent(c.id)}/poster`}
+                            respaldo={c.primera_frase ?? titulo}
                             video={c.video}
                             vivo={vivo === c.id}
                             alAccion={(a) => accion(c.id, a)}

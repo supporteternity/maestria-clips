@@ -15,6 +15,7 @@ import * as muestra from "@/app/api/estilos/[id]/muestra/route";
 import * as validar from "@/app/api/estilos/[id]/validar/route";
 import * as branding from "@/app/api/marca/branding/route";
 import * as editar from "@/app/api/clips/[id]/editar/route";
+import * as ajustes from "@/app/api/estilos/[id]/ajustes/route";
 import { colaDeLaApp, leerTrabajo } from "@/lib/trabajos";
 import { nuevoId } from "@/lib/ulid";
 import type Database from "better-sqlite3";
@@ -113,7 +114,10 @@ describe("Estilo desde un enlace, de punta a punta", () => {
     e = lista.find((x: { id: string }) => x.id === estilo_id);
     expect(e.estado).toBe("validado");
 
-    // 6. Branding de la marca y editar el clip con el estilo copiado.
+    // 6. Branding de la marca y editar el clip con el estilo copiado. Nace «Idéntico al reel» (front fácil R4); con el
+    // interruptor en «Con mi marca» mandan los colores y la letra de la marca.
+    expect((await json(await ajustes.GET(peticion("GET", `/api/estilos/${estilo_id}/ajustes`, { cookie }), params({ id: estilo_id })), 200)).ajustes.modo).toBe("identico");
+    await json(await ajustes.PUT(peticion("PUT", `/api/estilos/${estilo_id}/ajustes`, { cookie, cuerpo: { modo: "marca" } }), params({ id: estilo_id })), 200);
     await json(await branding.PUT(peticion("PUT", "/api/marca/branding", { cookie, cuerpo: { branding: { ...MARCA, letra: "Poppins" } } })), 200);
     const ed = await json(await editar.POST(peticion("POST", `/api/clips/${clip}/editar`, { cookie, cuerpo: { estilo_id, palabra: "GUIA" } }), params({ id: clip })), 202);
     await colaDeLaApp(db).esperarVacia();

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Publicar › «Publicaciones recientes» en móvil (docs/superpowers/specs/2026-12-14-publicar-recientes-movil-design.md).
 // La tabla necesita ~760 px y se deslizaba de lado hasta 1024 px: «Marcar como borrada» y «Reintentar» quedaban fuera de la
-// vista. Ahora, con su caja ≥ 48rem (@3xl), la tabla; por debajo, una lista con todo visible. Mismo patrón que Inicio.
+// vista. Front fácil (Fase 6, maqueta v3): una sola rejilla de tarjetas con la foto del gancho y todo visible, en
+// escritorio y en móvil (ya no hay tabla), con las acciones de 40 px.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -60,31 +61,30 @@ async function pintar(idioma: "es" | "en" = "es") {
   document.body.appendChild(caja);
   raiz = createRoot(caja);
   await act(async () => raiz!.render(createElement(ProveedorIdioma, null, createElement(CPublicar))));
-  for (let i = 0; i < 100 && !caja.querySelector("table"); i++) {
+  for (let i = 0; i < 100 && !caja.querySelector("ul.pub3-recientes"); i++) {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 10));
     });
   }
-  expect(caja.querySelector("table"), "no llegó la tabla de recientes").not.toBeNull();
+  expect(caja.querySelector("ul.pub3-recientes"), "no llegaron los recientes").not.toBeNull();
 }
 
 const clases = (e: Element | null) => (e?.getAttribute("class") ?? "").split(/\s+/);
-const lista = () => caja.querySelector("table")!.closest(".\\@container")!.querySelector(":scope > ul")!;
+const lista = () => caja.querySelector("ul.pub3-recientes")!;
 
 describe("Publicar · publicaciones recientes en móvil", () => {
-  it("la tabla solo se ve cuando su caja mide 48rem o más (@3xl), con sus 5 columnas", async () => {
+  it("sin tabla: una rejilla de tarjetas con la foto del gancho (o la cuenta sobre color si no hay foto)", async () => {
     await pintar();
-    const tabla = caja.querySelector("table")!;
-    expect(clases(tabla)).toEqual(expect.arrayContaining(["hidden", "@3xl:table"]));
-    expect(tabla.closest(".\\@container"), "la tabla y la lista van dentro de un @container").not.toBeNull();
-    expect(tabla.querySelectorAll('th[scope="col"]')).toHaveLength(5);
-    expect(tabla.querySelectorAll("tbody > tr")).toHaveLength(5);
+    expect(caja.querySelector("table")).toBeNull();
+    const items = [...lista().querySelectorAll(":scope > li")];
+    expect(items).toHaveLength(5);
+    expect(items[0].querySelector("img")?.getAttribute("src")).toBe("/api/versiones/V1/poster");
+    expect(items[0].querySelector(".pub3-frase")?.textContent).toBe("@estudiodemo");
   });
 
-  it("por debajo, una lista con un elemento por publicación y todo visible: cuenta, tipo, cuándo, estado, error y dudosa", async () => {
+  it("una tarjeta por publicación y todo visible: cuenta, tipo, cuándo, estado, error y dudosa", async () => {
     await pintar();
     const ul = lista();
-    expect(clases(ul)).toContain("@3xl:hidden");
     const items = [...ul.querySelectorAll(":scope > li")];
     expect(items).toHaveLength(5);
     const [p1, p2, p3, p4, p5] = items;
@@ -104,22 +104,17 @@ describe("Publicar · publicaciones recientes en móvil", () => {
     expect(p5.textContent).toContain(ES("c7.pub_tipo_carrusel"));
   });
 
-  it("no se pierde ninguna acción: las mismas en la lista que en la tabla, con 40 px de alto en la lista", async () => {
+  it("no se pierde ninguna acción, con 40 px de alto", async () => {
     await pintar();
-    const deTabla = [...caja.querySelectorAll("table tbody button")].map((b) => b.textContent?.trim());
     const deLista = [...lista().querySelectorAll("button")];
-    expect(deLista.map((b) => b.textContent?.trim())).toEqual(deTabla);
-    expect(deTabla).toEqual([ES("c.pub_marcar_borrada"), ES("pub3.reintentar"), ES("pub3.reintentar"), ES("c.pub_marcar_borrada")]);
+    expect(deLista.map((b) => b.textContent?.trim())).toEqual([ES("c.pub_marcar_borrada"), ES("pub3.reintentar"), ES("pub3.reintentar"), ES("c.pub_marcar_borrada")]);
     for (const b of deLista) expect(clases(b)).toContain("!min-h-10");
-    // En la tabla, las acciones a la derecha: con «!», porque th/td de globals.css van fuera de capa.
-    for (const td of caja.querySelectorAll("table tbody td:last-child")) expect(clases(td)).toContain("!text-right");
   });
 
-  it("cada botón dice a qué publicación se refiere (empieza por el texto visible), en tabla y lista, en español y en inglés", async () => {
+  it("cada botón dice a qué publicación se refiere (empieza por el texto visible), en español y en inglés", async () => {
     await pintar("es");
     const nombres = (raizSel: Element) => [...raizSel.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? "");
-    const tabla = nombres(caja.querySelector("table tbody")!);
-    expect(nombres(lista())).toEqual(tabla);
+    const tabla = nombres(lista());
     expect(tabla).toHaveLength(4);
     for (const n of tabla) expect(n).toMatch(/^(Marcar como borrada|Reintentar) \(@estudiodemo, \d/);
     expect(new Set(tabla).size).toBe(4);

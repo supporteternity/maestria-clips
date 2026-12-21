@@ -26,8 +26,8 @@ describe("la biblioteca se recarga sola (evento mclips:biblioteca)", () => {
     expect(alCambiar).toHaveBeenCalledTimes(1);
   });
 
-  it("BVideos emite el evento cuando hay una estructura o un guion nuevos", () => {
-    expect(fuente("BVideos.tsx")).toMatch(/if \(estructura \|\| guion\) window\.dispatchEvent\(new Event\("mclips:biblioteca"\)\)/);
+  it("Guiones emite el evento cuando hay un guion nuevo (escrito o rehecho)", () => {
+    expect(fuente("GGuiones.tsx")).toMatch(/window\.dispatchEvent\(new Event\(EVENTO_BIBLIOTECA\)\)/);
   });
 
   it("PBiblioteca escucha el evento", () => {

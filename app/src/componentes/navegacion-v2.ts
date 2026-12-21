@@ -44,8 +44,8 @@ const PANTALLAS: Record<Pantalla, EnlaceNav> = {
   inicio: { href: "/", clave: "nav.bienvenida", icono: LayoutDashboard },
   // 20-dic (dueño): las pantallas del menú local (v1) vuelven al menú central, en su grupo.
   competencia: { href: "/competencia", clave: "nav.competencia", icono: Radar },
-  // «Guiones» abre /videos (los brutos y la biblioteca de guiones): no hace falta otro enlace «Vídeos» (dueño, 20-dic).
-  guiones: { href: "/videos#guiones", clave: "f1.guiones", icono: FileText },
+  // Front fácil · Fase 3: Guiones tiene pantalla propia; los brutos siguen en «Editar» (/videos).
+  guiones: { href: "/guiones", clave: "f1.guiones", icono: FileText },
   publicar: { href: "/publicar", clave: "nav.publicar", icono: Send },
   metricas: { href: "/metricas", clave: "nav.metricas", icono: ChartLine },
   reels: { href: "/reels", clave: "nav.reels", icono: Film },

@@ -183,8 +183,9 @@ describe("Galería (sin ?clip)", () => {
     expect(tarjetas()[0].textContent).toContain(ES("v2.estado.sin_editar"));
     expect(tarjetas()[0].textContent).not.toContain(ES("v2.estado.editado"));
     expect(caja.textContent).toContain("semilla.mp4");
-    // Sin póster: el degradado de la maqueta v1, sin imagen rota.
-    expect(tarjetas()[0].querySelector("img")).toBeNull();
+    // Front fácil: la foto del gancho siempre (la ruta de póster del clip) y, debajo, su texto por si la foto falla.
+    expect(tarjetas()[0].querySelector("img")?.getAttribute("src")).toBe("/api/clips/S9/poster");
+    expect(tarjetas()[0].querySelector(".gui3-sin-foto")?.textContent).toBe(ES("v2.clip_sin_frase", { n: 1, tramo: "0:00–0:12" }));
   });
 });
 
@@ -231,7 +232,7 @@ describe("Vista de un clip (?clip=)", () => {
     expect(caja.querySelector(".v2-reproductor video")!.getAttribute("src")).toBe("/api/clips/c1/video");
     expect(caja.textContent).toContain(ES("v2.estado.versiones"));
     expect(caja.textContent).toContain(ES("v2.gancho_chip", { n: 77 }));
-    expect(caja.querySelector("nav")?.textContent).toContain("Grabación oficina");
+    expect(caja.querySelector("nav.v2-migas")?.textContent).toContain("Grabación oficina");
     expect(caja.textContent).not.toMatch(/· editado/);
   });
 
@@ -243,7 +244,7 @@ describe("Vista de un clip (?clip=)", () => {
     await esperar(() => caja.querySelector("#edi-titulo") && caja.querySelector("#ver-form-titulo"), "los dos formularios");
     const editar = caja.querySelector("#edi-titulo")!;
     const crear = caja.querySelector("#ver-form-titulo")!;
-    const fichas = caja.querySelector("ol")!;
+    const fichas = caja.querySelector("ol.v2-versiones5")!;
     expect(editar.compareDocumentPosition(crear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(crear.compareDocumentPosition(fichas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -310,7 +311,7 @@ describe("M6: cambiar de clip durante una edición", () => {
     // c1 es un clip editado: «Editar con un estilo» sale al pulsar «Editar con otro estilo» (auditoría 43 §6).
     await esperar(() => boton(ES("v2.editar_otro")), "Editar con otro estilo");
     await act(async () => boton(ES("v2.editar_otro"))!.click());
-    const EDITAR = ES("e.edi_boton");
+    const EDITAR = ES("edi3.editar_con", { estilo: "Estilo" });
     await esperar(() => boton(EDITAR) && !boton(EDITAR)!.disabled, "el botón de editar");
     await act(async () => boton(EDITAR)!.click());
     await esperar(() => caja.textContent?.includes(ES("e.edi_trabajo")), "el seguimiento");

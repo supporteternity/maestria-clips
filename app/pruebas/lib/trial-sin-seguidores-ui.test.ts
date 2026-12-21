@@ -65,10 +65,6 @@ const pulsar = async (b: HTMLElement | null) => {
   expect(b).not.toBeNull();
   await act(async () => b!.click());
 };
-function elegir(sel: HTMLSelectElement, valor: string) {
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(sel, valor);
-  sel.dispatchEvent(new Event("change", { bubbles: true }));
-}
 const posts = (ruta: string) => llamadas.filter((l) => l.metodo === "POST" && l.url === ruta);
 
 const TRIAL_422 = () => json({ error: { codigo: "trial_sin_seguidores", mensaje: "La cuenta tiene 120 seguidores; un Trial Reel pide 200. Publícalo como Reel normal." } }, 422);
@@ -86,8 +82,8 @@ function api(vistaPrevia: (l: Llamada) => Response) {
 }
 
 async function prepararFormulario() {
-  await esperar(() => caja.querySelector("select") && caja.querySelectorAll("option[value=V1]").length > 0, "el formulario con la versión");
-  await act(async () => elegir(caja.querySelector("select")!, "A1"));
+  await esperar(() => caja.querySelector("[data-cuenta=A1]") && caja.querySelector("[data-version=V1]"), "el formulario con la versión");
+  await act(async () => caja.querySelector<HTMLButtonElement>("[data-cuenta=A1]")!.click());
 }
 
 describe("Publicar · Trial Reel sin 200 seguidores (R3-11, mejora 1)", () => {
@@ -103,7 +99,8 @@ describe("Publicar · Trial Reel sin 200 seguidores (R3-11, mejora 1)", () => {
     expect(vistas.map((v) => (v.cuerpo as { tipo: string }).tipo)).toEqual(["trial", "normal"]);
     expect(posts("/api/publicaciones")).toHaveLength(0);
     expect(boton(ES("r311.publicar_como_normal"))).toBeNull();
-    expect(boton(ES("c.pub_tipo_post_normal"))?.getAttribute("aria-pressed")).toBe("true"); // control segmentado (mejoras 19-dic)
+    const normal = [...caja.querySelectorAll("button.pub3-opcion")].find((b) => b.querySelector("b")?.textContent === ES("c.pub_tipo_post_normal"));
+    expect(normal?.getAttribute("aria-pressed")).toBe("true"); // tarjetas Trial / Normal (front fácil)
   });
 
   it("otro fallo de la vista previa no ofrece el botón", async () => {

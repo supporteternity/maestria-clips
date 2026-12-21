@@ -15,9 +15,12 @@ import {
   obtenerPista,
   guardarPista,
   borrarPista,
+  bpmDePista,
+  medirBpm,
+  listarPistasConBpm,
   MAXIMO_PISTA_BYTES,
 } from "@/lib/musica";
-import { ACEPTA_MUSICA, duracionPista, MAXIMO_PISTA_MB } from "@/lib/musica-ui";
+import { ACEPTA_MUSICA, duracionPista, MAXIMO_PISTA_MB, pistaRecomendada } from "@/lib/musica-ui";
 import { ErrorApiLocal } from "@/lib/api";
 
 let dir: string;
@@ -138,5 +141,40 @@ describe("musica-ui", () => {
     expect(duracionPista(6.4)).toBe("0:06");
     expect(duracionPista(125)).toBe("2:05");
     expect(duracionPista(900)).toBe("15:00");
+  });
+});
+
+describe("bpm de las pistas (Fase 7 · R3)", () => {
+  it("se mide una sola vez y se guarda junto a la pista; si no se pudo medir, se reintenta", async () => {
+    const pista = audio("bpm.mp3", ["-f", "lavfi", "-i", "sine=duration=6"]);
+    let veces = 0;
+    const medir = async () => (veces++, 123.5);
+    expect(await bpmDePista(pista, medir)).toBe(123.5);
+    expect(await bpmDePista(pista, medir)).toBe(123.5);
+    expect(veces).toBe(1);
+    expect(JSON.parse(fs.readFileSync(`${pista}.bpm.json`, "utf8"))).toEqual({ bpm: 123.5 });
+    const otra = audio("bpm2.mp3", ["-f", "lavfi", "-i", "sine=duration=6"]);
+    expect(await bpmDePista(otra, async () => undefined)).toBeNull();
+    expect(fs.existsSync(`${otra}.bpm.json`)).toBe(false);
+    expect(await bpmDePista(otra, async () => null)).toBeNull(); // medida sin pulso: se guarda null
+    expect(JSON.parse(fs.readFileSync(`${otra}.bpm.json`, "utf8"))).toEqual({ bpm: null });
+  });
+  it("ritmo.py de verdad: clics a 120 bpm → 120; un tono sin golpes → null", async () => {
+    const clics = audio("clics.wav", ["-f", "lavfi", "-i", "aevalsrc='(random(0)*2-1)*exp(-mod(t-0.25+5\\,0.5)/0.01)*gte(t\\,0.25)':s=44100:d=12"]);
+    expect(await medirBpm(clics)).toBeCloseTo(120, 0);
+    expect(await medirBpm(wav)).toBeNull();
+  }, 60_000);
+  it("listarPistasConBpm añade el bpm a cada pista", async () => {
+    const { db } = prepararApp();
+    const c = crearCuenta(db, "ana@ejemplo.com", "contrasena-larga");
+    const p = await guardarPista(db, { marca_id: c.marca.id, persona_id: c.persona.id }, { nombre: "Lo-fi.mp3", bytes: bytes(mp3) });
+    expect(await listarPistasConBpm(db, c.marca.id, async () => 98)).toEqual([{ ...p, bpm: 98 }]);
+  });
+  it("pistaRecomendada: la de ritmo más parecido (doble o mitad cuentan) y null sin datos", () => {
+    const pistas = [{ id: "a", bpm: 90 }, { id: "b", bpm: 64 }, { id: "c", bpm: null }, { id: "d" }];
+    expect(pistaRecomendada(128, pistas)?.id).toBe("b"); // 64 × 2 = 128
+    expect(pistaRecomendada(95, pistas)?.id).toBe("a");
+    expect(pistaRecomendada(null, pistas)).toBeNull();
+    expect(pistaRecomendada(120, [{ id: "c", bpm: null }])).toBeNull();
   });
 });

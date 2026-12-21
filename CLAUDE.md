@@ -10,7 +10,7 @@
 - 3D (iconos, objetos, escenas): Blender. La app usa el motor `motores/objeto3d` (Blender sin ventana, objetos hechos
   por código, WebM con alfa) y prueba la conexión MCP en Ajustes → Conexiones (complemento «MCP for Blender», puerto
   9876). En Claude Code, `.mcp.json` del proyecto trae el servidor `blender` (`mac/blender-mcp.sh`, que arranca Blender
-  sin ventana si hace falta y luego `uvx blender-mcp`): no hace falta tener Blender abierto. Lo que haga Blender entra en el vídeo dentro de HyperFrames.
+  sin ventana si hace falta y luego `uvx mcp-for-blender` 2.4.0, sin datos de uso): no hace falta tener Blender abierto. Lo que haga Blender entra en el vídeo dentro de HyperFrames.
 
 ## Forma de trabajar
 - Actúa como programador senior. Diseño en `docs/superpowers/specs/`, TDD, commits pequeños en `main`, en español.

@@ -38,8 +38,8 @@ export const GRUPOS_NAVEGACION: { id: IdGrupoNav; clave: ClaveTexto; enlaces: En
     clave: "f1.grupo_ideas",
     enlaces: [
       { href: "/competencia", clave: "nav.competencia", icono: Radar },
-      // Los guiones (biblioteca y teleprompter) viven hoy dentro de Vídeos: el enlace baja a su sección.
-      { href: "/videos#guiones", clave: "f1.guiones", icono: FileText },
+      // Front fácil · Fase 3: Guiones tiene pantalla propia (/videos#guiones redirige aquí).
+      { href: "/guiones", clave: "f1.guiones", icono: FileText },
     ],
   },
   {
@@ -91,12 +91,10 @@ export function rutaDe(href: string): string {
 
 /**
  * El enlace que se marca con aria-current: el de la ruta, salvo Logs con la pestaña Errores (P4), que marca «Errores».
- * Los enlaces con ancla (Guiones) nunca se marcan: son una sección de otra pantalla. `enlaces`: el menú en uso (v2: el del rol).
+ * `enlaces`: el menú en uso (v2: el del rol).
  */
 export function enlaceActivo(ruta: string, pestana: string | null, enlaces: EnlaceNav[] = NAVEGACION): string | null {
   if (ruta === "/logs" && pestana === "errores") return "/logs?pestana=errores";
-  // Un guion abierto (?guion=) o #guiones están en la sección Guiones de /videos: se marca «Guiones», no «Vídeos».
-  if (ruta === "/videos" && pestana === "guiones" && enlaces.some((e) => e.href === "/videos#guiones")) return "/videos#guiones";
   const exacto = enlaces.find((e) => e.href === ruta)?.href;
   if (exacto) return exacto;
   // El detalle de una pantalla del menú (/carruseles/<id>) marca su entrada. Inicio («/») no cuenta.

@@ -24,9 +24,9 @@ describe("nota 165", () => {
     expect(traducir("en", "tve.titulo")).toBe("Head to head");
   });
 
-  it("en /videos con un guion abierto o en #guiones se marca «Guiones», no «Vídeos»", () => {
-    expect(enlaceActivo("/videos", "guiones")).toBe("/videos#guiones");
-    expect(enlaceActivo("/videos", null)).toBe("/videos");
+  it("Guiones tiene pantalla propia (front fácil): /guiones marca «Guiones» y /videos, «Vídeos»", () => {
+    expect(enlaceActivo("/guiones", null)).toBe("/guiones");
+    expect(enlaceActivo("/videos", "guiones")).toBe("/videos");
   });
 });
 

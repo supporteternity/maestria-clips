@@ -2,12 +2,12 @@
 // GET: las pistas de la marca (sin rutas del disco). POST: sube una pista (multipart `archivo`): MP3, M4A o WAV por bytes
 // mágicos, ≤ 30 MB y de 5 s a 15 min, a datos/marca/musica/<id>.<ext>. El nombre visible es el del archivo sin extensión.
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
-import { guardarPista, listarPistas, MAXIMO_PISTA_BYTES } from "@/lib/musica";
+import { guardarPista, listarPistasConBpm, MAXIMO_PISTA_BYTES } from "@/lib/musica";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export const GET = conSesion("marca.listar_musica", async (_req, ctx) => ok({ pistas: listarPistas(ctx.db, ctx.marca_id) }));
+export const GET = conSesion("marca.listar_musica", async (_req, ctx) => ok({ pistas: await listarPistasConBpm(ctx.db, ctx.marca_id) })); // con bpm (Fase 7 · R3)
 
 const DEMASIADO_GRANDE = () =>
   new ErrorApiLocal("archivo_demasiado_grande", "La pista pasa de 30 MB. Sube una más ligera.", 413, {

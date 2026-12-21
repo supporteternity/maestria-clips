@@ -1,7 +1,7 @@
 """S1-6: ¿la conexión TCP a 127.0.0.1 viene de un proceso del mismo usuario del Mac?
 
 El servidor MCP de Blender (servidor_mcp.py) acepta `execute_code`: cualquiera que llegue al puerto ejecuta Python como
-el dueño. Sus clientes (la app, `uvx blender-mcp` de Claude Code) no se pueden cambiar para mandar un token, así que se
+el dueño. Sus clientes (la app, `uvx mcp-for-blender` de Claude Code) no se pueden cambiar para mandar un token, así que se
 mira de quién es el otro extremo: `lsof -a -u <mi uid>` lista solo los sockets de procesos del dueño, y el del cliente
 es el que tiene como puerto local el puerto remoto de la conexión. Si no sale, o lsof falla, se rechaza.
 """

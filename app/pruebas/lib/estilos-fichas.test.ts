@@ -2,7 +2,7 @@
 // Regla 50 (elegido por el dueño el 2026-12-11, «Dibujo del estilo»): la ficha de cada estilo se dibuja con su `apariencia`
 // (escenas, subtítulos, cierre con su palabra, música), así dos estilos parecidos se distinguen aunque no tengan vídeo de prueba.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ProveedorIdioma } from "@/componentes/Idioma";
 import { EEstilos } from "@/componentes/EEstilos";
@@ -74,13 +74,22 @@ describe("Estilos · ficha dibujada con la apariencia", () => {
     raiz = createRoot(caja);
     raiz.render(createElement(ProveedorIdioma, null, createElement(EEstilos)));
     await esperar(() => caja.querySelectorAll("[data-ficha]").length === 4, "las fichas");
-    expect(caja.querySelector("[data-validar=S1]")).not.toBeNull();
-    expect(caja.querySelector("[data-validar=S2]")).not.toBeNull();
-    expect(caja.querySelector("[data-validar=S3]")).toBeNull();
-    // Si la API no dice nada, el botón sigue como antes.
-    expect(caja.querySelector("[data-validar=S4]")).not.toBeNull();
+    // Front fácil: validar y borrar están en «Avanzado» de la ficha de cada estilo (se abre al tocar su tarjeta).
+    const abrir = async (id: string) => {
+      await act(async () => caja.querySelector<HTMLButtonElement>(`[data-estilo-tarjeta=${id}]`)!.click());
+      await esperar(() => document.querySelector(`[data-detalle-estilo=${id}]`), `la ficha de ${id}`);
+    };
+    await abrir("S1");
+    expect(document.querySelector("[data-validar=S1]")).not.toBeNull();
+    await abrir("S2");
+    expect(document.querySelector("[data-validar=S2]")).not.toBeNull();
+    await abrir("S3");
+    expect(document.querySelector("[data-validar=S3]")).toBeNull();
     // Se puede seguir borrando.
-    expect(caja.querySelector("[data-borrar=S3]")).not.toBeNull();
+    expect(document.querySelector("[data-borrar=S3]")).not.toBeNull();
+    // Si la API no dice nada, el botón sigue como antes.
+    await abrir("S4");
+    expect(document.querySelector("[data-validar=S4]")).not.toBeNull();
     // Sin copia del nombre de serie en la pantalla.
     const mod = (await import("@/componentes/EEstilos")) as Record<string, unknown>;
     expect(mod.NOMBRE_ESTILO_DE_SERIE).toBeUndefined();

@@ -1,5 +1,7 @@
 "use client";
 // Pantalla Publicar (zona C): cuenta + versión → vista previa → confirmar con el token → resultado y recientes.
+// Front fácil (Fase 6, maqueta v3 V.publicar): tres pasos a la vista: 1) el clip en miniaturas con la foto del gancho,
+// 2) la cuenta en fichas, el texto y Trial/Normal en tarjetas, 3) el resumen con «Publicar ahora» y «Programar».
 // C7: con ?carrusel=<id> se publica ese carrusel cerrado en lugar de una versión (siempre publicación normal).
 // Nunca publica sin que la persona pulse «Confirmar y publicar», y ese botón solo existe tras una vista previa vigente del mismo pedido.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,10 +10,11 @@ import { useSearchParams } from "next/navigation";
 import type { VistaPrevia } from "@/contratos/tipos";
 import { llamar } from "@/lib/llamar";
 import { enIdioma } from "@/lib/errores-ui";
-import { cuentaElegida, clavePedido, cuerpoVistaPrevia, estadoVisible, puedeConfirmar, seleccionInicial, etiquetaVersion, etiquetaClip, urlVideoVersion, buscarClipDeVersion, etiquetaVersionReserva, textoIdioma, claveReintento, ofreceReintento, ofreceMarcarBorrada, enlaceVersionRoto, primeraHoraValida, valorFechaLocal, avisosIdioma, tipoInicial, contarHashtags, MAX_HASHTAGS, programadaPara } from "@/lib/publicar-ui";
-import { indicesDeClips, numerosDeEdicion } from "@/lib/pantallas-b";
-import { CalendarClock, ExternalLink, Eye, RotateCw, ScrollText, Send, Trash2 } from "lucide-react";
+import { cuentaElegida, clavePedido, cuerpoVistaPrevia, estadoVisible, puedeConfirmar, seleccionInicial, etiquetaVersion, etiquetaClip, urlVideoVersion, buscarClipDeVersion, etiquetaVersionReserva, textoIdioma, claveReintento, ofreceReintento, ofreceMarcarBorrada, enlaceVersionRoto, primeraHoraValida, valorFechaLocal, avisosIdioma, tipoInicial, contarHashtags, MAX_HASHTAGS, programadaPara, pasoPublicar, clipsVisibles } from "@/lib/publicar-ui";
+import { indicesDeClips, numerosDeEdicion, minutosSegundos } from "@/lib/pantallas-b";
+import { CalendarClock, ChevronRight, Citrus, ExternalLink, Eye, Film, FlaskConical, RotateCw, ScrollText, Send, Trash2 } from "lucide-react";
 import { PosterReel } from "./PosterReel";
+import { PubVideo } from "./PubVideo";
 import { AvisoFallo, Vacio, falloAvisable, type Fallo } from "./Estados";
 import { Esqueleto } from "./Logs";
 import { useCarga } from "./useCarga";
@@ -20,7 +23,7 @@ import { BotonReintentar, useFalloRed } from "./Conexion";
 
 interface Cuenta { id: string; red?: string; usuario: string; estado: string; zernio_cuenta_id: string | null }
 interface Reciente { id: string; estado: string; tipo: string; version_id: string | null; carrusel_id?: string | null; cuenta_social_id: string; publicada_en: string | null; retirada_en?: string | null; creado_en: string; error: string | null; error_en?: string | null; reintentable: boolean; url?: string | null; vistas?: number | null }
-interface ClipOpcion { id: string; bruto_id: string; inicio_s: number; fin_s: number; puntuacion?: number | null }
+interface ClipOpcion { id: string; bruto_id: string; inicio_s: number; fin_s: number; puntuacion?: number | null; estado?: string }
 interface VersionOpcion { id: string; formato: string; limpio: boolean; descripcion?: string | null }
 interface Hecha { id: string; estado: "pendiente" | "publicada"; zernio_post_id: string | null; url: string | null; avisos?: string[] }
 
@@ -141,6 +144,8 @@ export function CPublicar() {
   // «Programar» enseña el selector de fecha; «Publicar ahora» lo quita y pide la vista previa sin hora.
   const [conFecha, setConFecha] = useState(false);
   const [verRecientes, setVerRecientes] = useState(20);
+  // Front fácil: la rejilla del paso 1 enseña primero los clips listos para publicar.
+  const [filtro, setFiltro] = useState<"listos" | "todos">("listos");
   const [vista, setVista] = useState<VistaPrevia | null>(null);
   const [pedidoVista, setPedidoVista] = useState<string | null>(null);
   const [versionVista, setVersionVista] = useState("");
@@ -167,13 +172,12 @@ export function CPublicar() {
   const [marcandoBorrada, setMarcandoBorrada] = useState<string | null>(null);
   const [falloBorrada, setFalloBorrada] = useState<string | null>(null);
   // Adónde va el foco del teclado en el siguiente pintado (spec 2026-12-14-marcar-borrada-foco): al abrir la confirmación,
-  // a «Cancelar»; al cancelar o si falla, a «Marcar como borrada»; tras marcarla, a su estado nuevo. `movil` dice si la
-  // acción vino de la lista o de la tabla (las dos están en el DOM y una oculta): el foco se queda en la que se ve.
-  const focoBorrada = useRef<{ id: string; movil: boolean; a: "cancelar" | "marcar" | "estado" } | null>(null);
-  /** Ref de un elemento de la fila: si es el destino pendiente, recibe el foco (una sola vez). */
-  const enfocarSi = (id: string, movil: boolean, a: "cancelar" | "marcar" | "estado") => (el: HTMLElement | null) => {
+  // a «Cancelar»; al cancelar o si falla, a «Marcar como borrada»; tras marcarla, a su estado nuevo.
+  const focoBorrada = useRef<{ id: string; a: "cancelar" | "marcar" | "estado" } | null>(null);
+  /** Ref de un elemento de la tarjeta: si es el destino pendiente, recibe el foco (una sola vez). */
+  const enfocarSi = (id: string, a: "cancelar" | "marcar" | "estado") => (el: HTMLElement | null) => {
     const f = focoBorrada.current;
-    if (el && f && f.id === id && f.movil === movil && f.a === a) {
+    if (el && f && f.id === id && f.a === a) {
       focoBorrada.current = null;
       el.focus();
     }
@@ -280,9 +284,9 @@ export function CPublicar() {
   }
 
   /** Abre o cierra la confirmación de «Marcar como borrada» llevando el foco a «Cancelar» o de vuelta al botón. */
-  function preguntarBorrada(p: Reciente, movil: boolean, abrir: boolean) {
+  function preguntarBorrada(p: Reciente, abrir: boolean) {
     if (abrir) setFalloBorrada(null);
-    focoBorrada.current = { id: p.id, movil, a: abrir ? "cancelar" : "marcar" };
+    focoBorrada.current = { id: p.id, a: abrir ? "cancelar" : "marcar" };
     setPreguntaBorrada(abrir ? p.id : null);
   }
 
@@ -290,11 +294,11 @@ export function CPublicar() {
    * R3-11, hallazgo 4: POST /api/publicaciones/:id/borrada tras confirmar; luego relee la lista sin pasar por el esqueleto
    * (así la fila sigue ahí y el foco va a su estado nuevo; si falla, vuelve al botón y el aviso se anuncia solo).
    */
-  async function marcarBorrada(p: Reciente, movil: boolean) {
+  async function marcarBorrada(p: Reciente) {
     setMarcandoBorrada(p.id);
     setFalloBorrada(null);
     const r = await llamar<{ publicacion: Reciente }>(`/api/publicaciones/${encodeURIComponent(p.id)}/borrada`, { metodo: "POST" });
-    focoBorrada.current = { id: p.id, movil, a: r.error ? "marcar" : "estado" };
+    focoBorrada.current = { id: p.id, a: r.error ? "marcar" : "estado" };
     setMarcandoBorrada(null);
     setPreguntaBorrada(null);
     if (r.error) setFalloBorrada(mensaje(r.error));
@@ -342,7 +346,7 @@ export function CPublicar() {
     recientes.recargar();
   }
 
-  // Publicaciones recientes: los mismos datos y acciones en la tabla (caja ≥ 48rem) y en la lista de móvil.
+  // Publicaciones recientes: tarjetas con la foto del gancho y el estado en color (maqueta v3).
   const tipoDe = (p: Reciente) => (p.carrusel_id ? t("c7.pub_tipo_carrusel") : p.tipo === "trial" ? t("c.pub_tipo_trial_corto") : t("c.pub_tipo_normal"));
   const cuandoDe = (p: Reciente) => p.publicada_en ?? p.creado_en;
   /** Estado de la fila: una programada dice para cuándo (antes salía «Pendiente» sin más). */
@@ -364,10 +368,9 @@ export function CPublicar() {
     );
   /** Nombre accesible de una acción de la fila: empieza por el texto visible y dice de qué publicación es. */
   const deFila = (p: Reciente, accion: string) => t("c.pub_accion_de", { accion, cuenta: nombres.get(p.cuenta_social_id) ?? "—", fecha: fecha(cuandoDe(p), idioma) });
-  /** Botones de una publicación reciente (reintentar; marcar como borrada y su confirmación). En móvil, 40 px de alto. */
-  function accionesDe(p: Reciente, movil: boolean) {
-    const alto = movil ? " !min-h-10" : "";
-    const btn = `btn btn-borde btn-peq${alto}`;
+  /** Botones de una publicación reciente (reintentar; marcar como borrada y su confirmación), con 40 px de alto. */
+  function accionesDe(p: Reciente) {
+    const btn = "btn btn-borde btn-peq !min-h-10";
     const textoReintento = pidiendoReintento === p.id ? t("pub3.reintentando") : t("pub3.reintentar");
     return (
       <>
@@ -378,7 +381,7 @@ export function CPublicar() {
           </button>
         )}
         {ofreceMarcarBorrada(p) && preguntaBorrada !== p.id && (
-          <button type="button" className={btn} aria-label={deFila(p, t("c.pub_marcar_borrada"))} disabled={ocupado || marcandoBorrada !== null} ref={enfocarSi(p.id, movil, "marcar")} onClick={() => preguntarBorrada(p, movil, true)}>
+          <button type="button" className={btn} aria-label={deFila(p, t("c.pub_marcar_borrada"))} disabled={ocupado || marcandoBorrada !== null} ref={enfocarSi(p.id, "marcar")} onClick={() => preguntarBorrada(p, true)}>
             <Trash2 className="i14" />
             {t("c.pub_marcar_borrada")}
           </button>
@@ -390,20 +393,58 @@ export function CPublicar() {
             onKeyDown={(e) => {
               if (e.key === "Escape" && marcandoBorrada === null) {
                 e.preventDefault();
-                preguntarBorrada(p, movil, false);
+                preguntarBorrada(p, false);
               }
             }}
-            className={movil ? "flex w-full flex-col items-end gap-2 text-left" : "inline-flex max-w-[260px] flex-col items-end gap-1 text-left"}>
-            <p className={`sub${movil ? " self-stretch" : ""}`}>{t("c.pub_marcar_borrada_pregunta")}</p>
-            <span className={`inline-flex ${movil ? "gap-2" : "gap-1"}`}>
-              <button type="button" className={btn} disabled={marcandoBorrada !== null} ref={enfocarSi(p.id, movil, "cancelar")} onClick={() => preguntarBorrada(p, movil, false)}>{t("c.pub_marcar_borrada_no")}</button>
-              <button type="button" className={`btn btn-peligro btn-peq${alto}`} disabled={marcandoBorrada !== null} onClick={() => void marcarBorrada(p, movil)}>{t("c.pub_marcar_borrada_si")}</button>
+            className="flex w-full flex-col items-stretch gap-2 text-left">
+            <p className="sub">{t("c.pub_marcar_borrada_pregunta")}</p>
+            <span className="inline-flex flex-wrap gap-2">
+              <button type="button" className={btn} disabled={marcandoBorrada !== null} ref={enfocarSi(p.id, "cancelar")} onClick={() => preguntarBorrada(p, false)}>{t("c.pub_marcar_borrada_no")}</button>
+              <button type="button" className="btn btn-peligro btn-peq !min-h-10" disabled={marcandoBorrada !== null} onClick={() => void marcarBorrada(p)}>{t("c.pub_marcar_borrada_si")}</button>
             </span>
           </div>
         )}
       </>
     );
   }
+
+  /** Cualquier cambio del pedido quita la ayuda de hueco o de seguidores y la vista de un reintento (como antes el formulario). */
+  function tocado() {
+    setHueco(null);
+    setSinSeguidores(false);
+    if (reintento) {
+      setReintento(null);
+      setVista(null);
+      setPedidoVista(null);
+    }
+  }
+
+  function elegirClip(id: string) {
+    tocado();
+    setBuscandoClip(false);
+    setEnlaceRoto(false);
+    setClipId(id);
+    setVersionId("");
+  }
+
+  /** «Elige el clip», «Cuenta y texto», «Publicar»: lleva la vista a ese paso (sin desplazamiento suave con «reducir movimiento»). */
+  function irAPaso(n: number) {
+    document.getElementById(`pub3-paso-${n}`)?.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+
+  const paso = pasoPublicar({ versionId, carruselId, cuenta });
+  const etiquetaDe = (c: ClipOpcion) => etiquetaClip(c, indicesClips.get(c.id) ?? 0, t("b.ver.editado"), edicionesClips.get(c.id));
+  const clipElegido = Array.isArray(clips) ? clips.find((c) => c.id === clipId) : undefined;
+  const listos = Array.isArray(clips) ? clips.filter((c) => c.estado === "con_versiones").length : 0;
+  const filtroVisto = filtro === "listos" && listos === 0 ? "todos" : filtro;
+  const enRejilla = Array.isArray(clips) ? clipsVisibles(clips, filtroVisto, clipId) : [];
+  /** La miniatura de lo que se va a publicar (pasos 2 y 3): el carrusel, la versión elegida o un hueco que dice qué falta. */
+  const miniatura = carruselId ? (
+    <PubVideo id={carruselId} poster={null} frase={tituloCarrusel || t("c7.pub_carrusel")} />
+  ) : (
+    <PubVideo id={versionId || "nada"} poster={versionId ? `/api/versiones/${encodeURIComponent(versionId)}/poster` : null} frase={clipElegido ? etiquetaDe(clipElegido) : t("pub3.falta_clip")} />
+  );
+  const textoResumen = texto.trim() ? texto.trim() : hayJugo && usarJugo && !carruselId ? t("pub3.texto_del_jugo") : t("pub3.texto_de_version");
 
   return (
     <section className="entra flex flex-col gap-4" aria-labelledby="titulo-pantalla">
@@ -413,102 +454,198 @@ export function CPublicar() {
         <p className="sub">{t("c.pub_sub")}</p>
       </div>
 
+      <nav aria-label={t("pub3.pasos")} className="pub3-recorrido">
+        {([[1, "pub3.paso_clip"], [2, "pub3.paso_cuenta"], [3, "pub3.paso_publicar"]] as const).map(([n, clave]) => (
+          <span key={n} className="contents">
+            {n > 1 && <ChevronRight className="flecha i14" aria-hidden="true" />}
+            <button type="button" aria-current={paso === n ? "step" : undefined} className={n < paso ? "hecho" : undefined} onClick={() => irAPaso(n)}>
+              <i aria-hidden="true">{n}</i>
+              {t(clave)}
+            </button>
+          </span>
+        ))}
+      </nav>
+
       {enlaceRoto && <p role="alert" className="aviso-caja [overflow-wrap:anywhere]">{t("pub3.enlace_roto")}</p>}
 
-      <div className="vidrio tarjeta">
-        {cuentas.carga.cargando ? (
-          <Esqueleto filas={4} />
-        ) : cuentas.carga.fallo ? (
-          <AvisoFallo tipo={cuentas.carga.fallo} reintentar={cuentas.recargar} />
-        ) : activas.length === 0 ? (
-          <div className="vacio flex flex-col items-center gap-3">
-            <p>{t("c.pub_sin_cuentas")}</p>
-            <Link href="/cuentas" className="btn btn-borde">{t("c.pub_ir_cuentas")}</Link>
-          </div>
-        ) : (
-          <form className="grid grid-cols-1 gap-4 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (listo) void pedirVista(); }} onChange={() => { setHueco(null); setSinSeguidores(false); if (reintento) { setReintento(null); setVista(null); setPedidoVista(null); } }}>
-            <label className="flex min-w-0 flex-col gap-1.5">
-              <span className={ET}>{t("c.pub_cuenta")}</span>
-              <select value={cuenta} onChange={(e) => setCuentaId(e.target.value)} required>
-                <option value="">{t("c.pub_cuenta_elegir")}</option>
-                {activas.map((c) => <option key={c.id} value={c.id}>@{c.usuario}</option>)}
-              </select>
-            </label>
-            {carruselId ? (
-              <div className="flex min-w-0 flex-col gap-1.5 md:col-span-1">
-                <span className={ET}>{t("c7.pub_carrusel")}</span>
-                <p className="[overflow-wrap:anywhere]"><b>{tituloCarrusel || t("c7.pub_carrusel")}</b></p>
-                {falloCarrusel && <AvisoFallo tipo="red" reintentar={() => setVueltaCarrusel((n) => n + 1)} />}
-                <span className="sub">{t("c7.pub_carrusel_ayuda")}</span>
-                <button type="button" className="btn btn-borde btn-peq self-start" onClick={() => { setCarruselId(""); setVista(null); setPedidoVista(null); }}>{t("c7.pub_quitar_carrusel")}</button>
-              </div>
-            ) : (<>
-            <label className="flex min-w-0 flex-col gap-1.5">
-              <span className={ET}>{t("c.pub_clip")}</span>
-              <select value={clipId} onChange={(e) => { setBuscandoClip(false); setClipId(e.target.value); setVersionId(""); }} disabled={clips === "cargando" || clips === "fallo"}>
-                <option value="">{clips === "cargando" ? t("app.cargando") : t("c.pub_clip_elegir")}</option>
-                {Array.isArray(clips) && clips.map((c) => <option key={c.id} value={c.id}>{etiquetaClip(c, indicesClips.get(c.id) ?? 0, t("b.ver.editado"), edicionesClips.get(c.id))}</option>)}
-              </select>
-              {clips === "fallo" && <span role="alert" className="sub">{t("app.error_red")} <button type="button" className="underline" onClick={recargarClips}>{t("app.reintentar")}</button></span>}
-              {Array.isArray(clips) && clips.length === 0 && <span className="sub">{t("c.pub_sin_clips")}</span>}
-            </label>
-            <label className="flex min-w-0 flex-col gap-1.5">
-              <span className={ET}>{t("c.pub_version")}</span>
-              <select value={versionId} onChange={(e) => { setEnlaceRoto(false); setVersionId(e.target.value); }} required aria-describedby="ayuda-version" disabled={versiones === "cargando"}>
-                <option value="">{versiones === "cargando" ? t("app.cargando") : t("c.pub_version_elegir")}</option>
-                {/* Una versión que llega por ?version= se mantiene aunque aún no se haya elegido su clip. */}
-                {versionId && !(Array.isArray(versiones) && versiones.some((v) => v.id === versionId)) && <option value={versionId}>{etiquetaVersionReserva(buscandoClip, (k) => t(k as "p.pub_version_enlace"))}</option>}
-                {Array.isArray(versiones) && versiones.map((v, i) => <option key={v.id} value={v.id} disabled={!v.limpio}>{`${etiquetaVersion(v.formato, i, (k) => t(k as "b.ver.formato_base"))}${v.limpio ? "" : ` (${t("c.pub_version_sucia")})`}`}</option>)}
-              </select>
-              <span id="ayuda-version" className="sub">{versiones === "fallo" ? t("app.error_red") : Array.isArray(versiones) && versiones.length === 0 ? t("c.pub_sin_versiones") : t("c.pub_version_ayuda")}</span>
-            </label>
-            </>)}
-            <label className="flex min-w-0 flex-col gap-1.5 md:col-span-2">
-              <span className={ET}>{t("c.pub_texto")}</span>
-              <textarea rows={3} maxLength={2200} value={texto} onChange={(e) => setTexto(e.target.value)} aria-describedby="ayuda-texto contador-texto" />
-              <span className="flex flex-wrap gap-2">
-                <span id="ayuda-texto" className="sub min-w-0 flex-1">{t(carruselId ? "c7.pub_texto_ayuda" : "c.pub_texto_ayuda")}</span>
-                <span id="contador-texto" className="sub tabular-nums">{texto.length}/2200</span>
-              </span>
-              {hashtags > MAX_HASHTAGS && <span role="status" className="aviso-caja">{t("c.pub_hashtags_muchos", { n: hashtags })}</span>}
-            </label>
-            {falloJugo && !carruselId && <div className="md:col-span-2"><AvisoFallo tipo={falloJugo} reintentar={() => setVueltaJugo((n) => n + 1)} /></div>}
-            {hayJugo && !carruselId && (
-              <label className="fila md:col-span-2">
-                <input type="checkbox" checked={usarJugo} onChange={(e) => ((jugoAMano.current = versionId), setUsarJugo(e.target.checked))} />
-                <span>{t("jugo.usar_en_publicar")}</span>
-              </label>
-            )}
-            <div className="flex min-w-0 flex-col gap-1.5 md:col-span-2">
-              <span id="etiqueta-tipo" className={ET}>{t("c.pub_tipo")}</span>
-              {/* Control segmentado: dos botones con aria-pressed (Tab y Enter/Espacio). Un carrusel va siempre como post normal. */}
-              <div className="pestanas self-start" role="group" aria-labelledby="etiqueta-tipo" aria-describedby="ayuda-tipo">
-                {(["trial", "normal"] as const).map((v) => (
-                  <button key={v} type="button" aria-pressed={pedido.tipo === v} className={pedido.tipo === v ? "on" : undefined} disabled={!!carruselId && v === "trial"} onClick={() => setTipo(v)}>
-                    {t(v === "trial" ? "c.pub_tipo_trial_corto" : "c.pub_tipo_post_normal")}
-                  </button>
-                ))}
-              </div>
-              <span id="ayuda-tipo" className="sub">{t(carruselId ? "c7.pub_tipo_solo_normal" : "c.pub_tipo_ayuda")}</span>
+      {/* Los cambios de texto y fecha quitan las ayudas de la vista anterior (antes lo hacía el formulario). */}
+      <div className="flex flex-col gap-4" onChange={tocado}>
+        <div id="pub3-paso-1" className="vidrio tarjeta scroll-mt-4">
+          {carruselId ? (
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <h2 className="text-base font-bold">{t("c7.pub_carrusel")}</h2>
+              <p className="[overflow-wrap:anywhere]"><b>{tituloCarrusel || t("c7.pub_carrusel")}</b></p>
+              {falloCarrusel && <AvisoFallo tipo="red" reintentar={() => setVueltaCarrusel((n) => n + 1)} />}
+              <span className="sub">{t("c7.pub_carrusel_ayuda")}</span>
+              <button type="button" className="btn btn-borde btn-peq self-start" onClick={() => { setCarruselId(""); setVista(null); setPedidoVista(null); }}>{t("c7.pub_quitar_carrusel")}</button>
             </div>
-            {conFecha && (
-              <label className="flex min-w-0 flex-col gap-1.5 md:col-span-2">
-                <span className={ET}>{t("c.pub_programar")}</span>
-                <input type="datetime-local" value={programada} onChange={(e) => setProgramada(e.target.value)} aria-describedby="ayuda-prog" required autoFocus className="self-start" />
-                <span id="ayuda-prog" className="sub">{t("c.pub_programar_ayuda")}</span>
-              </label>
-            )}
-            {/* Los dos piden la vista previa: nada se publica sin «Confirmar y publicar» (regla 1). */}
-            <div className="fila flex-wrap md:col-span-2">
-              <span className="sp" />
-              {pidiendo && <span className="sub" role="status">{t("c.pub_pidiendo")}</span>}
-              <button type="button" className="btn btn-borde" disabled={!listo || (conFecha && !programada)} aria-expanded={conFecha} onClick={() => (conFecha ? void pedirVista() : setConFecha(true))}><CalendarClock />{t("c.pub_programar_boton")}</button>
-              <button type="button" className="btn btn-primario" disabled={!listo} onClick={() => { setConFecha(false); setProgramada(""); void pedirVista(""); }}><Send />{t("c.pub_publicar_ahora")}</button>
-            </div>
-          </form>
-        )}
-      </div>
+          ) : (
+            <>
+              <div className="fila mb-3 flex-wrap">
+                <h2 className="text-base font-bold">{t("pub3.que_publicamos")}</h2>
+                <span className="sp" />
+                {Array.isArray(clips) && clips.length > 0 && (
+                  <div className="periodos" role="group" aria-label={t("pub3.filtros")}>
+                    <button type="button" aria-pressed={filtroVisto === "listos"} disabled={listos === 0} onClick={() => setFiltro("listos")}>{t("pub3.filtro_listos", { n: listos })}</button>
+                    <button type="button" aria-pressed={filtroVisto === "todos"} onClick={() => setFiltro("todos")}>{t("pub3.filtro_todos", { n: clips.length })}</button>
+                  </div>
+                )}
+              </div>
+              {clips === "cargando" ? (
+                <Esqueleto filas={3} />
+              ) : clips === "fallo" ? (
+                <p role="alert" className="sub">{t("app.error_red")} <button type="button" className="underline" onClick={recargarClips}>{t("app.reintentar")}</button></p>
+              ) : clips.length === 0 ? (
+                <Vacio texto={t("c.pub_sin_clips")} boton={t("vacio.ir_versiones")} href="/versiones" />
+              ) : (
+                <ul className="pub3-galeria">
+                  {enRejilla.map((c) => {
+                    const etiqueta = etiquetaDe(c);
+                    const elegido = c.id === clipId;
+                    return (
+                      <li key={c.id} data-clip={c.id}>
+                        <PubVideo
+                          id={c.id}
+                          poster={`/api/clips/${encodeURIComponent(c.id)}/poster`}
+                          video={`/api/clips/${encodeURIComponent(c.id)}/video`}
+                          frase={etiqueta}
+                          etiqueta={elegido ? `${etiqueta} · ${t("pub3.elegido")}` : t("pub3.elegir_clip", { clip: etiqueta })}
+                          elegido={elegido}
+                          insignia={minutosSegundos(c.fin_s - c.inicio_s)}
+                          pie={<b>{etiqueta}</b>}
+                          alPulsar={() => elegirClip(c.id)}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {(clipId || versionId) && (
+                <div className="mt-4 flex flex-col gap-2">
+                  <h3 id="titulo-version">{t("pub3.elige_version")}</h3>
+                  <div className="pub3-versiones" role="group" aria-labelledby="titulo-version" aria-describedby="ayuda-version">
+                    {/* Una versión que llega por ?version= se mantiene aunque aún no se haya elegido su clip. */}
+                    {versionId && !(Array.isArray(versiones) && versiones.some((v) => v.id === versionId)) && (
+                      <button type="button" className="pub3-version" data-version={versionId} aria-pressed="true">
+                        <PosterReel versionId={versionId} className="h-[32px] w-[18px] rounded" />
+                        {etiquetaVersionReserva(buscandoClip, (k) => t(k as "p.pub_version_enlace"))}
+                      </button>
+                    )}
+                    {Array.isArray(versiones) &&
+                      versiones.map((v, i) => (
+                        <button key={v.id} type="button" className="pub3-version" data-version={v.id} aria-pressed={v.id === versionId} disabled={!v.limpio} onClick={() => { tocado(); setEnlaceRoto(false); setVersionId(v.id); }}>
+                          <PosterReel versionId={v.id} className="h-[32px] w-[18px] rounded" />
+                          {etiquetaVersion(v.formato, i, (k) => t(k as "b.ver.formato_base"))}
+                          {!v.limpio && <span className="sub">({t("pub3.version_sucia")})</span>}
+                        </button>
+                      ))}
+                  </div>
+                  <span id="ayuda-version" className="sub">{versiones === "cargando" ? t("app.cargando") : versiones === "fallo" ? t("app.error_red") : Array.isArray(versiones) && versiones.length === 0 ? t("c.pub_sin_versiones") : t("c.pub_version_ayuda")}</span>
+                </div>
+              )}
+            </>
+          )}
+        </div>
 
+        <div id="pub3-paso-2" className="vidrio tarjeta scroll-mt-4">
+          <div className="pub3-estudio">
+            {miniatura}
+            <div className="flex min-w-0 flex-col gap-5">
+              <div className="flex flex-col gap-2.5">
+                <h2 className="text-base font-bold">{t("pub3.en_que_cuenta")}</h2>
+                {cuentas.carga.cargando ? (
+                  <Esqueleto filas={2} />
+                ) : cuentas.carga.fallo ? (
+                  <AvisoFallo tipo={cuentas.carga.fallo} reintentar={cuentas.recargar} />
+                ) : activas.length === 0 ? (
+                  <div className="vacio flex flex-col items-center gap-3">
+                    <p>{t("c.pub_sin_cuentas")}</p>
+                    <Link href="/cuentas" className="btn btn-borde">{t("c.pub_ir_cuentas")}</Link>
+                  </div>
+                ) : (
+                  <div className="pub3-cuentas" role="group" aria-label={t("pub3.en_que_cuenta")}>
+                    {activas.map((c) => (
+                      <button key={c.id} type="button" className="pub3-cuenta" data-cuenta={c.id} aria-pressed={c.id === cuenta} onClick={() => { tocado(); setCuentaId(c.id); }}>
+                        <span className={`pub3-avatar ${c.red ?? "instagram"}`} aria-hidden="true">{(c.usuario[0] ?? "?").toUpperCase()}</span>
+                        <span className="min-w-0">@{c.usuario}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="fila flex-wrap">
+                  <label htmlFor="pub3-texto" className="text-base font-bold">{t("c.pub_texto")}</label>
+                  <span className="sp" />
+                  {hayJugo && !carruselId && (
+                    <button type="button" className="btn btn-borde btn-peq" aria-pressed={usarJugo} onClick={() => { tocado(); jugoAMano.current = versionId; setUsarJugo(!usarJugo); }}>
+                      <Citrus className="i14" />
+                      {t("pub3.usar_jugo")}
+                    </button>
+                  )}
+                </div>
+                {falloJugo && !carruselId && <AvisoFallo tipo={falloJugo} reintentar={() => setVueltaJugo((n) => n + 1)} />}
+                <textarea id="pub3-texto" rows={3} maxLength={2200} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={hayJugo && usarJugo && !carruselId ? t("jugo.usar_en_publicar") : undefined} aria-describedby="ayuda-texto contador-texto" />
+                <span className="flex flex-wrap gap-2">
+                  <span id="ayuda-texto" className="sub min-w-0 flex-1">{t(carruselId ? "c7.pub_texto_ayuda" : "c.pub_texto_ayuda")}</span>
+                  <span id="contador-texto" className="sub tabular-nums">{texto.length}/2200</span>
+                </span>
+                {hashtags > MAX_HASHTAGS && <span role="status" className="aviso-caja">{t("c.pub_hashtags_muchos", { n: hashtags })}</span>}
+              </div>
+
+              <div className="flex flex-col gap-2.5">
+                <h2 id="etiqueta-tipo" className="text-base font-bold">{t("pub3.como_subimos")}</h2>
+                {/* Dos tarjetas con aria-pressed (Tab y Enter/Espacio). Un carrusel va siempre como post normal. */}
+                <div className="pub3-tipo" role="group" aria-labelledby="etiqueta-tipo">
+                  {(["trial", "normal"] as const).map((v) => (
+                    <button key={v} type="button" className="pub3-opcion" aria-pressed={pedido.tipo === v} disabled={!!carruselId && v === "trial"} onClick={() => { tocado(); setTipo(v); }}>
+                      <span className="icono" aria-hidden="true">{v === "trial" ? <FlaskConical /> : <Film />}</span>
+                      <span className="min-w-0">
+                        <b>{t(v === "trial" ? "c.pub_tipo_trial_corto" : "c.pub_tipo_post_normal")}</b>
+                        <small>{t(v === "trial" ? "pub3.trial_linea" : "pub3.normal_linea")}</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {carruselId && <span className="sub">{t("c7.pub_tipo_solo_normal")}</span>}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="pub3-paso-3" className="vidrio tarjeta scroll-mt-4">
+          <div className="pub3-resumen">
+            {miniatura}
+            <div className="flex min-w-0 flex-col gap-3">
+              <h2 className="text-xl font-bold">{t("pub3.todo_listo")}</h2>
+              <dl>
+                <dt>{t("pub3.dt_cuenta")}</dt>
+                <dd>{cuenta ? (nombres.get(cuenta) ?? "—") : t("pub3.falta_cuenta")}</dd>
+                <dt>{t("pub3.dt_tipo")}</dt>
+                <dd>{t(pedido.tipo === "trial" ? "c.pub_tipo_trial_corto" : "c.pub_tipo_post_normal")}</dd>
+                <dt>{t("pub3.dt_cuando")}</dt>
+                <dd>{conFecha && programada && !Number.isNaN(new Date(programada).getTime()) ? fecha(new Date(programada).toISOString(), idioma) : t("pub3.ahora")}</dd>
+                <dt>{t("pub3.dt_texto")}</dt>
+                <dd className="line-clamp-2">{textoResumen}</dd>
+              </dl>
+              {conFecha && (
+                <label className="flex min-w-0 flex-col gap-1.5">
+                  <span className={ET}>{t("c.pub_programar")}</span>
+                  <input type="datetime-local" value={programada} onChange={(e) => setProgramada(e.target.value)} aria-describedby="ayuda-prog" required autoFocus className="self-start" />
+                  <span id="ayuda-prog" className="sub">{t("c.pub_programar_ayuda")}</span>
+                </label>
+              )}
+              {/* Los dos piden la vista previa: nada se publica sin «Confirmar y publicar» (regla 1). */}
+              <div className="fila flex-wrap">
+                <button type="button" className="btn btn-primario pub3-btn" disabled={!listo} onClick={() => { setConFecha(false); setProgramada(""); void pedirVista(""); }}><Send />{t("c.pub_publicar_ahora")}</button>
+                <button type="button" className="btn btn-borde pub3-btn" disabled={!listo || (conFecha && !programada)} aria-expanded={conFecha} onClick={() => (conFecha ? void pedirVista() : setConFecha(true))}><CalendarClock />{t("c.pub_programar_boton")}</button>
+                {pidiendo && <span className="sub" role="status">{t("c.pub_pidiendo")}</span>}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
       {fallo && (
         <div role="alert" className="aviso-caja flex flex-wrap items-center gap-3">
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{fallo}</span>
@@ -579,7 +716,7 @@ export function CPublicar() {
       )}
 
       <div className="vidrio tarjeta">
-        <h2 className="mb-2 text-base font-bold">{t("c.pub_recientes")}</h2>
+        <h2 className="mb-3 text-base font-bold">{t("c.pub_recientes")}</h2>
         {recientes.carga.cargando ? (
           <Esqueleto filas={3} />
         ) : recientes.carga.fallo ? (
@@ -587,71 +724,43 @@ export function CPublicar() {
         ) : recientes.carga.datos.publicaciones.length === 0 ? (
           <Vacio texto={t("c.pub_recientes_vacio")} boton={t("vacio.ir_versiones")} href="/versiones" />
         ) : (
-          // Desde una caja de 48rem (@3xl), la tabla; por debajo, una lista con todo visible (spec 2026-12-14-publicar-recientes-movil).
-          // Se mide la caja y no la ventana: con la barra lateral, a 1024 px la tarjeta es más estrecha que a 768 px.
-          <div className="@container">
+          <>
             {falloBorrada && <p role="alert" className="sub mb-2">{falloBorrada}</p>}
-            {/* Red de seguridad: si una cuenta o un texto muy largos no caben, la tabla se desliza dentro de su caja. */}
-            <div className="relative overflow-x-auto">
-              <table className="hidden @3xl:table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t("f5.pub_col_cuenta")}</th>
-                    <th scope="col">{t("c.pub_tipo")}</th>
-                    <th scope="col">{t("f5.pub_col_fecha")}</th>
-                    <th scope="col">{t("f5.pub_col_estado")}</th>
-                    <th scope="col"><span className="sr-only">{t("f5.pub_col_accion")}</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recientes.carga.datos.publicaciones.slice(0, verRecientes).map((p) => (
-                    <tr key={p.id}>
-                      <td className="min-w-[180px]">
-                        <span className="inline-flex items-center gap-2">
-                          <PosterReel versionId={p.version_id} className="h-12 w-[27px] rounded-md" />
-                          <span className="red ig flex-none" aria-hidden="true">IG</span>
-                          <b className="[overflow-wrap:anywhere]">{nombres.get(p.cuenta_social_id) ?? "—"}</b>
-                        </span>
-                        <div className="mt-1">{extrasDe(p)}</div>
-                        {p.error && <p className="sub mt-1 [overflow-wrap:anywhere]">{enIdioma(p.error, p.error_en, idioma)}</p>}
-                        {p.reintentable && p.estado === "pendiente" && <p className="sub mt-1">{t("c.pub_dudosa")}</p>}
-                      </td>
-                      <td><span className="chip gris">{tipoDe(p)}</span></td>
-                      <td className="sub whitespace-nowrap"><time dateTime={cuandoDe(p)}>{fecha(cuandoDe(p), idioma)}</time></td>
-                      <td><span className={`chip ${estadoVisible(p).chip}`} tabIndex={-1} ref={p.retirada_en ? enfocarSi(p.id, false, "estado") : undefined}>{estadoDe(p)}</span></td>
-                      <td className="!text-right">{accionesDe(p, false)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <ul className="@3xl:hidden">
-              {recientes.carga.datos.publicaciones.slice(0, verRecientes).map((p) => (
-                <li key={p.id} className="flex flex-col gap-2 border-b border-[var(--borde)] py-3 last:border-b-0">
-                  <div className="flex items-center gap-2">
-                    <PosterReel versionId={p.version_id} className="h-12 w-[27px] rounded-md" />
-                    <span className="red ig flex-none" aria-hidden="true">IG</span>
-                    <b className="min-w-0 flex-1 [overflow-wrap:anywhere]">{nombres.get(p.cuenta_social_id) ?? "—"}</b>
-                    <span className={`chip flex-none ${estadoVisible(p).chip}`} tabIndex={-1} ref={p.retirada_en ? enfocarSi(p.id, true, "estado") : undefined}>{estadoDe(p)}</span>
-                  </div>
-                  {/* Tipo y fecha a la izquierda; la acción a la derecha en la misma línea si cabe, o debajo (flex-wrap + ml-auto). */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="chip gris">{tipoDe(p)}</span>
-                    <time className="sub tabular-nums" dateTime={cuandoDe(p)}>{fecha(cuandoDe(p), idioma)}</time>
-                    {(ofreceReintento(p) || ofreceMarcarBorrada(p)) && <div className={`flex flex-wrap justify-end gap-2 ${preguntaBorrada === p.id ? "w-full" : "ml-auto"}`}>{accionesDe(p, true)}</div>}
-                  </div>
-                  {p.error && <p className="sub [overflow-wrap:anywhere]">{enIdioma(p.error, p.error_en, idioma)}</p>}
-                  {p.reintentable && p.estado === "pendiente" && <p className="sub">{t("c.pub_dudosa")}</p>}
-                  {extrasDe(p)}
-                </li>
-              ))}
+            {/* Tarjetas con la foto del gancho y el estado en color; todo a la vista también en móvil. */}
+            <ul className="pub3-galeria pub3-recientes">
+              {recientes.carga.datos.publicaciones.slice(0, verRecientes).map((p) => {
+                const cuentaP = nombres.get(p.cuenta_social_id) ?? "—";
+                return (
+                  <li key={p.id}>
+                    <PubVideo
+                      id={p.id}
+                      poster={p.version_id ? `/api/versiones/${encodeURIComponent(p.version_id)}/poster` : null}
+                      frase={cuentaP}
+                      esquina={<span className={`chip ${estadoVisible(p).chip}`} tabIndex={-1} ref={p.retirada_en ? enfocarSi(p.id, "estado") : undefined}>{estadoDe(p)}</span>}
+                      pie={
+                        <>
+                          <b>{cuentaP}</b>
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="chip gris">{tipoDe(p)}</span>
+                            <time className="tabular-nums" dateTime={cuandoDe(p)}>{fecha(cuandoDe(p), idioma)}</time>
+                          </span>
+                        </>
+                      }
+                    />
+                    {p.error && <p className="sub [overflow-wrap:anywhere]">{enIdioma(p.error, p.error_en, idioma)}</p>}
+                    {p.reintentable && p.estado === "pendiente" && <p className="sub">{t("c.pub_dudosa")}</p>}
+                    {extrasDe(p)}
+                    {(ofreceReintento(p) || ofreceMarcarBorrada(p)) && <div className="flex flex-wrap gap-2">{accionesDe(p)}</div>}
+                  </li>
+                );
+              })}
             </ul>
             {recientes.carga.datos.publicaciones.length > verRecientes && (
-              <div className="mt-2 flex justify-center">
+              <div className="mt-3 flex justify-center">
                 <button type="button" className="btn btn-borde btn-peq" onClick={() => setVerRecientes((n) => n + 20)}>{t("c.pub_ver_mas")}</button>
               </div>
             )}
-          </div>
+          </>
         )}
       </div>
     </section>

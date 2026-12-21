@@ -28,7 +28,7 @@ servidor = blender_mcp.BlenderMCPServer(host="127.0.0.1", port=PUERTO)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import par_local  # noqa: E402
 
-# S1-6: el puerto acepta execute_code; solo se atiende a procesos del mismo usuario del Mac (la app, uvx blender-mcp).
+# S1-6: el puerto acepta execute_code; solo se atiende a procesos del mismo usuario del Mac (la app, uvx mcp-for-blender).
 _atender = servidor._handle_client
 
 

@@ -2,7 +2,8 @@
 // Publicar › «Marcar como borrada»: el foco del teclado no se pierde (spec 2026-12-14-marcar-borrada-foco-design.md).
 // Antes, al pulsarlo, el botón desaparecía y el foco caía en <body>. Ahora: al abrir la confirmación, a «Cancelar» (la
 // opción segura); al cancelar (botón o Escape), de vuelta a «Marcar como borrada» de esa fila; tras confirmar, al estado
-// nuevo de la fila («Borrada en Instagram») o, si falla, de vuelta al botón con el aviso a la vista. En tabla y lista.
+// nuevo de la fila («Borrada en Instagram») o, si falla, de vuelta al botón con el aviso a la vista. Front fácil: en la
+// tarjeta de la rejilla de recientes (ya no hay tabla y lista).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -62,7 +63,7 @@ async function pintar(borrada: "ok" | "fallo" = "ok") {
   document.body.appendChild(caja);
   raiz = createRoot(caja);
   await act(async () => raiz!.render(createElement(ProveedorIdioma, null, createElement(CPublicar))));
-  await esperar(() => !!caja.querySelector("table tbody tr"), "no llegó la tabla de recientes");
+  await esperar(() => !!caja.querySelector("ul.pub3-recientes > li"), "no llegaron los recientes");
 }
 
 async function esperar(cond: () => boolean, porque: string) {
@@ -74,9 +75,9 @@ async function esperar(cond: () => boolean, porque: string) {
   expect(cond(), porque).toBe(true);
 }
 
-type Vista = "tabla" | "lista";
-/** La fila de P1 (la primera) en la vista pedida: un <tr> de la tabla o un <li> de la lista de móvil. */
-const fila = (vista: Vista) => caja.querySelector(vista === "tabla" ? "table tbody tr" : ".\\@container > ul > li")! as HTMLElement;
+type Vista = "tarjeta";
+/** La tarjeta de P1 (la primera) en la rejilla de recientes. */
+const fila = (_vista: Vista) => caja.querySelector("ul.pub3-recientes > li")! as HTMLElement;
 const boton = (raizSel: Element, texto: string) => [...raizSel.querySelectorAll("button")].find((b) => b.textContent?.trim() === texto) as HTMLButtonElement | undefined;
 const marcar = (vista: Vista) => boton(fila(vista), ES("c.pub_marcar_borrada"));
 const activo = () => document.activeElement as HTMLElement | null;
@@ -88,7 +89,7 @@ async function abrir(vista: Vista) {
   await act(async () => b.click());
 }
 
-describe.each<Vista>(["tabla", "lista"])("«Marcar como borrada» · foco del teclado (%s)", (vista) => {
+describe.each<Vista>(["tarjeta"])("«Marcar como borrada» · foco del teclado (%s)", (vista) => {
   it("al abrir la confirmación, el foco va a «Cancelar» de esa fila (nunca a «Sí, marcar» ni a body)", async () => {
     await pintar();
     await abrir(vista);

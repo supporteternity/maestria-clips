@@ -43,8 +43,7 @@ ALTO_LINEA, MARGEN_CAJA, RADIO_CAJA = 1.45, 0.42, 0.32  # en veces el tamaño de
 # pide nada. El peso es el que hay en el repo (letras.peso_cercano: League Gothic 900 → 400), sin negrita sintética.
 LETRAS_EN_EL_REPO = {"Instrument Sans": FUENTE_CLASSIC, "InstrumentSans": FUENTE_CLASSIC}
 PESO_TITULO = {"maestria": 900, "classic": 700}  # el que se pide; sale el más cercano que haya en el repo
-LETRAS_DE_HYPERFRAMES = ("Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins",
-                         "Roboto", "Open Sans", "Source Sans 3", "Playfair Display", "EB Garamond")
+LETRAS_DE_HYPERFRAMES = letras.FAMILIAS  # las de comun/letras (R5, 20-dic: la lista crece en un solo sitio)
 
 
 def letra_por_nombre(marca: dict | None) -> str | None:

@@ -3,10 +3,13 @@
 // «Gancho para mí» y «Guion completo» usan POST /api/videos-competencia/:id/contenido(/vista-previa) y «Clonar edición»
 // …/clonar(/vista-previa). La caja de gasto (CConfirmarGasto) solo sale si la vista previa trae coste > 0.
 // Pantalla completa en móvil, panel lateral en escritorio; Esc cierra y devuelve el foco (useVentanaModal).
+// Front fácil (plan 2026-12-20 §2b): tres opciones grandes con el nombre de lo que sale (guion, estilo, gancho); el guion
+// hecho abre /guiones?guion=<id> solo.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Clapperboard, Copy, ExternalLink, FileText, Sparkles, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Copy, ExternalLink, FileText, Palette, X, Zap } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import type { ErrorApi } from "@/lib/errores-ui";
 import type { VideoCompetencia } from "@/lib/competencia";
@@ -22,6 +25,7 @@ import { sinMuestra } from "./EEstilos";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 import { useIdioma } from "./Idioma";
 import { useVentanaModal } from "./useVentanaModal";
+import { primeraFrase } from "./CTarjetaReel";
 
 type Accion = "gancho" | "guion" | "clonar";
 
@@ -53,6 +57,7 @@ const ESPERA_PRUEBA_MS = 3000;
 /** `empezarGuion` (mejoras 19-dic): se abre desde una sugerencia de «Tú contra ellos» y pide «Guion completo» al montar. */
 export function CFichaReel({ video, alCerrar, empezarGuion = false }: { video: VideoCompetencia; alCerrar: () => void; empezarGuion?: boolean }) {
   const { t, idioma } = useIdioma();
+  const router = useRouter();
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   // Esc con la caja de gasto abierta solo cierra la caja (la caja escucha Esc por su cuenta).
   const modal = useVentanaModal<HTMLDivElement>(() => {
@@ -73,6 +78,7 @@ export function CFichaReel({ video, alCerrar, empezarGuion = false }: { video: V
     video.estilo_id ? { estilo_id: video.estilo_id, ya: true } : null,
   );
   const [estilo, setEstilo] = useState<EstiloLista | null>(null);
+  const [fotoRota, setFotoRota] = useState(false);
 
   const idAviso = `aviso-ficha-${video.id}`;
   const raiz = `/api/videos-competencia/${encodeURIComponent(video.id)}`;
@@ -186,11 +192,12 @@ export function CFichaReel({ video, alCerrar, empezarGuion = false }: { video: V
     fecha && !Number.isNaN(fecha.getTime()) ? fecha.toLocaleDateString(idioma === "en" ? "en-GB" : "es-ES", { dateStyle: "medium" }) : null,
   ].filter(Boolean);
 
-  const BOTONES: { accion: Accion; titulo: ClaveTexto; sub: ClaveTexto; icono: typeof Sparkles }[] = [
-    { accion: "gancho", titulo: "b.comp2.gancho_para_mi", sub: "b.comp2.gancho_para_mi_sub", icono: Sparkles },
-    { accion: "guion", titulo: "b.comp2.guion_completo", sub: "b.comp2.guion_completo_sub", icono: FileText },
-    { accion: "clonar", titulo: "b.comp2.clonar", sub: "b.comp2.clonar_sub", icono: Clapperboard },
+  const BOTONES: { accion: Accion; titulo: ClaveTexto; sub: ClaveTexto; icono: typeof FileText }[] = [
+    { accion: "guion", titulo: "com.op_guion", sub: "com.op_guion_sub", icono: FileText },
+    { accion: "clonar", titulo: "com.op_estilo", sub: "com.op_estilo_sub", icono: Palette },
+    { accion: "gancho", titulo: "com.op_gancho", sub: "com.op_gancho_sub", icono: Zap },
   ];
+  const aGuiones = (fin: TrabajoVisto) => `/guiones?guion=${encodeURIComponent(String((fin.resultado as { guion_id?: string } | null)?.guion_id ?? ""))}`;
 
   // En un portal: el vidrio (backdrop-filter) de la galería encerraría la capa «fixed» dentro de ella.
   return createPortal(
@@ -212,16 +219,17 @@ export function CFichaReel({ video, alCerrar, empezarGuion = false }: { video: V
         </h2>
 
         {/* El reproductor de Instagram pide al menos 326 px de ancho y lleva cabecera y pie: más ancho y más alto que la imagen. */}
-        <div className={`relative mx-auto w-full flex-none overflow-hidden rounded-2xl vidrio ${incrustada ? "h-[620px] max-w-[340px]" : "aspect-[9/16] max-w-[260px]"}`}>
+        <div className={`relative mx-auto w-full flex-none overflow-hidden rounded-2xl vidrio ${incrustada ? "h-[620px] max-w-[340px]" : "aspect-[9/16] max-w-[200px]"}`}>
           {incrustada ? (
             // El reproductor de la red: si no carga (sin red, reel borrado), la propia red lo dice dentro; el enlace sigue debajo.
             <iframe src={incrustada} title={t("b.comp2.reproductor", { usuario: video.usuario })} loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" className="h-full w-full border-0 bg-black" />
-          ) : video.fotograma_url ? (
-            <img src={video.fotograma_url} alt={t("b.comp2.alt_gancho", { usuario: video.usuario })} className="h-full w-full object-cover" />
+          ) : video.fotograma_url && !fotoRota ? (
+            <img src={video.fotograma_url} alt={t("b.comp2.alt_gancho", { usuario: video.usuario })} className="h-full w-full object-cover" onError={() => setFotoRota(true)} />
           ) : (
-            <div className="grid h-full place-items-center gap-2 p-4 text-center">
+            <div data-sin-foto className="grid h-full place-content-center justify-items-center gap-2 p-4 text-center text-white" style={{ background: "linear-gradient(170deg, #c9d7fb, #7d9ff0 55%, #2b59d1)" }}>
               <span className={`red ${claseRed} !h-14 !w-14 !rounded-2xl !text-lg`} aria-hidden="true">{letrasRed}</span>
-              <span className="sub">@{video.usuario}</span>
+              {primeraFrase(video.texto) && <span className="font-bold [overflow-wrap:anywhere]">{primeraFrase(video.texto)}</span>}
+              <span className="text-[12px] opacity-85">@{video.usuario}</span>
             </div>
           )}
           {etiqueta && !incrustada && <span className={`chip ${CHIP[etiqueta]} absolute left-2 top-2`}>{t(`b.comp2.${etiqueta}`)}</span>}
@@ -236,22 +244,23 @@ export function CFichaReel({ video, alCerrar, empezarGuion = false }: { video: V
         </a>
 
         <div className="flex flex-col gap-2">
+          <h3 className="text-base font-bold">{t("com.que_hacer")}</h3>
           {BOTONES.map(({ accion, titulo, sub, icono: Icono }) => {
             if (accion === "clonar" && (sinPermiso || clon?.ya)) return null;
             return (
               <button
                 key={accion}
                 type="button"
-                className="btn btn-borde !h-auto min-h-11 !justify-start whitespace-normal py-2.5 text-left"
+                className="opcion whitespace-normal"
                 disabled={ocupado !== null || !!pendiente || !!fallo?.clave}
                 aria-describedby={fallo?.clave ? idAviso : undefined}
                 data-accion-ficha={accion}
                 onClick={() => void pedir(accion)}
               >
-                <Icono aria-hidden="true" className="flex-none" />
-                <span className="flex min-w-0 flex-col">
-                  <span className="font-semibold">{ocupado === accion ? t("b.comp2.pensando") : t(titulo)}</span>
-                  <span className="sub font-normal">{t(sub)}</span>
+                <span className="icono"><Icono aria-hidden="true" /></span>
+                <span className="min-w-0">
+                  <b>{ocupado === accion ? t("b.comp2.pensando") : t(titulo)}</b>
+                  <small>{t(sub)}</small>
                 </span>
               </button>
             );
@@ -298,9 +307,17 @@ export function CFichaReel({ video, alCerrar, empezarGuion = false }: { video: V
         )}
 
         <div ref={resultado} aria-live="polite" className="flex flex-col gap-4 empty:hidden">
-        {guion && !guion.fin && <SeguirTrabajo id={guion.trabajo} alTerminar={(fin) => setGuion({ trabajo: guion.trabajo, fin })} />}
+        {guion && !guion.fin && (
+          <SeguirTrabajo
+            id={guion.trabajo}
+            alTerminar={(fin) => {
+              setGuion({ trabajo: guion.trabajo, fin });
+              if (fin.estado === "hecho") router.push(aGuiones(fin));
+            }}
+          />
+        )}
         {guion?.fin?.estado === "hecho" && (
-          <Link className="btn btn-primario self-start" href={`/videos?guion=${encodeURIComponent(String((guion.fin.resultado as { guion_id?: string } | null)?.guion_id ?? ""))}#guiones`}>
+          <Link className="btn btn-primario self-start" href={aGuiones(guion.fin)}>
             {t("b.comp2.abrir_guiones")}
           </Link>
         )}

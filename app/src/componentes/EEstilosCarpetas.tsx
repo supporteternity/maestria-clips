@@ -18,7 +18,7 @@ import { carpetaElegida, rutasDeCarpetas, NUEVA_CARPETA } from "@/lib/estilos-ca
 import { useIdioma } from "./Idioma";
 
 /** Los motores que trae la app (carpetas de motores/ con ejecutar.py), en el orden del trabajo. */
-export const MOTORES_DE_LA_APP = ["transcribir", "recortar", "reelkit", "versiones", "huella", "limpiar", "descargar", "carrusel", "fijado_youtube", "objeto3d"] as const;
+export const MOTORES_DE_LA_APP = ["transcribir", "recortar", "reelkit", "versiones", "huella", "limpiar", "descargar", "carrusel", "fijado_youtube", "objeto3d", "parecido", "analisis_reel"] as const;
 
 interface EstiloMenu {
   id: string;

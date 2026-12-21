@@ -31,6 +31,11 @@ const PASOS_EN: Record<string, string> = {
   "modelando en Blender": "modelling in Blender",
   "preparando el vídeo": "preparing the video",
   "comprobando el estilo": "checking the style",
+  // Réplica fiel (Fase 7): motor analisis_reel.
+  "midiendo cortes y sonidos": "measuring cuts and sounds",
+  "buscando cortes": "finding cuts",
+  "escuchando el audio": "listening to the audio",
+  "sacando ráfagas": "taking frame bursts",
   // Versiones v2: recortar con un tramo fijo (F10) y el control de calidad de reelkit (Q1).
   "buscando la cara del tramo": "finding the face in the segment",
   "cortando el tramo": "cutting the segment",

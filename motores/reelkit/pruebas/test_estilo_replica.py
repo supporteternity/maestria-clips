@@ -249,3 +249,84 @@ def test_con_letra_grande_la_linea_grande_no_se_parte(tmp_path):
     for l2 in re.findall(r'<span class="l2">(.*?)</span></div>', caps):
         texto = " ".join(re.findall(r'>([^<>]+)</span>', l2))
         assert len(texto) <= 14, texto
+
+
+# ------------------------------------------------------------------ Fase 7 · R4 y R5 (diseño 2026-12-20-replica-fiel)
+@pytest.mark.parametrize("color, sale", [("ink", "ink"), ("white", "white"), ("#FFD400", "#FFD400"), ("#1a2b3c", "#1a2b3c"),
+                                         ("#FFF", "ink"), ("red", "ink"), ("#FFD400;}", "ink"), ("#12345G", "ink"), (3, "ink")])
+def test_r4_color_del_subtitulo_solo_hex_de_6(color, sale):
+    assert estilo.leer({"look": {"caption": {"color": color}}})["caption"]["color"] == sale
+
+
+def test_r4_resaltado_color_opcional_y_estricto():
+    assert estilo.leer({"look": {"caption": {"resaltado_color": "#E11D48"}}})["caption"]["resaltado"] == "#E11D48"
+    for malo in ("#E11D4", "ink", "</style>", None):
+        assert estilo.leer({"look": {"caption": {"resaltado_color": malo}}})["caption"].get("resaltado") is None
+
+
+def test_r4_con_la_marca_manda_la_marca_y_con_identico_el_reel():
+    marca = {"accent": "#1F7AF5", "ink": "#111111"}
+    claro = {"look": {"caption": {"color": "#FFE600", "resaltado_color": "#E11D48"}}}
+    oscuro = {"look": {"caption": {"color": "#202020"}}}
+    c = estilo.leer({**claro, "brand": marca})["caption"]
+    assert (c["color"], c.get("resaltado")) == ("white", None)  # claro → blanco; el acento es el de la marca
+    assert estilo.leer({**oscuro, "brand": marca, "modo": "marca"})["caption"]["color"] == "ink"
+    c = estilo.leer({**claro, "brand": marca, "modo": "identico"})["caption"]
+    assert (c["color"], c["resaltado"]) == ("#FFE600", "#E11D48")
+    assert estilo.leer(claro)["caption"]["color"] == "#FFE600"  # sin colores de marca, los del estilo
+
+
+def test_r4_contraste_minimo_sobre_el_video(tmp_path):
+    """La plantilla trae brand.accent: con «identico» mandan los colores del reel."""
+    claro, oscuro = tmp_path / "claro", tmp_path / "oscuro"
+    claro.mkdir(), oscuro.mkdir()
+    _, caps = construir(claro, {"look": {"caption": {"color": "#FFE600", "stroke": 0, "shadow": "none", "resaltado_color": "#E11D48"}}, "modo": "identico"})
+    regla = re.search(r"\.cap \.in, \.cap\.solo \.in \{[^}]*\}", caps).group(0)
+    assert "color:#FFE600" in regla and "text-shadow:0 4px 18px rgba(0,0,0,.55)" in regla  # claro: sombra oscura mínima
+    assert re.search(r"\.cap \.hl, \.cap\.solo \.hl \{[^}]*background:#E11D48", caps)
+    _, caps = construir(oscuro, {"look": {"caption": {"color": "#202020", "stroke": 0, "shadow": "hard"}}, "modo": "identico"})
+    regla = re.search(r"\.cap \.in, \.cap\.solo \.in \{[^}]*\}", caps).group(0)
+    assert "color:#202020" in regla and "-webkit-text-stroke:4px #fff" in regla  # oscuro: contorno claro
+    assert re.search(r'color:"#202020"', caps)  # la palabra activa se apaga al color del estilo
+
+
+def test_r5_letras_nuevas_y_parecidas():
+    assert estilo.FUENTES[:13][-1] == "EB Garamond" and len(estilo.FUENTES) == 36
+    assert estilo.leer({"look": {"font": "Bebas Neue"}})["font"] == "Bebas Neue"
+    assert all(v in estilo.FUENTES and k == k.lower() and k.title() not in estilo.FUENTES for k, v in estilo.PARECIDAS.items())
+    assert estilo.letra_parecida("Proxima Nova") == "Montserrat" and estilo.letra_parecida(" bebas neue ") == "Bebas Neue"
+    assert estilo.letra_parecida("Comic Sans") is None and estilo.letra_parecida(None) is None
+
+
+def test_r5_parecidas_iguales_en_la_app():
+    ts = (MOTORES.parent / "app/src/lib/replica.ts").read_text(encoding="utf-8")
+    cuerpo = re.search(r"LETRAS_PARECIDAS[^=]*= \{(.*?)\};", ts, re.S).group(1)
+    app = {(a or b): c for a, b, c in re.findall(r'(?:"([^"]+)"|([a-z]+)): "([^"]+)"', cuerpo)}
+    assert app == estilo.PARECIDAS
+
+
+# ------------------------------------------------------------------ contrato Fase 7: ritmo, sfx_eventos y musica
+def test_contrato_ritmo_espejo_de_replica_ts():
+    bueno = {"plano_medio_s": 1.8, "zoom_cada_s": 4.0, "cortes_al_ritmo": True,
+             "tipos_corte": {"duro": 0.7, "zoom": 0.2, "barrido": 0.05, "fundido": 0.05}}
+    assert estilo.ritmo({"ritmo": bueno}) == bueno
+    assert estilo.ritmo({}) is None and estilo.ritmo({"ritmo": []}) is None
+    malo = {"plano_medio_s": 0, "zoom_cada_s": "4", "cortes_al_ritmo": 1, "tipos_corte": {"duro": 1.2}, "tempo": 3}
+    assert estilo.ritmo({"ritmo": malo}) is None
+    assert estilo.ritmo({"ritmo": {"plano_medio_s": 2, "tipos_corte": {"salto": 0.5}}}) == {"plano_medio_s": 2}
+
+
+def test_contrato_sfx_eventos_y_musica():
+    ev = [{"tipo": "whoosh", "en": "corte", "frecuencia": 0.8, "ganancia_db": -12},
+          {"tipo": "pop", "en": "palabra_resaltada", "frecuencia": 1},
+          {"tipo": "boom", "en": "corte", "frecuencia": 1}, {"tipo": "pop", "en": "corte", "frecuencia": 1.5},
+          {"tipo": "pop", "en": "corte", "frecuencia": 1, "archivo": "x.wav"}, {"tipo": "pop", "en": "nunca", "frecuencia": 1},
+          {"tipo": "pop", "en": "corte", "frecuencia": True}, {"tipo": "pop", "en": "corte", "frecuencia": 1, "ganancia_db": 20}]
+    assert estilo.sfx_eventos({"audio": {"sfx_eventos": ev}}) == ev[:2]
+    assert estilo.sfx_eventos({"audio": {"sfx_eventos": "pop"}}) == [] and estilo.sfx_eventos({}) == []
+    assert estilo.sfx_eventos({"audio": {"sfx_eventos": ev[:1] * 30}}) == ev[:1] * 20
+    m = {"bpm": 120, "energia": "alta", "claridad": 0.7, "fase_s": 0.31}
+    assert estilo.musica({"audio": {"musica": m}}) == m
+    for malo in ({"bpm": 500, "energia": "alta"}, {"bpm": 120, "energia": "fuerte"}, {"bpm": 120},
+                 {"bpm": 120, "energia": "media", "fase_s": "0"}, {"bpm": 120, "energia": "media", "src": "https://x"}):
+        assert estilo.musica({"audio": {"musica": malo}}) is None, malo

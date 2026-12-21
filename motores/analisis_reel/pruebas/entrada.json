@@ -1,0 +1,9 @@
+{
+  "version_contrato": 1,
+  "trabajo_id": "01JZ0000000000000000000001",
+  "motor": "analisis_reel",
+  "marca_id": "01JZ0000000000000000000002",
+  "entradas": { "video": "entrada/clip.mp4" },
+  "opciones": { "rafagas_max": 12 },
+  "carpeta_salida": "salida/"
+}

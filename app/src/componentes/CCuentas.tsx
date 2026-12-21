@@ -133,7 +133,7 @@ export function CCuentas({ alCambiar }: { alCambiar?: () => void }) {
   const ocupado = (id: string) => preparando !== null || enviando || id in trabajos;
 
   const formulario = (
-    <form onSubmit={anadir} className="vidrio tarjeta flex w-72 flex-none flex-col gap-3">
+    <form onSubmit={anadir} className="vidrio tarjeta flex w-80 max-w-full flex-none flex-col gap-3">
       <div className="flex gap-2" role="group" aria-label={t("b.comp2.red")}>
         {(["instagram", "tiktok"] as const).map((r) => (
           <button key={r} type="button" className="btn btn-borde flex-1" aria-pressed={red === r} onClick={() => setRed(r)}>
@@ -183,18 +183,25 @@ export function CCuentas({ alCambiar }: { alCambiar?: () => void }) {
           {lista!.length === 0 && (
             <div className="vacio"><Radar className="mx-auto mb-2" aria-hidden="true" /><p>{t("b.comp2.vacio")}</p></div>
           )}
+          {/* Front fácil (plan 2026-12-20 §2b): «Añadir cuenta» primero y tarjetas de una fila, para que los vídeos
+              entren en la primera pantalla. */}
           <ul className="flex gap-3 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
+            <li className="flex flex-none">
+              {formAbierto ? (
+                formulario
+              ) : (
+                <button type="button" className="vigilada anadir w-48" onClick={() => setAbierto(true)}>{t("b.comp2.anadir")}</button>
+              )}
+            </li>
             {lista!.map((c) => {
               const aviso = avisos[c.id];
               return (
-                <li key={c.id} className="vidrio tarjeta flex w-72 flex-none flex-col gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-10 flex-none place-items-center rounded-full font-bold uppercase" style={{ background: "var(--primario-suave)", color: "var(--primario)" }} aria-hidden="true">
-                      {c.usuario.charAt(0)}
-                    </span>
+                <li key={c.id} className="vidrio tarjeta vigilada flex w-64 flex-none flex-col gap-2 !px-3.5 !py-3">
+                  <div className="flex items-center gap-2.5">
+                    <MarcaRed red={c.red} />
                     <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-2 font-semibold"><MarcaRed red={c.red} /><span className="truncate">@{c.usuario}</span></p>
-                      <p className="sub">
+                      <p className="truncate text-[13px] font-bold" title={`@${c.usuario}`}>@{c.usuario}</p>
+                      <p className="sub line-clamp-2 text-[11.5px] leading-snug">
                         {[
                           c.ultima_busqueda_en ? t("b.comp2.buscado", { cuando: haceCuanto(c.ultima_busqueda_en, idioma) })
                             : c.virales === 0 && !trabajos[c.id] ? t("b.comp2.sin_buscar") : null,
@@ -203,7 +210,21 @@ export function CCuentas({ alCambiar }: { alCambiar?: () => void }) {
                         ].filter(Boolean).join(" · ")}
                       </p>
                     </div>
-                    <div className="relative">
+                    {!trabajos[c.id] && (
+                      <button
+                        type="button"
+                        className={`btn ${c.ultima_busqueda_en ? "btn-borde" : "btn-primario"} btn-peq min-h-11 min-w-11 flex-none`}
+                        disabled={sinClave || ocupado(c.id)}
+                        aria-describedby={sinClave ? "ccuentas-sin-clave" : undefined}
+                        title={t("b.comp2.buscar")}
+                        data-buscar={c.id}
+                        onClick={() => void vistaPrevia(c)}
+                      >
+                        <Search className="i14" aria-hidden="true" />
+                        <span className="sr-only">{t("com.buscar_de", { usuario: c.usuario })}</span>
+                      </button>
+                    )}
+                    <div className="relative flex-none">
                       <button type="button" className="btn btn-borde btn-peq min-h-11 min-w-11" aria-expanded={menu === c.id} onClick={() => setMenu(menu === c.id ? null : c.id)}>
                         <MoreHorizontal className="i14" aria-hidden="true" />
                         <span className="sr-only">{t("b.comp2.mas_opciones")}</span>
@@ -224,21 +245,7 @@ export function CCuentas({ alCambiar }: { alCambiar?: () => void }) {
                       </div>
                     </div>
                   )}
-                  {trabajos[c.id] ? (
-                    <SeguirTrabajo id={trabajos[c.id]} alTerminar={(fin) => terminado(c, fin)} />
-                  ) : (
-                    <button
-                      type="button"
-                      className={`btn ${c.ultima_busqueda_en ? "btn-borde" : "btn-primario"}`}
-                      disabled={sinClave || ocupado(c.id)}
-                      aria-describedby={sinClave ? "ccuentas-sin-clave" : undefined}
-                      data-buscar={c.id}
-                      onClick={() => void vistaPrevia(c)}
-                    >
-                      <Search aria-hidden="true" />
-                      {t("b.comp2.buscar")}
-                    </button>
-                  )}
+                  {trabajos[c.id] && <SeguirTrabajo id={trabajos[c.id]} alTerminar={(fin) => terminado(c, fin)} />}
                   {aviso && (
                     <div role={aviso.mal ? "alert" : "status"} className={`aviso-caja ${aviso.mal ? "" : "info"} flex flex-wrap items-center gap-2`}>
                       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{aviso.texto}</span>
@@ -248,13 +255,6 @@ export function CCuentas({ alCambiar }: { alCambiar?: () => void }) {
                 </li>
               );
             })}
-            <li className="flex flex-none">
-              {formAbierto ? (
-                formulario
-              ) : (
-                <button type="button" className="vidrio tarjeta btn w-56 font-semibold" onClick={() => setAbierto(true)}>{t("b.comp2.anadir")}</button>
-              )}
-            </li>
           </ul>
           {confirmando && (
             <CConfirmarGasto

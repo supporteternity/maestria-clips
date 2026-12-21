@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
 // P9 (FR-016): «El sistema DEBE ofrecer teleprompter para grabar el guion, y permitir llevar el bruto al Editor.»
-// En la app: guion → «Teleprompter» (el texto a pantalla completa) → «Subir el bruto» cierra el teleprompter y lleva al
-// formulario de subida → el bruto subido sale en la lista → sus clips llevan a Versiones, donde está el Editor.
+// En la app: guion en /guiones → «Teleprompter» (el texto a pantalla completa) → «Subir el bruto» (o «Grabar y editar»)
+// lleva a /videos?grabar=<guion> → el bruto subido sale en la lista → sus clips llevan a Versiones, donde está el Editor.
 // Desde la 0019 la subida lleva el `guion_id` del guion del teleprompter (regla 57; pruebas en api/bruto-guion.test.ts y lib/bruto-guion-ui.test.ts).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ProveedorIdioma } from "@/componentes/Idioma";
 import { BVideos } from "@/componentes/BVideos";
+import { GGuiones } from "@/componentes/GGuiones";
 import { traducir } from "@/i18n/textos";
+import { urlGrabar } from "@/lib/guiones-ui";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/guiones" }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,6 +42,7 @@ afterEach(async () => {
   await act(async () => raiz.unmount());
   caja.remove();
   vi.unstubAllGlobals();
+  history.replaceState(null, "", "/");
 });
 
 describe("Teleprompter → bruto → Editor (P9, FR-016)", () => {
@@ -64,20 +70,29 @@ describe("Teleprompter → bruto → Editor (P9, FR-016)", () => {
     caja = document.createElement("div");
     document.body.appendChild(caja);
     raiz = createRoot(caja);
-    await act(async () => raiz.render(createElement(ProveedorIdioma, null, createElement(BVideos))));
+    history.replaceState(null, "", "/guiones");
+    await act(async () => raiz.render(createElement(ProveedorIdioma, null, createElement(GGuiones))));
 
-    // 1. Abrir el guion y su teleprompter: el texto del guion a pantalla completa.
-    await esperar(() => boton(ES("bib7.abrir_guion")), "el guion en la biblioteca");
-    await act(async () => boton(ES("bib7.abrir_guion"))!.click());
+    // 1. Abrir el guion (Mis guiones) y su teleprompter: el texto del guion a pantalla completa.
+    const tarjeta = () => caja.querySelector<HTMLButtonElement>(`button[aria-label="${traducir("es", "gui3.abrir", { tema: GUION.tema })}"]`);
+    await esperar(() => tarjeta(), "el guion en Mis guiones");
+    await act(async () => tarjeta()!.click());
+    const destino = urlGrabar({ id: GUION.id, tema: GUION.tema });
+    expect(caja.querySelector(`a[href="${destino}"]`)?.textContent).toContain(ES("gui3.grabar"));
     await act(async () => boton(ES("p.tel_abrir"))!.click());
     const dialogo = document.querySelector("[role=dialog][aria-modal=true]"); // en un portal al <body>
     expect(dialogo?.textContent).toContain(GUION.texto);
 
-    // 2. «Subir el bruto» desde el teleprompter: se cierra y el foco va al campo de subida.
+    // 2. «Subir el bruto» desde el teleprompter: se cierra y lleva a /videos con el guion puesto.
     const subirDesdeTele = [...dialogo!.querySelectorAll("button")].find((b) => b.textContent?.trim() === ES("p.tel_subir_bruto"))!;
     await act(async () => subirDesdeTele.click());
-    await esperar(() => document.activeElement?.id === "vid-ruta", "el foco en el campo de subida");
     expect(document.querySelector("[role=dialog][aria-modal=true]")).toBeNull();
+    expect(push).toHaveBeenCalledWith(destino);
+    await act(async () => raiz.unmount());
+    history.replaceState(null, "", destino);
+    raiz = createRoot(caja);
+    await act(async () => raiz.render(createElement(ProveedorIdioma, null, createElement(BVideos))));
+    await esperar(() => caja.querySelector("#vid-ruta"), "el formulario de subida");
 
     // 3. Subir lo grabado.
     const campo = caja.querySelector("#vid-ruta") as HTMLInputElement;

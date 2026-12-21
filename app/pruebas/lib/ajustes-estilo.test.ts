@@ -12,7 +12,11 @@ const SPEC = {
 
 describe("leerAjustes", () => {
   it("saca lo que se puede ajustar", () => {
-    expect(leerAjustes(SPEC)).toEqual({ tam_subtitulos: 84, graficos: true, graficos_cada_s: 8, tipos: ["objeto3d", "nota"], destacar: null, broll: true, broll_cada_s: 10 });
+    expect(leerAjustes(SPEC)).toEqual({ tam_subtitulos: 84, graficos: true, graficos_cada_s: 8, tipos: ["objeto3d", "nota"], destacar: null, broll: true, broll_cada_s: 10, modo: "marca", limpiar_audio: false });
+  });
+  it("modo: sin él, «marca» (los estilos de antes no cambian); con él, el suyo", () => {
+    expect(leerAjustes({ modo: "identico" }).modo).toBe("identico");
+    expect(leerAjustes({ modo: "raro" }).modo).toBe("marca");
   });
   it("un estilo sin gráficos ni B-roll: apagados con valores por defecto", () => {
     expect(leerAjustes({ look: { caption: {} } })).toMatchObject({ tam_subtitulos: 86, graficos: false, broll: false, graficos_cada_s: 6, broll_cada_s: 5 });
@@ -20,6 +24,15 @@ describe("leerAjustes", () => {
 });
 
 describe("aplicarAjustes", () => {
+  it("modo identico o marca se guarda en el spec; otro valor no vale", () => {
+    const r = aplicarAjustes(SPEC, { modo: "identico" });
+    expect(r.ok && r.spec.modo).toBe("identico");
+    const m = aplicarAjustes({ ...SPEC, modo: "identico" }, { modo: "marca" });
+    expect(m.ok && m.spec.modo).toBe("marca");
+    const mal = aplicarAjustes(SPEC, { modo: "rosa" });
+    expect(!mal.ok && mal.errores[0].campo).toBe("modo");
+  });
+
   it("cambia solo lo pedido y no toca el resto del spec", () => {
     const r = aplicarAjustes(SPEC, { tam_subtitulos: 120, graficos_cada_s: 4, destacar: "objeto3d", broll_cada_s: 3.5 });
     expect(r.ok).toBe(true);
@@ -47,5 +60,22 @@ describe("aplicarAjustes", () => {
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.errores.map((e) => e.campo).sort()).toEqual(["broll_cada_s", "destacar", "graficos_cada_s", "otro", "tam_subtitulos"]);
+  });
+});
+
+// D3 (20-dic): «Limpiar ruido de fondo» (afftdn en el motor reelkit), apagado por defecto.
+describe("limpiar_audio", () => {
+  it("se lee del spec y solo vale true si el spec lo dice", () => {
+    expect(leerAjustes({ limpiar_audio: true }).limpiar_audio).toBe(true);
+    expect(leerAjustes({}).limpiar_audio).toBe(false);
+    expect(leerAjustes({ limpiar_audio: "sí" }).limpiar_audio).toBe(false);
+  });
+  it("encenderlo lo guarda en el spec; apagarlo lo quita; algo que no es sí o no da error", () => {
+    const r = aplicarAjustes(SPEC, { limpiar_audio: true });
+    expect(r.ok && r.spec.limpiar_audio).toBe(true);
+    const q = aplicarAjustes({ ...SPEC, limpiar_audio: true }, { limpiar_audio: false });
+    expect(q.ok && "limpiar_audio" in q.spec).toBe(false);
+    const mal = aplicarAjustes(SPEC, { limpiar_audio: 1 });
+    expect(!mal.ok && mal.errores[0].campo).toBe("limpiar_audio");
   });
 });

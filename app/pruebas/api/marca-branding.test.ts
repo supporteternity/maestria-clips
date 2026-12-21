@@ -92,6 +92,21 @@ describe("aplicarBranding", () => {
   it("sin branding, el spec queda igual", () => {
     expect(aplicarBranding(spec, null)).toEqual(spec);
   });
+
+  // Front fácil R4 (decisión del dueño 20-dic): interruptor «Idéntico al reel» / «Con mi marca» por estilo.
+  it("modo identico: colores y letra del reel se quedan; el @usuario de la marca sí se pone", () => {
+    const identico = { ...spec, modo: "identico" };
+    const r = aplicarBranding(identico, { ...COLORES, letra: "Poppins", handle: "@marca" });
+    expect(r.brand).toEqual({ ...spec.brand, handle: "@marca" });
+    expect(r.modo).toBe("identico");
+    expect(aplicarBranding(identico, { ...COLORES, letra: null }).brand).toEqual(spec.brand);
+  });
+
+  it("modo marca o sin modo (estilos de antes): los colores de la marca mandan, como siempre", () => {
+    for (const s of [spec, { ...spec, modo: "marca" }, { ...spec, modo: "otro" }]) {
+      expect(aplicarBranding(s, COLORES).brand).toEqual({ ...COLORES, estilo_accent: "#1F7AF5" });
+    }
+  });
 });
 
 // Diseño 2026-12-18 marca-y-versiones §2: un branding por marca, el @usuario y el acento original del estilo.

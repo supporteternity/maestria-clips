@@ -9,6 +9,8 @@ import { ProveedorIdioma } from "@/componentes/Idioma";
 import { BCompetencia } from "@/componentes/BCompetencia";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+// La ficha usa el router (el guion hecho abre /guiones): fuera de Next no hay router montado.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
 const CUENTAS = [
@@ -117,7 +119,7 @@ describe("Competencia · pantalla integrada (T12)", () => {
     retener = new Promise((r) => { soltar = r; });
     const antes = llamadasVideos();
     // Alta de una cuenta: CCuentas avisa del cambio y la pantalla vuelve a leer (lo mismo que al terminar una búsqueda).
-    (caja.querySelector("section button.w-56") as HTMLButtonElement).click();
+    (caja.querySelector("section button.vigilada.anadir") as HTMLButtonElement).click();
     await esperar(() => caja.querySelector("form input"), "el formulario de alta");
     const entrada = caja.querySelector("form input") as HTMLInputElement;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(entrada, "nueva.cuenta");

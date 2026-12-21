@@ -13,7 +13,7 @@ export type ResultadoSpec = { ok: true; spec: Record<string, unknown> } | { ok: 
 export const ARCHIVOS_DE_PREP = { footage: "assets/talk_tight.mp4", segments: "segments.json", transcript: "transcript.json" } as const;
 
 // look, transitions y hook: vocabulario de réplica (diseño 2026-12-14 estilo-replica, lib/replica.ts).
-const ARRIBA = new Set(["_nota", "brand", "captions", "teaser", "presenter", "scenes", "cta", "audio", "look", "transitions", "hook", "graficos", "graficos_clip", "broll", "broll_clip", "loop", ...Object.keys(ARCHIVOS_DE_PREP)]);
+const ARRIBA = new Set(["_nota", "brand", "captions", "teaser", "presenter", "scenes", "cta", "audio", "look", "transitions", "hook", "graficos", "graficos_clip", "broll", "broll_clip", "loop", "modo", "ritmo", "limpiar_audio", ...Object.keys(ARCHIVOS_DE_PREP)]);
 const LISTAS_CAPTIONS = ["highlight", "green", "join_next", "no_break_after", "break_before"];
 const CAPTIONS = new Set(["max_words", "fix", "replace", "fix_after", ...LISTAS_CAPTIONS]);
 const TIEMPOS_CTA = ["t", "box_at", "type_at", "punch_at", "dm_at"];
@@ -33,6 +33,7 @@ export function validarSpecCopiado(spec: unknown): ResultadoSpec {
   for (const k of Object.keys(spec)) if (!ARRIBA.has(k)) e.push(`La clave «${k}» no existe en reelkit (spec.md). Si el Reel lo hace, va a no_copiado.`);
   if (spec.music !== undefined) e.push("«music» no se admite: no hay archivo de música. Va a no_copiado.");
   if (spec.loop !== undefined && typeof spec.loop !== "boolean") e.push("«loop» tiene que ser true o false (cierre en bucle).");
+  if (spec.limpiar_audio !== undefined && typeof spec.limpiar_audio !== "boolean") e.push("«limpiar_audio» tiene que ser true o false (quitar el ruido de fondo).");
 
   // brand
   if (!objeto(spec.brand)) e.push("Falta «brand» con accent, good, bad e ink (#rrggbb).");
@@ -102,7 +103,8 @@ export function validarSpecCopiado(spec: unknown): ResultadoSpec {
 
   if (e.length) return { ok: false, errores: e };
   // La cara del Reel original no dice dónde está la cara de otro clip: sin face, el motor encuadra al centro.
-  const limpio: Record<string, unknown> = { ...spec, ...ARCHIVOS_DE_PREP, scenes: [] };
+  // Front fácil R4: un estilo copiado nace «Idéntico al reel» (decisión del dueño 20-dic).
+  const limpio: Record<string, unknown> = { ...spec, ...ARCHIVOS_DE_PREP, scenes: [], modo: spec.modo ?? "identico" };
   // El aviso de antes del cierre es de la plantilla de serie; en un estilo copiado traía frases del Reel original
   // («Hay dos maneras de jugar…», prueba real 14-dic): fuera.
   delete limpio.teaser;

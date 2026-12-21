@@ -108,8 +108,8 @@ describe("POST /api/publicaciones/vista-previa", () => {
   it("sin texto y sin descripción: avisa (en los dos idiomas) pero deja confirmar (hallazgo 1 del ensayo)", async () => {
     const v = await (await pedir(crearVersion({ descripcion: "" }))).json();
     expect(v.token_confirmacion).toMatch(/^conf_/);
-    expect(v.avisos).toEqual(["Esta versión no tiene descripción: se publicará sin texto. Escríbela en Versiones («Escribir descripciones») o pon un texto arriba."]);
-    expect(v.avisos_en).toEqual(["This version has no description: it will be published without text. Write it in Versions (“Write descriptions”) or enter a text above."]);
+    expect(v.avisos).toEqual(["Esta versión no tiene descripción: se publicará sin texto. Escríbela en Editar («Escribir descripciones») o pon un texto arriba."]);
+    expect(v.avisos_en).toEqual(["This version has no description: it will be published without text. Write it in Edit (“Write descriptions”) or enter a text above."]);
     // Con un texto escrito ya no hay nada que avisar.
     expect((await (await pedir(crearVersion({ descripcion: "" }), { texto: "Hola" })).json()).avisos).toEqual([]);
   });

@@ -46,6 +46,7 @@ export function VMarco({
   sup,
   inf,
   play = true,
+  respaldo,
 }: {
   poster: string | null;
   video: string | null;
@@ -56,6 +57,8 @@ export function VMarco({
   sup?: React.ReactNode;
   inf?: React.ReactNode;
   play?: boolean;
+  /** Front fácil: sin foto (o si falla), fondo de color con este texto (la primera frase), nunca un hueco. */
+  respaldo?: string;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   // Un póster que no existe (404) no deja una imagen rota: se ve el degradado de la maqueta v1.
@@ -64,6 +67,7 @@ export function VMarco({
   const conPoster = poster && posterRoto !== poster;
   return (
     <span className={`v2-marco${vivo ? " vivo" : ""}${fotograma ? " v2-fotograma" : ""}`}>
+      {respaldo && <span className="gui3-sin-foto" aria-hidden="true">{respaldo}</span>}
       {conPoster && <img src={poster} alt="" loading="lazy" onError={() => setPosterRoto(poster)} />}
       {video && <video ref={ref} src={video} muted loop playsInline preload={preload} aria-hidden="true" tabIndex={-1} />}
       {play && video && (
@@ -89,6 +93,7 @@ export function VTarjetaVideo({
   alAccion,
   sup,
   inf,
+  respaldo,
   children,
 }: {
   etiqueta: string;
@@ -98,6 +103,7 @@ export function VTarjetaVideo({
   alAccion: (a: AccionVideo) => void;
   sup?: React.ReactNode;
   inf?: React.ReactNode;
+  respaldo?: string;
   children?: React.ReactNode;
 }) {
   // El tipo del último puntero que bajó sobre la tarjeta: con «touch» o «pen», el clic es un toque.
@@ -118,7 +124,7 @@ export function VTarjetaVideo({
         alAccion(tactil ? "tocar" : "pulsar");
       }}
     >
-      <VMarco poster={poster} video={video} vivo={vivo} sup={sup} inf={inf} />
+      <VMarco poster={poster} video={video} vivo={vivo} sup={sup} inf={inf} respaldo={respaldo} />
       {children}
     </button>
   );

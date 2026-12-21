@@ -56,7 +56,7 @@ async function montar(idioma: "es" | "en") {
   document.body.appendChild(caja);
   raiz = createRoot(caja);
   raiz.render(createElement(ProveedorIdioma, null, createElement(BVersiones)));
-  await esperar(() => boton(traducir(idioma, "e.edi_boton")) && !boton(traducir(idioma, "e.edi_boton"))!.disabled, "el botón de editar");
+  await esperar(() => boton(traducir(idioma, "edi3.editar_con", { estilo: "Mi estilo" })) && !boton(traducir(idioma, "edi3.editar_con", { estilo: "Mi estilo" }))!.disabled, "el botón de editar");
 }
 
 afterEach(() => {
@@ -75,12 +75,12 @@ describe("Versiones · editar un clip que ya se está editando (H45)", () => {
   for (const idioma of ["es", "en"] as const) {
     it(`409 edicion_en_curso: enseña el aviso y sigue la edición que ya va (${idioma})`, async () => {
       await montar(idioma);
-      boton(traducir(idioma, "e.edi_boton"))!.click();
+      boton(traducir(idioma, "edi3.editar_con", { estilo: "Mi estilo" }))!.click();
       await esperar(() => alertas().length > 0, "el aviso");
       expect(alertas()).toContain(traducir(idioma, "e.err_en_curso"));
       // La tarjeta de la edición aparece y sigue el trabajo T9; mientras va, no se puede volver a pulsar.
       await esperar(() => titulos().includes(traducir(idioma, "e.edi_trabajo")), "la tarjeta de la edición");
-      expect(boton(traducir(idioma, "e.edi_boton"))!.disabled).toBe(true);
+      expect(boton(traducir(idioma, "edi3.editar_con", { estilo: "Mi estilo" }))!.disabled).toBe(true);
       await esperar(() => pedidosTrabajo.length > 0, "la lectura del trabajo T9");
     });
   }

@@ -23,9 +23,20 @@ export interface FilaTrial {
   al_feed_en: string | null;
 }
 
+/** Front fácil 2c: una versión limpia aún sin subir (ni publicada ni programada), para «Subir como Trial». */
+export interface PorSubir {
+  version_id: string;
+  clip_id: string;
+  titulo: string;
+  creado_en: string;
+}
+
 export interface ListaTrials {
   activos: FilaTrial[];
   ganadores: FilaTrial[];
+  /** Front fácil 2c: Trial programados o a la espera de Zernio (publicada_en = la hora programada, si la hay). */
+  pendientes: FilaTrial[];
+  por_subir: PorSubir[];
   umbral_pegando: number;
 }
 
@@ -43,20 +54,17 @@ interface FilaBase {
 }
 
 /** El nombre de la fila: el gancho; si no, la primera línea de la descripción; si no, el formato. */
-function titulo(f: FilaBase): string {
+function titulo(f: Pick<FilaBase, "gancho" | "descripcion" | "formato">): string {
   const linea = (f.descripcion ?? "").split("\n")[0].trim();
   return (f.gancho?.trim() || linea || f.formato || "—").slice(0, 120);
 }
 
 export function listarTrials(db: Database.Database, marca_id: string, ahora: Date = new Date()): ListaTrials {
-  const filas = db
-    .prepare(
-      `SELECT p.id, p.version_id, p.tipo, p.publicada_en, p.al_feed_en, c.usuario, c.red, v.gancho, v.descripcion, v.formato
+  const sqlFilas = `SELECT p.id, p.version_id, p.tipo, p.publicada_en, p.al_feed_en, c.usuario, c.red, v.gancho, v.descripcion, v.formato
          FROM publicacion p JOIN cuenta_social c ON c.id = p.cuenta_social_id LEFT JOIN version v ON v.id = p.version_id
-        WHERE p.marca_id = ? AND p.estado = 'publicada' AND p.eliminado_en IS NULL AND p.retirada_en IS NULL
-        ORDER BY p.publicada_en DESC, p.id DESC`,
-    )
-    .all(marca_id) as FilaBase[];
+        WHERE p.marca_id = ? AND p.estado = ? AND p.eliminado_en IS NULL AND p.retirada_en IS NULL
+        ORDER BY p.publicada_en DESC, p.id DESC`;
+  const filas = db.prepare(sqlFilas).all(marca_id, "publicada") as FilaBase[];
   const ultimas = new Map<string, { vistas: number | null; retencion: number | null; compartidos: number | null; comentarios: number | null }>();
   const sql = `SELECT publicacion_id, vistas, retencion, compartidos, comentarios FROM (
       SELECT publicacion_id, vistas, retencion, compartidos, comentarios, ROW_NUMBER() OVER (PARTITION BY publicacion_id ORDER BY leida_en DESC, id DESC) AS n
@@ -90,7 +98,23 @@ export function listarTrials(db: Database.Database, marca_id: string, ahora: Dat
     .filter((x) => x.publicacion_id && porId.has(x.publicacion_id))
     .map((x) => ({ ...aFila(porId.get(x.publicacion_id!)!), vistas: x.vistas ?? ultimas.get(x.publicacion_id!)?.vistas ?? null, pegando: x.pegando }))
     .sort((a, b) => (b.vistas ?? -1) - (a.vistas ?? -1));
-  return { activos, ganadores, umbral_pegando: g.umbral_pegando };
+  const pendientes = (db.prepare(sqlFilas).all(marca_id, "pendiente") as FilaBase[]).filter((f) => f.tipo === "trial").map(aFila);
+  return { activos, ganadores, pendientes, por_subir: versionesPorSubir(db, marca_id), umbral_pegando: g.umbral_pegando };
+}
+
+/** Versiones limpias de clips vivos sin ninguna publicación publicada o pendiente (una fallida no cuenta). */
+function versionesPorSubir(db: Database.Database, marca_id: string): PorSubir[] {
+  // shortcut: solo las 48 más nuevas; si hiciera falta ver más, paginar.
+  const filas = db
+    .prepare(
+      `SELECT v.id, v.clip_id, v.gancho, v.descripcion, v.formato, v.creado_en
+         FROM version v JOIN clip c ON c.id = v.clip_id AND c.eliminado_en IS NULL
+        WHERE v.marca_id = ? AND v.limpio = 1 AND v.eliminado_en IS NULL
+          AND NOT EXISTS (SELECT 1 FROM publicacion p WHERE p.version_id = v.id AND p.eliminado_en IS NULL AND p.estado IN ('publicada', 'pendiente'))
+        ORDER BY v.creado_en DESC, v.id DESC LIMIT 48`,
+    )
+    .all(marca_id) as (Pick<FilaBase, "gancho" | "descripcion" | "formato"> & { id: string; clip_id: string; creado_en: string })[];
+  return filas.map((v) => ({ version_id: v.id, clip_id: v.clip_id, titulo: titulo(v), creado_en: v.creado_en }));
 }
 
 /** Cómo se pasa un Trial Reel al feed en Instagram (la app no puede: Zernio no lo hace por API). */
@@ -127,6 +151,7 @@ export function pasarAlFeed(
 /** Un Trial del central con su cuenta y su última lectura (la RLS del rol pone el alcance: el director ve todo). */
 interface FilaCentral {
   id: string;
+  estado: string;
   version_id: string | null;
   publicada_en: string | null;
   al_feed_en: string | null;
@@ -145,10 +170,10 @@ export async function listarTrialsCentral(db: Database.Database, marca_id: strin
   try {
     r = (await crearClienteCentral(token)
       .from("publicacion")
-      .select("id, version_id, publicada_en, al_feed_en, cuenta_social(usuario, red), metrica(leida_en, vistas, retencion, compartidos, comentarios)")
+      .select("id, estado, version_id, publicada_en, al_feed_en, cuenta_social(usuario, red), metrica(leida_en, vistas, retencion, compartidos, comentarios)")
       .eq("cliente_id", marca_id)
       .eq("tipo", "trial")
-      .eq("estado", "publicada")
+      .in("estado", ["publicada", "pendiente"])
       .is("eliminado_en", null)
       .is("metrica.eliminado_en", null)
       .order("leida_en", { referencedTable: "metrica", ascending: false })
@@ -158,7 +183,8 @@ export async function listarTrialsCentral(db: Database.Database, marca_id: strin
     r = { data: null, error: { message: (e as Error)?.message } };
   }
   if (r.error) return local;
-  const filas = (r.data ?? []) as FilaCentral[];
+  const todas = (r.data ?? []) as FilaCentral[];
+  const filas = todas.filter((f) => f.estado === "publicada");
   const umbral = local.umbral_pegando;
   const porId = new Map(local.activos.map((f) => [f.publicacion_id, f]));
   const versiones = new Map(
@@ -175,7 +201,7 @@ export async function listarTrialsCentral(db: Database.Database, marca_id: strin
     return {
       publicacion_id: f.id,
       version_id: f.version_id,
-      titulo: ya?.titulo ?? titulo({ gancho: v?.gancho ?? null, descripcion: v?.descripcion ?? null, formato: v?.formato ?? null } as FilaBase),
+      titulo: ya?.titulo ?? titulo({ gancho: v?.gancho ?? null, descripcion: v?.descripcion ?? null, formato: v?.formato ?? null }),
       usuario: f.cuenta_social?.usuario ?? ya?.usuario ?? "—",
       red: f.cuenta_social?.red ?? ya?.red ?? "instagram",
       publicada_en: f.publicada_en,
@@ -210,7 +236,14 @@ export async function listarTrialsCentral(db: Database.Database, marca_id: strin
   } catch (e) {
     if (!(e instanceof ErrorApiLocal && e.codigo === "sin_conexion")) throw e;
   }
-  return { activos, ganadores, umbral_pegando: umbral };
+  // Front fácil 2c: las programadas del central (de cualquier equipo) más las locales que aún no ha subido la bandeja.
+  const pendientesCentral = todas.filter((f) => f.estado === "pendiente");
+  const idsPendientes = new Set(pendientesCentral.map((f) => f.id));
+  const pendientes = [...pendientesCentral.map(enFila), ...local.pendientes.filter((f) => !idsPendientes.has(f.publicacion_id))];
+  // Una versión local que el central ya tiene subida (publicada o programada) no está «por subir».
+  const subidas = new Set(todas.map((f) => f.version_id));
+  const por_subir = local.por_subir.filter((v) => !subidas.has(v.version_id));
+  return { activos, ganadores, pendientes, por_subir, umbral_pegando: umbral };
 }
 
 /**

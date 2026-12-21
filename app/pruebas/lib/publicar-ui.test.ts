@@ -220,3 +220,22 @@ describe("N6 · avisosIdioma (regla 36)", () => {
     expect(avisosIdioma(["a", "b"], ["A"], "en")).toEqual(["a", "b"]);
   });
 });
+
+describe("front fácil · Publicar en tres pasos", async () => {
+  const { pasoPublicar, clipsVisibles } = await import("@/lib/publicar-ui");
+
+  it("el paso en curso: sin vídeo el 1, sin cuenta el 2, con los dos el 3 (un carrusel cuenta como vídeo)", () => {
+    expect(pasoPublicar({ versionId: "", carruselId: "", cuenta: "A1" })).toBe(1);
+    expect(pasoPublicar({ versionId: "V1", carruselId: "", cuenta: "" })).toBe(2);
+    expect(pasoPublicar({ versionId: "", carruselId: "K1", cuenta: "" })).toBe(2);
+    expect(pasoPublicar({ versionId: "V1", carruselId: "", cuenta: "A1" })).toBe(3);
+  });
+
+  it("«Listos para publicar» enseña los clips con versiones sin publicar y el elegido; sin ninguno listo, todos", () => {
+    const clips = [{ id: "C1", estado: "con_versiones" }, { id: "C2", estado: "publicado" }, { id: "C3", estado: "sin_versiones" }];
+    expect(clipsVisibles(clips, "listos", "").map((c) => c.id)).toEqual(["C1"]);
+    expect(clipsVisibles(clips, "listos", "C2").map((c) => c.id)).toEqual(["C1", "C2"]);
+    expect(clipsVisibles(clips, "todos", "").map((c) => c.id)).toEqual(["C1", "C2", "C3"]);
+    expect(clipsVisibles([{ id: "C2", estado: "publicado" }], "listos", "").map((c) => c.id)).toEqual(["C2"]);
+  });
+});

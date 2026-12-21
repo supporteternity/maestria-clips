@@ -266,3 +266,19 @@ export function avisosIdioma(avisos: string[], avisos_en: string[] | undefined, 
 export function ofreceMarcarBorrada(p: { estado: string; retirada_en?: string | null }): boolean {
   return p.estado === "publicada" && !p.retirada_en;
 }
+
+/** Front fácil: el paso de Publicar en curso (1 elige el clip, 2 cuenta y texto, 3 publicar). Un carrusel cuenta como vídeo. */
+export function pasoPublicar(s: { versionId: string; carruselId: string; cuenta: string }): 1 | 2 | 3 {
+  if (!s.versionId && !s.carruselId) return 1;
+  return s.cuenta ? 3 : 2;
+}
+
+/**
+ * Front fácil: los clips de la rejilla. «listos» = con versiones y sin publicar (estado de GET /api/clips), más el elegido;
+ * si no hay ninguno listo, todos (para no dejar la rejilla vacía).
+ */
+export function clipsVisibles<T extends { id: string; estado?: string }>(clips: T[], filtro: "listos" | "todos", elegido: string): T[] {
+  const listos = clips.filter((c) => c.estado === "con_versiones");
+  if (filtro === "todos" || listos.length === 0) return clips;
+  return clips.filter((c) => c.estado === "con_versiones" || c.id === elegido);
+}

@@ -8,16 +8,53 @@ antes.
 import html
 import re
 
+# Letras OFL de motores/comun/letras (letras.json, mismo orden; test_letras): R5 (Fase 7, 20-dic) añade de Bebas Neue en adelante.
 FUENTES = ("Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins", "Roboto",
-           "Open Sans", "Source Sans 3", "Playfair Display", "EB Garamond")
+           "Open Sans", "Source Sans 3", "Playfair Display", "EB Garamond", "Bebas Neue", "Anton", "Archivo", "Barlow",
+           "Barlow Condensed", "Kanit", "Bangers", "Titan One", "Rubik", "Space Grotesk", "DM Sans", "Manrope", "Sora",
+           "Work Sans", "Raleway", "Fjalla One", "Teko", "Jost", "Plus Jakarta Sans", "Figtree", "TikTok Sans",
+           "Bricolage Grotesque", "Lexend")
+# R5: letra de pago o de sistema que sale en reels (en minúsculas) → la libre de FUENTES más parecida. La usa el análisis
+# (app/src/lib/estilo-enlace.ts) para elegir y avisar al cliente; espejo de LETRAS_PARECIDAS en app/src/lib/replica.ts.
+PARECIDAS = {
+    "proxima nova": "Montserrat", "gotham": "Montserrat", "mont": "Montserrat", "helvetica": "Inter", "helvetica neue": "Inter",
+    "neue haas grotesk": "Inter", "arial": "Inter", "sf pro": "Inter", "sf pro display": "Inter", "san francisco": "Inter",
+    "graphik": "Inter", "coolvetica": "Inter", "instagram sans": "Figtree", "avenir": "Figtree", "avenir next": "Figtree",
+    "gilroy": "Plus Jakarta Sans", "circular": "DM Sans", "product sans": "DM Sans", "google sans": "DM Sans", "futura": "Jost",
+    "impact": "Anton", "the bold font": "Anton", "druk": "Anton", "druk wide": "Archivo Black", "akira expanded": "Archivo Black",
+    "arial black": "Archivo Black", "bebas": "Bebas Neue", "komika axis": "Bangers", "komika": "Bangers", "luckiest guy": "Bangers",
+    "cooper black": "Titan One", "franklin gothic": "Archivo", "din": "Barlow", "din condensed": "Barlow Condensed",
+    "trade gothic": "Fjalla One", "knockout": "Oswald", "eurostile": "Teko", "lato": "Source Sans 3", "garamond": "EB Garamond",
+    "times new roman": "EB Garamond", "georgia": "Playfair Display"}
+
+
+def letra_parecida(nombre):
+    """La letra de FUENTES tal cual (sin mirar mayúsculas), la libre más parecida de PARECIDAS, o None."""
+    if not isinstance(nombre, str):
+        return None
+    n = nombre.strip().lower()
+    return next((f for f in FUENTES if f.lower() == n), None) or PARECIDAS.get(n)
+
+
 # PARCHE T7d (18-dic): wipe, whip_pan y zoom_through, más «barrido» y «golpe» en el subtítulo, hook.anim «desenfoque» y
 # presenter.camara copian piezas de hyperframes-registry (kit/assets/hyperframes/<pieza>/, con su fuente y licencia).
-TRANSICIONES = ("zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through")
-ANIM_SUBTITULO = ("pop", "rise", "type", "none", "barrido", "golpe")
+# R6 (Fase 7, 20-dic): seis entradas de subtítulo y tres transiciones más, del mismo modo (HyperFrames 0.10.10).
+TRANSICIONES = ("zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through", "zoom_punch",
+                "flash_blanco", "desenfoque_mov")
+ANIM_SUBTITULO = ("pop", "rise", "type", "none", "barrido", "golpe", "pildora", "resalte", "maquina", "crece", "rebote",
+                  "enfoque")
 CAMARAS = ("punch_in", "paneo")
 PIEZAS = {"wipe": "directional-wipe", "whip_pan": "whip-pan-cut", "zoom_through": "zoom-through-transition",
           "barrido": "caption-clip-wipe", "golpe": "caption-kinetic-slam", "desenfoque": "blur-out-up",
-          "camara": "yt-camera-move"}
+          "camara": "yt-camera-move", "pildora": "caption-pill-karaoke", "resalte": "caption-highlight",
+          "maquina": "typewriter", "crece": "caption-editorial-emphasis", "rebote": "caption-gradient-fill",
+          "enfoque": "blur-in", "zoom_punch": "cinematic-zoom", "flash_blanco": "flash-through-white",
+          "desenfoque_mov": "transitions-blur"}
+# Animaciones que traen su propia palabra activa (la de serie se apaga) y las que ya entran con su escala (sin el golpe
+# de escala de la palabra resaltada).
+KARAOKE_PROPIO = ("pildora", "resalte")
+CON_ESCALA = ("golpe", "crece", "rebote")
+HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 # Zona segura (HyperFrames, types/vertical.md): todo el texto por encima de 1330 px, debajo van los botones de la red.
 ZONA_SEGURA = 1330
 VACIO = {"font": None, "titular": None, "caption": None, "video": None, "auto": None, "trans": None, "hook": None, "audio": None,
@@ -48,6 +85,22 @@ def _si(v, defecto):
     return v if isinstance(v, bool) else defecto
 
 
+def _hex(v):
+    return v if isinstance(v, str) and HEX.fullmatch(v) else None
+
+
+def luminancia(color):
+    """Luminancia relativa WCAG de un #RRGGBB."""
+    c = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def es_claro(color):
+    """Por encima de 0,179 el negro contrasta más que el blanco (punto medio WCAG)."""
+    return luminancia(color) > 0.179
+
+
 def leer(spec):
     spec = _dic(spec)
     look = _dic(spec.get("look"))
@@ -64,10 +117,18 @@ def leer(spec):
         E["caption"] = {
             # 800 no viene en las letras de HyperFrames (pediría la letra a internet): sale en 900.
             "size": _num(c.get("size"), 40, 140, 86, True), "weight": 900 if c.get("weight") == 800 else _uno(c.get("weight"), (700, 900), 900),
-            "upper": _si(c.get("upper"), False), "color": _uno(c.get("color"), ("ink", "white"), "ink"),
+            "upper": _si(c.get("upper"), False), "color": _uno(c.get("color"), ("ink", "white"), None) or _hex(c.get("color")) or "ink",
             "hl": _uno(c.get("hl"), ("box", "text"), "box"), "stroke": _num(c.get("stroke"), 0, 12, 0, True),
             "shadow": _uno(c.get("shadow"), ("none", "soft", "hard"), "none"), "y": _num(c.get("y"), 300, 1650, 1012, True),
             "lines": _uno(c.get("lines"), (1, 2), 1), "anim": _uno(c.get("anim"), ANIM_SUBTITULO, "pop")}
+        if _hex(c.get("resaltado_color")):  # R4: solo si viene, así lo leído de los estilos de antes no cambia
+            E["caption"]["resaltado"] = c["resaltado_color"]
+        # R4: con los colores de la marca puestos (modo «marca», lib/branding.ts) manda la marca: un hex del reel pasa a
+        # blanco o tinta según lo claro que sea y el resaltado es el acento. Con «identico», los del reel.
+        if spec.get("modo") != "identico" and _hex(_dic(spec.get("brand")).get("accent")):
+            if _hex(E["caption"]["color"]):
+                E["caption"]["color"] = "white" if es_claro(E["caption"]["color"]) else "ink"
+            E["caption"].pop("resaltado", None)
         E["caption"]["y"] = min(E["caption"]["y"], ZONA_SEGURA - alto_subtitulo(E["caption"]["size"], E["caption"]["lines"]))
     if isinstance(look.get("video"), dict):
         v = look["video"]
@@ -100,6 +161,54 @@ def leer(spec):
     return E
 
 
+# ------------------------------------------------------------------ contrato Fase 7 (espejo de app/src/lib/replica.ts)
+# Lo escriben el análisis (ritmo, audio.musica) y los sonidos (audio.sfx_eventos); aquí solo se sanean, con las mismas
+# listas y rangos, para quien los lea en el motor. Fuera de leer() para no cambiar E de los estilos de antes.
+TIPOS_SFX = ("whoosh", "pop", "impact", "riser", "click")
+MOMENTOS_SFX = ("corte", "palabra_resaltada", "gancho", "cierre", "zoom")
+ENERGIAS = ("baja", "media", "alta")
+TIPOS_CORTE = ("duro", "zoom", "barrido", "fundido")
+MAX_EVENTOS = 20
+
+
+def _es_num(v, lo, hi):
+    return not isinstance(v, bool) and isinstance(v, (int, float)) and v == v and lo <= v <= hi
+
+
+def ritmo(spec):
+    """spec.ritmo con solo lo que vale (None si no queda nada)."""
+    r = _dic(_dic(spec).get("ritmo"))
+    out = {k: r[k] for k, lo, hi in (("plano_medio_s", 0.2, 30), ("zoom_cada_s", 0.5, 60)) if _es_num(r.get(k), lo, hi)}
+    if isinstance(r.get("cortes_al_ritmo"), bool):
+        out["cortes_al_ritmo"] = r["cortes_al_ritmo"]
+    t = r.get("tipos_corte")
+    if isinstance(t, dict) and t and all(k in TIPOS_CORTE and _es_num(x, 0, 1) for k, x in t.items()):
+        out["tipos_corte"] = t
+    return out or None
+
+
+def _evento_valido(ev):
+    reglas = {"tipo": lambda v: v in TIPOS_SFX, "en": lambda v: v in MOMENTOS_SFX,
+              "frecuencia": lambda v: _es_num(v, 0, 1), "ganancia_db": lambda v: _es_num(v, -40, 6)}
+    return (isinstance(ev, dict) and {"tipo", "en", "frecuencia"} <= set(ev)
+            and all(k in reglas and reglas[k](v) for k, v in ev.items()))
+
+
+def sfx_eventos(spec):
+    """audio.sfx_eventos válidos (como mucho MAX_EVENTOS); [] si no hay."""
+    ev = _dic(_dic(spec).get("audio")).get("sfx_eventos")
+    return [e for e in ev if _evento_valido(e)][:MAX_EVENTOS] if isinstance(ev, list) else []
+
+
+def musica(spec):
+    """audio.musica {bpm 40–240, energia, claridad? 0–1, fase_s? 0–10} entera o None (a medias no sirve)."""
+    m = _dic(_dic(spec).get("audio")).get("musica")
+    reglas = {"bpm": lambda v: _es_num(v, 40, 240), "energia": lambda v: v in ENERGIAS,
+              "claridad": lambda v: _es_num(v, 0, 1), "fase_s": lambda v: _es_num(v, 0, 10)}
+    ok = isinstance(m, dict) and {"bpm", "energia"} <= set(m) and all(k in reglas and reglas[k](v) for k, v in m.items())
+    return m if ok else None
+
+
 def _familia(E):
     return f"'{E['font']}', Inter, sans-serif"
 
@@ -125,6 +234,8 @@ def activa(E, spec):
     el acento. `look.caption.activa: false` la apaga (diseño 18-dic §3.2)."""
     if _dic(_dic(_dic(spec).get("look")).get("caption")).get("activa") is False:
         return False
+    if E["caption"] and E["caption"]["anim"] in KARAOKE_PROPIO:  # R6: la pieza ya enciende la palabra a su manera
+        return False
     return not (E["caption"] and E["caption"]["lines"] == 2)
 
 
@@ -146,24 +257,68 @@ def css_subtitulos(E, ctx):
         out.append(f".cap .in {{ font-family:{_familia(E)}; }}")
     c = E["caption"]
     if c:
-        color = "#fff" if c["color"] == "white" else ctx.INK
-        trazo = f"-webkit-text-stroke:{c['stroke']}px #000; paint-order:stroke fill;" if c["stroke"] else ""
+        color, acento = color_texto(E, ctx), acento_subtitulo(E, ctx)
+        trazo_px, sombra, contorno = c["stroke"], SOMBRAS[c["shadow"]], "#000"
+        if _hex(c["color"]):  # R4: contraste mínimo de un color libre sobre el vídeo
+            if es_claro(c["color"]):
+                sombra = SOMBRAS["soft"] if not trazo_px and c["shadow"] == "none" else sombra
+            else:
+                trazo_px, contorno = max(trazo_px, 4), "#fff"
+        trazo = f"-webkit-text-stroke:{trazo_px}px {contorno}; paint-order:stroke fill;" if trazo_px else ""
         mayus = "text-transform:uppercase;" if c["upper"] else ""
         # Sin escenas todos los grupos llevan .full y .solo: la altura del estilo manda también ahí (antes ganaba .full).
         out.append(f".cap.full {{ {abajo(ZONA_SEGURA - alto_subtitulo(c['size'], c['lines']), c['size'], c['lines'])} }}")
         out.append(f".cap, .cap.solo {{ {abajo(c['y'], c['size'], c['lines'])} }}")
         out.append(f".cap .in, .cap.solo .in {{ font-size:{c['size']}px; font-weight:{c['weight']}; color:{color}; {mayus}"
-                   f"{trazo} text-shadow:{SOMBRAS[c['shadow']]}; }}")
+                   f"{trazo} text-shadow:{sombra}; }}")
         if c["hl"] == "text":
-            out.append(f".cap .hl, .cap.solo .hl {{ background:none; color:{ctx.BLUE}; padding:0; text-shadow:{SOMBRAS[c['shadow']]}; }}")
+            out.append(f".cap .hl, .cap.solo .hl {{ background:none; color:{acento}; padding:0; text-shadow:{sombra}; }}")
             out.append(f".cap .hl.g, .cap.solo .hl.g {{ background:none; color:{ctx.GREEN}; }}")
+        elif c.get("resaltado") and c["anim"] != "resalte":
+            out.append(f".cap .hl, .cap.solo .hl {{ background:{acento}; color:{texto_sobre(acento)}; }}")
+        out.extend(_css_anim(c, color, acento))
         if c["lines"] == 2:
             out.append(".cap .l1, .cap .l2 { display:block; }")
             out.append(".cap .l1 { font-size:.6em; color:#fff; }")  # el dueño los quiso más grandes (14-dic)
             out.append(".cap .in > .l1:only-child { font-size:.85em; }")  # grupo corto solo: que se lea
-            out.append(f".cap .l2 .w {{ color:{ctx.BLUE}; }} .cap .l2 .hl {{ color:#fff; }}")
+            out.append(f".cap .l2 .w {{ color:{acento}; }} .cap .l2 .hl {{ color:#fff; }}")
             out.append(".cap .l2 { white-space:nowrap; }")  # la grande nunca salta de renglón
     return "\n  " + "\n  ".join(out)
+
+
+def color_texto(E, ctx):
+    """Color de la letra del subtítulo: blanco, la tinta de la marca o el #RRGGBB del estilo (R4)."""
+    c = E["caption"] or {}
+    return "#fff" if c.get("color") == "white" else c["color"] if _hex(c.get("color")) else ctx.INK
+
+
+def acento_subtitulo(E, ctx):
+    """Color de la palabra resaltada y de la activa: resaltado_color del estilo (R4) o el acento de la marca."""
+    return (E["caption"] or {}).get("resaltado") or ctx.BLUE
+
+
+def texto_sobre(fondo):
+    """#fff o #111 encima de un color (la misma regla que comun/titulo.texto_sobre: blanco si la luminancia es ≤ 0,30)."""
+    return "#fff" if luminancia(fondo) <= 0.30 else "#111"
+
+
+def _css_anim(c, color, acento):
+    """CSS propio de las animaciones de R6 que lo necesitan (píldora, resalte, máquina y crece)."""
+    if c["anim"] == "pildora":  # caption-pill-karaoke: el grupo en una píldora clara; la palabra dicha, oscura
+        return [".cap .in, .cap.solo .in { background:#E7E5E7; border-radius:22px; padding:18px 60px 20px; "
+                "box-shadow:0 2px 8px rgba(0,0,0,.12); color:#1C1E1D; text-shadow:none; -webkit-text-stroke:0; }",
+                f".cap .in .hl, .cap.solo .in .hl {{ background:none; color:{acento}; padding:0; text-shadow:none; }}"]
+    if c["anim"] == "resalte":  # caption-highlight: una caja del acento barre detrás de la palabra mientras se dice
+        return [f".cap .w {{ background-image:linear-gradient({acento},{acento}); background-repeat:no-repeat; "
+                "background-size:0% 100%; border-radius:10px; padding:0 .12em; }",
+                ".cap .hl, .cap.solo .hl { background-color:transparent; color:inherit; padding:0 .12em; }"]
+    if c["anim"] == "maquina":  # typewriter: letra a letra con el cursor parpadeando al final de lo escrito
+        # Las palabras por decir no ocupan sitio (display:none hasta su momento): el cursor va pegado al texto.
+        return [".cap .w { display:none; }", f".cap .in::after {{ content:''; display:inline-block; width:.08em; height:.9em; margin-left:.08em; "
+                f"vertical-align:-.08em; border-radius:999px; background:{color}; opacity:var(--caret,1); }}"]
+    if c["anim"] == "crece":  # caption-editorial-emphasis: las resaltadas, más grandes que el resto
+        return [".cap .hl, .cap.solo .hl { font-size:1.3em; }"]
+    return []
 
 
 def juntar_sueltas(E, groups):
@@ -216,12 +371,33 @@ def anim_subtitulo(E):
 
 
 def js_grupo(anim, gid, start):
+    if anim == "maquina":  # typewriter: el cursor parpadea 0,24 s arriba y abajo
+        return (f'tl.set("#{gid} .in",{{opacity:1}},{start:.3f});'
+                f'tl.fromTo("#{gid} .in",{{"--caret":1}},{{"--caret":.2,duration:.24,repeat:7,yoyo:true,ease:"none"}},{start:.3f});')
     if anim == "rise":
         return f'tl.fromTo("#{gid} .in",{{y:40,opacity:0}},{{y:0,opacity:1,duration:.14,ease:"power3.out"}},{start:.3f});'
     return f'tl.set("#{gid} .in",{{opacity:1}},{start:.3f});'
 
 
-def js_palabra(anim, wid, ws, primera, n=0):
+def js_palabra(anim, wid, ws, primera, n=0, hasta=None, letras=1):
+    """Entrada de una palabra. `hasta`: cuándo deja de decirse (la siguiente o el final del grupo); `letras`: su largo."""
+    hasta = ws + 0.3 if hasta is None else max(hasta, ws + 0.13)
+    if anim == "pildora":  # caption-pill-karaoke: gris claro hasta que se dice, luego oscura (las resaltadas, del acento)
+        return f'tl.fromTo("#{wid}:not(.hl)",{{color:"#A6A6A6"}},{{color:"#1C1E1D",duration:.1,ease:"none"}},{max(0, ws - 0.05):.3f});'
+    if anim == "resalte":  # caption-highlight: la caja entra en 0,12 s y se va al acabar la palabra
+        return (f'tl.to("#{wid}",{{backgroundSize:"100% 100%",duration:.12,ease:"power2.out"}},{ws:.3f});'
+                f'tl.to("#{wid}",{{backgroundSize:"0% 100%",duration:.1,ease:"power2.in"}},{hasta - 0.1:.3f});')
+    if anim == "maquina":  # typewriter: letra a letra (steps), como mucho lo que dura la palabra
+        dur = min(0.045 * max(1, letras), hasta - ws)
+        return (f'tl.set("#{wid}",{{display:"inline-block"}},{ws:.3f});'
+                f'tl.fromTo("#{wid}",{{clipPath:"inset(0 100% 0 0)"}},{{clipPath:"inset(0 0% 0 0)",duration:{dur:.3f},ease:"steps({max(1, letras)})"}},{ws:.3f});')
+    if anim == "crece":  # caption-editorial-emphasis: la palabra dicha crece un 15 % y vuelve al acabar
+        return (f'tl.to("#{wid}",{{scale:1.15,duration:.08}},{ws:.3f});'
+                f'tl.to("#{wid}",{{scale:1,duration:.15,ease:"power2.out"}},{hasta:.3f});')
+    if anim == "rebote":  # caption-gradient-fill: entrada elástica desde abajo
+        return f'tl.fromTo("#{wid}",{{y:40,scale:.6,opacity:0}},{{y:0,scale:1,opacity:1,duration:.5,ease:"elastic.out(1,0.5)"}},{ws:.3f});'
+    if anim == "enfoque":  # blur-in: de borrosa a nítida subiendo 8 px
+        return f'tl.fromTo("#{wid}",{{opacity:0,y:8,filter:"blur(10px)"}},{{opacity:1,y:0,filter:"blur(0px)",duration:.36,ease:"power3.out"}},{ws:.3f});'
     if anim == "barrido":  # caption-clip-wipe: cada palabra se descubre de izquierda a derecha
         return f'tl.fromTo("#{wid}",{{clipPath:"inset(0 100% 0 0)"}},{{clipPath:"inset(0 0% 0 0)",duration:.3,ease:"power2.out"}},{ws:.3f});'
     if anim == "golpe":  # caption-kinetic-slam: cada palabra golpea desde un lado distinto, por turnos
@@ -291,6 +467,23 @@ def _js_pieza(kind, t, ctx):
                 f'tl.to("#fx-wipe",{{clipPath:"inset(0% 0% 0% 0%)",duration:{t - a:.3f},ease:"power3.in"}},{a:.3f});'
                 f'tl.to("#fx-wipe",{{clipPath:"inset(0% 0% 0% 100%)",duration:.26,ease:"power3.out"}},{t:.3f});'
                 f'tl.set("#talk",{{x:60,scale:1.04}},{t:.3f});tl.to("#talk",{{x:0,scale:1,duration:.4,ease:"power3.out"}},{t:.3f});')
+    if kind == "zoom_punch":  # cinematic-zoom: golpe de zoom hacia dentro con desenfoque radial y el plano nuevo se asienta
+        a = max(0.0, t - 0.1)
+        return (f'tl.set("#talk",{{scale:1}},{a:.3f});tl.to("#talk",{{scale:1.18,duration:.1,ease:"expo.in"}},{a:.3f});'
+                f'tl.set("#pres-clip",{{filter:"blur(0px)"}},{a:.3f});tl.to("#pres-clip",{{filter:"blur(6px)",duration:.1}},{a:.3f});'
+                f'tl.to("#talk",{{scale:1,duration:.45,ease:"expo.out"}},{t:.3f});'
+                f'tl.to("#pres-clip",{{filter:"blur(0px)",duration:.2,ease:"power2.out"}},{t:.3f});')
+    if kind == "flash_blanco":  # flash-through-white: sube a blanco (0,45 del tramo) y baja del blanco al plano nuevo
+        a = max(0.0, t - 0.12)
+        return (f'tl.set("#fx-blanco",{{opacity:0}},{a:.3f});tl.to("#fx-blanco",{{opacity:1,duration:{t - a:.3f},ease:"power2.in"}},{a:.3f});'
+                f'tl.to("#fx-blanco",{{opacity:0,duration:.2,ease:"power2.out"}},{t + 0.02:.3f});')
+    if kind == "desenfoque_mov":  # transitions-blur (motion blur): sale de lado torcido y borroso, entra por el otro
+        # La pieza mueve 200 px y tuerce 8°; con un solo vídeo eso dejaba ver el fondo: 80 px, 4° y un 25 % de zoom que tapa.
+        a = max(0.0, t - 0.14)
+        return (f'tl.set("#talk",{{x:0,skewX:0,scale:1}},{a:.3f});tl.to("#talk",{{x:-80,skewX:-4,scale:1.25,duration:{t - a:.3f},ease:"power3.in"}},{a:.3f});'
+                f'tl.set("#pres-clip",{{filter:"blur(0px)"}},{a:.3f});tl.to("#pres-clip",{{filter:"blur(12px)",duration:{t - a:.3f},ease:"power3.in"}},{a:.3f});'
+                f'tl.set("#talk",{{x:80,skewX:4,scale:1.25}},{t:.3f});tl.to("#talk",{{x:0,skewX:0,scale:1,duration:.3,ease:"power3.out"}},{t:.3f});'
+                f'tl.to("#pres-clip",{{filter:"blur(0px)",duration:.3,ease:"power3.out"}},{t:.3f});')
     if kind == "whip_pan":  # whip-pan-cut: sale de lado acelerando, con el desenfoque en el pico, y entra por el otro
         a = max(0.0, t - 0.12)
         return (f'tl.set("#talk",{{x:0}},{a:.3f});tl.to("#talk",{{x:-420,duration:{t - a:.3f},ease:"power3.in"}},{a:.3f});'
@@ -365,6 +558,9 @@ def index(E, ctx, cortes, t_cta, words):
         body.append(f'<div id="fx-glitch" data-layout-ignore aria-hidden="true" style="position:absolute;inset:0;z-index:18;'
                     f'pointer-events:none;opacity:0;mix-blend-mode:difference;background:repeating-linear-gradient(0deg, '
                     f'{ctx.BLUE} 0 18px, transparent 18px 74px)"></div>')
+        if "flash_blanco" in T["kinds"] or T["intro"] == "flash_blanco":
+            body.append('<div id="fx-blanco" data-layout-ignore aria-hidden="true" style="position:absolute;inset:0;z-index:18;'
+                        'pointer-events:none;opacity:0;background:#FFFFFF"></div>')
         if "wipe" in T["kinds"] or T["intro"] == "wipe":
             body.append(f'<div id="fx-wipe" data-layout-ignore aria-hidden="true" style="position:absolute;inset:0;z-index:18;'
                         f'pointer-events:none;clip-path:inset(0% 100% 0% 0%);background:{ctx.BLUE}"></div>')

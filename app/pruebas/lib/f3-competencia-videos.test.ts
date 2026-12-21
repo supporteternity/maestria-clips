@@ -2,19 +2,9 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { elegidoEnArbol } from "@/componentes/PBiblioteca";
 
 const fuente = (n: string) => fs.readFileSync(path.resolve(__dirname, "../../src/componentes", n), "utf8");
 const MIOS = ["BCompetencia.tsx", "BVideos.tsx", "PBiblioteca.tsx", "PTeleprompter.tsx", "PRehacerGuion.tsx"];
-
-describe("F3 · árbol de la biblioteca", () => {
-  it("elige lo pedido si sigue en la lista; si no, lo primero; sin nada, null", () => {
-    expect(elegidoEnArbol(["a", "b", "sueltos"], "b")).toBe("b");
-    expect(elegidoEnArbol(["a", "b"], "borrada")).toBe("a");
-    expect(elegidoEnArbol(["a", "b"], null)).toBe("a");
-    expect(elegidoEnArbol([], null)).toBeNull();
-  });
-});
 
 describe("F3 · reglas de las pantallas", () => {
   it("ninguna pantalla pinta su propio <h1> (el título va en Pantalla, sr-only)", () => {
@@ -23,8 +13,8 @@ describe("F3 · reglas de las pantallas", () => {
     expect(fuente("BVideos.tsx")).toMatch(/<Pantalla titulo="b.titulo_videos">/);
   });
 
-  it("la biblioteca conserva id=\"guiones\" (destino del enlace «Guiones» del menú)", () => {
-    expect(fuente("PBiblioteca.tsx")).toMatch(/<section id="guiones"/);
+  it("«Mis guiones» es una sección con su título (front fácil: Guiones tiene pantalla propia)", () => {
+    expect(fuente("PBiblioteca.tsx")).toMatch(/<section id="mis-guiones"/);
   });
 
   it("Competencia ya no tiene tabla: monta cuentas, galería y ficha (diseño 2026-12-18 §1, T12)", () => {

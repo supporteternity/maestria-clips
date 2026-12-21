@@ -468,3 +468,17 @@ describe("chat: objeto 3D de Blender en el gancho (diseño 2026-12-14 gancho-3d)
     expect(respuestaSimuladaChat(construirPromptChat(datos({ pedido: "Animación de Blender al inicio" }))).cambios).toEqual([{ op: "poner", clave: "hook.objeto", valor: "trofeo" }]);
   });
 });
+
+// Front fácil 4b: el texto de Claude en vivo enseña solo el campo «respuesta» del JSON, según llega.
+describe("respuestaParcial", () => {
+  it("saca «respuesta» del JSON a medias, sin las comillas ni los escapes", async () => {
+    const { respuestaParcial } = await import("@/lib/edicion-chat");
+    expect(respuestaParcial("")).toBe("");
+    expect(respuestaParcial('{"respu')).toBe("");
+    expect(respuestaParcial('{"respuesta": "Vale, sub')).toBe("Vale, sub");
+    expect(respuestaParcial('{"respuesta": "Di \\"hola\\" y\\nya')).toBe('Di "hola" y\nya');
+    expect(respuestaParcial('{"respuesta": "Corte a medias \\')).toBe("Corte a medias ");
+    expect(respuestaParcial('{"respuesta": "acento \\u00e')).toBe("acento ");
+    expect(respuestaParcial('```json\n{"cambios": [], "respuesta": "Hecho.", "no_se_puede": []}')).toBe("Hecho.");
+  });
+});

@@ -49,7 +49,7 @@ async function esperar(condicion: () => unknown, que: string) {
   throw new Error(`No llegó: ${que}`);
 }
 const boton = (texto: string) => [...caja.querySelectorAll("button")].find((b) => b.textContent?.trim() === texto) ?? null;
-const EDITAR = traducir("es", "e.edi_boton");
+const EDITAR = traducir("es", "edi3.editar_con", { estilo: "Bueno" });
 
 async function montar(carpetas: "menu" | "404") {
   localStorage.setItem("mclips_idioma", "es");

@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
-// T16 (diseño 2026-12-18 §7.5): «Transcribir» un reel de la competencia en Vídeos pide su texto a ScrapeCreators por
-// POST /api/videos-competencia/:id/contenido { accion: "texto" } (1 crédito con confirmación), sin bajar el reel como
-// bruto. Sigue protegiendo el hallazgo 2 del ensayo R3-11: al terminar, la fila pasa a «Transcrito» sin recargar.
-// La pantalla Vídeos de verdad, en jsdom, con fetch simulado.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Front fácil · Fase 3: en Guiones, «Sacar el guion» es UN botón que encadena transcribir (T16, diseño 2026-12-18
+// §7.5: el texto lo trae ScrapeCreators con POST /api/videos-competencia/:id/contenido { accion: "texto" }, 1 crédito
+// con confirmación, sin bajar el reel) → extraer estructura → escribir guion. Antes eran tres botones en la fila del
+// reel en Vídeos (FilaCompetencia); se conservan sus garantías: «Cancelar» no gasta, el token va al confirmar, el foco no
+// se pierde tras «Sí», el reel largo (pie) avisa, sin red sale «Reintentar», y nunca se baja el reel como bruto.
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { ProveedorIdioma } from "@/componentes/Idioma";
-import { BVideos } from "@/componentes/BVideos";
+import { GGuiones } from "@/componentes/GGuiones";
 import { traducir } from "@/i18n/textos";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }), usePathname: () => "/guiones" }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const URL_REEL = "https://www.instagram.com/reel/ABC/";
@@ -18,26 +20,29 @@ const VISTA = "/api/videos-competencia/V1/contenido/vista-previa";
 const CONTENIDO = "/api/videos-competencia/V1/contenido";
 const PREVIA = { coste_creditos: 1, llamadas_claude: 0, que_pasara: "Se pedirá su transcripción (1 crédito).", que_pasara_en: "1 credit.", avisos: [], avisos_en: [], token_confirmacion: "TOK", caduca_en: "2099-01-01T00:00:00Z", requiere_confirmacion_extra: false };
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
+const VIDEO = { id: "V1", cuenta_competencia_id: "C1", url: URL_REEL, red: "instagram", usuario: "rival", vistas: 1000, veces_sobre_media: 3, duracion_s: 46, fotograma_url: "/api/videos-competencia/V1/fotograma", fotograma_origen: "video", estilo_id: null };
 
-interface Escenario { transcripcion?: string | null; brutos?: unknown[]; previa?: unknown; contenido?: () => Response | Promise<Response> }
+interface Escenario { transcripcion?: string | null; previa?: unknown; contenido?: () => Response | Promise<Response>; guion?: () => Response }
 let llamadas: { url: string; metodo: string; cuerpo: unknown }[] = [];
-let transcrito = false;
 function montarFetch(e: Escenario = {}) {
   llamadas = [];
-  transcrito = false;
+  let transcrito = false;
   vi.stubGlobal("fetch", vi.fn(async (entrada: RequestInfo | URL, init?: RequestInit) => {
     const url = String(entrada);
     const metodo = init?.method ?? "GET";
     llamadas.push({ url, metodo, cuerpo: init?.body ? JSON.parse(String(init.body)) : undefined });
-    if (url === "/api/brutos" && metodo === "GET") return json({ brutos: e.brutos ?? [] });
-    if (url === "/api/videos-competencia") return json({ videos: [{ id: "V1", url: URL_REEL, vistas: 1000, duracion_s: 46, transcripcion: transcrito ? "Hola a todos" : (e.transcripcion ?? null) }] });
+    if (url === "/api/brutos") return json({ brutos: [] });
+    if (url === "/api/videos-competencia") return json({ videos: [{ ...VIDEO, transcripcion: transcrito ? "Hola a todos" : (e.transcripcion ?? null) }] });
     if (url === VISTA) return json(e.previa ?? PREVIA);
     if (url === CONTENIDO) {
       if (e.contenido) return e.contenido();
       transcrito = true;
       return json({ de: "transcripcion" });
     }
-    if (url.startsWith("/api/estructuras") || url.startsWith("/api/guiones")) return json({ estructuras: [], guiones: [] });
+    if (url === "/api/estructuras" && metodo === "POST") return json({ estructura: { id: "E1", nombre: "Lista", pasos: [], tema_sugerido: "Vender más" } }, 201);
+    if (url === "/api/guiones" && metodo === "POST") return e.guion ? e.guion() : json({ guion: { id: "G1", texto: "Tu guion nuevo", version: 1, tema: "Vender más" } }, 201);
+    if (url === "/api/estructuras") return json({ estructuras: [] });
+    if (url === "/api/guiones") return json({ guiones: [] });
     return json({ error: { codigo: "no_encontrado", mensaje: url } }, 404);
   }));
 }
@@ -51,103 +56,114 @@ async function esperar(condicion: () => unknown, que: string) {
   }
   throw new Error(`No llegó: ${que}`);
 }
-const filaReel = () => [...caja.querySelectorAll("li")].find((li) => li.querySelector(`a[href="${URL_REEL}"]`)) ?? null;
-const boton = (texto: string, dentro: ParentNode = filaReel()!) => [...dentro.querySelectorAll("button")].find((b) => b.textContent?.trim() === texto) ?? null;
-const dialogo = () => filaReel()?.querySelector('[role="dialog"]') ?? null;
 const t = (clave: string) => traducir("es", clave as never);
+const boton = (texto: string, dentro: ParentNode = caja) => [...dentro.querySelectorAll("button")].find((b) => b.textContent?.trim() === texto) ?? null;
+const dialogo = () => caja.querySelector('[role="dialog"]');
 const nuncaBaja = () => expect(llamadas.filter((l) => (l.url === "/api/brutos" && l.metodo === "POST") || l.url.startsWith("/api/transcripciones"))).toEqual([]);
 
 async function montar(e: Escenario = {}) {
+  localStorage.setItem("mclips_idioma", "es");
+  history.replaceState(null, "", "/guiones");
   montarFetch(e);
   caja = document.createElement("div");
   document.body.appendChild(caja);
   raiz = createRoot(caja);
-  await act(async () => raiz.render(createElement(ProveedorIdioma, null, createElement(BVideos))));
-  await esperar(() => filaReel(), "la fila del reel");
+  await act(async () => raiz.render(createElement(ProveedorIdioma, null, createElement(GGuiones))));
+  await esperar(() => caja.querySelector('[data-reel="V1"]'), "la foto del reel en la rejilla");
+  await act(async () => (caja.querySelector('[data-reel="V1"]') as HTMLButtonElement).click());
+  await esperar(() => boton(t("gui3.sacar")), "el botón «Sacar el guion»");
 }
-async function pulsarTranscribir() {
-  await esperar(() => boton(t("b.vid.transcribir")), "el botón Transcribir");
-  await act(async () => boton(t("b.vid.transcribir"))!.click());
-}
+const sacar = () => act(async () => boton(t("gui3.sacar"))!.click());
 
-beforeEach(() => localStorage.setItem("mclips_idioma", "es"));
 afterEach(async () => {
   await act(async () => raiz.unmount());
   caja.remove();
   vi.unstubAllGlobals();
 });
 
-describe("Vídeos · transcribir un reel de la competencia (T16)", () => {
-  it("pide la vista previa con accion texto y enseña «1 crédito»; «Cancelar» no llama a contenido", async () => {
+describe("Guiones · «Sacar el guion» (un botón)", () => {
+  it("elegir el vídeo lleva al paso 2 con su foto; pide la vista previa con accion texto y «Cancelar» no gasta", async () => {
     await montar();
-    await pulsarTranscribir();
+    expect(caja.querySelector('[aria-current="step"]')?.textContent).toContain(t("gui3.paso2"));
+    expect(caja.querySelector(`img[src="${VIDEO.fotograma_url}"]`)).not.toBeNull();
+    expect(caja.textContent).toContain(t("gui3.sacar_coste"));
+    await sacar();
     await esperar(() => dialogo(), "la caja de confirmar el gasto");
     expect(llamadas.find((l) => l.url === VISTA)).toMatchObject({ metodo: "POST", cuerpo: { accion: "texto" } });
     expect(dialogo()!.textContent).toContain(t("b.comp2.credito_uno"));
     await act(async () => boton(t("b.comp2.cancelar"), dialogo()!)!.click());
-    await esperar(() => !dialogo(), "que se cierre la caja");
-    expect(llamadas.some((l) => l.url === CONTENIDO)).toBe(false);
-    expect(boton(t("b.vid.transcribir"))!.disabled).toBe(false);
+    await esperar(() => !dialogo() && !boton(t("gui3.sacar"))!.disabled, "que se cierre la caja");
+    expect(llamadas.some((l) => l.url === CONTENIDO || l.url === "/api/estructuras" && l.metodo === "POST")).toBe(false);
     nuncaBaja();
   });
 
-  it("al confirmar manda el token y la fila pasa a «Transcrito» sin recargar; nunca baja el reel", async () => {
+  it("al confirmar manda el token, extrae, escribe con el tema sugerido y abre el guion en el paso 3; nunca baja el reel", async () => {
     await montar();
-    await pulsarTranscribir();
+    await sacar();
     await esperar(() => dialogo(), "la caja de confirmar el gasto");
     await act(async () => boton(t("b.comp2.v_si"), dialogo()!)!.click());
-    await esperar(() => filaReel()?.textContent?.includes(t("b.vid.transcrito")), "el chip «Transcrito»");
+    await esperar(() => (caja.querySelector("#gui3-texto") as HTMLTextAreaElement | null)?.value === "Tu guion nuevo", "el guion en el paso 3");
     expect(llamadas.find((l) => l.url === CONTENIDO)).toMatchObject({ metodo: "POST", cuerpo: { accion: "texto", confirmar: true, token_confirmacion: "TOK" } });
-    expect(filaReel()!.textContent).not.toContain(t("b.vid.sin_transcribir"));
-    expect(boton(t("b.vid.transcribir")), "con texto, el botón no sale").toBeNull();
+    expect(llamadas.find((l) => l.url === "/api/estructuras" && l.metodo === "POST")!.cuerpo).toEqual({ video_competencia_id: "V1" });
+    expect(llamadas.find((l) => l.url === "/api/guiones" && l.metodo === "POST")!.cuerpo).toEqual({ estructura_id: "E1", tema: "Vender más" });
+    expect(caja.querySelector('[aria-current="step"]')?.textContent).toContain(t("gui3.paso3"));
     nuncaBaja();
   });
 
-  it("tras «Sí», con «Transcribir» desactivado, el foco va al estado de la fila (no se pierde)", async () => {
+  it("tras «Sí», con el botón desactivado, el foco va a las fases (no se pierde) y se ven las tres", async () => {
     await montar({ contenido: () => new Promise<Response>(() => {}) });
-    await pulsarTranscribir();
+    await sacar();
     await esperar(() => dialogo(), "la caja de confirmar el gasto");
     await act(async () => boton(t("b.comp2.v_si"), dialogo()!)!.click());
     await esperar(() => !dialogo(), "que se cierre la caja");
-    expect(boton(t("cont5.transcribiendo"))!.disabled).toBe(true);
-    const estado = filaReel()!.querySelector('[role="status"]');
-    expect(estado).not.toBeNull();
-    expect(document.activeElement).toBe(estado);
+    expect(boton(t("gui3.sacando"))!.disabled).toBe(true);
+    const fases = caja.querySelector('ol[role="status"]');
+    expect(fases?.textContent).toContain(t("gui3.fase_transcribir"));
+    expect(fases?.textContent).toContain(t("gui3.fase_guion"));
+    expect(fases?.querySelector(".paso.va")?.textContent).toContain(t("gui3.fase_transcribir"));
+    expect(document.activeElement).toBe(fases);
   });
 
-  it("de: pie enseña el aviso con enlace a Competencia y «Extraer estructura» sigue desactivado", async () => {
+  it("de: pie enseña el aviso con enlace a Competencia y no extrae", async () => {
     await montar({ previa: { ...PREVIA, coste_creditos: 0, token_confirmacion: undefined }, contenido: () => json({ de: "pie" }) });
-    await pulsarTranscribir();
-    await esperar(() => filaReel()?.textContent?.includes(t("b.comp2.v_pie").slice(0, 30)), "el aviso del pie");
+    await sacar();
+    await esperar(() => caja.textContent?.includes(t("b.comp2.v_pie").slice(0, 30)), "el aviso del pie");
     expect(dialogo(), "sin gasto no hay caja").toBeNull();
     expect(llamadas.find((l) => l.url === CONTENIDO)!.cuerpo).toEqual({ accion: "texto" });
-    expect(filaReel()!.querySelector('a[href="/competencia"]')).not.toBeNull();
-    expect(boton(t("b.vid.extraer"))!.disabled).toBe(true);
+    expect(caja.querySelector('[role="status"] a[href="/competencia"]')).not.toBeNull();
+    expect(llamadas.some((l) => l.url === "/api/estructuras" && l.metodo === "POST")).toBe(false);
     nuncaBaja();
   });
 
-  it("sin_conexion enseña Reintentar (regla 22) y el fallo se queda en su fila", async () => {
+  it("sin_conexion enseña Reintentar (regla 22) y el fallo se queda a la vista", async () => {
     await montar({ contenido: () => json({ error: { codigo: "sin_conexion", mensaje: "Sin conexión a internet." } }, 503) });
-    await pulsarTranscribir();
+    await sacar();
     await esperar(() => dialogo(), "la caja de confirmar el gasto");
     await act(async () => boton(t("b.comp2.v_si"), dialogo()!)!.click());
-    await esperar(() => filaReel()?.querySelector('[role="alert"]'), "el fallo en la fila");
+    await esperar(() => caja.querySelector('[role="alert"]'), "el fallo");
     expect(boton(t("app.reintentar"))).not.toBeNull();
     await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
-    expect(filaReel()!.querySelector('[role="alert"]'), "sigue a la vista").not.toBeNull();
+    expect(caja.querySelector('[role="alert"]'), "sigue a la vista").not.toBeNull();
     nuncaBaja();
   });
 
-  it("con transcripción no hay botón «Transcribir»", async () => {
+  it("ya transcrito: no pide gasto, dice que es gratis y usa el tema escrito", async () => {
     await montar({ transcripcion: "Ya tiene texto" });
-    await esperar(() => filaReel()?.textContent?.includes(t("b.vid.transcrito")), "el chip «Transcrito»");
-    expect(boton(t("b.vid.transcribir"))).toBeNull();
-    expect(boton(t("cont5.retranscribir"))).toBeNull();
+    expect(caja.textContent).toContain(t("gui3.sacar_gratis"));
+    const tema = caja.querySelector("#gui3-tema") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(tema, "Mi tema");
+      tema.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await sacar();
+    await esperar(() => caja.querySelector("#gui3-texto"), "el guion");
+    expect(llamadas.some((l) => l.url === VISTA || l.url === CONTENIDO)).toBe(false);
+    expect(llamadas.find((l) => l.url === "/api/guiones" && l.metodo === "POST")!.cuerpo).toEqual({ estructura_id: "E1", tema: "Mi tema" });
   });
 
-  it("un bruto ya bajado con la URL del reel sigue en la lista de brutos", async () => {
-    await montar({ brutos: [{ id: "B1", origen: "url", url: URL_REEL, nombre: null, creado_en: "2026-12-01T10:00:00Z", ruta: "brutos/B1/original.mp4", duracion_s: 46, transcripcion_ruta: "brutos/B1/transcripcion.json" }] });
-    await esperar(() => [...caja.querySelectorAll("li")].some((li) => li !== filaReel() && li.textContent?.includes(URL_REEL)), "el bruto en su lista");
-    expect(llamadas.some((l) => l.metodo === "DELETE")).toBe(false);
+  it("Claude sin conectar al escribir: aviso con enlace a Ajustes", async () => {
+    await montar({ transcripcion: "Ya tiene texto", guion: () => json({ error: { codigo: "claude_no_conectado", mensaje: "x" } }, 409) });
+    await sacar();
+    await esperar(() => caja.querySelector('[role="alert"] a[href="/ajustes"]'), "el enlace a Ajustes");
   });
 });

@@ -39,8 +39,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from comun import letras, motor  # noqa: E402
 from reelkit import calidad  # noqa: E402
-from reelkit import sfx  # noqa: E402
-from reelkit.kit.engine import estilo  # noqa: E402
+from reelkit import ritmo, sfx  # noqa: E402
+from reelkit.kit.engine import estilo, sonido  # noqa: E402
 
 VELOCIDAD = 1.08
 VELOCIDAD_MIN, VELOCIDAD_MAX = 0.5, 100.0  # lo que acepta el filtro atempo de ffmpeg
@@ -427,15 +427,54 @@ def tiene_audio(video: Path) -> bool:
 
 # Q6: −14 LUFS y pico −1 dB. En estéreo: el render de HyperFrames sale en estéreo y una voz mono normalizada en mono
 # subía 3 LU al duplicarse (−11 LUFS medido en un render real).
-NORMALIZAR = ",aformat=channel_layouts=stereo,loudnorm=I=-14:TP=-1:LRA=11,aresample=48000"
+LOUDNORM = "loudnorm=I=-14:TP=-1:LRA=11"
+NORMALIZAR = f",aformat=channel_layouts=stereo,{LOUDNORM},aresample=48000"
+# D3 (20-dic): «Limpiar ruido de fondo» del estilo (spec.limpiar_audio): quita el siseo del micro del móvil. nf = suelo de
+# ruido en dB; −25 es suave (no se come la voz). arnndn no: no hay modelo con licencia.
+LIMPIAR = ",afftdn=nf=-25"
+MEDIDAS_LOUDNORM = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+
+
+def limpiar_audio(spec: dict) -> bool:
+    return spec.get("limpiar_audio") is True
+
+
+def medir_sonoridad(ruta: Path) -> dict | None:
+    """1.ª pasada de loudnorm (D3): lo que mide del audio de `ruta`. None si no hay medidas válidas (silencio: −inf);
+    entonces se normaliza en una sola pasada, como antes."""
+    proc = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(ruta), "-map", "0:a:0", "-af",
+                           f"aformat=channel_layouts=stereo,{LOUDNORM}:print_format=json", "-f", "null", "-"],
+                          capture_output=True, text=True)
+    hallado = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", proc.stderr)
+    if proc.returncode != 0 or hallado is None:
+        return None
+    try:
+        crudo = json.loads(hallado.group(0))
+        medidas = {k: float(crudo[k]) for k in MEDIDAS_LOUDNORM}
+    except (ValueError, KeyError, TypeError):
+        return None
+    return medidas if all(abs(v) != float("inf") and v == v for v in medidas.values()) else None
+
+
+def normalizar_medido(medidas: dict | None) -> str:
+    """2.ª pasada (D3): con las medidas, loudnorm sube o baja todo por igual (linear=true), sin bombear el volumen, y
+    clava los −14 LUFS. Sin medidas, la normalización de una pasada de siempre."""
+    if medidas is None:
+        return NORMALIZAR
+    m = medidas
+    return (f",aformat=channel_layouts=stereo,{LOUDNORM}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+            f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:"
+            "linear=true,aresample=48000")
 
 
 def preparar_video(rk, crudo: Path, proyecto: Path, velocidad: float, ctx: motor.Contexto | None = None,
-                   cortes: list[list[float]] | None = None, ruido: int | None = None, volumen: bool = False) -> int:
+                   cortes: list[list[float]] | None = None, ruido: int | None = None, volumen: bool = False,
+                   limpiar: bool = False) -> int:
     """Lo mismo que `reelkit prep` (cortar silencios y acelerar) pero sin volver a transcribir.
 
     `cortes` (reloj del clip) se restan de los tramos de voz antes de unirlos. `ruido` (Q4) es el umbral de silencio
-    de este clip (sin él, el del kit, −35 dB). `volumen` (Q6) normaliza a −14 LUFS con pico −1 dB. detect_speech mide la voz en el audio: si el audio sigue después de la última imagen, los tramos se cortan donde
+    de este clip (sin él, el del kit, −35 dB). `volumen` (Q6) normaliza a −14 LUFS con pico −1 dB (D3: en dos pasadas, tras montar el audio). `limpiar` (D3)
+    quita el ruido de fondo. detect_speech mide la voz en el audio: si el audio sigue después de la última imagen, los tramos se cortan donde
     acaba la imagen (si no, el reel tendría voz sin fotogramas) y se avisa."""
     segs = rk.detect_speech(str(crudo)) if ruido is None else rk.detect_speech(str(crudo), noise=ruido)
     imagen = motor.duracion_imagen_s(crudo)
@@ -453,11 +492,13 @@ def preparar_video(rk, crudo: Path, proyecto: Path, velocidad: float, ctx: motor
         partes.append(f"[v{i}][a{i}]")
     fc.append(f"{''.join(partes)}concat=n={len(segs)}:v=1:a=1[v][a]")
     fc.append(f"[v]setpts=PTS/{velocidad},scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30[vo];"
-              f"[a]atempo={velocidad}{NORMALIZAR if volumen else ''}[ao]")
+              f"[a]atempo={velocidad}{LIMPIAR if limpiar else ''}[ao]")
     motor.correr(["ffmpeg", "-v", "error", "-y", "-i", str(crudo), "-filter_complex", ";".join(fc), "-map", "[vo]",
                   "-map", "[ao]", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
                   str(proyecto / "assets" / "talk_tight.mp4")],
                  "preparacion_fallida", "No se pudo preparar el clip (cortar silencios).")
+    if volumen:
+        limitar_pico(proyecto / "assets" / "talk_tight.mp4")
     return len(segs)
 
 
@@ -494,13 +535,18 @@ def copiar_objetos3d(entradas: dict, proyecto: Path) -> None:
 
 def preparar_efectos(spec: dict, proyecto: Path) -> None:
     """Efectos de sonido propios (sfx.py) en assets/sfx del proyecto, solo si el spec los pide (`audio.sfx: "propios"`).
-    Sin esa clave los reels siguen sin efectos (P5)."""
+    Sin esa clave los reels siguen sin efectos (P5). Con `audio.sfx_eventos` (Fase 7 · R3), además la biblioteca CC0 de
+    kit/assets/sfx (solo los sonidos cuyo sha256 coincide con su manifiesto)."""
     audio = spec.get("audio")
-    if not (isinstance(audio, dict) and audio.get("sfx") == "propios"):
+    propios = isinstance(audio, dict) and audio.get("sfx") == "propios"
+    if not (propios or sonido.eventos(audio)):
         return
     try:
-        sfx.generar(proyecto / "assets" / "sfx")
-    except (OSError, RuntimeError) as e:
+        if propios:
+            sfx.generar(proyecto / "assets" / "sfx")
+        if sonido.eventos(audio):
+            sfx.copiar_biblioteca(proyecto / "assets" / "sfx")
+    except (OSError, RuntimeError, ValueError, KeyError) as e:
         raise motor.ErrorMotor("efectos_fallidos", "No se pudieron preparar los efectos de sonido.", str(e))
 
 
@@ -545,7 +591,38 @@ def preparar_musica(ctx: motor.Contexto, spec: dict, proyecto: Path, duracion_s:
     s = copy.deepcopy(spec)
     previa = s.get("music") if isinstance(s.get("music"), dict) else MUSICA_POR_DEFECTO
     s["music"] = {**previa, "src": MUSICA_SRC}
+    s["music"].pop("pulso", None)  # el pulso se mide aquí, nunca se toma del spec
+    if isinstance(s.get("ritmo"), dict) and s["ritmo"].get("cortes_al_ritmo") is True:
+        # la pista original, no la del bucle. shortcut: tras el punto de bucle el pulso se desfasa; pistas de > 90 s no lo notan
+        s["music"]["pulso"] = pulso_de_la_musica(ctx, origen)
+        if s["music"]["pulso"] is None:
+            del s["music"]["pulso"]
     return s
+
+
+def pulso_de_la_musica(ctx: motor.Contexto, pista: Path) -> dict | None:
+    """Fase 7 · R3: bpm y fase de la pista de la marca (ritmo.py) para llevar los cortes de imagen al pulso. Si no se
+    puede medir o no tiene pulso claro, el reel sale con sus cortes de siempre (con aviso)."""
+    try:
+        medido = ritmo.medir(str(pista))
+    except (OSError, RuntimeError, ValueError):
+        medido = {}
+    if not medido.get("bpm"):
+        ctx.aviso("No se pudo medir el ritmo de la música: los cortes van donde siempre, sin seguir el pulso.")
+        return None
+    return {"bpm": medido["bpm"], "fase": medido["fase"]}
+
+
+def limitar_pico(reel: Path) -> None:
+    """Fase 7 · R3: con `sfx_eventos` los sonidos se suman a la voz y la música en el render; el audio del reel se pasa
+    otra vez por loudnorm (−14 LUFS y pico verdadero −1 dBTP, Q6) para que nada sature. La imagen se copia tal cual.
+    D3: en dos pasadas (medir y aplicar); también normaliza la voz en preparar_video."""
+    filtro = normalizar_medido(medir_sonoridad(reel)).lstrip(",")
+    tmp = reel.with_name(reel.stem + ".limitado.mp4")
+    motor.correr(["ffmpeg", "-v", "error", "-y", "-i", str(reel), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
+                  "-af", filtro, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(tmp)],
+                 "render_fallido", "No se pudo ajustar el volumen del reel.")
+    os.replace(tmp, reel)
 
 
 EXT_LOGO = {".png", ".jpg", ".jpeg", ".webp"}
@@ -692,7 +769,8 @@ def trabajo(ctx: motor.Contexto) -> None:
     (proyecto / "transcript.json").write_text(json.dumps(transcript, ensure_ascii=False), encoding="utf-8")
 
     ctx.progreso(0.15, "cortando silencios")
-    segmentos = preparar_video(rk, video, proyecto, velocidad, ctx, cortes, ruido, mejoras["volumen"])
+    segmentos = preparar_video(rk, video, proyecto, velocidad, ctx, cortes, ruido, mejoras["volumen"],
+                               limpiar_audio(spec))
     tramos = json.loads((proyecto / "segments.json").read_text(encoding="utf-8"))["segments"]
     fin_voz = tramos[-1][1]
     # Solo las palabras que suenan en el reel: una que cae en el silencio entre tramos (no en un corte) salía igual como
@@ -724,6 +802,8 @@ def trabajo(ctx: motor.Contexto) -> None:
     reel = proyecto / "renders" / "reel.mp4"
     if not reel.is_file():
         raise motor.ErrorMotor("render_fallido", "No se pudo renderizar el reel.", salida_kit[-3000:])
+    if sonido.eventos(spec.get("audio")):
+        limitar_pico(reel)
     destino = ctx.salida / "reel.mp4"
     os.replace(reel, destino)  # M5-1: moverlo, no copiarlo (el reel quedaba dos veces)
     ctx.anadir_archivo(destino, "video")

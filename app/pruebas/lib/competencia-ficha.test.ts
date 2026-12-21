@@ -11,6 +11,9 @@ import type { VideoCompetencia } from "@/lib/competencia";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
 const err = (codigo: string, mensaje: string, status: number) => json({ error: { codigo, mensaje } }, status);
 
@@ -49,6 +52,8 @@ async function esperar(condicion: () => unknown, que: string) {
   throw new Error(`No llegó: ${que}`);
 }
 const boton = (texto: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(texto)) ?? null;
+// «Copiar» a secas: «Copiar su estilo de edición» también empieza así.
+const copiarGancho = () => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Copiar") ?? null;
 const enlace = (texto: string) => [...document.querySelectorAll("a")].find((b) => b.textContent?.trim().startsWith(texto)) ?? null;
 const texto = () => document.body.textContent ?? "";
 const pulsar = async (b: HTMLElement | null) => {
@@ -98,15 +103,20 @@ describe("CFichaReel", () => {
     expect(texto()).toContain("4× su media");
     expect(texto()).toContain("0:32");
     expect(enlace("Ver en Instagram")?.getAttribute("href")).toBe(VIDEO.url);
-    expect(boton("Gancho para mí")).not.toBeNull();
-    expect(boton("Guion completo")).not.toBeNull();
-    expect(boton("Clonar edición")).not.toBeNull();
+    expect(boton("Solo el gancho")).not.toBeNull();
+    expect(boton("Hacer mi guion con este vídeo")).not.toBeNull();
+    expect(boton("Copiar su estilo de edición")).not.toBeNull();
   });
 
   it("sin código en la URL, la foto del gancho en vez del reproductor", async () => {
     await pintar(falso({}), { ...VIDEO, url: "https://www.instagram.com/rival/" });
     expect(document.querySelector("iframe")).toBeNull();
-    expect(document.querySelector("img")?.getAttribute("src")).toBe("/api/videos-competencia/V1/fotograma");
+    const img = document.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("/api/videos-competencia/V1/fotograma");
+    // Añadido del dueño (20-dic): si la foto falla, color con la primera frase, nunca un hueco.
+    await act(async () => { img.dispatchEvent(new Event("error")); });
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector("[data-sin-foto]")!.textContent).toContain("Tres errores que cometes al grabar");
   });
 
   it("«Copiado» solo si el portapapeles lo acepta; si falla, aviso", async () => {
@@ -114,15 +124,15 @@ describe("CFichaReel", () => {
       [`${CONT}/vista-previa`]: () => json(VP0),
       [CONT]: () => json({ gancho: "Gancho de prueba", tipo: "error" }),
     }));
-    await pulsar(boton("Gancho para mí"));
+    await pulsar(boton("Solo el gancho"));
     await esperar(() => texto().includes("Gancho de prueba"), "gancho");
     const writeText = vi.fn().mockRejectedValue(new Error("sin permiso"));
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    await pulsar(boton("Copiar"));
+    await pulsar(copiarGancho());
     await esperar(() => texto().includes("No se pudo copiar"), "aviso de copia");
     expect(boton("Copiado")).toBeNull();
     writeText.mockResolvedValue(undefined);
-    await pulsar(boton("Copiar"));
+    await pulsar(copiarGancho());
     await esperar(() => boton("Copiado"), "copiado");
     expect(texto()).not.toContain("No se pudo copiar");
   });
@@ -139,7 +149,7 @@ describe("CFichaReel", () => {
       [`${CONT}/vista-previa`]: () => json(VP0),
       [CONT]: () => json({ gancho: "El error que te frena al grabar", tipo: "error" }),
     }));
-    await pulsar(boton("Gancho para mí"));
+    await pulsar(boton("Solo el gancho"));
     await esperar(() => texto().includes("El error que te frena al grabar"), "gancho");
     expect(document.querySelector("[data-confirmar-gasto]")).toBeNull();
     expect(a(`${CONT}/vista-previa`)[0].cuerpo).toEqual({ accion: "gancho" });
@@ -154,36 +164,63 @@ describe("CFichaReel", () => {
       [`${CONT}/vista-previa`]: () => json(VP1),
       [CONT]: () => json({ gancho: "Nadie te cuenta esto de grabar", tipo: "promesa" }),
     }));
-    await pulsar(boton("Gancho para mí"));
+    await pulsar(boton("Solo el gancho"));
     await esperar(() => document.querySelector("[data-confirmar-gasto]"), "caja de gasto");
     expect(texto()).toContain("1 crédito");
     await pulsar(boton("Cancelar"));
     expect(document.querySelector("[data-confirmar-gasto]")).toBeNull();
     expect(a(CONT)).toHaveLength(0);
-    await pulsar(boton("Gancho para mí"));
+    await pulsar(boton("Solo el gancho"));
     await esperar(() => document.querySelector("[data-confirmar-gasto]"), "caja otra vez");
     await pulsar(boton("Sí"));
     await esperar(() => texto().includes("Nadie te cuenta esto"), "gancho");
     expect(a(CONT)[0].cuerpo).toEqual({ accion: "gancho", confirmar: true, token_confirmacion: "TOK" });
   });
 
-  it("«Hacer guion con este gancho» manda el gancho y, al acabar, «Abrir en Guiones» va a /videos?guion=<id>#guiones", async () => {
+  it("«Hacer guion con este gancho» manda el gancho y, al acabar, abre /guiones?guion=<id> (y deja el enlace)", async () => {
+    push.mockClear();
     await pintar(falso({
       [`${CONT}/vista-previa`]: () => json(VP0),
       [CONT]: (c) => (c.accion === "gancho" ? json({ gancho: "Deja de grabar así", tipo: "error" }) : json({ trabajo_id: "T1" }, 202)),
       "/api/trabajos/T1": () => json({ id: "T1", tipo: "competencia_guion", estado: "hecho", progreso: 1, resultado: { guion_id: "G7", estructura_id: "S1" } }),
     }));
-    await pulsar(boton("Gancho para mí"));
+    await pulsar(boton("Solo el gancho"));
     await esperar(() => boton("Hacer guion con este gancho"), "gancho");
     await pulsar(boton("Hacer guion con este gancho"));
     await esperar(() => enlace("Abrir en Guiones"), "abrir en guiones");
     expect(a(CONT)[1].cuerpo).toEqual({ accion: "guion", gancho: "Deja de grabar así" });
-    expect(enlace("Abrir en Guiones")?.getAttribute("href")).toBe("/videos?guion=G7#guiones");
+    expect(enlace("Abrir en Guiones")?.getAttribute("href")).toBe("/guiones?guion=G7");
+    expect(push).toHaveBeenCalledWith("/guiones?guion=G7");
+  });
+
+  // Front fácil (plan 2026-12-20 §2b): tres opciones grandes con el nombre de lo que sale, en este orden.
+  it("tres opciones grandes: guion, estilo y gancho, cada una con su explicación", async () => {
+    await pintar(falso({}));
+    expect(texto()).toContain("¿Qué quieres hacer con este vídeo?");
+    const ops = [...document.querySelectorAll<HTMLButtonElement>("[data-accion-ficha]")];
+    expect(ops.map((b) => b.dataset.accionFicha)).toEqual(["guion", "clonar", "gancho"]);
+    for (const b of ops) expect(b.className).toContain("opcion");
+    expect(ops[0].textContent).toContain("Lo transcribimos y te escribimos tu versión");
+    expect(ops[1].textContent).toContain("Letra, animaciones y sonidos");
+    expect(ops[2].textContent).toContain("Una primera frase");
+  });
+
+  it("«Hacer mi guion con este vídeo» lleva solo a /guiones?guion=<id> cuando termina", async () => {
+    push.mockClear();
+    await pintar(falso({
+      [`${CONT}/vista-previa`]: () => json(VP0),
+      [CONT]: () => json({ trabajo_id: "T1" }, 202),
+      "/api/trabajos/T1": () => json({ id: "T1", tipo: "competencia_guion", estado: "hecho", progreso: 1, resultado: { guion_id: "G8" } }),
+    }));
+    await pulsar(boton("Hacer mi guion con este vídeo"));
+    await esperar(() => push.mock.calls.length > 0, "ir a Guiones");
+    expect(push).toHaveBeenCalledWith("/guiones?guion=G8");
+    expect(a(CONT)[0].cuerpo).toEqual({ accion: "guion" });
   });
 
   it("429 tope_claude enseña «Vuelve mañana» y no sigue", async () => {
     await pintar(falso({ [`${CONT}/vista-previa`]: () => err("tope_claude", "Hoy ya has usado las 20 ideas con IA. Vuelve mañana.", 429) }));
-    await pulsar(boton("Guion completo"));
+    await pulsar(boton("Hacer mi guion con este vídeo"));
     await esperar(() => document.querySelector("[role=alert]"), "aviso");
     expect(texto()).toContain("Vuelve mañana");
     expect(a(CONT)).toHaveLength(0);
@@ -191,7 +228,7 @@ describe("CFichaReel", () => {
 
   it("clonar sin Mi marca enseña «Ir a Mi marca» y no gasta", async () => {
     await pintar(falso({ [`${CLON}/vista-previa`]: () => err("sin_branding", "Sin branding", 409) }));
-    await pulsar(boton("Clonar edición"));
+    await pulsar(boton("Copiar su estilo de edición"));
     await esperar(() => enlace("Ir a Mi marca"), "ir a mi marca");
     expect(texto()).toContain("Primero pon tus colores y tu letra en Mi marca");
     expect(enlace("Ir a Mi marca")?.getAttribute("href")).toBe("/marca");
@@ -202,14 +239,14 @@ describe("CFichaReel", () => {
     const ir = vi.fn();
     Element.prototype.scrollIntoView = ir;
     await pintar(falso({ [`${CLON}/vista-previa`]: () => err("sin_branding", "Sin branding", 409) }));
-    await pulsar(boton("Clonar edición"));
+    await pulsar(boton("Copiar su estilo de edición"));
     await esperar(() => enlace("Ir a Mi marca"), "ir a mi marca");
     expect(ir.mock.contexts).toContain(document.querySelector("[role=alert]"));
   });
 
   it("sin clave de ScrapeCreators: aviso con el enlace a Ajustes y no gasta", async () => {
     await pintar(falso({ [`${CLON}/vista-previa`]: () => err("sin_clave", "Falta la clave de ScrapeCreators.", 400) }));
-    await pulsar(boton("Clonar edición"));
+    await pulsar(boton("Copiar su estilo de edición"));
     await esperar(() => enlace("Conectar en Ajustes"), "enlace a ajustes");
     expect(enlace("Conectar en Ajustes")?.getAttribute("href")).toBe("/ajustes");
     expect(a(CLON)).toHaveLength(0);
@@ -217,7 +254,7 @@ describe("CFichaReel", () => {
 
   it("sin clave (400 sin_clave): los botones que gastan quedan desactivados y explicados por el aviso (§1.9)", async () => {
     await pintar(falso({ [`${CLON}/vista-previa`]: () => err("sin_clave", "Falta la clave de ScrapeCreators.", 400) }));
-    await pulsar(boton("Clonar edición"));
+    await pulsar(boton("Copiar su estilo de edición"));
     await esperar(() => enlace("Conectar en Ajustes"), "enlace a ajustes");
     const aviso = document.querySelector("[role=alert]")!;
     for (const b of document.querySelectorAll<HTMLButtonElement>("[data-accion-ficha]")) {
@@ -228,7 +265,7 @@ describe("CFichaReel", () => {
 
   it("ya_clonado enseña «Ya lo clonaste» con el enlace a su estilo, sin gastar", async () => {
     await pintar(falso({ [`${CLON}/vista-previa`]: () => json({ ya_clonado: { estilo_id: "E9" } }) }));
-    await pulsar(boton("Clonar edición"));
+    await pulsar(boton("Copiar su estilo de edición"));
     await esperar(() => texto().includes("Ya lo clonaste"), "ya clonado");
     expect(enlace("Ver el estilo")?.getAttribute("href")).toBe("/estilos?estilo=E9");
     expect(document.querySelector("[data-confirmar-gasto]")).toBeNull();
@@ -239,14 +276,14 @@ describe("CFichaReel", () => {
     await pintar(falso({}), { ...VIDEO, estilo_id: "E3" });
     expect(texto()).toContain("Ya lo clonaste");
     expect(enlace("Ver el estilo")?.getAttribute("href")).toBe("/estilos?estilo=E3");
-    expect(boton("Clonar edición")).toBeNull();
+    expect(boton("Copiar su estilo de edición")).toBeNull();
   });
 
   it("sin permiso de crear estilos (403) el botón de clonar no sale y se dice a quién pedirlo", async () => {
     await pintar(falso({ [`${CLON}/vista-previa`]: () => err("sin_permiso", "No", 403) }));
-    await pulsar(boton("Clonar edición"));
+    await pulsar(boton("Copiar su estilo de edición"));
     await esperar(() => texto().includes("Pide a quien administra la marca"), "pide admin");
-    expect(boton("Clonar edición")).toBeNull();
+    expect(boton("Copiar su estilo de edición")).toBeNull();
   });
 
   it("clonar: confirma 1 crédito, sigue el trabajo y, validado, enseña la prueba y «Usarlo en mis vídeos»", async () => {
@@ -256,7 +293,7 @@ describe("CFichaReel", () => {
       "/api/trabajos/T2": () => json({ id: "T2", tipo: "estilo_enlace", estado: "hecho", progreso: 1, resultado: { estilo_id: "E5" } }),
       "/api/estilos": () => json({ estilos: [{ id: "E5", nombre: "Edición de @rival", motor: "reelkit", estado: "validado", validado_en: "x", creado_en: "x", tiene_muestra: true, origen: { url: VIDEO.url, copiado: [], aproximado: [], no_copiado: [] } }] }),
     }));
-    await pulsar(boton("Clonar edición"));
+    await pulsar(boton("Copiar su estilo de edición"));
     await esperar(() => document.querySelector("[data-confirmar-gasto]"), "caja");
     expect(texto()).toContain("1 crédito");
     expect(texto()).toContain("Edición de @rival");
@@ -275,7 +312,7 @@ describe("CFichaReel", () => {
       "/api/trabajos/T2": () => json({ id: "T2", tipo: "estilo_enlace", estado: "hecho", progreso: 1, resultado: { estilo_id: "E5" } }),
       "/api/estilos": () => json({ estilos: [{ id: "E5", nombre: "x", motor: "reelkit", estado: "borrador", validado_en: null, creado_en: "x", tiene_muestra: false }] }),
     }));
-    await pulsar(boton("Clonar edición"));
+    await pulsar(boton("Copiar su estilo de edición"));
     await esperar(() => document.querySelector("[data-confirmar-gasto]"), "caja");
     await pulsar(boton("Sí"));
     await esperar(() => texto().includes("Listo en borrador"), "borrador");
@@ -292,7 +329,7 @@ describe("CFichaReel", () => {
       "/api/estilos": () => json({ estilos: [{ id: "E5", nombre: "x", motor: "reelkit", estado: "borrador", validado_en: null, creado_en: "x", tiene_muestra: false }] }),
     }));
     const ficha = document.querySelector("[role=dialog]")!;
-    await pulsar(boton("Clonar edición"));
+    await pulsar(boton("Copiar su estilo de edición"));
     await esperar(() => document.querySelector("[data-confirmar-gasto]"), "caja");
     await pulsar(boton("Sí"));
     expect(ficha.contains(document.activeElement)).toBe(true);
@@ -326,11 +363,11 @@ describe("CFichaReel", () => {
 
   it("Esc con la caja de gasto abierta solo cierra la caja", async () => {
     await pintar(falso({ [`${CONT}/vista-previa`]: () => json(VP1) }));
-    await pulsar(boton("Gancho para mí"));
+    await pulsar(boton("Solo el gancho"));
     await esperar(() => document.querySelector("[data-confirmar-gasto]"), "caja");
     await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(document.querySelector("[data-confirmar-gasto]")).toBeNull();
     expect(cerrada).toBe(0);
-    expect(document.activeElement).toBe(boton("Gancho para mí")); // el foco vuelve al botón que la abrió
+    expect(document.activeElement).toBe(boton("Solo el gancho")); // el foco vuelve al botón que la abrió
   });
 });

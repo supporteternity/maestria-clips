@@ -76,7 +76,7 @@ export function BotonJugo({ clipId }: { clipId: string }) {
 
   if (!abierto) {
     return (
-      <button type="button" className="boton secundario" onClick={() => setAbierto(true)}>
+      <button type="button" className="btn btn-borde" onClick={() => setAbierto(true)}>
         <Citrus aria-hidden="true" /> {t("jugo.boton")}
       </button>
     );
@@ -98,7 +98,7 @@ export function BotonJugo({ clipId }: { clipId: string }) {
         <button type="button" className="boton" disabled={!previa || enviando || partes.length === 0} onClick={() => void confirmar()}>
           {t("jugo.confirmar")}
         </button>
-        <button type="button" className="boton secundario" onClick={() => setAbierto(false)}>
+        <button type="button" className="btn btn-borde" onClick={() => setAbierto(false)}>
           {t("jugo.cancelar")}
         </button>
       </div>
@@ -198,7 +198,7 @@ export function FichaJugo({ id }: { id: string }) {
           {t(`jugo.partes.${p}`)}: {porCodigo(t, "jugo.motivo.", jugo.partes[p].codigo, jugo.partes[p].motivo)}
           {/* El texto de «error» es genérico: el motivo original (en español, técnico) va detrás para no perder el detalle. */}
           {jugo.partes[p].codigo === "error" && jugo.partes[p].motivo ? ` (${jugo.partes[p].motivo})` : ""}{" "}
-          <button type="button" className="boton secundario" disabled={enviando !== null} onClick={() => void reintentar(p)}>{t("jugo.reintentar")}</button>
+          <button type="button" className="btn btn-borde" disabled={enviando !== null} onClick={() => void reintentar(p)}>{t("jugo.reintentar")}</button>
         </p>
       ))}
       {(jugo.textos ?? []).length > 0 && (
@@ -210,7 +210,7 @@ export function FichaJugo({ id }: { id: string }) {
               {x.titulo && <p className="font-bold">{x.titulo}</p>}
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{x.texto}</p>
               <p className="sub">{t("jugo.caracteres", { n: String(x.texto.length), max: String(LIMITE[x.red]) })}</p>
-              <button type="button" className="boton secundario self-start" aria-live="polite" onClick={() => void copiar(x.red, x.titulo ? `${x.titulo}\n\n${x.texto}` : x.texto)}>
+              <button type="button" className="btn btn-borde self-start" aria-live="polite" onClick={() => void copiar(x.red, x.titulo ? `${x.titulo}\n\n${x.texto}` : x.texto)}>
                 {copiado === x.red ? t("jugo.copiado") : t("jugo.copiar")}
               </button>
             </article>
@@ -226,7 +226,7 @@ export function FichaJugo({ id }: { id: string }) {
               {g.guion_id ? (
                 <span className="chip ok self-start">{t("jugo.guion_guardado")}</span>
               ) : (
-                <button type="button" className="boton secundario self-start" disabled={enviando !== null} onClick={() => void guardar(g.n)}>{t("jugo.guardar_guion")}</button>
+                <button type="button" className="btn btn-borde self-start" disabled={enviando !== null} onClick={() => void guardar(g.n)}>{t("jugo.guardar_guion")}</button>
               )}
             </article>
           ))}

@@ -13,6 +13,27 @@ export interface PistaPublica {
   nombre: string;
   duracion_s: number;
   creado_en: string;
+  /** Fase 7 · R3: pulso medido una vez (motores/reelkit/ritmo.py); null si no tiene pulso claro. Solo en GET. */
+  bpm?: number | null;
+}
+
+/** Distancia de tempo en octavas, contando que 60 y 120 bpm van al mismo pulso (doble o mitad). */
+function distanciaTempo(a: number, b: number): number {
+  return Math.min(...[1, 2, 0.5].map((k) => Math.abs(Math.log2((a * k) / b))));
+}
+
+/**
+ * Fase 7 · R3: la pista de la marca con el ritmo más parecido al del reel original (doble o mitad cuentan como iguales).
+ * null sin bpm del original o sin pistas medidas. Solo es una propuesta: la persona sigue eligiendo.
+ */
+export function pistaRecomendada<P extends { id: string; bpm?: number | null }>(bpmOriginal: number | null | undefined, pistas: readonly P[]): P | null {
+  if (!bpmOriginal || !(bpmOriginal > 0)) return null;
+  let mejor: P | null = null;
+  for (const p of pistas) {
+    if (!p.bpm || !(p.bpm > 0)) continue;
+    if (!mejor || distanciaTempo(p.bpm, bpmOriginal) < distanciaTempo(mejor.bpm!, bpmOriginal)) mejor = p;
+  }
+  return mejor;
 }
 
 /** Duración en m:ss (6,4 s → «0:06»; 125 s → «2:05»). */

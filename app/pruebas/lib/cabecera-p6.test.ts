@@ -5,6 +5,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProveedorIdioma } from "@/componentes/Idioma";
 import { CabeceraVista, cargarEstadoCabecera } from "@/componentes/Cabecera";
+import { tituloDocumento } from "@/componentes/navegacion";
+import { TEXTOS } from "@/i18n/textos";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -102,6 +104,27 @@ describe("CabeceraVista", () => {
     expect(html).toMatch(/<a(?=[^>]*href="\/estilos")(?=[^>]*aria-current="page")/);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(html).toMatch(/<header class="cabecera[^"]*"[\s\S]*Estilos de edición[\s\S]*<\/header>/);
+  });
+
+  it("Front fácil: /versiones se llama «Editar» en el menú, la cabecera y la pestaña (en: «Edit»)", () => {
+    const html = pintar({ sesion: true, nombre: null }, "/versiones");
+    expect(html).toMatch(/<a(?=[^>]*href="\/versiones")(?=[^>]*aria-current="page")[^>]*>[\s\S]*?Editar[\s\S]*?<\/a>/);
+    expect(html).toMatch(/<header class="cabecera[^"]*"[\s\S]*Editar[\s\S]*<\/header>/);
+    expect(html).not.toMatch(/>Versiones</);
+    expect(tituloDocumento("/versiones", null, (c) => TEXTOS.es[c])).toBe("Editar · Maestria Clips");
+    expect(tituloDocumento("/versiones", null, (c) => TEXTOS.en[c])).toBe("Edit · Maestria Clips");
+  });
+
+  it("Recorrido 20-dic: Publicar sin clips manda a Editar (no a «Vídeos y clips»)", () => {
+    expect(TEXTOS.es["c.pub_sin_clips"]).toBe("Aún no hay clips. Crea uno en Editar.");
+    expect(TEXTOS.en["c.pub_sin_clips"]).toBe("No clips yet. Create one in Edit.");
+  });
+
+  it("Front fácil: «Guiones» se marca en /guiones (también con ?guion= abierto) y no en /videos", () => {
+    const enGuiones = pintar({ sesion: true, nombre: null }, "/guiones");
+    expect(enGuiones).toMatch(/<a(?=[^>]*href="\/guiones")(?=[^>]*aria-current="page")/);
+    expect(enGuiones.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(pintar({ sesion: true, nombre: null }, "/videos")).not.toMatch(/<a(?=[^>]*href="\/guiones")(?=[^>]*aria-current="page")/);
   });
 
   it("F1 (P4): Logs › Errores marca «Errores», no «Logs», y enseña el contador si hay errores", () => {

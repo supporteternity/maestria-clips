@@ -2,6 +2,7 @@
 // Mejoras de la plataforma (diseño 2026-12-19 §Publicar), en la pantalla: ?cuenta= y ?tipo= preseleccionan, tipo por
 // defecto con el último de la cuenta, control segmentado, «Publicar ahora» / «Programar», caption con contador y aviso
 // de hashtags, y recientes con «Programada para», enlace, vistas y «Ver más».
+// Front fácil (Fase 6): la cuenta en fichas (data-cuenta, aria-pressed) y Trial/Normal en tarjetas (aria-pressed).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -67,7 +68,7 @@ async function pintar(query: string, o: { publicaciones?: unknown[]; ultimos_tip
   document.body.appendChild(caja);
   raiz = createRoot(caja);
   await act(async () => raiz!.render(createElement(ProveedorIdioma, null, createElement(CPublicar))));
-  await esperar(() => caja.querySelectorAll("option[value=V1]").length > 0 && caja.querySelector("select option[value=A2]"), "el formulario");
+  await esperar(() => caja.querySelector("[data-version=V1]") && caja.querySelector("[data-cuenta=A2]"), "el formulario");
 }
 
 const boton = (texto: string) => [...caja.querySelectorAll("button")].find((b) => b.textContent?.trim() === texto) ?? null;
@@ -75,17 +76,21 @@ const pulsar = async (b: HTMLElement | null) => {
   expect(b).not.toBeNull();
   await act(async () => b!.click());
 };
-function poner(el: HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement, valor: string) {
+function poner(el: HTMLInputElement | HTMLTextAreaElement, valor: string) {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, valor);
-  el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+  el.dispatchEvent(new Event("input", { bubbles: true }));
 }
-const pulsado = (clave: "c.pub_tipo_trial_corto" | "c.pub_tipo_post_normal") => boton(ES(clave))?.getAttribute("aria-pressed");
+const cuenta = (id: string) => caja.querySelector<HTMLButtonElement>(`[data-cuenta=${id}]`);
+/** La tarjeta del tipo: su título en negrita es el nombre del tipo. */
+const tarjetaTipo = (clave: "c.pub_tipo_trial_corto" | "c.pub_tipo_post_normal") => [...caja.querySelectorAll<HTMLButtonElement>("button.pub3-opcion")].find((b) => b.querySelector("b")?.textContent === ES(clave)) ?? null;
+const pulsado = (clave: "c.pub_tipo_trial_corto" | "c.pub_tipo_post_normal") => tarjetaTipo(clave)?.getAttribute("aria-pressed");
 const vistas = () => llamadas.filter((l) => l.metodo === "POST" && l.url === "/api/publicaciones/vista-previa").map((l) => l.cuerpo as Record<string, string>);
 
 describe("Publicar · mejoras 19-dic", () => {
   it("?cuenta= y ?tipo= preseleccionan; «Publicar ahora» pide la vista previa con ellos y sin hora", async () => {
     await pintar("clip=C1&version=V1&cuenta=A2&tipo=normal");
-    expect((caja.querySelector("select") as HTMLSelectElement).value).toBe("A2");
+    expect(cuenta("A2")!.getAttribute("aria-pressed")).toBe("true");
+    expect(cuenta("A1")!.getAttribute("aria-pressed")).toBe("false");
     expect(pulsado("c.pub_tipo_post_normal")).toBe("true");
     expect(pulsado("c.pub_tipo_trial_corto")).toBe("false");
     await pulsar(boton(ES("c.pub_publicar_ahora")));
@@ -97,16 +102,16 @@ describe("Publicar · mejoras 19-dic", () => {
   it("sin ?tipo=, el último tipo de la cuenta; sin último, Trial Reel; tocarlo manda", async () => {
     await pintar("clip=C1&version=V1&cuenta=A1", { ultimos_tipos: { A1: "normal" } });
     await esperar(() => pulsado("c.pub_tipo_post_normal") === "true", "el último tipo de A1");
-    await act(async () => poner(caja.querySelector("select")!, "A2"));
+    await pulsar(cuenta("A2"));
     expect(pulsado("c.pub_tipo_trial_corto")).toBe("true");
-    await pulsar(boton(ES("c.pub_tipo_post_normal")));
+    await pulsar(tarjetaTipo("c.pub_tipo_post_normal"));
     expect(pulsado("c.pub_tipo_post_normal")).toBe("true");
   });
 
   it("sin ?tipo= ni último tipo: con menos de 200 seguidores en Zernio, Post normal; con 200 o sin dato, Trial Reel", async () => {
     await pintar("clip=C1&version=V1&cuenta=A1", { seguidores: { A1: 87, A2: 1500 } });
     await esperar(() => pulsado("c.pub_tipo_post_normal") === "true", "Post normal por pocos seguidores");
-    await act(async () => poner(caja.querySelector("select")!, "A2"));
+    await pulsar(cuenta("A2"));
     await esperar(() => pulsado("c.pub_tipo_trial_corto") === "true", "Trial con 1500 seguidores");
     expect(llamadas.filter((l) => l.url.endsWith("/seguidores")).map((l) => l.url)).toEqual(["/api/cuentas/A1/seguidores", "/api/cuentas/A2/seguidores"]);
   });
@@ -150,14 +155,59 @@ describe("Publicar · mejoras 19-dic", () => {
       ...Array.from({ length: 23 }, (_, i) => fila(i + 2)),
     ];
     await pintar("clip=C1&version=V1", { publicaciones });
-    await esperar(() => caja.querySelector("ul li"), "los recientes");
-    const lista = caja.querySelector("ul")!;
+    await esperar(() => caja.querySelector("ul.pub3-recientes li"), "los recientes");
+    const lista = caja.querySelector("ul.pub3-recientes")!;
     expect(lista.querySelectorAll("li")).toHaveLength(20);
     expect(lista.textContent).toContain(ES("c.pub_programada_para", { fecha: "" }).trim());
     expect(lista.querySelector("a[href='https://www.instagram.com/reel/ABC/']")).not.toBeNull();
     expect(lista.textContent).toContain(ES("c.pub_vistas", { n: (1234).toLocaleString("es-ES") }));
     await pulsar(boton(ES("c.pub_ver_mas")));
-    expect(caja.querySelector("ul")!.querySelectorAll("li")).toHaveLength(25);
+    expect(caja.querySelector("ul.pub3-recientes")!.querySelectorAll("li")).toHaveLength(25);
     expect(boton(ES("c.pub_ver_mas"))).toBeNull();
+  });
+});
+
+describe("Publicar · front fácil (tres pasos con la foto del gancho)", () => {
+  it("paso 1: rejilla de clips con su foto y su vídeo, filtro «Listos para publicar»; al elegir uno salen sus versiones", async () => {
+    url.query = "";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (entrada: RequestInfo | URL) => {
+        const u = String(entrada);
+        llamadas.push({ url: u, metodo: "GET", cuerpo: null });
+        if (u === "/api/cuentas") return json({ cuentas: [{ id: "A1", usuario: "uno", estado: "activa", zernio_cuenta_id: "z1" }] });
+        if (u === "/api/publicaciones") return json({ publicaciones: [], ultimos_tipos: {} });
+        if (u === "/api/clips") return json({ clips: [{ id: "C1", inicio_s: 0, fin_s: 32, puntuacion: 0.9, estado: "con_versiones" }, { id: "C2", inicio_s: 40, fin_s: 70, puntuacion: 0.8, estado: "publicado" }] });
+        if (u === "/api/clips/C1/versiones") return json({ versiones: [{ id: "V1", formato: "base", limpio: true }, { id: "V9", formato: "base", limpio: false }] });
+        return json({ error: { codigo: "no_encontrado", mensaje: u } }, 404);
+      }),
+    );
+    caja = document.createElement("div");
+    document.body.appendChild(caja);
+    raiz = createRoot(caja);
+    await act(async () => raiz!.render(createElement(ProveedorIdioma, null, createElement(CPublicar))));
+    await esperar(() => caja.querySelector("[data-clip=C1]"), "la rejilla");
+    expect(caja.querySelector("select")).toBeNull();
+    // Paso en curso: el 1 (aún no hay vídeo).
+    expect(caja.querySelector("nav [aria-current=step]")?.textContent).toContain(ES("pub3.paso_clip"));
+    // «Listos para publicar»: solo C1; C2 ya está publicado.
+    expect(caja.querySelector("[data-clip=C2]")).toBeNull();
+    const tarjeta = caja.querySelector("[data-clip=C1] button")!;
+    expect(tarjeta.querySelector("img")?.getAttribute("src")).toBe("/api/clips/C1/poster");
+    expect(tarjeta.querySelector(".pub3-frase")?.textContent).toMatch(/^Clip 1 · 0:00–0:32/);
+    expect(tarjeta.querySelector(".pub3-insignia")?.textContent).toBe("0:32");
+    await pulsar(boton(ES("pub3.filtro_todos", { n: 2 })));
+    expect(caja.querySelector("[data-clip=C2]")).not.toBeNull();
+    await pulsar(tarjeta as HTMLElement);
+    expect(tarjeta.getAttribute("aria-pressed")).toBe("true");
+    await esperar(() => caja.querySelector("[data-version=V1]"), "las versiones del clip");
+    expect((caja.querySelector("[data-version=V9]") as HTMLButtonElement).disabled).toBe(true); // sin limpiar
+    await pulsar(caja.querySelector<HTMLElement>("[data-version=V1]"));
+    // Con vídeo y cuenta (la única activa), el paso en curso es el 3 y el resumen lo dice.
+    expect(caja.querySelector("nav [aria-current=step]")?.textContent).toContain(ES("pub3.paso_publicar"));
+    const resumen = caja.querySelector(".pub3-resumen")!;
+    expect(resumen.querySelector("img")?.getAttribute("src")).toBe("/api/versiones/V1/poster");
+    expect(resumen.textContent).toContain("@uno");
+    expect(resumen.textContent).toContain(ES("pub3.ahora"));
   });
 });

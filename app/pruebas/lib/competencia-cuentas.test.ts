@@ -158,6 +158,38 @@ describe("CCuentas · tarjetas", () => {
 });
 
 describe("CCuentas · añadir", () => {
+  // Front fácil (plan 2026-12-20 §2b): «Añadir cuenta» es lo primero de la fila, antes de las cuentas vigiladas.
+  it("«Añadir cuenta» es el primer elemento de la fila; abierto, el formulario ocupa ese mismo sitio", async () => {
+    preparar({ cuentas: [CUENTA, { ...CUENTA, id: "K9", usuario: "otra" }] });
+    await pintar();
+    const fila = caja.querySelector("li.tarjeta")!.parentElement!;
+    expect(fila.firstElementChild!.textContent).toContain("+ Añadir cuenta");
+    expect(fila.firstElementChild!.querySelector(".vigilada.anadir")).not.toBeNull();
+    pulsar("+ Añadir cuenta");
+    await esperar(() => fila.firstElementChild!.querySelector("form"), "el formulario primero");
+  });
+
+  // Recorrido 20-dic: en w-72 «Instagram» y «TikTok» no cabían y el de TikTok se salía del relleno de la tarjeta.
+  it("el formulario mide w-80 sin pasar del ancho de la pantalla (cabe en 375 px)", async () => {
+    preparar();
+    await pintar();
+    pulsar("+ Añadir cuenta");
+    await esperar(() => caja.querySelector("form"), "el formulario");
+    const form = caja.querySelector("form")!;
+    expect(form.className).toMatch(/\bw-80\b/);
+    expect(form.className).toContain("max-w-full");
+  });
+
+  it("tarjetas bajas: una sola fila con la red, el @usuario y «Buscar virales» como botón pequeño", async () => {
+    preparar();
+    await pintar();
+    const tarjeta = caja.querySelector("li.tarjeta")!;
+    expect(tarjeta.className).toContain("vigilada");
+    const buscar = boton("Buscar virales")!;
+    expect(buscar.className).toContain("btn-peq");
+    expect(buscar.parentElement).toBe(tarjeta.querySelector(".red")!.parentElement);
+  });
+
   it("elegir TikTok manda red «tiktok»", async () => {
     preparar();
     const alCambiar = await pintar();

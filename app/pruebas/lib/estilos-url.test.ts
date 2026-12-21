@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// T10 (diseño 2026-12-18 §1.7 y §8): /estilos?estilo=<id> abre la ficha de ese estilo (la tarjeta marcada, a la vista y
-// con el foco). Un id desconocido o de otra marca deja la lista normal.
+// T10 (diseño 2026-12-18 §1.7 y §8): /estilos?estilo=<id> abre la ficha de ese estilo (front fácil: la ventana de su ficha,
+// con el foco dentro, y su tarjeta marcada). Un id desconocido o de otra marca deja la lista normal.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -32,9 +32,9 @@ async function pintar(url: string) {
     return json({});
   }));
   await act(async () => raiz.render(createElement(ProveedorIdioma, null, createElement(EEstilos))));
-  await esperar(() => caja.querySelector("[data-validar=E2]"), "lista");
+  await esperar(() => caja.querySelector("[data-estilo-tarjeta=E2]"), "lista");
 }
-const tarjeta = (id: string) => caja.querySelector(`[data-validar=${id}]`)!.closest("li") as HTMLLIElement;
+const tarjeta = (id: string) => caja.querySelector(`[data-estilo-tarjeta=${id}]`) as HTMLButtonElement;
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -50,17 +50,20 @@ afterEach(() => {
 });
 
 describe("EEstilos con ?estilo=", () => {
-  it("abre la ficha de ese estilo: marcada, a la vista y con el foco", async () => {
+  it("abre la ficha de ese estilo: su ventana con el foco dentro y su tarjeta marcada", async () => {
     await pintar("/estilos?estilo=E2");
-    await esperar(() => tarjeta("E2").getAttribute("aria-current") === "true", "ficha abierta");
+    await esperar(() => document.querySelector("[data-detalle-estilo=E2]"), "ficha abierta");
+    const ficha = document.querySelector("[data-detalle-estilo=E2]")!;
+    expect(ficha.getAttribute("role")).toBe("dialog");
+    expect(ficha.contains(document.activeElement)).toBe(true);
+    expect(tarjeta("E2").getAttribute("aria-current")).toBe("true");
     expect(tarjeta("E1").getAttribute("aria-current")).toBeNull();
-    expect(document.activeElement).toBe(tarjeta("E2"));
-    expect(tarjeta("E2").scrollIntoView).toHaveBeenCalled();
   });
 
   it("con un id desconocido enseña la lista normal", async () => {
     await pintar("/estilos?estilo=OTRA");
-    expect(caja.querySelectorAll("li[aria-current]")).toHaveLength(0);
+    expect(document.querySelector("[data-detalle-estilo]")).toBeNull();
+    expect(caja.querySelectorAll("[data-estilo-tarjeta][aria-current]")).toHaveLength(0);
     expect(tarjeta("E1")).not.toBeNull();
   });
 });

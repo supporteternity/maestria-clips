@@ -1,6 +1,8 @@
 "use client";
 // Trial Reels (v2, F4b, V2-FR-028; maqueta V.trials). Lee GET /api/trials; «Al feed» es POST /api/trials/al-feed y
-// enseña cómo hacerlo en Instagram (Zernio no lo hace por API). «Resubir» lleva a Publicar con esa versión.
+// enseña cómo hacerlo en Instagram (Zernio no lo hace por API). Front fácil 2c: pestañas Por subir / Subidos / Ganadores
+// con miniaturas; «Subir como Trial» y «Volver a subir» llevan a Publicar (que pide su vista previa y confirmación).
+// Las reglas, detrás de «Cómo funciona».
 import { useState } from "react";
 import { Pantalla } from "@/componentes/Pantalla";
 import { TrLista, type DatosTrials, type PestanaTrials } from "@/componentes/TrLista";
@@ -15,7 +17,8 @@ import type { FilaTrial } from "@/lib/trials";
 export default function PaginaTrials() {
   const { t, idioma } = useIdioma();
   const { carga, recargar, refrescar } = useCarga<DatosTrials>("/api/trials");
-  const [pestana, setPestana] = useState<PestanaTrials>("activos");
+  const [pestana, setPestana] = useState<PestanaTrials>("por_subir");
+  const [reglas, setReglas] = useState(false);
   const [soloPegan, setSoloPegan] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
@@ -38,9 +41,9 @@ export default function PaginaTrials() {
       ) : carga.fallo ? (
         <AvisoFallo tipo={carga.fallo} reintentar={recargar} />
       ) : (
-        <TrLista datos={carga.datos} pestana={pestana} soloPegan={soloPegan} onPestana={setPestana} onSoloPegan={setSoloPegan} onAlFeed={(f) => void alFeed(f)} enviando={enviando} />
+        <TrLista datos={carga.datos} pestana={pestana} soloPegan={soloPegan} onPestana={setPestana} onSoloPegan={setSoloPegan} onAlFeed={(f) => void alFeed(f)} enviando={enviando} reglasAbiertas={reglas} onReglas={() => setReglas((v) => !v)} />
       )}
-      <TrReglas />
+      {reglas && <TrReglas />}
     </Pantalla>
   );
 }

@@ -10,6 +10,7 @@ import { ErrorApiLocal } from "./api";
 import { carpetaDatos } from "./base";
 import { nuevoId } from "./ulid";
 import { ahoraIso } from "./fechas";
+import { lanzamientoMotor, raizProyecto } from "./motores";
 import { DURACION_MAX_PISTA_S, DURACION_MIN_PISTA_S, MAXIMO_PISTA_BYTES, type PistaPublica } from "./musica-ui";
 
 export { MAXIMO_PISTA_BYTES, type PistaPublica };
@@ -76,6 +77,53 @@ export function listarPistas(db: Database.Database, marca_id: string): PistaPubl
   return db
     .prepare(`SELECT ${COLUMNAS} FROM pista_musica WHERE marca_id = ? AND eliminado_en IS NULL ORDER BY creado_en DESC, id DESC`)
     .all(marca_id) as PistaPublica[];
+}
+
+/**
+ * Fase 7 · R3: bpm de una pista con motores/reelkit/ritmo.py (ffmpeg + numpy). `undefined` si no se pudo medir
+ * (sin Python, archivo ilegible): así se vuelve a intentar; null si se midió y no tiene pulso claro.
+ */
+export async function medirBpm(absoluta: string): Promise<number | null | undefined> {
+  try {
+    const script = path.join(raizProyecto(), "motores", "reelkit", "ritmo.py");
+    const { stdout } = await ejecutar(lanzamientoMotor().programa, [script, absoluta], { timeout: 60_000, windowsHide: true });
+    const bpm = (JSON.parse(stdout) as { bpm?: unknown }).bpm;
+    return typeof bpm === "number" && Number.isFinite(bpm) && bpm > 0 ? bpm : null;
+  } catch {
+    return undefined;
+  }
+}
+
+/** El bpm de la pista, medido una sola vez: se guarda junto al archivo en `<archivo>.bpm.json`. */
+export async function bpmDePista(absoluta: string, medir: (a: string) => Promise<number | null | undefined> = medirBpm): Promise<number | null> {
+  const cache = `${absoluta}.bpm.json`;
+  try {
+    const bpm = (JSON.parse(fs.readFileSync(cache, "utf8")) as { bpm?: unknown }).bpm;
+    if (bpm === null || typeof bpm === "number") return bpm;
+  } catch {
+    // sin medir todavía
+  }
+  const bpm = await medir(absoluta);
+  if (bpm === undefined) return null;
+  try {
+    fs.writeFileSync(cache, JSON.stringify({ bpm }));
+  } catch {
+    // shortcut: sin poder escribir junto a la pista, se vuelve a medir en la próxima lista
+  }
+  return bpm;
+}
+
+/** Las pistas vivas de la marca con su bpm (GET /api/marca/musica). Mide, de una en una, las que no lo tienen. */
+export async function listarPistasConBpm(db: Database.Database, marca_id: string, medir?: (a: string) => Promise<number | null | undefined>): Promise<PistaPublica[]> {
+  const rutas = new Map(
+    (db.prepare("SELECT id, ruta FROM pista_musica WHERE marca_id = ? AND eliminado_en IS NULL").all(marca_id) as { id: string; ruta: string }[]).map((f) => [f.id, f.ruta]),
+  );
+  const out: PistaPublica[] = [];
+  for (const p of listarPistas(db, marca_id)) {
+    const ruta = rutas.get(p.id);
+    out.push({ ...p, bpm: ruta ? await bpmDePista(path.join(carpetaDatos(), ruta), medir) : null });
+  }
+  return out;
 }
 
 /** Una pista viva de la marca, con su ruta relativa a datos; null si no existe, está borrada o es de otra marca. */

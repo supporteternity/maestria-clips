@@ -32,12 +32,3 @@ describe("Publicar: la cuenta", () => {
   });
 });
 
-describe("Vídeos: «Extraer estructura» sin transcripción", () => {
-  it("está desactivado y explica por qué, como «Recortar»", () => {
-    const f = fuente("BVideos.tsx");
-    expect(f).toMatch(/disabled=\{ocupado !== null \|\| !transcrito\}[^>]*aria-describedby=\{transcrito \? undefined : `ayuda-ext-\$\{v\.id\}`\}[^>]*onClick=\{\(\) => void extraer\(\)\}/);
-    expect(f).toContain('t("b.vid.extraer_ayuda")');
-    expect(TEXTOS.es["b.vid.extraer_ayuda"]).toBeTruthy();
-    expect(TEXTOS.en["b.vid.extraer_ayuda"]).toBeTruthy();
-  });
-});

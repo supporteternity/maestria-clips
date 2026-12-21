@@ -3,6 +3,9 @@
 /** Un estilo tal como lo da GET /api/estilos. */
 import type { Apariencia } from "./apariencia";
 import type { OrigenEstilo } from "./estilo-enlace-ui";
+import type { Resultado } from "./llamar";
+import type { ErrorApi } from "./errores-ui";
+import type { TrabajoVisto } from "./seguir-trabajo";
 
 export interface EstiloLista {
   id: string;
@@ -20,6 +23,8 @@ export interface EstiloLista {
   /** Mejoras 19-dic (música): «Canción — Artista» del reel copiado y la pista de la marca que usa al editar. */
   cancion_original?: string | null;
   pista_id?: string | null;
+  /** Fase 7 · R3: ritmo del reel original (bpm medido en el análisis), si lo hay. */
+  bpm_original?: number | null;
 }
 
 /** Solo los estilos en estado `validado` se pueden usar para editar (regla 14). */
@@ -201,4 +206,39 @@ export function medirVideo(archivo: File): Promise<number | null> {
     v.onerror = () => fin(null);
     v.src = url;
   });
+}
+
+/** Front fácil · Fase 4a: en qué va el vídeo que se acaba de soltar (o enlazar) en Editar. */
+export type FaseSubida = "subiendo" | "bajando" | "transcribiendo" | "recortando";
+export interface DepsPreparar {
+  pedir: (ruta: string, cuerpo: Record<string, unknown>) => Promise<Resultado<{ trabajo_id: string }>>;
+  seguir: (trabajo_id: string) => Promise<TrabajoVisto>;
+}
+export type FinSubida = { ok: true; bruto_id: string } | { ok: false; error: ErrorApi } | { ok: false; fallido: TrabajoVisto };
+
+/**
+ * Tras subir: (esperar la descarga si fue un enlace) → transcribir → recortar, con las rutas de siempre. Para en el
+ * primer fallo. El enlace se pide con `transcribir: false` para que el servidor no lo transcriba dos veces.
+ */
+export async function prepararBruto(inicio: { bruto_id: string } | { trabajo_id: string }, d: DepsPreparar, alFase: (f: FaseSubida) => void): Promise<FinSubida> {
+  let bruto_id: string;
+  if ("trabajo_id" in inicio) {
+    alFase("bajando");
+    const t = await d.seguir(inicio.trabajo_id);
+    const id = (t.resultado as { datos?: { bruto_id?: unknown } } | null)?.datos?.bruto_id;
+    if (t.estado !== "hecho" || typeof id !== "string") return { ok: false, fallido: t };
+    bruto_id = id;
+  } else bruto_id = inicio.bruto_id;
+  const pasos: [FaseSubida, string, Record<string, unknown>][] = [
+    ["transcribiendo", "/api/transcripciones", { video: bruto_id }],
+    ["recortando", `/api/brutos/${encodeURIComponent(bruto_id)}/recortar`, {}],
+  ];
+  for (const [fase, ruta, cuerpo] of pasos) {
+    alFase(fase);
+    const r = await d.pedir(ruta, cuerpo);
+    if (r.error) return { ok: false, error: r.error };
+    const t = await d.seguir(r.datos.trabajo_id);
+    if (t.estado !== "hecho") return { ok: false, fallido: t };
+  }
+  return { ok: true, bruto_id };
 }

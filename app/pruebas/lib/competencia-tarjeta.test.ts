@@ -26,13 +26,13 @@ afterEach(async () => {
   caja.remove();
 });
 
-it("con duración enseña su caja; sin duración no hay caja", async () => {
+// Front fácil (plan 2026-12-20 §2b): tarjeta compacta; abajo solo «×N su media» y las vistas, lo demás en la ficha.
+it("abajo solo veces y vistas: ni duración ni marca de red", async () => {
   await pintar(V);
-  expect(caja.querySelector(".v2-dur")?.textContent).toBe("0:32");
-  await act(async () => raiz.unmount());
-  caja.remove();
-  await pintar({ ...V, duracion_s: null });
+  const inf = caja.querySelector(".v2-inf")!;
+  expect(inf.children).toHaveLength(2);
   expect(caja.querySelector(".v2-dur")).toBeNull();
+  expect(inf.querySelector(".red")).toBeNull();
 });
 
 // A 375 px «258,3× su media · 12,4 M vistas» no cabe en un renglón: sin «·» (separa el hueco) y cada cifra entera.
@@ -52,4 +52,24 @@ it("sin foto, el @usuario se recorta con «…» en vez de partirse a mitad de p
   expect(nombre.className).toContain("truncate");
   expect(nombre.className).not.toContain("overflow-wrap:anywhere");
   expect(nombre.getAttribute("title")).toBe("@una_cuenta_con_nombre_larguisimo");
+});
+
+// Añadido del dueño (20-dic): la foto del gancho siempre visible; si falla, color con la primera frase, nunca un hueco.
+it("con foto, la imagen del gancho; si no carga, fondo de color con la primera frase", async () => {
+  await pintar({ ...V, fotograma_url: "/api/videos-competencia/V1/fotograma", texto: "Nadie te cuenta esto. Y luego más texto" } as VideoGaleria);
+  const img = caja.querySelector("img")!;
+  expect(img.getAttribute("src")).toBe("/api/videos-competencia/V1/fotograma");
+  await act(async () => { img.dispatchEvent(new Event("error")); });
+  expect(caja.querySelector("img")).toBeNull();
+  const reserva = caja.querySelector("[data-sin-foto]")!;
+  expect(reserva.textContent).toContain("Nadie te cuenta esto.");
+  expect(reserva.textContent).not.toContain("Y luego");
+  expect(reserva.className).not.toContain("vidrio"); // el color del marco se ve, no un panel gris
+});
+
+it("sin foto ni texto queda la marca de la red y el @usuario (nunca vacío)", async () => {
+  await pintar({ ...V, fotograma_url: null, texto: null } as VideoGaleria);
+  const reserva = caja.querySelector("[data-sin-foto]")!;
+  expect(reserva.querySelector(".red.ig")).not.toBeNull();
+  expect(reserva.textContent).toContain("@rival");
 });

@@ -3,6 +3,7 @@
 // (lib/replica.ts, graficos-reglas.ts, broll-reglas.ts). Funciones puras: leen y devuelven el spec, no tocan archivos.
 import { TIPOS_GRAFICO, validarGraficosEstilo } from "./graficos-reglas";
 import { validarBrollEstilo } from "./broll-reglas";
+import { MODOS, modoDeSpec, type ModoEstilo } from "./replica";
 
 export interface AjustesEstilo {
   tam_subtitulos: number;
@@ -12,6 +13,10 @@ export interface AjustesEstilo {
   destacar: string | null;
   broll: boolean;
   broll_cada_s: number;
+  /** Front fácil R4: «identico» (colores y letra del reel) o «marca» (los de Mi marca). */
+  modo: ModoEstilo;
+  /** D3 (20-dic): «Limpiar ruido de fondo» (afftdn en el motor reelkit). Apagado por defecto. */
+  limpiar_audio: boolean;
 }
 
 export const LIMITES = { tam_subtitulos: [40, 140], graficos_cada_s: [4, 15], broll_cada_s: [3, 20] } as const;
@@ -34,6 +39,8 @@ export function leerAjustes(spec: Obj): AjustesEstilo {
     destacar: g && typeof g.destacar === "string" ? g.destacar : null,
     broll: !!b,
     broll_cada_s: b && numero(b.cada_s) ? b.cada_s : 5,
+    modo: modoDeSpec(spec),
+    limpiar_audio: spec.limpiar_audio === true,
   };
 }
 
@@ -43,7 +50,7 @@ export interface ErrorAjuste {
   mensaje_en: string;
 }
 
-const CAMPOS = new Set(["tam_subtitulos", "graficos", "graficos_cada_s", "destacar", "broll", "broll_cada_s"]);
+const CAMPOS = new Set(["tam_subtitulos", "graficos", "graficos_cada_s", "destacar", "broll", "broll_cada_s", "modo", "limpiar_audio"]);
 
 /** Aplica los ajustes pedidos (todos opcionales) a una copia del spec. */
 export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } | { ok: false; errores: ErrorAjuste[] } {
@@ -59,7 +66,8 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
   rango("tam_subtitulos", true);
   rango("graficos_cada_s", false);
   rango("broll_cada_s", false);
-  for (const k of ["graficos", "broll"]) if (pedido[k] !== undefined && typeof pedido[k] !== "boolean") mal(k, "Tiene que ser sí o no.", "It must be yes or no.");
+  if (pedido.modo !== undefined && !(MODOS as readonly unknown[]).includes(pedido.modo)) mal("modo", "Tiene que ser «identico» o «marca».", 'It must be "identico" or "marca".');
+  for (const k of ["graficos", "broll", "limpiar_audio"]) if (pedido[k] !== undefined && typeof pedido[k] !== "boolean") mal(k, "Tiene que ser sí o no.", "It must be yes or no.");
 
   const s: Obj = JSON.parse(JSON.stringify(spec));
   const actual = leerAjustes(s);
@@ -74,6 +82,9 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
     const caption = objeto(look.caption) ? look.caption : (look.caption = {});
     caption.size = pedido.tam_subtitulos;
   }
+  if (pedido.modo !== undefined) s.modo = pedido.modo;
+  if (pedido.limpiar_audio === true) s.limpiar_audio = true;
+  else if (pedido.limpiar_audio === false) delete s.limpiar_audio;
   if (!conGraficos) delete s.graficos;
   else {
     const g: Obj = objeto(s.graficos) ? s.graficos : { cada_s: actual.graficos_cada_s, tipos: [...TIPOS_POR_DEFECTO] };

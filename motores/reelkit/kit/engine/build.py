@@ -8,6 +8,7 @@ import bg as bgmod
 import estilo  # PARCHE Maestria Clips: vocabulario de réplica (2026-12-14)
 import graficos  # PARCHE Maestria Clips: gráficos animados de HyperFrames (2026-12-14)
 import broll  # PARCHE Maestria Clips: B-roll a pantalla completa (2026-12-14)
+import sonido  # PARCHE Maestria Clips: Fase 7 · R3, sonidos del spec y cortes al pulso (2026-12-20)
 
 # GSAP en línea desde el archivo del repo (motores/comun/vendor): el render no abre red (regla 2).
 GSAP_JS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "comun", "vendor", "gsap.min.js"), encoding="utf-8").read()
@@ -113,18 +114,19 @@ def caption_scene(ctx, groups, t_cta):
         full = any(a - 0.05 <= start and end <= b + 0.12 for a, b in ctx.fulls) or solo
         spans = []
         # Color de la palabra cuando deja de estar activa: el que le da el CSS de abajo a este grupo.
-        base = "#fff" if cta else (("#fff" if E["caption"]["color"] == "white" else ctx.INK) if E["caption"]
-                                   else "#fff" if solo else ctx.INK)
+        base = "#fff" if cta else (estilo.color_texto(E, ctx) if E["caption"] else "#fff" if solo else ctx.INK)
+        acento = estilo.acento_subtitulo(E, ctx)  # PARCHE R4 (20-dic): resaltado_color del estilo o el acento de la marca
         inicios = [max(start, w[1]) for w in g]
         # K2: el acento como color de letra solo si contrasta ≥ 3:1 con lo que hay detrás: el #ECECEA de las escenas (también
         # bajo una ventana a pantalla completa, .full con escenas), o el vídeo (cierre y sin escenas; oscuro bajo texto
         # blanco con sombra). Texto oscuro sobre el vídeo no tiene fondo fiable: caja del acento.
         fondo = "#ECECEA" if not (cta or solo) else "#000000" if base == "#fff" else None
-        la, lb = sorted((luminancia(ctx.BLUE), luminancia(fondo or ctx.BLUE)))
+        la, lb = sorted((luminancia(acento), luminancia(fondo or acento)))
         if fondo and (lb + 0.05) / (la + 0.05) >= 3:
-            encender, apagar = f'color:"{ctx.BLUE}"', f'color:"{base}"'
+            encender, apagar = f'color:"{acento}"', f'color:"{base}"'
         else:
-            encender = f'color:"{ctx.ON}",backgroundColor:"{ctx.BLUE}",borderRadius:"10px"'
+            on = ctx.ON if acento == ctx.BLUE else estilo.texto_sobre(acento)
+            encender = f'color:"{on}",backgroundColor:"{acento}",borderRadius:"10px"'
             apagar = f'color:"{base}",backgroundColor:"transparent"'
         for wi, w in enumerate(g):
             word = clean(w[0])
@@ -133,10 +135,11 @@ def caption_scene(ctx, groups, t_cta):
             spans.append(f'<span class="{cls}" id="{wid}">{html.escape(word)}</span>')
             ws = max(start, w[1])
             if anim not in (None, "pop"):
-                js.append(estilo.js_palabra(anim, wid, ws, wi == 0, gi + wi))
+                hasta = inicios[wi + 1] if wi + 1 < len(g) else end  # PARCHE R6: cuándo deja de decirse
+                js.append(estilo.js_palabra(anim, wid, ws, wi == 0, gi + wi, hasta, len(word)))
             elif wi > 0:
                 js.append(f'tl.fromTo("#{wid}",{{opacity:0,y:14}},{{opacity:1,y:0,duration:.08,ease:"power2.out"}},{ws:.3f});')
-            if "hl" in cls and anim != "golpe":  # PARCHE T7d: con golpe, la palabra ya entra con su escala
+            if "hl" in cls and anim not in estilo.CON_ESCALA:  # PARCHE T7d/R6: golpe, crece y rebote ya llevan su escala
                 js.append(f'tl.fromTo("#{wid}",{{scale:.7}},{{scale:1,duration:.18,ease:"back.out(3)"}},{ws:.3f});')
             # la resaltada ya va en el acento; las demás se encienden al decirse y se apagan con la siguiente. K6: de varias
             # con el mismo inicio solo se enciende la última (si no, ninguna se apagaba).
@@ -306,6 +309,14 @@ def build_audio(ctx):
             out.append(f'<audio id="{id_}" class="clip" data-start="{start:.3f}" data-duration="{dur:.3f}" data-track-index="10" '
                        f'data-volume="{round(vol * gain, 3)}" src="assets/sfx/{f}"></audio>')
     n = {}
+    # PARCHE Fase 7 · R3: con `audio.sfx_eventos`, los cortes, palabras resaltadas, gancho y cierre suenan como dice el spec
+    # (biblioteca de assets/sfx); el resto de efectos (gráficos, ventanas) sigue igual. Volumen = la ganancia del evento.
+    evs = sonido.eventos(A)
+    if evs and gain > 0:
+        ctx.sfx_events = [e for e in ctx.sfx_events if e[0] not in sonido.SUSTITUIDOS]
+        for i, (f, hit, peak, vol, dur) in enumerate(sonido.colocar(evs, getattr(ctx, "momentos", {}),
+                                                                    sonido.leer_biblioteca(ctx.path("assets/sfx")))):
+            add(f"ev-{i}", f, hit, peak, vol / gain, dur)  # add() multiplica por sfx_gain
     E = estilo.leer(ctx.spec)  # PARCHE Maestria Clips: efectos propios (motores/reelkit/sfx.py) si el spec los pide
     eventos = [] if E["audio"] else sorted(ctx.sfx_events, key=lambda e: e[1])
     if E["audio"]:
@@ -419,6 +430,7 @@ def build(spec_path):
             ultimo = w[1]
             vuelta = round(w[1] + 0.5, 3)
             punches += [(w[1], round(zoom_en(w[1]) * 1.10, 4)), (vuelta, zoom_en(vuelta))]
+    cuts = sonido.al_pulso(S, cuts, t_cta)  # PARCHE Fase 7 · R3: cortes de imagen al pulso de la música (±80 ms)
     # PARCHE T7d: presenter.camara (yt-camera-move) mueve la cámara en cada corte en vez de saltar.
     pres = estilo.camara(E, sorted(cuts + punches), tf_split, t_cta - 0.15) or \
         [f'tl.set("#pres-move",{tf_split(z)}}},{t:.3f});' for t, z in sorted(cuts + punches)]
@@ -454,6 +466,7 @@ def build(spec_path):
     fx_css = "\n      " + fx_css if fx_css else ""
     fx_html = "\n      " + fx_html if fx_html else ""
     fx_js = "\n      " + fx_js if fx_js else ""
+    ctx.momentos = sonido.momentos(ctx, cuts, punches, t_cta)  # PARCHE Fase 7 · R3: dónde suenan los sfx_eventos
     audio = build_audio(ctx)
     teaser = S.get("teaser")
     for a, b in ctx.fulls:

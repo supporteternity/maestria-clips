@@ -22,6 +22,7 @@ import { ajustesGanchos } from "./ganchos-aprenden";
 import { ejecutarJugo } from "./jugo";
 import { ejecutarBusqueda } from "./competencia";
 import { guionDesdeCompetencia, type EntradaGuionCompetencia } from "./competencia-contenido";
+import { ejecutarAfinar, TIPO_AFINAR, type EntradaAfinar } from "./afinar-estilo";
 
 /** Regla 38: por debajo de esto libre en la carpeta de datos, no se encola un trabajo pesado. */
 export const MINIMO_LIBRE_PESADO_BYTES = 2 * 1024 ** 3;
@@ -36,11 +37,12 @@ const MOTORES: { tipo: string; pesado: boolean }[] = [
   { tipo: "descargar", pesado: false }, // solo espera a la red: no bloquea a los pesados
   { tipo: "limpiar", pesado: false },
   { tipo: "huella", pesado: false },
+  { tipo: "parecido", pesado: false }, // R8: compara la prueba de un estilo con el reel copiado (lib/parecido.ts)
 ];
 
 /** M5-3: tiempo máximo de cada motor en minutos (antes 2 h todos: un render colgado bloqueaba la cola pesada 2 h).
  *  transcribir no tiene: Whisper tarda según lo que dure el bruto y se queda con las 2 h de ejecutarMotor. */
-const MINUTOS_MAXIMOS: Record<string, number> = { reelkit: 45, versiones: 45, recortar: 30, descargar: 60, huella: 10, limpiar: 5 };
+const MINUTOS_MAXIMOS: Record<string, number> = { reelkit: 45, versiones: 45, recortar: 30, descargar: 60, huella: 10, limpiar: 5, parecido: 10 };
 
 /** El tiempo máximo del motor de ese tipo; MCLIPS_MOTOR_TIMEOUT_MS, si está, manda sobre todos. */
 export function tiempoMaximoDe(tipo: string): number | undefined {
@@ -198,6 +200,11 @@ export function colaDeLaApp(db: Database.Database): Cola {
     cola.registrar("jugo", { pesado: false }, async (entrada, ctx) => ejecutarJugo(db, ctx, entrada as { jugo_id: string }));
     // Competencia (diseño 2026-12-18 §3 y §6): búsqueda honda con fotos y fotogramas; espera a la red, no es pesada.
     cola.registrar("competencia_buscar", { pesado: false }, async (entrada, ctx) => ejecutarBusqueda(db, ctx, entrada as Parameters<typeof ejecutarBusqueda>[2]));
+    // Fase 7 · R8 «Afinar»: 1 llamada a Claude y luego encola la prueba nueva del estilo; espera a Claude, no es pesado.
+    cola.registrar(TIPO_AFINAR, { pesado: false }, async (entrada, ctx) => {
+      const persona = db.prepare("SELECT persona_id FROM trabajo WHERE id = ?").get(ctx.trabajo_id) as { persona_id: string };
+      return ejecutarAfinar(db, { marca_id: ctx.marca_id, persona_id: persona.persona_id }, entrada as EntradaAfinar);
+    });
     // Competencia → guion (diseño 2026-12-18 §7.3): texto del reel, estructura y guion encadenados; espera a Claude, no es pesado.
     cola.registrar("competencia_guion", { pesado: false }, async (entrada, ctx) => {
       const persona = db.prepare("SELECT persona_id FROM trabajo WHERE id = ?").get(ctx.trabajo_id) as { persona_id: string };

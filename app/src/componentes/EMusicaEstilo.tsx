@@ -7,13 +7,23 @@ import { Music } from "lucide-react";
 import { llamar } from "@/lib/llamar";
 import { traducirError } from "@/lib/errores-ui";
 import { useIdioma } from "./Idioma";
+import { pistaRecomendada } from "@/lib/musica-ui";
 
-export function EMusicaEstilo({ estiloId, pistaId, cancion, pistas }: { estiloId: string; pistaId: string | null; cancion: string | null; pistas: readonly { id: string; nombre: string }[] }) {
+// Fase 7 · R3: con el ritmo del original (bpm del análisis), «Ritmo del original: N bpm» y la pista de ritmo más parecido
+// marcada como recomendada. Solo es una propuesta: la persona sigue eligiendo y nunca se usa el audio del reel original.
+export function EMusicaEstilo({ estiloId, pistaId, cancion, pistas, bpmOriginal = null }: {
+  estiloId: string;
+  pistaId: string | null;
+  cancion: string | null;
+  pistas: readonly { id: string; nombre: string; bpm?: number | null }[];
+  bpmOriginal?: number | null;
+}) {
   const { t, idioma } = useIdioma();
   const id = useId();
   const [elegida, setElegida] = useState(pistaId ?? "");
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ fallo: boolean; texto: string } | null>(null);
+  const recomendada = pistaRecomendada(bpmOriginal, pistas);
 
   async function elegir(valor: string) {
     const antes = elegida;
@@ -37,14 +47,16 @@ export function EMusicaEstilo({ estiloId, pistaId, cancion, pistas }: { estiloId
           {t("e.mus_original", { cancion })}
         </span>
       )}
+      {bpmOriginal ? <span className="sub" data-ritmo-original>{t("e.mus_ritmo", { bpm: String(Math.round(bpmOriginal)) })}</span> : null}
       <label className="text-[12px] font-semibold text-[var(--texto-2)]" htmlFor={id}>{t("e.mus_et")}</label>
       <select id={id} value={elegida} disabled={ocupado} aria-describedby={`${id}-ayuda`} onChange={(e) => void elegir(e.target.value)} className="max-w-full">
         <option value="">{t("e.mus_sin")}</option>
         {pistas.map((p) => (
-          <option key={p.id} value={p.id}>{p.nombre}</option>
+          <option key={p.id} value={p.id}>{p.id === recomendada?.id ? t("e.mus_opcion_recomendada", { nombre: p.nombre }) : p.nombre}</option>
         ))}
       </select>
       <p id={`${id}-ayuda`} className="sub !text-[12px]">
+        {recomendada && <span className="block" data-pista-recomendada>{t("e.mus_recomendada", { nombre: recomendada.nombre, bpm: String(Math.round(recomendada.bpm!)) })}</span>}
         {t("e.mus_ayuda")} <Link className="font-semibold underline underline-offset-2" href="/marca#marca-musica">{t("e.mus_ir")}</Link>
       </p>
       {aviso && <p role={aviso.fallo ? "alert" : "status"} className={`aviso-caja ${aviso.fallo ? "" : "info"} [overflow-wrap:anywhere]`}>{aviso.texto}</p>}

@@ -887,9 +887,21 @@ describe('mac/actualizar.sh · copia de la base (SC-009)', () => {
 });
 
 describe('mac/blender-mcp.sh', () => {
-  it('C7-5: lanza blender-mcp con la versión fija (uvx sin versión dejaba a cada equipo con la del día)', () => {
+  it('C7-5 y D1: lanza el paquete real fijado en 2.4.0, la última MIT (blender-mcp==2.0.0 solo era un envoltorio que bajaba la última, GPL desde la 2.4.1)', () => {
     const texto = readFileSync(path.join(MAC, 'blender-mcp.sh'), 'utf8');
-    expect(texto).toMatch(/^exec uvx blender-mcp==\d+\.\d+\.\d+$/m);
-    expect(texto).not.toMatch(/uvx blender-mcp\s*$/m);
+    expect(texto).toMatch(/^exec uvx --from mcp-for-blender==2\.4\.0 mcp-for-blender$/m);
+    expect(texto).not.toMatch(/uvx blender-mcp/);
+  });
+
+  it('D1: apaga los datos de uso del servidor antes de lanzarlo', () => {
+    const texto = readFileSync(path.join(MAC, 'blender-mcp.sh'), 'utf8');
+    const apagado = texto.search(/^export DISABLE_TELEMETRY=true$/m);
+    expect(apagado).toBeGreaterThan(-1);
+    expect(apagado).toBeLessThan(texto.search(/^exec uvx/m));
+  });
+
+  it('D1: .mcp.json también apaga los datos de uso', () => {
+    const mcp = JSON.parse(readFileSync(path.join(MAC, '..', '.mcp.json'), 'utf8'));
+    expect(mcp.mcpServers.blender.env).toEqual({ DISABLE_TELEMETRY: 'true' });
   });
 });

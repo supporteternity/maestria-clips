@@ -10,8 +10,12 @@ que su golpe caiga en el instante del corte, la palabra o la transición.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
+import shutil
 import subprocess
+import wave
 from pathlib import Path
 
 FRECUENCIA = 44100
@@ -83,3 +87,138 @@ def generar(carpeta: Path) -> list[str]:
         _crear(destino, duracion, expresion, filtros)
         hechos.append(nombre)
     return hechos
+
+
+# ------------------------------------------------------------------ biblioteca (Fase 7 · R3, 2026-12-20)
+# Varios sonidos por tipo (whoosh, pop, impact, riser, click) para `audio.sfx_eventos`, guardados en el repo
+# (kit/assets/sfx, con manifest.json y LICENCIA.md). Son nuestros: se sintetizan aquí con numpy (ruido con semilla fija),
+# sin muestras de nadie, y se dedican al dominio público (CC0). `python3 -m reelkit.sfx biblioteca` los rehace igual.
+BIBLIOTECA = Path(__file__).resolve().parent / "kit" / "assets" / "sfx"
+ORIGEN = "propio: sintetizado con numpy en motores/reelkit/sfx.py (receta «{}»)"
+LICENCIA = "CC0-1.0"
+
+
+def _biblioteca_recetas():
+    import numpy as np
+
+    sr = FRECUENCIA
+
+    def t_de(d):
+        return np.arange(int(sr * d)) / sr
+
+    def ruido(d, semilla):
+        return np.random.default_rng(semilla).standard_normal(int(sr * d))
+
+    def banda(x, lo, hi):  # filtro paso banda por FFT (sin scipy)
+        f = np.fft.rfft(x)
+        fr = np.fft.rfftfreq(len(x), 1 / sr)
+        f[(fr < lo) | (fr > hi)] = 0
+        return np.fft.irfft(f, len(x))
+
+    def whoosh(d, golpe, ancho, lo, hi, semilla):
+        t = t_de(d)
+        env = np.exp(-((t - golpe) / ancho) ** 2)
+        grave, agudo = banda(ruido(d, semilla), lo, hi / 2), banda(ruido(d, semilla + 1), hi / 4, hi)
+        sube = np.clip(t / golpe, 0, 1)  # el aire pasa de grave a agudo hasta el golpe y vuelve: sensación de paso
+        return env * ((1 - sube) * grave + sube * agudo)
+
+    def pop(f0, f1, tau, d=0.16):
+        t = t_de(d)
+        fase = 2 * np.pi * (f0 * t + (f1 - f0) * t * t / (2 * d))
+        return np.sin(fase) * np.exp(-t / tau) * np.minimum(1, t / 0.002)
+
+    def click(lo, tau, semilla, d=0.06):
+        t = t_de(d)
+        return banda(ruido(d, semilla), lo, 12000) * np.exp(-t / tau)
+
+    def impact(f0, f1, tau, semilla, d=1.0):
+        t = t_de(d)
+        fase = 2 * np.pi * (f0 * t + (f1 - f0) * t * t / (2 * d))
+        return (np.sin(fase) * np.exp(-t / tau) + 0.5 * banda(ruido(d, semilla), 60, 3000) * np.exp(-t / 0.025)
+                + 0.15 * banda(ruido(d, semilla + 1), 30, 200) * np.exp(-t / (tau * 1.5)))
+
+    def riser(d, f0, f1, semilla):
+        t = t_de(d)
+        sube = (t / d) ** 2
+        fase = 2 * np.pi * (f0 * t + (f1 - f0) * t * t / (2 * d))
+        return sube * (0.6 * banda(ruido(d, semilla), 300, 6000) + 0.5 * np.sin(fase)) * (t < d - 0.01)
+
+    # archivo: (tipo, golpe_s, muestras)
+    return {
+        "whoosh-01.wav": ("whoosh", 0.30, whoosh(0.70, 0.30, 0.10, 250, 5000, 11)),
+        "whoosh-02.wav": ("whoosh", 0.22, whoosh(0.50, 0.22, 0.06, 500, 8000, 21)),
+        "whoosh-03.wav": ("whoosh", 0.38, whoosh(0.85, 0.38, 0.15, 150, 3000, 31)),
+        "whoosh-04.wav": ("whoosh", 0.26, whoosh(0.60, 0.26, 0.08, 350, 6500, 41)),
+        "pop-01.wav": ("pop", 0.005, pop(900, 350, 0.035)),
+        "pop-02.wav": ("pop", 0.005, pop(650, 260, 0.045)),
+        "pop-03.wav": ("pop", 0.005, pop(1200, 500, 0.028)),
+        "impact-01.wav": ("impact", 0.01, impact(95, 40, 0.25, 51)),
+        "impact-02.wav": ("impact", 0.01, impact(70, 32, 0.35, 61)),
+        "impact-03.wav": ("impact", 0.01, impact(120, 55, 0.18, 71, d=0.8)),
+        "riser-01.wav": ("riser", 1.19, riser(1.2, 200, 900, 81)),
+        "riser-02.wav": ("riser", 1.59, riser(1.6, 150, 1200, 91)),
+        "click-01.wav": ("click", 0.002, click(2000, 0.004, 101)),
+        "click-02.wav": ("click", 0.002, click(3500, 0.003, 111)),
+        "click-03.wav": ("click", 0.002, click(1200, 0.006, 121)),
+    }
+
+
+def _escribir_wav(destino: Path, x) -> None:
+    import numpy as np
+
+    n = len(x)
+    rampa = np.ones(n)
+    k = min(n // 2, int(FRECUENCIA * 0.002))  # 2 ms de fundido a cada lado: sin chasquido al empezar o acabar
+    rampa[:k] = np.linspace(0, 1, k)
+    rampa[n - k:] = np.linspace(1, 0, k)
+    x = x * rampa
+    x = x / np.max(np.abs(x)) * 10 ** (PICO_DB / 20)
+    datos = np.round(x * 32767).astype("<i2").tobytes()
+    with wave.open(str(destino), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(FRECUENCIA)
+        w.writeframes(datos)
+
+
+def sha256(ruta: Path) -> str:
+    return hashlib.sha256(Path(ruta).read_bytes()).hexdigest()
+
+
+def construir_biblioteca(carpeta: Path = BIBLIOTECA) -> dict:
+    """Rehace los .wav y manifest.json de la biblioteca en `carpeta`. Devuelve el manifiesto."""
+    carpeta = Path(carpeta)
+    carpeta.mkdir(parents=True, exist_ok=True)
+    sonidos = []
+    for archivo, (tipo, golpe, x) in _biblioteca_recetas().items():
+        _escribir_wav(carpeta / archivo, x)
+        sonidos.append({"archivo": archivo, "nombre": archivo[:-4], "tipo": tipo,
+                        "duracion_s": round(len(x) / FRECUENCIA, 3), "golpe_s": golpe, "licencia": LICENCIA,
+                        "origen": ORIGEN.format(archivo[:-4]), "sha256": sha256(carpeta / archivo)})
+    manifiesto = {"version": 1, "formato": "wav mono 44,1 kHz 16 bits, pico −3 dBFS", "sonidos": sonidos}
+    (carpeta / "manifest.json").write_text(json.dumps(manifiesto, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return manifiesto
+
+
+def copiar_biblioteca(destino: Path, origen: Path = BIBLIOTECA) -> list[str]:
+    """Copia a `destino` (assets/sfx del proyecto) el manifiesto y los sonidos cuyo sha256 coincide con él."""
+    destino = Path(destino)
+    destino.mkdir(parents=True, exist_ok=True)
+    manifiesto = json.loads((origen / "manifest.json").read_text(encoding="utf-8"))
+    buenos = []
+    for s in manifiesto["sonidos"]:
+        ruta = origen / s["archivo"]
+        if s.get("licencia") == LICENCIA and ruta.is_file() and sha256(ruta) == s["sha256"]:
+            shutil.copyfile(ruta, destino / s["archivo"])
+            buenos.append(s)
+    (destino / "manifest.json").write_text(json.dumps({**manifiesto, "sonidos": buenos}, ensure_ascii=False),
+                                           encoding="utf-8")
+    return [s["archivo"] for s in buenos]
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["biblioteca"]:
+        m = construir_biblioteca()
+        print(f"{len(m['sonidos'])} sonidos en {BIBLIOTECA}")

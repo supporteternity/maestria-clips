@@ -21,9 +21,10 @@ describe("textos de la música del estilo y del estudio", () => {
 });
 
 describe("pantallas", () => {
-  it("cada tarjeta de Estilos lleva EMusicaEstilo con las pistas de la marca", () => {
-    const s = fuente("EEstilos.tsx");
-    expect(s).toContain('llamar<{ pistas: { id: string; nombre: string }[] }>("/api/marca/musica")');
+  it("la ficha de cada estilo lleva EMusicaEstilo con las pistas de la marca", () => {
+    expect(fuente("EEstilos.tsx")).toContain('llamar<{ pistas: { id: string; nombre: string; bpm?: number | null }[] }>("/api/marca/musica")');
+    expect(fuente("EEstilos.tsx")).toMatch(/<EDetalleEstilo[^>]*pistas=\{pistas\}/);
+    const s = fuente("EDetalleEstilo.tsx");
     expect(s).toMatch(/<EMusicaEstilo [^>]*pistaId=\{e\.pista_id \?\? null\} cancion=\{e\.cancion_original \?\? null\} pistas=\{pistas\}/);
   });
   it("EMusicaEstilo: «Sin música» + pistas, PUT /api/estilos/:id/musica y enlace a Mi marca → Música", () => {

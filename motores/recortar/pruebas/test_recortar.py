@@ -181,3 +181,66 @@ def test_el_tamano_con_dos_pistas_de_video_es_el_de_la_primera(tmp_path):
                     "-f", "lavfi", "-i", "testsrc=size=64x64:rate=30:duration=1", "-map", "0", "-map", "1",
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", str(doble)], check=True)
     assert rec.tamano(doble) == (180, 320)
+
+
+# ─── D2 (20-dic): nitidez suave cuando el recorte se amplía y aviso de brutos HDR ───
+
+@pytest.mark.parametrize("ancho, alto, nitido", [
+    (1920, 1080, True),    # horizontal 1080p: el recorte mide 608 px y se amplía casi ×1,8
+    (320, 180, True),
+    (3840, 2160, False),   # 4K: el recorte mide 1215 px, ya llega a 1080
+    (1080, 1920, False),   # ya vertical: no se amplía
+    (1170, 2532, False),   # iPhone vertical: más estrecho que 9:16, tampoco se amplía
+])
+def test_con_nitidez_solo_cuando_el_recorte_mide_menos_de_1080(ancho, alto, nitido):
+    from recortar import ejecutar as rec  # noqa: PLC0415
+    filtro = rec.con_nitidez("crop=10:10,scale=1080:1920,setsar=1", ancho, alto)
+    assert filtro.endswith(",cas=0.4") is nitido
+    assert filtro.startswith("crop=10:10,scale=1080:1920,setsar=1")
+
+
+def test_ffmpeg_acepta_el_filtro_con_nitidez(video_largo, tmp_path):
+    hace_falta("ffmpeg")
+    from recortar import ejecutar as rec  # noqa: PLC0415
+    salida = tmp_path / "nitido.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "0", "-to", "1", "-i", str(video_largo),
+                    "-vf", rec.con_nitidez(rec.FILTRO, 320, 180), "-c:v", "libx264", "-preset", "ultrafast",
+                    str(salida)], check=True)
+    assert tamano(salida) == (1080, 1920)
+
+
+TRANSFERENCIA_H264 = {"arib-std-b67": 18, "smpte2084": 16, "bt709": 1}  # códigos de la norma H.264 (tabla E-4)
+
+
+def video_con_transferencia(carpeta: Path, nombre: str, trc: str) -> Path:
+    """Vídeo etiquetado en el propio flujo H.264 (como un iPhone): con solo -color_trc, libx264 lo deja en «unknown»."""
+    ruta = carpeta / nombre
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=15:duration=20",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=20", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-bsf:v", f"h264_metadata=colour_primaries=9:transfer_characteristics={TRANSFERENCIA_H264[trc]}:matrix_coefficients=9",
+                    "-c:a", "aac", str(ruta)], check=True)
+    return ruta
+
+
+@pytest.mark.parametrize("trc, hdr", [("arib-std-b67", True), ("smpte2084", True), ("bt709", False)])
+def test_es_hdr_lee_la_transferencia_del_bruto(tmp_path, trc, hdr):
+    hace_falta("ffmpeg", "ffprobe")
+    from recortar import ejecutar as rec  # noqa: PLC0415
+    assert rec.es_hdr(video_con_transferencia(tmp_path, f"{trc}.mp4", trc)) is hdr
+
+
+def test_un_bruto_hdr_avisa_y_se_corta_igual(tmp_path):
+    hace_falta("ffmpeg", "ffprobe")
+    video = video_con_transferencia(tmp_path, "hlg.mp4", "arib-std-b67")
+    tr = tmp_path / "transcripcion.json"
+    tr.write_text(json.dumps(transcripcion_de(20)), encoding="utf-8")
+    entrada = preparar_trabajo(tmp_path, "recortar", {"video": video, "transcripcion": tr}, {"tramo": {"inicio": 2, "fin": 12}})
+    proc, res = ejecutar_motor("recortar", entrada, {"MCLIPS_YUNET_MODELO": str(tmp_path / "no-existe.onnx")})
+    assert proc.returncode == 0, proc.stderr
+    assert res["estado"] == "ok"
+    assert any("HDR" in a and "lavados" in a for a in res["avisos"])
+
+
+def test_un_bruto_normal_no_avisa_de_hdr(resultado):
+    _, _, res = resultado
+    assert not any("HDR" in a for a in res["avisos"])
