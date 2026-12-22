@@ -76,6 +76,16 @@ def test_motor_sin_entrada_logo_quita_el_del_spec(tmp_path, crear_trabajo, clip_
     assert spec["brand"] == {"accent": "#123456"}
 
 
+def test_motor_con_cta_logo_false_no_pone_el_logo(tmp_path, crear_trabajo, clip_sintetico, kit):
+    hace_falta("ffmpeg")
+    a = archivos(tmp_path, clip_sintetico, {"cta": {"t": 4.0, "box_at": 4.4, "type_at": 4.8, "dm_at": 5.2, "keyword": "GUIA", "logo": False}})
+    a["logo"] = logo_png(tmp_path / "marca" / "logo-01ABC.png")
+    proyecto, proc, res = correr(crear_trabajo, a, kit)
+    assert res["estado"] == "ok", (proc.stderr, res)
+    assert "logo" not in json.loads((proyecto / "spec.json").read_text(encoding="utf-8")).get("brand", {})
+    assert not (proyecto / LOGO).exists()
+
+
 def test_logo_del_cierre_sin_tarjeta_blanca_y_con_halo(tmp_path):
     """Diseño 2026-12-18: solo el logo, sin tarjeta; un halo claro fino y una sombra oscura suave lo hacen legible
     sobre cualquier fondo, sin deformarlo."""

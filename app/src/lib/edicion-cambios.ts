@@ -49,6 +49,8 @@ export const CLAVES_PONER = [
   "look.caption.size", "look.caption.y", "look.caption.anim",
   "presenter.face_y", "presenter.auto.zoom", "presenter.auto.every",
   "audio.sfx", "audio.whoosh", "audio.pop", "audio.impact", "audio.riser",
+  // 22-dic: el título fijo de arriba y el logo del cierre (solo en una edición).
+  "rotulo.texto", "cta.logo",
   // Música de la marca (diseño 2026-12-14 f11-chat-y-musica, parte B).
   "musica.pista", "musica.volumen",
 ] as const;
@@ -294,6 +296,20 @@ function ponerReplica(spec: Obj, clave: string, valor: unknown): Motivo | null {
       // El gancho que solo estaba por el objeto se va con él (si no, quedaría un gancho de texto que nadie pidió).
       if (!Object.keys(h).length) delete spec.hook;
     } else h.objeto = valor;
+    return null;
+  }
+  if (clave === "rotulo.texto") {
+    // Título fijo (el de la franja de arriba): va en `rotulo.propio`; null vuelve al gancho de la voz.
+    if (valor !== null && (!texto(valor) || !valor.trim() || !una_linea(valor, 80))) return mot("«rotulo.texto» tiene que ser un texto de una línea de 1 a 80 caracteres, o null (vuelve al gancho).", '"rotulo.texto" must be one line of text of 1 to 80 characters, or null (back to the hook).');
+    if (valor !== null) grupoDe(spec, "rotulo").propio = valor.trim();
+    else if (objeto(spec.rotulo)) delete spec.rotulo.propio;
+    return null;
+  }
+  if (clave === "cta.logo") {
+    if (typeof valor !== "boolean") return mot("«cta.logo» tiene que ser true o false.", '"cta.logo" must be true or false.');
+    if (!objeto(spec.cta)) return null; // sin cierre no hay logo
+    if (valor) delete spec.cta.logo;
+    else spec.cta.logo = false;
     return null;
   }
   if (clave === "presenter.face_y") {
@@ -578,7 +594,7 @@ export function aplicarCambios(base: EstadoEdicion, cambios: readonly unknown[],
     const indice = cambios.reduce<number>((m, c, i) => (objeto(c) && c.op === "poner" && texto(c.clave) && c.clave.startsWith("transitions") ? i : m), -1);
     errores.push({ indice, ...mot("Para las transiciones hace falta «transitions.kinds» (o «transitions.intro»): di cuáles.", 'Transitions need "transitions.kinds" (or "transitions.intro"): say which ones.') });
   }
-  for (const g of ["hook", "transitions", "look", "presenter", "audio"]) if (objeto(spec[g]) && !Object.keys(spec[g] as Obj).length && base.spec[g] === undefined) delete spec[g];
+  for (const g of ["hook", "transitions", "look", "presenter", "audio", "rotulo"]) if (objeto(spec[g]) && !Object.keys(spec[g] as Obj).length && base.spec[g] === undefined) delete spec[g];
 
   if (!errores.length) {
     const queda = reelEstimado(contexto, recorte, quitadosClip, base.velocidad, velocidad);

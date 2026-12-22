@@ -311,6 +311,9 @@ export function editableDe(spec: Record<string, unknown> | null, velocidad: numb
     "audio.pop": valor(audio.pop),
     "audio.impact": valor(audio.impact),
     "audio.riser": valor(audio.riser),
+    // 22-dic: título fijo que escribió la persona (null = el gancho de la voz) y logo del cierre.
+    "rotulo.texto": valor(grupo(spec?.rotulo).propio),
+    "cta.logo": cta.logo !== false,
     // Música de la marca: la pista (id) y el volumen en % (bed × 100).
     "musica.pista": objeto(spec?.music) && typeof spec.music.pista === "string" ? spec.music.pista : null,
     "musica.volumen": objeto(spec?.music) && numero(spec.music.bed) ? Math.round(spec.music.bed * 100) : null,
@@ -733,7 +736,8 @@ const PISTAS_DEL_PEDIDO: [RegExp, string[]][] = [
   [/^transitions/, ["transic", "transition", "dinamic", "dynamic", "ritmo", "pace"]],
   [/^(look\.caption|captions)/, ["subtitul", "letra", "texto", "palabra", "resalt", "destac", "lee", "caption", "subtitle", "word", "highlight", "arriba", "abajo"]],
   [/^presenter/, ["plano", "encuadre", "zoom", "cara", "se me ve", "arriba", "abajo", "dinamic", "dynamic", "ritmo", "pace", "frame", "face"]],
-  [/^cta/, ["cierre", "llamada", "final", "comenta", "palabra", "cta", "ending", "keyword"]],
+  [/^rotulo/, ["rotulo", "titulo", "texto", "arriba", "recuadro", "franja", "title", "text", "top"]],
+  [/^cta/, ["logo", "cierre", "llamada", "final", "comenta", "palabra", "cta", "ending", "keyword"]],
   [/^teaser/, ["teaser", "texto", "cierre", "text"]],
   [/^hook/, ["gancho", "principio", "inicio", "engancha", "3d", "objeto", "hook", "intro", "object"]],
   [/^velocidad$/, ["velocidad", "rapid", "lent", "aceler", "speed", "fast", "slow"]],

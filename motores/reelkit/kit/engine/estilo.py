@@ -1136,6 +1136,7 @@ ROTULO_DE_SERIE = {"texto": "gancho", "desde_s": 0, "hasta": "final", "y": 300, 
 # clave: (mínimo, máximo, entero)
 RANGOS_ROTULO = {"desde_s": (0, 30, False), "y": (120, 1650, True), "size": (24, 120, True), "lineas": (1, 4, True),
                  "salida_s": (0, 2, False)}  # P8: desde 24 px
+MAX_PROPIO = 80
 ENCOGER_HASTA = 36  # sitio_del_rotulo no encoge un rótulo por debajo de esto (el de antes de P8)
 HASTA_S = (0.5, 60)
 FORMATOS = ("texto_musica",)
@@ -1166,6 +1167,9 @@ def _rotulo(r):
     h = r.get("hasta")
     out["hasta"] = h if h in HASTAS_ROTULO else h if _es_num(h, *HASTA_S) else out["hasta"]
     out.update(_texto_p8(r, None))  # P8
+    p = r.get("propio")  # 22-dic: el título que escribe la persona en el chat (nunca un estilo copiado); lo escapa rotulo_index
+    if isinstance(p, str) and p.strip() and len(p) <= MAX_PROPIO and p.isprintable():
+        out["propio"] = p.strip()
     return out
 
 
@@ -1207,7 +1211,10 @@ def frases(words):
 
 
 def texto_del_rotulo(R, words):
-    """Texto del rótulo con la voz del clip (nunca el del reel original); «» sin palabras. Sin escapar."""
+    """Texto del rótulo con la voz del clip (nunca el del reel original); «» sin palabras. Sin escapar.
+    Con `propio`, el que escribió la persona."""
+    if R.get("propio"):
+        return R["propio"]
     fs = frases(words)
     if not fs:
         return ""
@@ -1269,6 +1276,17 @@ def zona_subtitulos(E, ctx):
     else:
         arriba = 1012
     return arriba, arriba + alto
+
+
+ALTO_AVISO = 64  # #teaser span: un renglón de 32 px con su relleno y su borde
+
+
+def sitio_del_aviso(E, ctx, top):
+    """22-dic: el aviso del cierre (#teaser), encima de los subtítulos si los pisa (el check para el render)."""
+    zona = zona_subtitulos(E, ctx) if getattr(ctx, "solo", False) else None
+    if zona and top < zona[1] and top + ALTO_AVISO > zona[0]:
+        return int(max(MARGEN_ARRIBA, zona[0] - 20 - ALTO_AVISO))
+    return top
 
 
 def sitio_del_rotulo(E, ctx, R):

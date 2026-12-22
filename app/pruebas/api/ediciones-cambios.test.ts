@@ -197,6 +197,8 @@ describe("GET /api/ediciones/:id", () => {
       "audio.pop": null,
       "audio.impact": null,
       "audio.riser": null,
+      "rotulo.texto": null,
+      "cta.logo": true,
       "musica.pista": null,
       "musica.volumen": null,
     });

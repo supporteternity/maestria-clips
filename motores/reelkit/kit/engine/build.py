@@ -647,7 +647,7 @@ def build(spec_path):
       #pres-frame .h {{ position:absolute; width:18px; height:18px; background:#fff; border:3px solid {B}; border-radius:3px; }}
       #prog {{ position:absolute; left:110px; top:262px; width:860px; height:8px; border-radius:5px; background:rgba(0,0,0,.1); z-index:30; overflow:hidden; }}
       #prog-fill {{ width:100%; height:100%; background:{B}; border-radius:5px; transform-origin:0 50%; }}
-      #teaser {{ position:absolute; left:132px; top:{BT + 22}px; z-index:30; }}
+      #teaser {{ position:absolute; left:132px; top:{estilo.sitio_del_aviso(E, ctx, BT + 22)}px; z-index:30; }}
       #teaser span {{ display:inline-block; background:{B}; color:{ctx.ON}; font-size:32px; font-weight:900; padding:8px 22px; border-radius:24px; box-shadow:0 6px 18px {ctx.rgba(".45")}; border:3px solid #fff; }}
       #teaser b {{ color:{ctx.ON}; text-decoration:underline; }}{fx_css}{letras}
     </style>

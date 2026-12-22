@@ -134,6 +134,16 @@ export function validarSpecEdicion(spec: unknown, opciones: OpcionesSpecEdicion)
     delete h.archivo;
     delete h.origen;
   }
+  // 22-dic: el título fijo y el logo del cierre que toca el chat; un estilo copiado no los puede traer (se validan aquí).
+  if (objeto(copia.rotulo)) {
+    const p = copia.rotulo.propio;
+    if (p !== undefined && (typeof p !== "string" || !p.trim() || p.length > 80 || /[\u0000-\u001f\u007f]/.test(p))) mal("«rotulo.propio» tiene que ser un texto de una línea de 1 a 80 caracteres.", '"rotulo.propio" must be one line of text of 1 to 80 characters.');
+    delete copia.rotulo.propio;
+  }
+  if (objeto(copia.cta)) {
+    if (copia.cta.logo !== undefined && copia.cta.logo !== false) mal("«cta.logo» solo puede ser false (sin logo en el cierre).", '"cta.logo" can only be false (no logo in the ending).');
+    delete copia.cta.logo;
+  }
   const r = validarSpecCopiado(copia);
   // El validador de los estilos copiados solo habla español: en inglés, un motivo general con la clave que falla.
   if (!r.ok) for (const x of r.errores) mal(x, `The engine would not accept the resulting spec (${(/«([^»]+)»/.exec(x)?.[1] ?? "spec")}).`);

@@ -179,3 +179,23 @@ def test_rotulo_sin_texto_no_se_pone_ni_cuenta_como_gancho(tmp_path):
     assert 'id="rotulo"' not in index and "#rotulo-t" not in index
     assert calidad.momento_del_gancho('<div id="rotulo" class="clip" data-start="0.000" data-duration="3.000" '
                                       'style=""><div id="rotulo-t"></div></div>') is None
+
+
+# ------------------------------------------------------------------ 22-dic: lo que pide el chat (rótulo propio y aviso)
+def test_rotulo_propio_manda_sobre_la_voz_y_sale_escapado(tmp_path):
+    index, _ = construir(tmp_path, {"rotulo": {"texto": "gancho", "propio": "HOTEL <b>DE PRUEBA"}}, palabras=FRASES)
+    assert '<div id="rotulo-t">HOTEL &lt;b&gt;DE PRUEBA</div>' in index
+    for malo in ("", "  ", "uno\ndos", "x" * 81, 7, None):
+        assert "propio" not in estilo.leer({"rotulo": {"propio": malo}})["rotulo"]
+
+
+def test_el_aviso_del_cierre_no_pisa_los_subtitulos(tmp_path):
+    """Caso real: subtítulos en y=1120 y el aviso en 1162: el check daba content_overlap y el render no salía."""
+    teaser = {"html": "Aviso", "from": 0}
+    index, _ = construir(tmp_path, {"teaser": teaser, "look": {"caption": {"size": 68, "y": 1120}}}, palabras=FRASES)
+    top = float(re.search(r"#teaser \{ position:absolute; left:132px; top:([\d.]+)px", index).group(1))
+    assert 120 <= top and top + 64 <= 1120, top
+    otro = tmp_path / "otro"
+    otro.mkdir()
+    index, _ = construir(otro, {"teaser": teaser, "look": {"caption": {"size": 68, "y": 700}}}, palabras=FRASES)
+    assert "left:132px; top:1162px" in index

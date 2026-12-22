@@ -63,6 +63,8 @@ reel looks exactly as before. The brand (`brand.accent/good/bad/ink`, `brand.fon
 | `audio` | `sfx: "propios"` turns on our own sound effects (generated, no third-party files) · `whoosh` (cuts and transitions, default true) · `pop` (keywords, default true) · `impact` (hook, default true) · `riser` (before the CTA, default false) |
 | `cta.style` | "box" (default: white comment box, DM pill and arrow) / "texto" (no box: the label small and white, the keyword big in the accent colour and the DM text below, with the copied caption font and shadow). Use "texto" when the Reel has no comment box on screen / "sting" (text, the keyword drops to its size with a flash) |
 | `cta.activo` | (P6) bool: false = the Reel shows no call to action, so the video has no CTA (no box, no keyword, no `teaser`) and runs to the end |
+| `cta.logo` | false = the brand logo does not show in the CTA (only an edit sets it, from the chat; never a copied style) |
+| `rotulo.propio` | one line of 1–80 characters the person writes in the chat; it replaces the hook in the `rotulo` (only in an edit, never a copied style) |
 | `captions.upper_clave` | (P7) bool: only the highlighted word in CAPITALS (all of it in capitals is `look.caption.upper`) |
 | `look.entrada_negro_s` | (P2) 0–1.5 s: the first frame is black and the picture fades in (texts stay above the black) |
 | `look.salida_negro_s` | (P2) 0–2 s: the reel ends fading to black |

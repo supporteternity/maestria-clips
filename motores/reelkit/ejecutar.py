@@ -766,7 +766,8 @@ def preparar_logo(ctx: motor.Contexto, spec: dict, proyecto: Path) -> dict:
     marca = s.get("brand") if isinstance(s.get("brand"), dict) else None
     if marca is not None:
         marca.pop("logo", None)
-    if "logo" not in ctx.entrada["entradas"]:
+    cierre = s.get("cta")
+    if "logo" not in ctx.entrada["entradas"] or (isinstance(cierre, dict) and cierre.get("logo") is False):  # false: lo quitó el chat
         return s
     origen = ctx.ruta_entrada("logo")
     ext = origen.suffix.lower()

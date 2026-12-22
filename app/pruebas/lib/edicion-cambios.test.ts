@@ -604,3 +604,30 @@ describe("aplicarCambios: música de la marca", () => {
     expect(mal([{ op: "poner", clave: "musica.volumen", valor: 20 }], undefined, ctxM)[0].motivo).toMatch(/música/);
   });
 });
+
+// 22-dic: el chat usaba teaser.texto para el título fijo de arriba y el render no salía; ahora tiene su clave.
+describe("aplicarCambios: rotulo.texto y cta.logo", () => {
+  const conRotulo = () => {
+    const b = base();
+    b.spec.rotulo = { texto: "gancho", hasta: "cierre", y: 255 };
+    return b;
+  };
+  it("rotulo.texto pone el texto propio y conserva el resto; null vuelve al gancho", () => {
+    const r = bien([{ op: "poner", clave: "rotulo.texto", valor: "  HOTEL DE PRUEBA " }], conRotulo()).resultado;
+    expect(r.spec.rotulo).toEqual({ texto: "gancho", hasta: "cierre", y: 255, propio: "HOTEL DE PRUEBA" });
+    expect(bien([{ op: "poner", clave: "rotulo.texto", valor: null }], r).resultado.spec.rotulo).toEqual(conRotulo().spec.rotulo);
+  });
+  it("sin rótulo en el estilo lo crea; quitar uno que no existe no cambia nada", () => {
+    expect(bien([{ op: "poner", clave: "rotulo.texto", valor: "Hola" }]).resultado.spec.rotulo).toEqual({ propio: "Hola" });
+    expect(bien([{ op: "poner", clave: "rotulo.texto", valor: null }]).cambiado).toBe(false);
+  });
+  it("cta.logo false quita el logo del cierre y true lo devuelve", () => {
+    const r = bien([{ op: "poner", clave: "cta.logo", valor: false }]).resultado;
+    expect((r.spec.cta as Record<string, unknown>).logo).toBe(false);
+    expect(bien([{ op: "poner", clave: "cta.logo", valor: true }], r).resultado.spec.cta).not.toHaveProperty("logo");
+  });
+  it("lo mal escrito no entra", () => {
+    for (const valor of ["", "a\nb", "x".repeat(81), 3]) mal([{ op: "poner", clave: "rotulo.texto", valor }]);
+    for (const valor of ["no", null, 0]) mal([{ op: "poner", clave: "cta.logo", valor }]);
+  });
+});

@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { validarSpecEdicion } from "@/lib/spec-edicion";
+import { validarSpecCopiado } from "@/lib/spec-reelkit";
 import { aplicarCambios, teaserHtml } from "@/lib/edicion-cambios";
 
 const leer = (rel: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../motores/reelkit", rel), "utf8"));
@@ -301,4 +302,15 @@ describe("validarSpecEdicion: sin cierre (cta.activo false)", () => {
     t.teaser = { html: 'Hola <img src=x onerror="alert(1)">', from: 0 };
     expect(errores(t).join(" ")).toMatch(/teaser\.html/);
   });
+});
+
+it("22-dic: rotulo.propio y cta.logo valen en una edición y no en un estilo copiado", () => {
+  const s = serie();
+  s.rotulo = { texto: "gancho", propio: "HOTEL DE PRUEBA" };
+  s.cta.logo = false;
+  expect(errores(s)).toEqual([]);
+  expect(errores({ ...s, rotulo: { propio: "a\nb" } }).join(" ")).toMatch(/rotulo\.propio/);
+  expect(errores({ ...s, cta: { ...s.cta, logo: "x.png" } }).join(" ")).toMatch(/cta\.logo/);
+  const copiado = validarSpecCopiado({ ...s, cta: { ...s.cta, keyword: "PALABRA" } });
+  expect(copiado.ok ? "" : copiado.errores.join(" ")).toMatch(/rotulo\.propio[\s\S]*cta\.logo|cta\.logo[\s\S]*rotulo\.propio/);
 });

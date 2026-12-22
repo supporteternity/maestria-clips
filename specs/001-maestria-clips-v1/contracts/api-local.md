@@ -402,6 +402,7 @@ Servidor en `http://127.0.0.1:<puerto>`; solo escucha en el equipo. Todas las ru
             - `teaser.texto`: el texto plano de `teaser.html`;
             - `velocidad`;
             - F11: `hook.words`, `hook.dur`, `hook.style`, `hook.objeto`, `transitions.intro`, `transitions.kinds`, `transitions.every`, `look.caption.size`, `look.caption.y`, `look.caption.anim`, `presenter.face_y` (la y de `presenter.face`), `presenter.auto.zoom`, `presenter.auto.every`, `audio.sfx`, `audio.whoosh`, `audio.pop`, `audio.impact` y `audio.riser`. `null` = el motor pone su valor por defecto.
+            - 22-dic: `rotulo.texto` (título fijo de arriba, texto de 1–80 o `null` = el gancho de la voz; en el spec, `rotulo.propio`) y `cta.logo` (`false` quita el logo del cierre). Solo en una edición: un estilo copiado no los admite;
         - Cortes en el reloj del Reel: el punto donde quedó el trozo quitado.
         - `min_inicio_s`, `min_fin_s` y `max_fin_s`: ±10 s del clip original dentro del bruto. `min_fin_s` = fin del original − 10 (lo usa «Déjalo en 40 s»).
         - El final del bruto es lo que dura su IMAGEN, no el archivo (si el audio sigue tras la imagen, `bruto.duracion_s` dice de más y `recortar` fallaría con `tramo_invalido`). La app la mide con ffprobe con el criterio de los motores (`duracion_imagen_s`: la de la pista de vídeo, nunca más que la del archivo) y la recuerda por archivo. Vale para este GET, `/cambios` y `/chat`. Si no hay vídeo del bruto o ffprobe no lo lee, `bruto.duracion_s`.
