@@ -1,0 +1,713 @@
+{
+  "_nota": "B5 · casos de la cadencia de métricas (docs/superpowers/specs/2026-12-21-b5-cadencia-metricas-design.md §5). Lo leen app/src/lib/cadencia-metricas.test.ts y central/supabase/functions/metricas-hora/cadencia.test.ts. «edad» \"NaN\" se lee con Number().",
+  "proximaLectura": [
+    {
+      "edad": 0,
+      "racha": 0,
+      "min": 60
+    },
+    {
+      "edad": 5.99,
+      "racha": 0,
+      "min": 60
+    },
+    {
+      "edad": 6,
+      "racha": 0,
+      "min": 180
+    },
+    {
+      "edad": 23.99,
+      "racha": 0,
+      "min": 180
+    },
+    {
+      "edad": 24,
+      "racha": 0,
+      "min": 720
+    },
+    {
+      "edad": 71.99,
+      "racha": 0,
+      "min": 720
+    },
+    {
+      "edad": 72,
+      "racha": 0,
+      "min": 1440
+    },
+    {
+      "edad": 167,
+      "racha": 0,
+      "min": 1440
+    },
+    {
+      "edad": 168,
+      "racha": 0,
+      "min": 1440
+    },
+    {
+      "edad": 2000,
+      "racha": 0,
+      "min": 1440
+    },
+    {
+      "edad": 10,
+      "racha": 1.7,
+      "min": 360
+    },
+    {
+      "edad": 0,
+      "racha": 1,
+      "min": 120
+    },
+    {
+      "edad": 0,
+      "racha": 2,
+      "min": 240
+    },
+    {
+      "edad": 0,
+      "racha": 3,
+      "min": 480
+    },
+    {
+      "edad": 0,
+      "racha": 4,
+      "min": 480
+    },
+    {
+      "edad": 0,
+      "racha": 10,
+      "min": 480
+    },
+    {
+      "edad": 6,
+      "racha": 3,
+      "min": 1440
+    },
+    {
+      "edad": 24,
+      "racha": 3,
+      "min": 5760
+    },
+    {
+      "edad": 200,
+      "racha": 3,
+      "min": 11520
+    },
+    {
+      "edad": -1,
+      "racha": 0,
+      "min": 60
+    },
+    {
+      "edad": 10,
+      "racha": -2,
+      "min": 180
+    },
+    {
+      "edad": "NaN",
+      "racha": 0,
+      "min": 60
+    }
+  ],
+  "rachaSinCambios": [
+    {
+      "nota": "[]",
+      "lecturas": [],
+      "n": 0
+    },
+    {
+      "nota": "[A]",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T10:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "n": 0
+    },
+    {
+      "nota": "[A, A]",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T10:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T09:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "n": 1
+    },
+    {
+      "nota": "[A, A, A, A]",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T10:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T09:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T08:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T07:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "n": 3
+    },
+    {
+      "nota": "[A, A, A, A, A]",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T10:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T09:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T08:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T07:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T06:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "n": 3
+    },
+    {
+      "nota": "[B, A, A]",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T10:00:00.000Z",
+          "vistas": 150,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T09:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T08:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "n": 0
+    },
+    {
+      "nota": "[A, A, B]",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T10:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T09:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T08:00:00.000Z",
+          "vistas": 150,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "n": 1
+    },
+    {
+      "nota": "[A, A] con guardados null y 0",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T10:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T09:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": 0
+        }
+      ],
+      "n": 0
+    },
+    {
+      "nota": "[A, A] con retencion distinta",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T10:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null,
+          "retencion": 0.41
+        },
+        {
+          "leida_en": "2026-12-01T09:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null,
+          "retencion": 0.38
+        }
+      ],
+      "n": 1
+    }
+  ],
+  "proximaLecturaEn": [
+    {
+      "caso": 1,
+      "publicada_en": "2026-12-01T00:00:00.000Z",
+      "lecturas": [],
+      "resultado": null,
+      "nota": "nunca leída: toca"
+    },
+    {
+      "caso": 2,
+      "publicada_en": null,
+      "lecturas": [],
+      "resultado": null,
+      "nota": ""
+    },
+    {
+      "caso": 3,
+      "publicada_en": "2026-12-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T01:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-01T02:00:00.000Z",
+      "nota": "banda 0–6 h"
+    },
+    {
+      "caso": 4,
+      "publicada_en": "2026-12-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T05:30:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-01T06:30:00.000Z",
+      "nota": "la banda la da la edad al leer"
+    },
+    {
+      "caso": 5,
+      "publicada_en": "2026-12-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T06:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-01T09:00:00.000Z",
+      "nota": "6 h ya es 180"
+    },
+    {
+      "caso": 6,
+      "publicada_en": "2026-12-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T21:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-01T23:00:00.000Z",
+      "nota": "H23 recorta 24:00"
+    },
+    {
+      "caso": 7,
+      "publicada_en": "2026-12-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T07:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T06:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T05:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T04:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-01T23:00:00.000Z",
+      "nota": "racha 3 (31 h) recortada por H23"
+    },
+    {
+      "caso": 8,
+      "publicada_en": "2026-12-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T23:30:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-02T02:30:00.000Z",
+      "nota": "H23 ya cumplido"
+    },
+    {
+      "caso": 9,
+      "publicada_en": "2026-12-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-02T06:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-02T18:00:00.000Z",
+      "nota": "30 h → 720"
+    },
+    {
+      "caso": 10,
+      "publicada_en": "2026-12-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-05T04:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-05T03:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-05T02:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-05T01:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-13T04:00:00.000Z",
+      "nota": "100 h, racha 3 → 8 días"
+    },
+    {
+      "caso": 11,
+      "publicada_en": "2026-11-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-11-25T00:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-11-24T23:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-11-24T22:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-11-24T21:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-11-30T22:00:00.000Z",
+      "nota": "cierre de mes recorta"
+    },
+    {
+      "caso": 12,
+      "publicada_en": "2026-11-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-11-30T22:30:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-11-30T21:30:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-11-30T20:30:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-11-30T19:30:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-08T22:30:00.000Z",
+      "nota": "ya leída en la ventana del cierre"
+    },
+    {
+      "caso": 13,
+      "publicada_en": "2026-11-30T20:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-11-30T20:30:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-11-30T21:30:00.000Z",
+      "nota": ""
+    },
+    {
+      "caso": 14,
+      "publicada_en": "2026-11-30T20:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-11-30T21:30:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-11-30T22:00:00.000Z",
+      "nota": "el cierre gana a 60 min"
+    },
+    {
+      "caso": 15,
+      "publicada_en": null,
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T10:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-01T11:00:00.000Z",
+      "nota": "sin publicada: edad 0, sin H23"
+    },
+    {
+      "caso": 16,
+      "publicada_en": "2026-12-01T00:00:00.000Z",
+      "lecturas": [
+        {
+          "leida_en": "2026-12-01T02:00:00.000Z",
+          "vistas": 150,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        },
+        {
+          "leida_en": "2026-12-01T01:00:00.000Z",
+          "vistas": 100,
+          "likes": 5,
+          "comentarios": 1,
+          "compartidos": 0,
+          "guardados": null
+        }
+      ],
+      "resultado": "2026-12-01T03:00:00.000Z",
+      "nota": "cambió: racha 0"
+    }
+  ],
+  "toca": {
+    "ahora": "2026-12-01T12:00:00.000Z",
+    "casos": [
+      {
+        "proxima": null,
+        "toca": true
+      },
+      {
+        "proxima": "2026-12-01T12:05:00.000Z",
+        "toca": true
+      },
+      {
+        "proxima": "2026-12-01T12:05:01.000Z",
+        "toca": false
+      },
+      {
+        "proxima": "2026-12-01T11:00:00.000Z",
+        "toca": true
+      }
+    ]
+  }
+}

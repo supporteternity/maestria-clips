@@ -1,4 +1,5 @@
-// Métricas de las publicaciones (Zernio) y ganadores. Solo se lee con la app abierta: al abrirla se recupera lo que falte.
+// Métricas de las publicaciones (Zernio) y ganadores. Se leen con la app abierta (al abrirla se recupera lo que falte) o,
+// si se activa, cada hora con la app cerrada (B5); cada pasada automática lee solo las que tocan (cadencia-metricas.ts).
 import type Database from "better-sqlite3";
 import { leerSecreto, simulando } from "./conexiones";
 import { conIntegracion } from "./integraciones";
@@ -10,6 +11,7 @@ import { huellasParecidas, exigirClaveZernio } from "./publicaciones";
 import { crearClienteZernio, retiradaEn, type AnaliticaPost } from "@/integraciones/zernio/cliente";
 import { aplicarEstadoPost } from "./estado-publicacion";
 import { ErrorIntegracion, type Fetch } from "@/integraciones/comun/http";
+import { proximaLecturaEn, toca, type LecturaCadencia } from "./cadencia-metricas";
 
 /** FR-030: valor por defecto (el de la migración 0004). El que manda es `marca.umbral_pegando` (regla 31). */
 export const UMBRAL_PEGANDO = 10_000;
@@ -44,20 +46,26 @@ export function listarMetricas(db: Database.Database, marca_id: string, publicac
 export async function leerMetricasAhora(
   db: Database.Database,
   ids: { marca_id: string; persona_id: string },
-  opciones: { fetch?: Fetch; simular?: boolean; ahora?: Date } = {},
-): Promise<{ lecturas: number; sin_datos: string[]; actualizadas: number; retiradas: string[]; a_cero: string[] }> {
+  /** B5: `cadencia` (la lectura horaria) lee solo las que tocan según su edad y su racha; «Leer ahora» no la pasa y lee todas. */
+  opciones: { fetch?: Fetch; simular?: boolean; ahora?: Date; cadencia?: boolean } = {},
+): Promise<{ lecturas: number; sin_datos: string[]; actualizadas: number; retiradas: string[]; a_cero: string[]; tocaban?: number; vivas?: number }> {
   const simular = opciones.simular ?? simulando();
   const ahora = opciones.ahora ?? new Date();
   const actualizadas = await actualizarPendientes(db, ids, simular, opciones.fetch);
-  const vivas = () =>
-    db
-      .prepare("SELECT id, zernio_post_id, publicada_en FROM publicacion WHERE marca_id = ? AND estado = 'publicada' AND zernio_post_id IS NOT NULL AND retirada_en IS NULL AND eliminado_en IS NULL ORDER BY publicada_en DESC, id DESC")
-      .all(ids.marca_id) as { id: string; zernio_post_id: string; publicada_en: string | null }[];
-  if (!vivas().length) return { lecturas: 0, sin_datos: [], actualizadas, retiradas: [], a_cero: [] };
+  const vivas = vivasDe(db, ids.marca_id);
+  let elegidas = vivas;
+  let recuento: { tocaban?: number; vivas?: number } = {};
+  if (opciones.cadencia) {
+    const ultimas = ultimasLecturas(db, ids.marca_id);
+    elegidas = vivas.filter((p) => toca(proximaLecturaEn(p.publicada_en, ultimas.get(p.id) ?? []), ahora));
+    recuento = { tocaban: elegidas.length, vivas: vivas.length };
+  }
+  // Si no toca ninguna, no se llama a Zernio (ni a ver si se borró alguna).
+  if (!elegidas.length) return { lecturas: 0, sin_datos: [], actualizadas, retiradas: [], a_cero: [], ...recuento };
   exigirClaveZernio(db, ids.marca_id, simular);
-  const retiradas = await marcarRetiradas(db, ids, vivas(), simular, opciones.fetch);
-  const pubs = vivas();
-  if (!pubs.length) return { lecturas: 0, sin_datos: [], actualizadas, retiradas, a_cero: [] };
+  const retiradas = await marcarRetiradas(db, ids, elegidas, simular, opciones.fetch);
+  const pubs = elegidas.filter((p) => !retiradas.includes(p.id));
+  if (!pubs.length) return { lecturas: 0, sin_datos: [], actualizadas, retiradas, a_cero: [], ...recuento };
 
   const desde = pubs.map((p) => p.publicada_en).filter((x): x is string => !!x).sort()[0] ?? ahoraIso();
   const zernio = crearClienteZernio({ clave: () => leerSecreto(db, ids.marca_id, "zernio"), simular, fetch: opciones.fetch });
@@ -108,7 +116,39 @@ export async function leerMetricasAhora(
       lecturas++;
     }
   })();
-  return { lecturas, sin_datos, actualizadas, retiradas, a_cero };
+  return { lecturas, sin_datos, actualizadas, retiradas, a_cero, ...recuento };
+}
+
+type Viva = { id: string; zernio_post_id: string; publicada_en: string | null };
+
+/** Las publicaciones que se siguen midiendo: publicadas en Zernio, sin retirar ni borrar (el único «no volver a leer»). */
+function vivasDe(db: Database.Database, marca_id: string): Viva[] {
+  return db
+    .prepare("SELECT id, zernio_post_id, publicada_en FROM publicacion WHERE marca_id = ? AND estado = 'publicada' AND zernio_post_id IS NOT NULL AND retirada_en IS NULL AND eliminado_en IS NULL ORDER BY publicada_en DESC, id DESC")
+    .all(marca_id) as Viva[];
+}
+
+/** B5 §3: las 4 últimas lecturas de cada publicación de la marca (la más reciente primero): la racha sale de ahí. */
+function ultimasLecturas(db: Database.Database, marca_id: string): Map<string, LecturaCadencia[]> {
+  const filas = db
+    .prepare(
+      `SELECT publicacion_id, leida_en, vistas, likes, comentarios, compartidos, guardados FROM (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY publicacion_id ORDER BY leida_en DESC, id DESC) AS n
+          FROM metrica WHERE marca_id = ? AND eliminado_en IS NULL) WHERE n <= 4 ORDER BY publicacion_id, n`,
+    )
+    .all(marca_id) as (LecturaCadencia & { publicacion_id: string })[];
+  const porPub = new Map<string, LecturaCadencia[]>();
+  for (const { publicacion_id, ...l } of filas) porPub.set(publicacion_id, [...(porPub.get(publicacion_id) ?? []), l]);
+  return porPub;
+}
+
+/** B5 §7: la próxima lectura automática de la marca (ISO): `ahora` si alguna toca ya; null si no hay ninguna viva. */
+export function proximaLecturaMarca(db: Database.Database, marca_id: string, ahora: Date): string | null {
+  const vivas = vivasDe(db, marca_id);
+  if (!vivas.length) return null;
+  const ultimas = ultimasLecturas(db, marca_id);
+  const primera = Math.min(...vivas.map((p) => Date.parse(proximaLecturaEn(p.publicada_en, ultimas.get(p.id) ?? []) ?? ahora.toISOString())));
+  return new Date(Math.max(primera, ahora.getTime())).toISOString();
 }
 
 /** A5: días de la ventana de seguidores (y del periodo anterior con el que se compara). */

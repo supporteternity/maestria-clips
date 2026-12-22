@@ -148,18 +148,25 @@ describe('metricas-hora contra el central local', () => {
       for (let i = 0; i < 100 && !/Listening/i.test(salida); i++) await new Promise((r) => setTimeout(r, 100));
       expect(salida).toMatch(/Listening/i);
 
-      const antes = (await metricasDe(PUB_MATEO)).length;
+      // B5: la prueba de arriba ya las leyó y la cadencia no las vuelve a leer en una hora. Sin lecturas, tocan ya.
+      const borrar = await clienteServicio().from('metrica').delete().in('publicacion_id', [PUB_MATEO, PUB_LUCIA]);
+      if (borrar.error) throw new Error(borrar.error.message);
+      const antes = 0;
       const destino = await clienteServicio().rpc('fijar_destino_metricas', { url: `http://host.docker.internal:${PUERTO}/`, clave: servicio });
       expect(destino.error).toBeNull();
       sql(`select cron.schedule('${TRABAJO}', '5 seconds', 'select public.lanzar_metricas_hora()')`);
 
       let despues = antes;
-      for (let i = 0; i < 60 && despues <= antes; i++) {
+      for (let i = 0; i < 60 && (despues <= antes || !(await metricasDe(PUB_LUCIA)).length); i++) {
         await new Promise((r) => setTimeout(r, 1000));
         despues = (await metricasDe(PUB_MATEO)).length;
       }
       expect(despues, `salida de la función:\n${salida}\npg_net: ${sql('select status_code, error_msg from net._http_response order by id desc limit 3')}`).toBeGreaterThan(antes);
-      expect((await metricasDe(PUB_LUCIA)).length).toBeGreaterThan(1);
+      expect((await metricasDe(PUB_LUCIA)).length).toBe(1);
+      // B5: las pasadas siguientes (cada 5 s) ya no las leen: la próxima lectura es dentro de 60 min o más.
+      await new Promise((r) => setTimeout(r, 12_000));
+      expect((await metricasDe(PUB_MATEO)).length).toBe(1);
+      expect((await metricasDe(PUB_LUCIA)).length).toBe(1);
     }, 90_000);
   });
 });

@@ -39,6 +39,16 @@ export function textoResultadoLectura(r: ResultadoLectura, t: Traducir): string 
   return texto;
 }
 
+/** B5 §7: «Próxima lectura: en …» (la lectura automática); null sin el dato (ninguna viva o modo central). */
+export function textoProximaLectura(iso: string | null | undefined, ahora: Date, t: Traducir): string | null {
+  if (!iso) return null;
+  const min = (Date.parse(iso) - ahora.getTime()) / 60_000;
+  if (min <= 0) return t("c.proxima_lectura_ya");
+  const cuando =
+    min < 60 ? t("c.proxima_min", { n: Math.max(1, Math.round(min)) }) : min < 48 * 60 ? t("c.proxima_h", { n: Math.round(min / 60) }) : t("c.proxima_dias", { n: Math.round(min / 1440) });
+  return t("c.proxima_lectura", { cuando });
+}
+
 /** FR-034: «Resubir» y cómo pasarla al feed (siempre a mano: la app nunca lo hace sola). */
 export function PublicadasVista({ pubs, nombre }: { pubs: Pub[]; nombre: (id: string) => string }) {
   const { t } = useIdioma();
@@ -271,7 +281,7 @@ export function TablaLecturas({ lecturas, fechas, nombre, marcas }: { lecturas: 
 
 export function CMetricas() {
   const { t, idioma } = useIdioma();
-  const metricas = useCarga<{ metricas: Metrica[] }>("/api/metricas");
+  const metricas = useCarga<{ metricas: Metrica[]; proxima_lectura_en?: string | null }>("/api/metricas");
   const pubs = useCarga<{ publicaciones: Pub[] }>("/api/publicaciones");
   const cuentas = useCarga<{ cuentas: Cuenta[] }>("/api/cuentas");
   // A5: si Zernio no da la analítica (sin contratar o falla), llega null o falla la carga y no sale nada.
@@ -366,6 +376,8 @@ export function CMetricas() {
 
   const fallido = metricas.carga.cargando ? undefined : metricas.carga.fallo;
   const lista: Metrica[] = metricas.carga.cargando ? [] : (metricas.carga.datos?.metricas ?? []);
+  // B5: se calcula al pintar; la línea se pone al día al recargar Métricas (p. ej. tras «Leer ahora»).
+  const proximaLectura = metricas.carga.cargando ? null : textoProximaLectura(metricas.carga.datos?.proxima_lectura_en, new Date(), t as Traducir);
   const datosGan: DatosGanadores | null = ganadores.carga.cargando ? null : (ganadores.carga.datos ?? null);
   const conBoton = filasConBotonGanador(lista, datosGan);
 
@@ -409,6 +421,7 @@ export function CMetricas() {
           <p role="status" className="sub min-w-0 flex-1">{textoResultadoLectura(resultado, t as Traducir)}</p>
         )}
         <span className="sp" />
+        {proximaLectura && <span className="sub">{proximaLectura}</span>}
         <button className="btn btn-primario" disabled={leyendo} onClick={() => void leerAhora()}><RefreshCw />{leyendo ? t("c.met_leyendo") : t("c.met_leer")}</button>
       </div>
 

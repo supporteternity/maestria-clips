@@ -68,7 +68,7 @@ La persona sube una carpeta con vídeos o pega enlaces (YouTube u otros sitios),
 
 ### Historia 3 · Trial Reels completos (Prioridad: P3)
 
-La persona conecta sus redes y publica Trial Reels en Instagram y vídeos normales en TikTok, YouTube y Facebook. La app mide cada hora (con la app abierta), marca los ganadores y avisa de las reglas de publicación aprendidas. La persona decide a mano cuándo pasar un vídeo al feed y puede resubir ganadores.
+La persona conecta sus redes y publica Trial Reels en Instagram y vídeos normales en TikTok, YouTube y Facebook. La app mide según la edad de cada publicación (con la app abierta o, si se activa, con la app cerrada; ver `docs/superpowers/specs/2026-12-21-b5-cadencia-metricas-design.md`), marca los ganadores y avisa de las reglas de publicación aprendidas. La persona decide a mano cuándo pasar un vídeo al feed y puede resubir ganadores.
 
 **Por qué esta prioridad**: cierra el ciclo publicar, medir y repetir lo que funciona.
 
@@ -224,7 +224,7 @@ Una persona ajena al equipo descarga la app, la instala sola siguiendo una guía
 **Trial Reels y métricas**
 - **FR-028**: El sistema DEBE publicar como Trial Reel con graduación manual en Instagram, y publicar de forma normal en TikTok, YouTube y Facebook, a través de Zernio. *En la v1, solo Instagram (decisión del dueño): TikTok, YouTube y Facebook quedan fuera.*
 - **FR-028b**: Si una publicación falla, el sistema NO DEBE reintentarla por su cuenta: DEBE mostrar el error y ofrecer un botón de reintento que antes compruebe que la publicación no se hizo ya, para evitar duplicados.
-- **FR-029**: El sistema DEBE medir vistas, likes, comentarios, compartidos, guardados y retención cada hora mientras la app esté abierta, y recuperar los datos que falten al abrirla.
+- **FR-029**: El sistema DEBE medir vistas, likes, comentarios, compartidos, guardados y retención según la edad de la publicación (pasadas cada hora que solo leen las que tocan; ver `docs/superpowers/specs/2026-12-21-b5-cadencia-metricas-design.md`) mientras la app esté abierta, y recuperar los datos que falten al abrirla.
 - **FR-030**: El sistema DEBE marcar «pegando» a los vídeos con más de 10.000 vistas en 24 horas (umbral configurable).
 - **FR-031**: El sistema DEBE aplicar las reglas: mínimo 4 días entre repeticiones del mismo vídeo en la misma cuenta, máximo 10 Trial Reels al día por cuenta y 30 a 45 minutos entre subidas.
 - **FR-032**: El sistema DEBE marcar como ganador al top 20 % de vistas (P80) con al menos 48 horas de vida, o por marca manual, y reconocer el mismo vídeo por huella de fotogramas.

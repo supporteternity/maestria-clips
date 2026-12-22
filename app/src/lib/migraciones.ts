@@ -18,12 +18,22 @@ function aplicadas(db: Database.Database): Set<string> {
   return new Set(filas.map((f) => f.nombre));
 }
 
-/** Aplica las migraciones pendientes. Cada una va en su propia transacción: si falla, se deshace y se detiene. */
-export function aplicarMigraciones(db: Database.Database, carpeta: string): string[] {
-  const archivos = fs
+function archivosDeMigracion(carpeta: string): string[] {
+  return fs
     .readdirSync(carpeta)
     .filter((f) => PATRON.test(f))
     .sort();
+}
+
+/** B5: las migraciones que faltan por aplicar, sin aplicar nada (medir con la app cerrada no migra). */
+export function migracionesPendientes(db: Database.Database, carpeta: string): string[] {
+  const hechas = aplicadas(db);
+  return archivosDeMigracion(carpeta).filter((f) => !hechas.has(f));
+}
+
+/** Aplica las migraciones pendientes. Cada una va en su propia transacción: si falla, se deshace y se detiene. */
+export function aplicarMigraciones(db: Database.Database, carpeta: string): string[] {
+  const archivos = archivosDeMigracion(carpeta);
   const hechas = aplicadas(db);
   const nuevas: string[] = [];
   for (const archivo of archivos) {

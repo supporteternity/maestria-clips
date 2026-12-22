@@ -2,15 +2,18 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { prepararApp } from "../ayuda";
 import { crearCuenta } from "@/lib/sesion";
-import { iniciarLectorHorario, olvidarLector, type LectorHorario } from "@/lib/lector-horario";
+import fs from "node:fs";
+import path from "node:path";
+import { iniciarLectorHorario, leerUnaPasada, olvidarLector, type LectorHorario } from "@/lib/lector-horario";
 
 const HORA = 3_600_000;
 let db: Database.Database;
+let datos: string;
 let lector: LectorHorario | null = null;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  ({ db } = prepararApp());
+  ({ db, datos } = prepararApp());
   olvidarLector();
 });
 afterEach(() => {
@@ -43,7 +46,7 @@ describe("lector horario de métricas (con la app abierta)", () => {
     const leer = vi.fn(async () => resultado);
     lector = iniciarLectorHorario({ db: () => db, leer });
     await vi.advanceTimersByTimeAsync(0);
-    expect(leer).toHaveBeenCalledWith(db, { marca_id: c.marca.id, persona_id: c.persona.id });
+    expect(leer).toHaveBeenCalledWith(db, { marca_id: c.marca.id, persona_id: c.persona.id }, { cadencia: true });
   });
 
   it("si Zernio falla, lo anota en Logs → Errores y no reintenta en bucle: sigue a la hora siguiente", async () => {
@@ -141,10 +144,44 @@ describe("lector horario de métricas (con la app abierta)", () => {
     const resolver = vi.fn(async () => ({ halladas: [], fallidas: [] }));
     lector = iniciarLectorHorario({ db: () => db, leer, resolver });
     await vi.advanceTimersByTimeAsync(0);
-    expect(leer).toHaveBeenCalledWith(db, { marca_id: c.marca.id, persona_id: c.persona.id });
-    expect(leer).toHaveBeenCalledWith(db, { marca_id: "ZZMARCA2", persona_id: "PB" });
+    expect(leer).toHaveBeenCalledWith(db, { marca_id: c.marca.id, persona_id: c.persona.id }, { cadencia: true });
+    expect(leer).toHaveBeenCalledWith(db, { marca_id: "ZZMARCA2", persona_id: "PB" }, { cadencia: true });
     expect(resolver).toHaveBeenCalledWith(db, { marca_id: "ZZMARCA2", persona_id: "PB" });
     expect(db.prepare("SELECT marca_id FROM actividad WHERE tipo = 'metricas.leer_horaria'").all()).toEqual([{ marca_id: "ZZMARCA2" }]);
     expect(db.prepare("SELECT marca_id FROM error_app WHERE sitio = 'metricas.lector_horario'").all()).toEqual([{ marca_id: c.marca.id }]);
+  });
+});
+
+describe("B5: leerUnaPasada (la app y la medición con la app cerrada)", () => {
+  const actividad = () => db.prepare("SELECT donde, resultado FROM actividad WHERE tipo = 'metricas.leer_horaria'").all() as { donde: string; resultado: string }[];
+
+  it("lee con cadencia, apunta dónde se hizo y cuántas tocaban, y suelta el candado", async () => {
+    conCuenta();
+    const candado = path.join(datos, "metricas.candado");
+    const leer = vi.fn(async () => ({ ...resultado, lecturas: 2, tocaban: 2, vivas: 7 }));
+    await leerUnaPasada({ db: () => db, donde: "app cerrada", candado, leer, resolver: async () => ({ halladas: [], fallidas: [] }) });
+    expect(leer).toHaveBeenCalledWith(db, expect.anything(), { cadencia: true });
+    expect(actividad()).toEqual([{ donde: "app cerrada", resultado: expect.stringContaining(", 2 de 7 tocaban") }]);
+    expect(fs.existsSync(candado)).toBe(false);
+  });
+
+  it("con el candado tomado por otro proceso vivo, se salta la pasada en silencio", async () => {
+    conCuenta();
+    const candado = path.join(datos, "metricas.candado");
+    fs.writeFileSync(candado, JSON.stringify({ pid: process.pid, desde: new Date().toISOString() }));
+    const leer = vi.fn(async () => resultado);
+    await leerUnaPasada({ db: () => db, donde: "app cerrada", candado, leer });
+    expect(leer).not.toHaveBeenCalled();
+    expect(fs.existsSync(candado)).toBe(true);
+  });
+
+  it("el lector de la app toma el candado de <datos>/metricas.candado: si lo tiene otro, no lee", async () => {
+    conCuenta();
+    fs.writeFileSync(path.join(datos, "metricas.candado"), JSON.stringify({ pid: process.pid, desde: new Date().toISOString() }));
+    const leer = vi.fn(async () => resultado);
+    lector = iniciarLectorHorario({ db: () => db, leer });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(leer).not.toHaveBeenCalled();
+    expect(actividad()).toEqual([]);
   });
 });

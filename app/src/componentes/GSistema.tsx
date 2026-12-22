@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { llamar } from "@/lib/llamar";
 import { cuerpoClaveCli, estadoClaveCli, formatoBytes, resultadoActualizar, resumenLimpieza, cuerpoConfirmarLimpieza, type VistaLimpieza } from "@/lib/configuracion-ui";
-import { Copy, Download, Eraser, HardDrive, KeyRound, Plus, Server, Trash2 } from "lucide-react";
+import { Clock, Copy, Download, Eraser, HardDrive, KeyRound, Plus, Server, Trash2 } from "lucide-react";
 import { AvisoFallo } from "./Estados";
 import { Esqueleto } from "./Logs";
 import { useCarga } from "./useCarga";
@@ -582,6 +582,41 @@ function ClavesCli() {
   );
 }
 
+interface MedicionCerrada { disponible: boolean; activo: boolean; plist: string; log: string }
+
+/** B5 · «Medir aunque la app esté cerrada»: instala o quita el LaunchAgent (POST/DELETE /api/sistema/medir-cerrada). Solo en macOS. */
+function MedirCerrada() {
+  const { t } = useIdioma();
+  const m = useCarga<MedicionCerrada>("/api/sistema/medir-cerrada");
+  const [activo, setActivo] = useState<boolean | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [fallo, setFallo] = useState<string | null>(null);
+  if (m.carga.cargando || m.carga.fallo || !m.carga.datos.disponible) return null;
+  const encendido = activo ?? m.carga.datos.activo;
+
+  async function cambiar(quiere: boolean) {
+    setOcupado(true);
+    setFallo(null);
+    const r = await llamar<MedicionCerrada>("/api/sistema/medir-cerrada", { metodo: quiere ? "POST" : "DELETE" });
+    setOcupado(false);
+    if (r.error) return setFallo(t("g.medir_cerrada_error", { mensaje: r.error.codigo === "error_red" || !r.error.mensaje ? t("app.error_red") : r.error.mensaje }));
+    setActivo(r.datos.activo);
+  }
+
+  return (
+    <div className="vidrio tarjeta flex flex-col gap-2">
+      <h2 className="flex items-center gap-2 text-base font-bold"><Clock />{t("g.medir_cerrada")}</h2>
+      <label className="interruptor">
+        <input type="checkbox" checked={encendido} disabled={ocupado} onChange={(e) => void cambiar(e.target.checked)} />
+        <i aria-hidden="true" />
+        <span>{t("g.medir_cerrada")}</span>
+      </label>
+      <p className="sub">{t("g.medir_cerrada_ayuda")}</p>
+      {fallo && <p role="alert" className="aviso-caja">{fallo}</p>}
+    </div>
+  );
+}
+
 export function GSistema() {
   const { t } = useIdioma();
   const [vueltaDisco, setVueltaDisco] = useState(0);
@@ -604,6 +639,7 @@ export function GSistema() {
         </div>
         <LimpiarPublicado alLimpiar={() => setVueltaDisco((v) => v + 1)} />
       </div>
+      <MedirCerrada />
     </section>
   );
 }

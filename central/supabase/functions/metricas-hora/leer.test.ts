@@ -12,6 +12,7 @@ function ok(v: unknown, texto: string): void {
 }
 import { leerMetricasHora, type Central, type ErrorCentral, type FilaMetrica, type PublicacionViva } from './leer.ts';
 import { analiticasGrabadas } from './grabadas.ts';
+import { centralPorRest } from './central-rest.ts';
 
 const MATEO = '00000000-0000-4000-a000-000000000005';
 const LUCIA = '00000000-0000-4000-a000-000000000006';
@@ -160,4 +161,55 @@ Deno.test('sin publicaciones vivas no llama a Zernio', async () => {
   const r = await leerMetricasHora({ central: d.central, fetch: f, ahora: AHORA });
   strictEqual(llamadas, 0);
   strictEqual(r.leidas, 0);
+});
+
+// B5: cadencia por edad. AHORA = 2026-12-16T10:00Z; las pubs se publicaron el 10-dic 09:00 (145 h: banda de 1440 min).
+const lectura = (leida_en: string, vistas = 100) => ({ leida_en, vistas, likes: 1, comentarios: 0, compartidos: 0, guardados: null });
+
+Deno.test('B5: solo se leen las publicaciones a las que les toca; las demás no reciben fila', async () => {
+  const toca = { ...pub('PUB-T', MATEO, 'z-t'), publicada_en: '2026-12-12T00:00:00Z', lecturas: [lectura('2026-12-15T09:00:00Z')] };
+  const noToca = { ...pub('PUB-N', MATEO, 'z-n'), lecturas: [lectura('2026-12-16T09:00:00Z')] };
+  const d = centralDoble([noToca, toca], { [MATEO]: 'clave-mateo' });
+  const z = zernioGrabado({ 'clave-mateo': [{ id: 'z-t', vistas: 10 }, { id: 'z-n', vistas: 20 }] });
+  const r = await leerMetricasHora({ central: d.central, fetch: z.fetch, ahora: AHORA });
+  deepStrictEqual(d.metricas.map((m) => m.publicacion_id), ['PUB-T']);
+  strictEqual(r.leidas, 1);
+  // fromDate: la publicada_en más antigua de las que tocan, no de todas.
+  deepStrictEqual(z.llamadas.map((l) => l.url.searchParams.get('fromDate')), ['2026-12-12']);
+});
+
+Deno.test('B5: una persona sin nada que leer se salta entera: ni clave, ni Zernio, ni aviso sin_clave', async () => {
+  const d = centralDoble([{ ...pub('PUB-A', ANA, 'z-a', 'instagram', CRIS), lecturas: [lectura('2026-12-16T09:30:00Z')] }], {});
+  let claves = 0;
+  const clave = d.central.claveZernio;
+  d.central.claveZernio = (p) => (claves++, clave(p));
+  const z = zernioGrabado({});
+  const r = await leerMetricasHora({ central: d.central, fetch: z.fetch, ahora: AHORA });
+  strictEqual(claves, 0);
+  strictEqual(z.llamadas.length, 0);
+  deepStrictEqual(d.errores, []);
+  deepStrictEqual(r, { leidas: 0, personas: 0, errores: [] });
+});
+
+Deno.test('B5: el hito de 23 h hace leer aunque la banda diga 180 min', async () => {
+  // Publicada a las 11:00 del día anterior y leída a las 08:30 (21,5 h): la banda daría 11:30; H23 la adelanta a 10:00.
+  const p = { ...pub('PUB-H', MATEO, 'z-h'), publicada_en: '2026-12-15T11:00:00Z', lecturas: [lectura('2026-12-16T08:30:00Z')] };
+  const d = centralDoble([p], { [MATEO]: 'clave-mateo' });
+  await leerMetricasHora({ central: d.central, fetch: zernioGrabado({ 'clave-mateo': [{ id: 'z-h', vistas: 5 }] }).fetch, ahora: AHORA });
+  deepStrictEqual(d.metricas.map((m) => m.publicacion_id), ['PUB-H']);
+});
+
+Deno.test('B5: por PostgREST las publicadas traen sus 4 últimas lecturas vivas (la más reciente primero) como lecturas', async () => {
+  const pedidas: URL[] = [];
+  const m = lectura('2026-12-16T09:00:00Z');
+  const f = (async (entrada: string | URL | Request) => {
+    const url = new URL(String(entrada));
+    pedidas.push(url);
+    return Response.json([{ id: 'P1', cliente_id: 'C', persona_id: 'P', zernio_post_id: 'z1', publicada_en: '2026-12-10T00:00:00Z', creado_en: '2026-12-10T00:00:00Z', cuenta_social: { red: 'tiktok', zernio_cuenta_id: 'zc' }, metrica: [m] }]);
+  }) as typeof fetch;
+  const v = await centralPorRest({ url: 'http://central.prueba', clave: 's', fetch: f }).publicacionesVivas();
+  deepStrictEqual(v, [{ id: 'P1', cliente_id: 'C', persona_id: 'P', zernio_post_id: 'z1', publicada_en: '2026-12-10T00:00:00Z', creado_en: '2026-12-10T00:00:00Z', red: 'tiktok', zernio_cuenta_id: 'zc', lecturas: [m] }]);
+  const q = pedidas[0].searchParams;
+  ok(String(q.get('select')).endsWith(',metrica(leida_en,vistas,likes,comentarios,compartidos,guardados)'), `select: ${q.get('select')}`);
+  deepStrictEqual([q.get('metrica.order'), q.get('metrica.limit'), q.get('metrica.eliminado_en')], ['leida_en.desc,id.desc', '4', 'is.null']);
 });

@@ -15,7 +15,7 @@ cerrada en main (`1f1c109`, `a5b7b93`). Lo que ya hace la v1 no se vuelve a cons
   (vídeos, brutos, clips, ediciones, versiones, chat). Lo compartido vive en Supabase.
 - Q: ¿Cómo habla la app local con el central? → A: **Forma A.** La app lee y escribe lo compartido directamente en
   Supabase, con reglas por fila (RLS) que aplican los permisos de cada rol en el servidor. Las funciones de Supabase
-  (Edge Functions + cron) hacen solo lo sensible: MCP remoto, métricas cada hora, claves de Zernio cifradas y claves
+  (Edge Functions + cron) hacen solo lo sensible: MCP remoto, métricas (pasada cada hora; B5: cada publicación según su edad), claves de Zernio cifradas y claves
   CLI/MCP.
 - Q: ¿Dónde corre la API central y el MCP remoto? → A: El plan no fija un hospedaje; el dueño elige **funciones de Supabase**.
 - Q: ¿Windows? → A: **Sí, adaptado para Mac y Windows**, en la última oleada. Se acepta que quede **sin probar** en un
@@ -200,8 +200,12 @@ Numeración propia de la v2 (`V2-FR-…`). Cuando un requisito amplía uno de la
   check. Con el check, el clipper publica sin revisión.
 
 **Métricas, metas y pagos**
-- **V2-FR-040**: Métricas de todas las cuentas cada hora desde el central (cron de Supabase), aunque los equipos estén
-  apagados. Sustituye la lectura «con la app abierta» de la v1 (FR-029) para el panel común.
+- **V2-FR-040**: Métricas de todas las cuentas desde el central (cron de Supabase, una pasada cada hora), aunque los
+  equipos estén apagados. Sustituye la lectura «con la app abierta» de la v1 (FR-029) para el panel común. B5 (21-dic):
+  cada pasada solo lee las publicaciones a las que les toca **según la edad de la publicación** (cada 1 h hasta 6 h, 3 h
+  hasta 24 h, 12 h hasta 72 h y 24 h después, ×2 por cada lectura sin cambios hasta ×8), con una lectura asegurada a las
+  23 h y otra en las 2 últimas horas del mes UTC; nunca deja de leer una publicación viva. Ver
+  `docs/superpowers/specs/2026-12-21-b5-cadencia-metricas-design.md`.
 - **V2-FR-041**: Inicio por rol con los KPIs de la maqueta: subidos, editados, «pegando», vistas, likes, comentarios,
   compartidos y cuentas activas; filtros Resumen, Por plataforma, Por clipper, Por cuenta y Objetivos.
 - **V2-FR-042**: Metas diarias globales (5 clips y 10 Trial Reels) con aviso emergente al entrar el clipper. Las metas

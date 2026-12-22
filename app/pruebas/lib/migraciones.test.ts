@@ -3,11 +3,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { abrirBase } from "@/lib/base";
-import { aplicarMigraciones } from "@/lib/migraciones";
+import { aplicarMigraciones, migracionesPendientes } from "@/lib/migraciones";
 import { crearCuenta } from "@/lib/sesion";
 import { CARPETA_MIGRACIONES } from "../ayuda";
 
 describe("ejecutor de migraciones", () => {
+  it("migracionesPendientes (B5): lista lo que falta sin aplicar nada", () => {
+    const db = abrirBase(":memory:");
+    const todas = fs.readdirSync(CARPETA_MIGRACIONES).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort();
+    expect(migracionesPendientes(db, CARPETA_MIGRACIONES)).toEqual(todas);
+    expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='migracion'").get()).toBeUndefined();
+    aplicarMigraciones(db, CARPETA_MIGRACIONES);
+    expect(migracionesPendientes(db, CARPETA_MIGRACIONES)).toEqual([]);
+  });
+
   it("aplica 0001 y la anota en la tabla migracion", () => {
     const db = abrirBase(":memory:");
     const aplicadas = aplicarMigraciones(db, CARPETA_MIGRACIONES);

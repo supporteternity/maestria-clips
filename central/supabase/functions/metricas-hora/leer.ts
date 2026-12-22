@@ -1,10 +1,12 @@
 // Núcleo de la función metricas-hora (F5a, V2-FR-040): lee de Zernio las métricas de todas las publicaciones vivas del
 // central, persona a persona, con la clave de Zernio de cada una (Vault, leer_clave_zernio), e inserta una `metrica`
 // por publicación leída. Sin ninguna app abierta: lo lanza pg_cron cada hora.
+// B5: cada pasada solo lee las publicadas a las que les toca por su edad, su racha sin cambios y los hitos (cadencia.ts).
 // Review Focus 3: si a una persona le falta la clave, la tiene caducada o Zernio falla, se anota un `error_app` con su
 // persona y se sigue con las demás; nunca se para.
 // Sin dependencias ni APIs de Deno: el central y `fetch` llegan inyectados (deno test y vitest lo importan igual).
 import { nuevoUlid } from './ulid.ts';
+import { proximaLecturaEn, toca, type LecturaCadencia } from './cadencia.ts';
 
 export const BASE_ZERNIO = 'https://zernio.com/api';
 const POR_PAGINA = 50;
@@ -30,6 +32,8 @@ export interface PublicacionViva {
   zernio_cuenta_id?: string | null;
   /** S2-2: cuándo la creó el central (lo fija él, no la app). */
   creado_en?: string;
+  /** B5: sus 4 últimas lecturas, la más reciente primero. Sin el campo, toca leerla (como antes de la cadencia). */
+  lecturas?: LecturaCadencia[];
 }
 
 export interface FilaMetrica {
@@ -219,7 +223,8 @@ export async function leerMetricasHora(o: { central: Central; fetch: typeof fetc
   const leida_en = ahora.toISOString();
   const hoy = leida_en.slice(0, 10);
   const desdeCentral = desdeLectura(ahora);
-  const pubs = await o.central.publicacionesVivas();
+  // B5: solo las que tocan; una persona sin ninguna (ni programadas) no entra en porPersona y se salta entera.
+  const pubs = (await o.central.publicacionesVivas()).filter((p) => !p.lecturas || toca(proximaLecturaEn(p.publicada_en, p.lecturas), ahora));
   // T4: lo programado con la hora ya pasada también se mira. Si el central no lo da, se leen las publicadas igual.
   let vencidas: PublicacionViva[] = [];
   try {

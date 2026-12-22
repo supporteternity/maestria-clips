@@ -41,6 +41,8 @@ import { es as es_est3, en as en_est3 } from "./v2/est3";
 import { es as es_ffs2, en as en_ffs2 } from "./v2/front-facil-s2"; // front-facil:S2
 import { es as es_b4, en as en_b4 } from "./v2/b4"; // B4 · puntuación de outlier
 import { es as es_b2, en as en_b2 } from "./v2/b2"; // B2 · CLIP-17
+import { es as es_b5a, en as en_b5a } from "./v2/b5"; // B5 · cadencia de métricas (A)
+import { es as es_b5c, en as en_b5c } from "./v2/b5c"; // B5 (C) · medir con la app cerrada
 export type IdiomaInterfaz = "es" | "en";
 
 const es = {
@@ -2180,6 +2182,8 @@ const es = {
   ...es_ffs2, // front-facil:S2
   ...es_b4, // B4 · puntuación de outlier
   ...es_b2, // B2 · CLIP-17
+  ...es_b5a, // B5 · cadencia de métricas (A)
+  ...es_b5c, // B5 (C) · medir con la app cerrada
 };
 
 type Claves = keyof typeof es;
@@ -4316,6 +4320,8 @@ const en: Record<Claves, string> = {
   ...en_ffs2, // front-facil:S2
   ...en_b4, // B4 · puntuación de outlier
   ...en_b2, // B2 · CLIP-17
+  ...en_b5a, // B5 · cadencia de métricas (A)
+  ...en_b5c, // B5 (C) · medir con la app cerrada
 };
 
 export type ClaveTexto = Claves;

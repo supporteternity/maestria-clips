@@ -1,6 +1,7 @@
 // El central visto por la función metricas-hora: PostgREST del Supabase con la clave de servicio (salta la RLS a
 // propósito: lee las publicaciones de todos). Sin supabase-js: solo `fetch`, inyectable en las pruebas.
 import type { Central, PublicacionViva } from './leer.ts';
+import type { LecturaCadencia } from './cadencia.ts';
 import { nuevoUlid } from './ulid.ts';
 
 const POR_PAGINA_CENTRAL = 1000;
@@ -20,12 +21,17 @@ export function centralPorRest(o: { url: string; clave: string; fetch: typeof fe
   }
 
   // S2-3: PostgREST corta en 1000 filas (max_rows): se pide página a página, por id, hasta vaciar.
-  async function todas(filtros: Record<string, string>): Promise<PublicacionViva[]> {
-    type Fila = Omit<PublicacionViva, 'red' | 'zernio_cuenta_id'> & { cuenta_social: { red: string; zernio_cuenta_id: string | null } | null };
+  // B5: con `lecturas`, cada publicación trae sus 4 últimas métricas vivas (la más reciente primero) para la cadencia.
+  async function todas(filtros: Record<string, string>, lecturas = false): Promise<PublicacionViva[]> {
+    type Fila = Omit<PublicacionViva, 'red' | 'zernio_cuenta_id' | 'lecturas'> & {
+      cuenta_social: { red: string; zernio_cuenta_id: string | null } | null;
+      metrica?: LecturaCadencia[];
+    };
     const salida: PublicacionViva[] = [];
     for (let offset = 0; ; offset += POR_PAGINA_CENTRAL) {
       const q = new URLSearchParams({
-        select: 'id,cliente_id,persona_id,zernio_post_id,publicada_en,creado_en,cuenta_social(red,zernio_cuenta_id)',
+        select: `id,cliente_id,persona_id,zernio_post_id,publicada_en,creado_en,cuenta_social(red,zernio_cuenta_id)${lecturas ? ',metrica(leida_en,vistas,likes,comentarios,compartidos,guardados)' : ''}`,
+        ...(lecturas ? { 'metrica.order': 'leida_en.desc,id.desc', 'metrica.limit': '4', 'metrica.eliminado_en': 'is.null' } : {}),
         ...filtros,
         zernio_post_id: 'not.is.null',
         eliminado_en: 'is.null',
@@ -34,8 +40,8 @@ export function centralPorRest(o: { url: string; clave: string; fetch: typeof fe
         offset: String(offset),
       });
       const filas = (await (await pedir(`publicacion?${q}`)).json()) as Fila[];
-      for (const { cuenta_social, ...p } of filas) {
-        salida.push({ ...p, red: cuenta_social?.red ?? 'instagram', zernio_cuenta_id: cuenta_social?.zernio_cuenta_id ?? null });
+      for (const { cuenta_social, metrica, ...p } of filas) {
+        salida.push({ ...p, red: cuenta_social?.red ?? 'instagram', zernio_cuenta_id: cuenta_social?.zernio_cuenta_id ?? null, ...(lecturas ? { lecturas: metrica ?? [] } : {}) });
       }
       if (filas.length < POR_PAGINA_CENTRAL) return salida;
     }
@@ -43,7 +49,7 @@ export function centralPorRest(o: { url: string; clave: string; fetch: typeof fe
 
   return {
     async publicacionesVivas(desde) {
-      return await todas({ estado: 'eq.publicada', ...(desde ? { publicada_en: `gte.${desde}` } : {}) });
+      return await todas({ estado: 'eq.publicada', ...(desde ? { publicada_en: `gte.${desde}` } : {}) }, true);
     },
     async programadasVencidas(hasta, desde) {
       return await todas({ estado: 'eq.pendiente', ...(desde ? { and: `(publicada_en.gte.${desde},publicada_en.lte.${hasta})` } : { publicada_en: `lte.${hasta}` }) });
