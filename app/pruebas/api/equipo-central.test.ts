@@ -156,6 +156,21 @@ describe("Pide acceso: POST /api/central/solicitudes (sin sesión)", () => {
     expect(altas).toEqual([]);
   });
 
+  it("L8 (20261231000900): con código, la invitación por email sin abrir la frena Auth (la base): el mismo 400 sin_enlace, sin pedir_acceso", async () => {
+    const original = doble.clienteCon.bind(doble);
+    doble.clienteCon = (t: string | null): SupabaseClient => {
+      const c = original(t);
+      (c as unknown as { auth: Record<string, unknown> }).auth.signUp = async () => ({ data: { user: null, session: null }, error: { status: 500, code: "unexpected_failure", name: "AuthApiError", message: "Database error updating user" } });
+      return c;
+    };
+    const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "otro@prueba.local", contrasena: "contrasena-larga", codigo: "c0d1g0enlace" } }));
+    expect(r.status).toBe(400);
+    const e = ((await r.json()) as { error: { codigo: string; mensaje: string } }).error;
+    expect(e.codigo).toBe("sin_enlace");
+    expect(e.mensaje).toContain("Si te invitaron por email, abre el enlace de ese email.");
+    expect(rpcs.map((x) => x.nombre)).toEqual(["estado_pedir_acceso"]);
+  });
+
   it("invitación guardada (sin email enviado) y sin código: crea la cuenta y no deja solicitud", async () => {
     estadoPedir = "invitado";
     const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "otro@prueba.local", contrasena: "contrasena-larga" } }));

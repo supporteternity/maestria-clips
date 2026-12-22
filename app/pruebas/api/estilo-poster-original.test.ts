@@ -65,6 +65,15 @@ describe("GET /api/estilos/:id/poster", () => {
     expect(await (await pedir(poster, estilo({ "muestra.mp4": "M" }))).text()).toBe("JPG de muestra.mp4");
   });
 
+  it("con fotogramas del reel original, la foto es el primero (su gancho), aunque haya prueba; sin ffmpeg", async () => {
+    const e = estilo({ "prueba.mp4": "P", "referencia/fotogramas/f_01_1.47s.jpg": "B", "referencia/fotogramas/f_00_0.00s.jpg": "A", "referencia/fotogramas/otro.png": "X" });
+    const r = await pedir(poster, e);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("image/jpeg");
+    expect(await r.text()).toBe("A");
+    expect(ffmpeg).toEqual([]);
+  });
+
   it("una prueba nueva (validar otra vez) da foto nueva", async () => {
     const e = estilo({ "prueba.mp4": "P" });
     await pedir(poster, e);
@@ -86,11 +95,11 @@ describe("GET /api/estilos/:id/poster", () => {
 });
 
 describe("GET /api/estilos · tiene_poster (S2: sin 404 del póster en la galería)", () => {
-  it("true con prueba.mp4 o muestra.mp4 (el criterio de /poster); false sin vídeo", async () => {
-    const [p, m, n] = [estilo({ "prueba.mp4": "P" }), estilo({ "muestra.mp4": "M" }), estilo({ "spec.json": "{}" })];
+  it("true con fotogramas del original, prueba.mp4 o muestra.mp4 (el criterio de /poster); false sin nada", async () => {
+    const [f, p, m, n] = [estilo({ "referencia/fotogramas/f_00_0.00s.jpg": "A" }), estilo({ "prueba.mp4": "P" }), estilo({ "muestra.mp4": "M" }), estilo({ "spec.json": "{}" })];
     const r = await lista.GET(peticion("GET", "/api/estilos", { cookie }));
     const de = new Map(((await r.json()).estilos as { id: string; tiene_poster: boolean }[]).map((e) => [e.id, e.tiene_poster]));
-    expect([de.get(p), de.get(m), de.get(n)]).toEqual([true, true, false]);
+    expect([de.get(f), de.get(p), de.get(m), de.get(n)]).toEqual([true, true, true, false]);
     // Y coincide con lo que responde /poster.
     expect((await pedir(poster, n)).status).toBe(404);
   });

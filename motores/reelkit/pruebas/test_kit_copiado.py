@@ -301,3 +301,39 @@ def test_sin_escenas_la_persona_va_a_pantalla_completa_todo_el_video(tmp_path):
     # Sobre el vídeo (de noche, en R3-11) los subtítulos oscuros de la plantilla no se leían: blancos con sombra.
     assert all(" solo" in c for c in antes), clases[:5]
     assert re.search(r"\.cap\.solo \.in \{[^}]*color:#fff;[^}]*text-shadow", caps)
+
+
+def test_una_palabra_por_subtitulo_con_palabras_cortas_no_deja_grupos_vacios(tmp_path):
+    """22-dic (Estilo 14, copiado de un enlace): con captions.max_words=1, una palabra corta («que», «de»…) se pasaba al
+    grupo siguiente dejando uno vacío, y build caía con IndexError en `g[0][1]` (render_fallido al validar)."""
+    sys.path.insert(0, str(KIT / "engine"))
+    build = cargar(KIT / "engine" / "build.py", "build_una_palabra")
+    (tmp_path / "segments.json").write_text(json.dumps({"speed": 1.0, "segments": [[0, 3.0]]}), encoding="utf-8")
+    (tmp_path / "spec.json").write_text(json.dumps({"captions": {"max_words": 1}}), encoding="utf-8")
+    ctx = build.Ctx(str(tmp_path / "spec.json"))
+    palabras = [[w, i * 0.3, i * 0.3 + 0.25] for i, w in enumerate("dile que te invita al concierto de gratis".split())]
+    grupos = build.group_words(ctx, palabras)
+    assert all(grupos), grupos
+    assert [w for g in grupos for w in g] == palabras
+
+
+def test_ningun_subtitulo_sigue_en_pantalla_al_entrar_el_cierre(tmp_path):
+    """22-dic (Estilo 18): un grupo de 5 palabras empezaba 0,2 s antes del cierre y seguía 1,3 s más; se montaba sobre
+    «PALABRA» y `hyperframes check` daba content_overlap (error), así que no se renderizaba. El grupo se parte en el
+    cierre: lo de antes acaba al entrar el cierre y el resto sale como subtítulo del cierre."""
+    import re
+    sys.path.insert(0, str(KIT / "engine"))
+    build = cargar(KIT / "engine" / "build.py", "build_cruza_cierre")
+    (tmp_path / "segments.json").write_text(json.dumps({"speed": 1.0, "segments": [[0, 6.0]]}), encoding="utf-8")
+    texto = "que te invita al concierto y luego nada".split()
+    palabras = [{"text": w, "start": round(1.0 + i * 0.4, 2), "end": round(1.0 + i * 0.4 + 0.35, 2)} for i, w in enumerate(texto)]
+    (tmp_path / "transcript.json").write_text(json.dumps({"words": palabras}), encoding="utf-8")
+    (tmp_path / "spec.json").write_text(json.dumps({"captions": {"max_words": 5}}), encoding="utf-8")
+    ctx = build.Ctx(str(tmp_path / "spec.json"))
+    t_cta = 2.0  # cae dentro del primer grupo («que te invita al concierto», de 1,0 a 2,95)
+    plantilla = build.caption_scene(ctx, build.group_words(ctx, build.load_words(ctx)), t_cta)
+    caps = re.findall(r'class="clip cap([^"]*)" data-start="([\d.]+)" data-duration="([\d.]+)"[^>]*>(.*?)</div></div>', plantilla)
+    antes = [(float(a), float(a) + float(d)) for cls, a, d, _ in caps if " cta" not in cls]
+    assert antes and all(b <= t_cta + 1e-9 for _, b in antes), antes
+    dichas = re.findall(r'<span class="w[^"]*" id="w[\d-]+">([^<]+)</span>', plantilla)
+    assert dichas == texto, dichas

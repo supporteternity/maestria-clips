@@ -15,10 +15,20 @@ let entorno: Entorno | null = null;
 function leerEntorno(): Entorno {
   if (entorno) return entorno;
   const carpeta = join(dirname(fileURLToPath(import.meta.url)), '..');
-  const salida = execFileSync('supabase', ['status', '-o', 'env', '--workdir', carpeta], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  // Con el Mac cargado, la comprobación de salud de la base a veces tarda más de 2 s y status falla: se reintenta.
+  let salida = '';
+  for (let intento = 1; ; intento++) {
+    try {
+      salida = execFileSync('supabase', ['status', '-o', 'env', '--workdir', carpeta], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      break;
+    } catch (e) {
+      if (intento >= 6) throw e;
+      execFileSync('sleep', ['5']);
+    }
+  }
   const valores: Record<string, string> = {};
   for (const linea of salida.split('\n')) {
     const m = /^([A-Z_]+)="?(.*?)"?$/.exec(linea.trim());

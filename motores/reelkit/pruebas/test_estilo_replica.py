@@ -23,7 +23,9 @@ import estilo  # noqa: E402
 # segura de .cap.full, la palabra activa y el peso 800 → 900 del cierre (comprobado con un diff contra f94a11d2).
 # Rehechas otra vez el 18-dic (revisión K3/K4): solo cambian .cap.full y .cap.cta, ahora anclados por abajo al mismo
 # borde (1330 y 1285), y el color:#fff explícito sobre el verde (ON_G); diff comprobado contra 1759002b.
-HUELLAS = {"plantilla": "2f2e6303114eaef7608623b7c103c9cc7ad9bcbc", "solo": "126da6558f90557b21352aacaee84537a2cd47b0"}
+# Rehechas el 22-dic: el subtítulo 16 cruzaba el cierre; ahora se parte ahí (2 palabras antes, 1 en el cierre) y los
+# siguientes solo cambian de número; diff comprobado contra a8fcf466.
+HUELLAS = {"plantilla": "74ffbe257d838d4f6b6feeb4b54223ef4cc945bf", "solo": "a6fd637a0c62a0ad7659c2a4ab77e9324e7083c0"}
 
 
 def construir(tmp_path, cambios=None, solo=True, palabras=None, con_sfx=False, env=None):

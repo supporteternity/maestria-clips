@@ -7,7 +7,7 @@
 // - aprobar_solicitud no cambia el cliente de una solicitud que ya lo trae.
 // Migración: 20261219000100_pedir_acceso_con_enlace.sql.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { clienteAnonimo, clienteServicio, CONTRASENA_PRUEBA, CRIS, entrarComo, HUGO } from './ayuda.ts';
+import { clienteAnonimo, clienteServicio, CRIS, entrarComo, HUGO } from './ayuda.ts';
 
 const marca = `${Date.now()}`;
 const correo = (n: string) => `pae-${n}-${marca}@prueba.local`;
@@ -85,7 +85,7 @@ describe('estado_pedir_acceso con invitaciones', () => {
     expect((await clienteAnonimo().rpc('estado_pedir_acceso', { email, codigo: null })).data).toBe('sin_enlace');
   });
 
-  it('invitación por email sin abrir: la misma respuesta que un email sin invitación (sin oráculo, 20261225000400)', async () => {
+  it('invitación por email sin abrir: la misma respuesta que un email sin invitación (sin oráculo, 20261225000400; también con código, 20261231000900)', async () => {
     const email = correo('email');
     await (await entrarComo('navarro@prueba.local')).rpc('invitar', { email, cliente: HUGO, rol: 'clipper' });
     const inv = await clienteServicio().auth.admin.inviteUserByEmail(email);
@@ -94,13 +94,10 @@ describe('estado_pedir_acceso con invitaciones', () => {
     const anon = clienteAnonimo();
     const codigo = (await (await entrarComo('navarro@prueba.local')).rpc('enlace_pedir_acceso', { cliente: HUGO })).data as string;
     const cualquiera = correo('nadie');
-    for (const c of [null, 'x']) {
+    for (const c of [null, 'x', codigo]) {
       expect((await anon.rpc('estado_pedir_acceso', { email, codigo: c })).data).toBe((await anon.rpc('estado_pedir_acceso', { email: cualquiera, codigo: c })).data);
     }
-    // Con el enlace del cliente: no se deja crear la cuenta en Auth (abriría sesión en la invitada) → sin_enlace.
-    expect((await anon.rpc('estado_pedir_acceso', { email: email.toUpperCase(), codigo })).data).toBe('sin_enlace');
-    await clienteServicio().auth.admin.updateUserById(inv.data.user!.id, { password: CONTRASENA_PRUEBA });
-    expect((await anon.rpc('estado_pedir_acceso', { email, codigo })).data).toBe('con_enlace');
+    // El registro (signUp) sobre esa invitación lo frena la base (invitada_sin_robo): permisos-auditoria-21-dic.test.ts.
   });
 
 });

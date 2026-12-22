@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
-import { crearEstilo, deshacerEstilo, asegurarEstiloDeSerie, tieneMuestra, SPEC_MAXIMO_BYTES, MUESTRA_MAXIMA_BYTES, CAPTURAS_MAXIMAS, CAPTURA_MAXIMA_BYTES } from "@/lib/estilos";
+import { crearEstilo, deshacerEstilo, asegurarEstiloDeSerie, tieneMuestra, fotoGanchoOriginal, SPEC_MAXIMO_BYTES, MUESTRA_MAXIMA_BYTES, CAPTURAS_MAXIMAS, CAPTURA_MAXIMA_BYTES } from "@/lib/estilos";
 import { colaDeLaApp } from "@/lib/trabajos";
 import { huecosDeEstilo } from "@/lib/capturas";
 import { aparienciaDeEstilo } from "@/lib/apariencia";
@@ -63,10 +63,10 @@ function energiaDelSpec(carpeta: string | null): (typeof ENERGIAS)[number] | nul
   return ENERGIAS.find((x) => x === e) ?? null;
 }
 
-/** Front fácil · S2: si GET /api/estilos/:id/poster tendrá foto (su mismo criterio: prueba.mp4 o muestra.mp4), así la
+/** Front fácil · S2: si GET /api/estilos/:id/poster tendrá foto (su mismo criterio: gancho del original, prueba.mp4 o muestra.mp4), así la
  *  galería no pide una imagen que daría 404. */
 function tienePoster(carpeta: string | null): boolean {
-  return !!carpeta && !!(archivoQueExiste(path.join(carpeta, "prueba.mp4")) ?? archivoQueExiste(path.join(carpeta, "muestra.mp4")));
+  return !!carpeta && !!(fotoGanchoOriginal(carpeta) ?? archivoQueExiste(path.join(carpeta, "prueba.mp4")) ?? archivoQueExiste(path.join(carpeta, "muestra.mp4")));
 }
 
 /** EC-3: si GET /api/estilos/:id/video tendrá vídeo (solo sirve prueba.mp4), así la galería no lo pide para dar 404. */

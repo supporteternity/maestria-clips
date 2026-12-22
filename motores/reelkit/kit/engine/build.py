@@ -73,7 +73,7 @@ def group_words(ctx, words):
         brk = len(cur) >= maxw or w[0][-1] in ",." or nxt is None or nxt[1] - w[2] >= 0.14
         if nxt and (clean(w[0]) in no_break_after or clean(nxt[0]) in join_next):
             brk = False
-        if brk and len(cur) == maxw and nxt and w[0].lower() in func:
+        if brk and len(cur) == maxw and maxw > 1 and nxt and w[0].lower() in func:  # PARCHE (22-dic): con 1, nunca un grupo vacío
             groups.append(cur[:-1]); cur = [cur[-1]]
         elif brk:
             groups.append(cur); cur = []
@@ -89,6 +89,8 @@ def caption_scene(ctx, groups, t_cta):
     anim = estilo.anim_subtitulo(E)
     activa = estilo.activa(E, ctx.spec)  # PARCHE Maestria Clips (18-dic): palabra activa en el acento de la marca
     groups = estilo.partir_largos(E, groups, t_cta, HL)  # PARCHE (20-dic): con lines:1, nunca dos renglones
+    # PARCHE (22-dic): un grupo que cruza el cierre se parte ahí; si no, seguía en pantalla sobre «PALABRA» (content_overlap).
+    groups = [p for g in groups for p in ([w for w in g if w[1] < t_cta], [w for w in g if w[1] >= t_cta]) if p]
     items, js = [], []
     if estilo.pieza(anim):  # PARCHE T7d: barrido o golpe, de hyperframes-registry
         js.append(estilo.pieza(anim))
@@ -115,6 +117,8 @@ def caption_scene(ctx, groups, t_cta):
             if start < a_ < end:
                 end = a_
         cta = start >= t_cta - 0.05
+        if not cta:
+            end = min(end, t_cta)  # PARCHE (22-dic): lo de antes del cierre nunca sigue tras él
         solo = getattr(ctx, "solo", False) and not cta
         full = any(a - 0.05 <= start and end <= b + 0.12 for a, b in ctx.fulls) or solo
         spans = []

@@ -93,12 +93,12 @@ describe('S2-2 · zernio_cuenta_id: solo lo pone dirección (20261225000100)', (
     creados.push({ tabla: 'cuenta_social', id });
     const lucia = await entrarComo('lucia@prueba.local');
     expect((await lucia.from('cuenta_social').update({ zernio_cuenta_id: 'zc-personal' }).eq('id', id)).error?.code).toBe('42501');
-    expect((await lucia.from('cuenta_social').update({ usuario: `w${id}` }).eq('id', id)).error).toBeNull();
+    expect((await lucia.from('cuenta_social').update({ ubicacion: { ciudad: 'Madrid', pais: 'ES' } }).eq('id', id)).error).toBeNull();
     const navarro = await entrarComo('navarro@prueba.local');
     expect((await navarro.from('cuenta_social').update({ zernio_cuenta_id: 'zc-2' }).eq('id', id)).error).toBeNull();
     expect((await lucia.from('cuenta_social').update({ zernio_cuenta_id: 'zc-personal' }).eq('id', id)).error?.code).toBe('42501');
     // Guardar la misma fila con el mismo id (un upsert de la app) no es cambiarlo.
-    expect((await lucia.from('cuenta_social').update({ zernio_cuenta_id: 'zc-2', usuario: `x${id}` }).eq('id', id)).error).toBeNull();
+    expect((await lucia.from('cuenta_social').update({ zernio_cuenta_id: 'zc-2', usuario: `v${id}` }).eq('id', id)).error).toBeNull();
     const { data } = await clienteServicio().from('cuenta_social').select('zernio_cuenta_id').eq('id', id).single();
     expect(data!.zernio_cuenta_id).toBe('zc-2');
   });
@@ -117,7 +117,7 @@ describe('S2-2 · zernio_cuenta_id: solo lo pone dirección (20261225000100)', (
 });
 
 describe('S2-2 · la cuenta del clipper no cambia de cliente ni de red (20261227000200)', () => {
-  it('lucía, clipper en Hugo y en Cris, no mueve su cuenta con id de Zernio a Cris ni le cambia la red; usuario y ubicación, sí; el director cambia la red', async () => {
+  it('lucía, clipper en Hugo y en Cris, no mueve su cuenta con id de Zernio a Cris ni le cambia la red (ni el usuario, 20261231000800); la ubicación, sí; el director cambia la red', async () => {
     const sb = clienteServicio();
     const memb = nuevoId('01JMEMV');
     expect((await sb.from('membresia').insert({ id: memb, persona_id: ID.lucia, cliente_id: CRIS, rol: 'clipper' })).error).toBeNull();
@@ -133,8 +133,8 @@ describe('S2-2 · la cuenta del clipper no cambia de cliente ni de red (20261227
     expect(await fila()).toMatchObject({ cliente_id: HUGO, red: 'instagram' });
     // Guardar la fila con el mismo cliente y la misma red (un upsert de la app) no es cambiarlos.
     const ubicacion = { ciudad: 'Madrid', pais: 'ES' };
-    expect((await lucia.from('cuenta_social').update({ cliente_id: HUGO, red: 'instagram', usuario: `n${id}`, ubicacion }).eq('id', id)).error).toBeNull();
-    expect(await fila()).toMatchObject({ cliente_id: HUGO, red: 'instagram', usuario: `n${id}`, ubicacion });
+    expect((await lucia.from('cuenta_social').update({ cliente_id: HUGO, red: 'instagram', usuario: `m${id}`, ubicacion }).eq('id', id)).error).toBeNull();
+    expect(await fila()).toMatchObject({ cliente_id: HUGO, red: 'instagram', usuario: `m${id}`, ubicacion });
     const navarro = await entrarComo('navarro@prueba.local');
     expect((await navarro.from('cuenta_social').update({ red: 'tiktok' }).eq('id', id)).error).toBeNull();
     expect((await fila()).red).toBe('tiktok');

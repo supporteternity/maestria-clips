@@ -340,8 +340,8 @@ export async function rechazarSolicitud(token: string, id: string): Promise<void
 /**
  * «Pide acceso» (sin sesión): crea la cuenta en Supabase Auth (la persona nace `pendiente`) y la solicitud pendiente,
  * con el cliente del enlace (`codigo`, DECISIONES 3.8). Si ya estaba invitada, el registro le da sus membresías y puede
- * entrar ya (`activa`), sin solicitud. Con la invitación por email sin abrir, el central responde sin_enlace como a
- * cualquier email (auditoría 18-dic: sin oráculo; cambia DECISIONES 2.3) y no se crea la cuenta en Auth.
+ * entrar ya (`activa`), sin solicitud. Con la invitación por email sin abrir, estado_pedir_acceso responde como a
+ * cualquier email (sin oráculo) y es Auth (la base, invitada_sin_robo) quien rechaza el registro: el mismo sin_enlace.
  */
 export async function pedirAcceso(datos: { nombre: unknown; email: unknown; contrasena: unknown; codigo?: unknown }): Promise<{ estado: "pendiente" | "activa" }> {
   const nombre = typeof datos.nombre === "string" ? datos.nombre.trim().slice(0, 120) : "";
@@ -352,8 +352,7 @@ export async function pedirAcceso(datos: { nombre: unknown; email: unknown; cont
   }
   const email = (datos.email as string).trim().toLowerCase();
   const codigo = typeof datos.codigo === "string" && datos.codigo.trim() && datos.codigo.length <= 200 ? datos.codigo.trim() : null;
-  // Antes de crear la cuenta en Auth (DECISIONES 2.3 y 3.8): con la invitación por email sin abrir, signUp abriría
-  // sesión en esa cuenta sin poner contraseña; sin el enlace de un cliente, no se pide a ciegas.
+  // Antes de crear la cuenta en Auth (DECISIONES 3.8): sin el enlace de un cliente, no se pide a ciegas.
   const estado = comprobar(await crearClienteCentral(null).rpc("estado_pedir_acceso", { email, codigo })) as string | null;
   if (estado !== "con_enlace" && estado !== "invitado") throw SIN_ENLACE();
   const anonimo = crearClienteCentral(null);
@@ -365,6 +364,8 @@ export async function pedirAcceso(datos: { nombre: unknown; email: unknown; cont
   }
   if (alta.error) {
     if (alta.error.status === 0 || alta.error.name === "AuthRetryableFetchError") throw errorDeRpc(null);
+    // L8 (20261231000900): el central rechaza registrarse sobre una invitación por email sin abrir (invitada_sin_robo).
+    if (alta.error.status === 500 && /database error/i.test(alta.error.message ?? "")) throw SIN_ENLACE();
     if (alta.error.code === "user_already_exists" || /already registered/i.test(alta.error.message ?? "")) {
       throw new ErrorApiLocal("ya_existe", "Ya hay una cuenta con este email. Entra con tu contraseña.", 409, { mensaje_en: "There is already an account with this email. Sign in with your password.", campo: "email" });
     }

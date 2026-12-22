@@ -24,12 +24,19 @@ async function sacarEnlace(email: string, cliente: string): Promise<string> {
   const { data, error } = await sb.auth.admin.generateLink({ type: 'invite', email });
   if (error) throw new Error(error.message);
   usuarios.push(data.user.id);
+  enlaces.set(data.user.id, data.properties.hashed_token);
   return data.user.id;
 }
+const enlaces = new Map<string, string>();
 
 const membresias = async (persona: string) =>
   ((await clienteServicio().from('membresia').select('cliente_id, rol').eq('persona_id', persona).is('eliminado_en', null).order('cliente_id')).data ?? []);
-const confirmar = (id: string) => clienteServicio().auth.admin.updateUserById(id, { email_confirm: true });
+// Abrir el enlace sacado (como la persona); sin enlace (createUser, no invitado), confirmar a mano.
+// Confirmar a mano a una invitada sin contraseña ya no se puede (invitada_sin_robo, 20261231000900).
+const confirmar = (id: string) =>
+  enlaces.has(id)
+    ? clienteAnonimo().auth.verifyOtp({ token_hash: enlaces.get(id)!, type: 'invite' })
+    : clienteServicio().auth.admin.updateUserById(id, { email_confirm: true });
 const invitar = async (quien: string, email: string, cliente: string, rol = 'clipper') =>
   expect((await (await entrarComo(quien)).rpc('invitar', { email, cliente, rol })).error).toBeNull();
 

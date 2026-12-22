@@ -217,6 +217,19 @@ export function deshacerEstilo(db: Database.Database, id: string): void {
 
 /** Estilo vivo de la marca con su carpeta; null si no existe, es de otra marca o está borrado (todo da 404). */
 /** Carpeta absoluta (dentro de datos) de un estilo vivo de la marca; null si no existe, está borrado o es de otra marca. */
+/** La foto del gancho del reel original: el primer fotograma guardado (referencia/fotogramas/f_*.jpg), o null si el
+ *  estilo no viene de un reel (p. ej. «Desde un vídeo mío»). La galería la prefiere a la foto de la prueba. */
+export function fotoGanchoOriginal(carpeta: string | null): string | null {
+  if (!carpeta) return null;
+  const dir = path.join(carpeta, "referencia", "fotogramas");
+  try {
+    const primera = fs.readdirSync(dir).filter((f) => /^f_[\w.]+\.jpg$/.test(f)).sort()[0];
+    return primera ? path.join(dir, primera) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function carpetaDeEstilo(db: Database.Database, marca_id: string, id: string): string | null {
   return rutaEnDatos(estiloVivo(db, marca_id, id)?.carpeta ?? null);
 }

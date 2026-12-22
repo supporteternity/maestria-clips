@@ -144,7 +144,7 @@ Todas `security definer` con `search_path = public` salvo donde se dice.
 |---|---|---|
 | `crear_cliente(nombre) → text` | authenticated | Solo superadmin (si no, `42501`); nombre vacío `22023`. Devuelve el id. |
 | `dar_membresia(persona, cliente, rol, responsable) → void` | nadie por la API | Ahora, con sesión, si la persona ya tiene otro rol en el cliente, quien llama tiene que poder darle ese rol (`puede_dar_rol`); si no, `42501`. Sin sesión (disparador de registro), sin comprobar. |
-| `quitar_de_cliente(persona, cliente) → void` | authenticated | Borrado suave de la membresía. Quien podría darle su rol; a uno mismo, `22023`; sin membresía, `P0002`. |
+| `quitar_de_cliente(persona, cliente) → void` | authenticated | Borrado suave de la membresía. Quien podría darle su rol (el admin de clippers, solo a sus clippers: `responsable_id` = él, `20261231000800`; si no, `42501`); a uno mismo, `22023`; sin membresía, `P0002`. |
 | `rechazar_solicitud(solicitud) → void` | authenticated | Superadmin o admin/director/admin_clippers activo en algún cliente. Solo `pendiente` (`22023`); no existe `P0002`. |
 | `resumen_clippers(cliente, desde, hasta) → table` | authenticated | Una fila por clipper: `cuentas`, `clips` (eventos `editado`), `trials`, `vistas` (última lectura ≤ `hasta`), `en_prueba`. Superadmin/admin/director: todos; admin_clippers: los suyos (`responsable_id`); clipper: solo él; resto: nada. |
 | `puede_revisar(cliente) → bool` | authenticated | Rol superadmin, admin o director en el cliente. |
@@ -152,7 +152,7 @@ Todas `security definer` con `search_path = public` salvo donde se dice.
 | `pedir_cambios(envio, comentario) → void` | authenticated | Pasa a `cambios` con el comentario, `revisado_por`, `revisado_en`. |
 | `aprobar_envio(envio) → setof encargo` | authenticated | Pasa a `aprobado` y crea un encargo `publicar` por versión para el clipper (`datos`: `version_id`, `cuenta_social_id`, `tipo`, `envio_id`). El central nunca publica. |
 | `dar_check(persona, cliente) → void` | authenticated | Quien puede revisar pone `en_prueba = false` al clipper (`P0002` si no es clipper de ese cliente). |
-| `publicaciones_de_cuenta(cuenta, desde) → table(id, huella_dhash, tipo, publicada_en)` | authenticated | Publicaciones no fallidas desde `desde` de **toda** cuenta con la misma red y usuario (o el mismo `zernio_cuenta_id`), de cualquier cliente, sin persona ni cliente. Solo si quien llama ve esa cuenta (clipper: la suya o `compartida`); si no, `42501`. Para las reglas de publicar (Review Focus 2). |
+| `publicaciones_de_cuenta(cuenta, desde) → table(id, huella_dhash, tipo, publicada_en)` | authenticated | Publicaciones no fallidas desde `desde` de la cuenta, de las del **mismo cliente** con la misma red y usuario y de las de cualquier cliente con el mismo `zernio_cuenta_id` (los cruces, solo si la cuenta tiene `zernio_cuenta_id`; `20261231000800`), sin persona ni cliente. Solo si quien llama ve esa cuenta (clipper: la suya o `compartida`); si no, `42501`. Para las reglas de publicar (Review Focus 2). |
 | `ganado_en(cliente, desde, hasta) → table` | authenticated, service_role | **security invoker**. Por publicación: última lectura antes de `hasta` − última antes de `desde`, nunca < 0. `cliente` null = todos los que ve. |
 | `kpis(cliente, desde, hasta) → table` | authenticated, service_role | **security invoker** (la RLS pone el alcance). Los 8 KPIs de Inicio: `subidos`, `editados`, `pegando` (≥ `umbral_pegando`, 10000 si no hay), `vistas`, `likes`, `comentarios`, `compartidos`, `cuentas_activas`. |
 | `metricas_por(cliente, desde, hasta, por) → table` | authenticated, service_role | `por` en `red`, `clipper`, `cuenta`, `publicacion`, `cliente` (otro: `22023`). Da nombres de clipper, cuenta y cliente, pero solo de lo que ve el rol (todo el cliente, o el clipper lo suyo). Con `por = 'cliente'` y `cliente` null, una fila por cliente («Todos los clientes», fase 9; `20261222000100`). |
@@ -163,7 +163,7 @@ Todas `security definer` con `search_path = public` salvo donde se dice.
 | `calcular_pagos(mes) → void` | authenticated, service_role | Recalcula las filas `abierto` del mes en los clientes que ve quien llama (todos con service_role). Vistas ganadas en el mes × tarifa / 1000. Trials solo si `trials_cuentan_pago`; si no, un trial pasado al feed cobra como feed lo ganado desde `al_feed_en` (3.9; `20261222000300`). Un (cliente, mes) con alguna fila cerrada o pagada no se toca. Sin sesión: `42501`. |
 | `cerrar_mes(mes) → void` | authenticated, service_role | Solo un mes acabado (`22023`). Superadmin o admin (`42501`). Recalcula y pasa a `cerrado` en sus clientes: la tarifa queda fija (Review Focus 4). |
 | `marcar_pagado(pago) → void` | authenticated, service_role | Superadmin o admin del cliente. Solo `cerrado` (`22023`). La app no mueve dinero. |
-| `metas_hoy(persona, zona default 'UTC') → table(clips, trials, meta_clips, meta_trials)` | authenticated, service_role | La propia persona, superadmin, admin/director/admin_clippers de algún cliente suyo, o service_role (si no, `42501`). «Hoy» en `zona` (desconocida: UTC). |
+| `metas_hoy(persona, zona default 'UTC') → table(clips, trials, meta_clips, meta_trials)` | authenticated, service_role | La propia persona, superadmin, admin/director/admin_clippers de algún cliente suyo, o service_role (si no, `42501`). «Hoy» en `zona` (desconocida: UTC). Desde `20261231000800`, los clips y trials solo de los clientes donde quien llama ve a esa persona (`ve_de_persona`; la propia persona, superadmin y service_role, todos). |
 | `crear_clave_mcp(persona, nombre, permisos, dias default null) → text` | authenticated | Solo superadmin (`42501`). Devuelve la clave `mc_live_` + 40 caracteres **una sola vez**; guarda el hash y los 4 últimos. `dias` de 1 a 3650 (`22023`). |
 | `revocar_clave_mcp(id) → void` | authenticated | Solo superadmin. Pone `revocada_en` (si ya estaba, no la cambia). `P0002` si no existe. |
 | `usar_clave_mcp(clave) → jsonb` | service_role | La usa la función `mcp`. Desconocida: `null`. Revocada o caducada: su `estado`, sin contar el uso. Activa: anota `ultimo_uso` y cuenta en la ventana de un minuto (`usos_minuto`). Devuelve `id`, `persona_id`, `nombre`, `permisos`, `estado`, `usos_minuto`. |
@@ -372,6 +372,32 @@ clave, fijados en el servidor.
   la app no lo cambia después (solo la clave de servicio). `calcular_pagos` solo cuenta las publicaciones con
   `por_clipper` (decisión del dueño, 20-dic: se paga lo publicado siendo clipper). Prueba:
   `central/pruebas/pagos-siendo-clipper.test.ts`.
+
+### Permisos de la auditoría 21-dic, tanda A (`20261231000800_permisos_auditoria.sql` y su revisión `20261231000900_permisos_auditoria_revision.sql`)
+
+- **M1** `quitar_de_cliente`: el admin de clippers solo quita a sus clippers (`42501` con el de otro).
+- **M2** `cuenta_social_proteger`: el clipper tampoco cambia el `usuario` de una cuenta ya creada (`42501`, como el
+  cliente y la red); `publicaciones_de_cuenta(_con_feed)` solo cruza dentro del mismo cliente (ver la revisión).
+  `aprobar_envio` sigue espaciando por red + usuario (solo mueve la hora programada, no devuelve datos).
+- **M3** disparador `cliente_proteger`: con una sesión, `cliente.eliminado_en` y `cliente.id` solo los cambia el
+  superadmin (`42501`); el admin sigue editando lo demás (`cliente_editar`).
+- **L7** `metas_hoy`: solo la actividad de los clientes donde quien llama ve a esa persona. Sin cambiar: `invitar` da
+  la membresía al momento a quien ya está confirmado (el alta de la app depende de eso) y `ultimo_acceso` es un dato de
+  toda la cuenta (la regla de la RLS de `persona`).
+- **L8** (`20261231000900`, revisión): el freno de la app antes de `signUp` no bastaba (con la clave anon se llama a
+  `/auth/v1/signup` sin la app, y GoTrue confirmaba la invitada sin contraseña, abría sesión y `persona_confirmada` le daba
+  el rol). Ahora el disparador `invitada_sin_robo` (en `auth.users`) rechaza confirmar el email de un usuario invitado
+  sin contraseña: el registro falla (`500 Database error`) y no queda ni sesión ni membresía. Abrir el enlace de la
+  invitación sigue igual (GoTrue pone antes una contraseña temporal). También rechaza confirmar a mano (admin,
+  `email_confirm`) o por recuperación a una invitada sin abrir. `estado_pedir_acceso` ya no la distingue: con código
+  válido, `con_enlace` para cualquier email; la app traduce ese rechazo de Auth al mismo `400 sin_enlace`.
+- **Revisión M2** (`20261231000900`): `publicaciones_de_cuenta(_con_feed)` no cruza nunca con otro cliente, tampoco por el
+  mismo `zernio_cuenta_id` (es texto libre que pone cualquier gestor). Se pierde ver como duplicado lo publicado en la
+  misma cuenta real desde otro cliente.
+- **Revisión, admin de clippers** (`cuenta_social_proteger`, `20261231000900`): solo asigna (al crear o al cambiar
+  `clipper_id`) cuentas a sus clippers y solo reasigna las de sus clippers (`42501`); admin, director y superadmin igual
+  que antes.
+- Prueba: `central/pruebas/permisos-auditoria-21-dic.test.ts`. App: `pedirAcceso` en `app/src/lib/central/equipo.ts`.
 
 ### Panel por cliente, encargos del director y Trial al feed (17-dic, `202612220001…0003`)
 

@@ -68,7 +68,7 @@ describe('hallazgo 1 · el clipper publica solo en su cuenta o en una compartida
   });
 });
 
-describe('hallazgo 20 · cruzar por red + usuario solo si la cuenta propia tiene id de Zernio', () => {
+describe('hallazgo 20 y M2 · con otro cliente no se cruza (ni por red + usuario ni por id de Zernio)', () => {
   const sufijo = `${ahora}`.slice(-8);
   const PROPIA = `01JCPROPIAHUGO${sufijo}`.padEnd(25, '0');
   const AJENA = `01JCAJENACRIS0${sufijo}`.padEnd(25, '0');
@@ -103,9 +103,15 @@ describe('hallazgo 20 · cruzar por red + usuario solo si la cuenta propia tiene
     expect(await ver('publicaciones_de_cuenta_con_feed')).not.toContain(PUB_AJENA);
   });
 
-  it('con zernio_cuenta_id, sí (es la misma cuenta de verdad)', async () => {
+  it('con zernio_cuenta_id solo en la propia, tampoco: de otro cliente cruza solo por el mismo id (M2, 20261231000800)', async () => {
     expect((await clienteServicio().from('cuenta_social').update({ zernio_cuenta_id: `zc-propia-${sufijo}` }).eq('id', PROPIA)).error).toBeNull();
-    expect(await ver('publicaciones_de_cuenta')).toContain(PUB_AJENA);
-    expect(await ver('publicaciones_de_cuenta_con_feed')).toContain(PUB_AJENA);
+    expect(await ver('publicaciones_de_cuenta')).not.toContain(PUB_AJENA);
+    expect(await ver('publicaciones_de_cuenta_con_feed')).not.toContain(PUB_AJENA);
+  });
+
+  it('ni con el mismo zernio_cuenta_id en las dos: de otro cliente no cruza nunca (el id es texto libre, 20261231000900)', async () => {
+    expect((await clienteServicio().from('cuenta_social').update({ zernio_cuenta_id: `zc-propia-${sufijo}` }).eq('id', AJENA)).error).toBeNull();
+    expect(await ver('publicaciones_de_cuenta')).not.toContain(PUB_AJENA);
+    expect(await ver('publicaciones_de_cuenta_con_feed')).not.toContain(PUB_AJENA);
   });
 });
