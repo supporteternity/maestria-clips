@@ -223,7 +223,7 @@ def test_reelkit_de_verdad_con_voz_corta_y_la_plantilla_sin_tocar(crear_trabajo,
     sp.write_text((MOTORES / "reelkit" / "kit" / "examples" / "spec.template.json").read_text(encoding="utf-8"), encoding="utf-8")
     entradas = {"video": clip, "transcripcion": tr, "spec": sp, "captura_producto": captura}
     proc, res = ejecutar_motor("reelkit", crear_trabajo("reelkit", entradas), {"MCLIPS_REELKIT": ""})
-    assert proc.returncode == 0, res
+    assert proc.returncode == 0, ((res or {}).get("error"), proc.stderr[-2000:])
     assert any("se ajustaron los tiempos" in a for a in res["avisos"]), res["avisos"]
     reel = tmp_path / "trabajo" / res["archivos"][0]["ruta"]
     medidas = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",

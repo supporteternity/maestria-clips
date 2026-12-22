@@ -15,6 +15,7 @@ import { ahoraIso } from "@/lib/fechas";
 import { leerSecreto, simulando } from "@/lib/conexiones";
 import { exigirClaveZernio, comprobarPublicarDirectoDePersona, publicarImagenSuelta, publicacionesDelEquipo, publicacionesEnVuelo } from "@/lib/publicaciones";
 import { registrarError } from "@/lib/registro";
+import { emitirToken, consumirToken } from "@/lib/confirmacion";
 import { crearClienteZernio, horaPublicacion, type PostZernio } from "@/integraciones/zernio/cliente";
 import { ErrorIntegracion } from "@/integraciones/comun/http";
 import { encolarCentral } from "@/lib/central/bandeja";
@@ -204,17 +205,19 @@ export async function generarFijados(ctx: Contexto, form: FormData): Promise<{ t
   }
 }
 
-/** POST /api/fijados/publicar { ids, cuenta_social_id, confirmar: true }: cada fijado, una imagen suelta en el feed. */
-export async function publicarFijados(ctx: Contexto, cuerpo: Record<string, unknown>): Promise<{ fijados: FijadoPublico[]; aviso_fijar: string; aviso_fijar_en: string }> {
-  await exigirPublicar(ctx);
-  const { db, marca_id, persona_id } = ctx;
-  if (cuerpo.confirmar !== true) {
-    throw new ErrorApiLocal("confirmacion_requerida", "Confirma que quieres publicar (confirmar: true).", 400, { mensaje_en: "Confirm that you want to publish (confirmar: true).", campo: "confirmar" });
-  }
-  const ids = cuerpo.ids;
-  if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every((x) => typeof x === "string")) {
+const ACCION_PUBLICAR = "fijados.publicar";
+interface PedidoFijados {
+  ids: string[];
+  cuenta_social_id: string;
+}
+
+/** Comprueba los fijados y la cuenta de un pedido de publicar (vista previa y confirmación). Los ids, sin repetidos (L2). */
+function prepararPedido(db: Database.Database, marca_id: string, cuerpo: Record<string, unknown>) {
+  const crudos = cuerpo.ids;
+  if (!Array.isArray(crudos) || !crudos.length || crudos.length > 100 || !crudos.every((x) => typeof x === "string")) {
     throw invalido("«ids» es una lista de 1 a 100 fijados.", "\"ids\" is a list of 1 to 100 pins.", "ids");
   }
+  const ids = [...new Set(crudos as string[])];
   const cuenta = db
     .prepare("SELECT id, usuario, zernio_cuenta_id, estado FROM cuenta_social WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL")
     .get(String(cuerpo.cuenta_social_id ?? ""), marca_id) as { id: string; usuario: string; zernio_cuenta_id: string | null; estado: string } | undefined;
@@ -227,10 +230,45 @@ export async function publicarFijados(ctx: Contexto, cuerpo: Record<string, unkn
       mensaje_en: `@${cuenta.usuario} has no Zernio ID. Add it to the account before publishing.`,
     });
   }
-  const filas = (ids as string[]).map(
-    (id) => db.prepare(`SELECT ${COLUMNAS} FROM fijado WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL`).get(id, marca_id) as FilaFijado | undefined,
-  );
-  if (filas.some((f) => !f)) throw new ErrorApiLocal("no_encontrado", "Alguno de esos fijados no existe.", 404, { mensaje_en: "Some of those pins do not exist." });
+  const existe = db.prepare("SELECT 1 FROM fijado WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL");
+  if (ids.some((id) => !existe.get(id, marca_id))) throw new ErrorApiLocal("no_encontrado", "Alguno de esos fijados no existe.", 404, { mensaje_en: "Some of those pins do not exist." });
+  return { ids, cuenta: { ...cuenta, zernio_cuenta_id: cuenta.zernio_cuenta_id } };
+}
+
+/**
+ * POST /api/fijados/publicar/vista-previa { ids, cuenta_social_id } (M4, regla 1 de api-local.md): no publica nada; dice
+ * qué pasará y da un token de un solo uso (10 min) para publicar exactamente eso.
+ */
+export async function vistaPreviaFijados(ctx: Contexto, cuerpo: Record<string, unknown>) {
+  await exigirPublicar(ctx);
+  const { ids, cuenta } = prepararPedido(ctx.db, ctx.marca_id, cuerpo);
+  const pedido: PedidoFijados = { ids, cuenta_social_id: cuenta.id };
+  const { token, caduca_en } = emitirToken(ACCION_PUBLICAR, ctx.marca_id, pedido);
+  const n = ids.length;
+  return {
+    que_pasara: `Se publicará${n === 1 ? "" : "n"} ${n} imagen${n === 1 ? "" : "es"} suelta${n === 1 ? "" : "s"} en el feed de @${cuenta.usuario} por Zernio${n === 1 ? "" : ", con 30–45 min entre subidas"}. Fijarlas en el perfil es a mano.`,
+    que_pasara_en: `${n} single image${n === 1 ? "" : "s"} will be published to @${cuenta.usuario}'s feed through Zernio${n === 1 ? "" : ", 30–45 min apart"}. Pinning them to the profile is done by hand.`,
+    coste_creditos: null,
+    avisos: [] as string[],
+    avisos_en: [] as string[],
+    token_confirmacion: token,
+    caduca_en,
+  };
+}
+
+/** POST /api/fijados/publicar { confirmar: true, token_confirmacion }: publica lo de la vista previa, cada fijado una imagen suelta. */
+export async function publicarFijados(ctx: Contexto, cuerpo: Record<string, unknown>): Promise<{ fijados: FijadoPublico[]; aviso_fijar: string; aviso_fijar_en: string }> {
+  await exigirPublicar(ctx);
+  const { db, marca_id, persona_id } = ctx;
+  if (cuerpo.confirmar !== true || typeof cuerpo.token_confirmacion !== "string" || !cuerpo.token_confirmacion) {
+    throw new ErrorApiLocal("sin_confirmacion", "Para publicar hace falta confirmar con el token de la vista previa. Pide antes la vista previa.", 400, {
+      mensaje_en: "Publishing needs confirming with the preview's token. Ask for the preview first.",
+      campo: "token_confirmacion",
+    });
+  }
+  const pedido = consumirToken<PedidoFijados>(ACCION_PUBLICAR, marca_id, cuerpo.token_confirmacion);
+  // Se vuelve a comprobar: en los 10 min del token la cuenta o los fijados pudieron cambiar.
+  const { ids, cuenta } = prepararPedido(db, marca_id, pedido as unknown as Record<string, unknown>);
   const simular = simulando();
   exigirClaveZernio(db, marca_id, simular);
   const zernio = crearClienteZernio({ clave: () => leerSecreto(db, marca_id, "zernio"), simular });
@@ -241,14 +279,13 @@ export async function publicarFijados(ctx: Contexto, cuerpo: Record<string, unkn
   // Dos «Publicar» a la vez (doble clic, CLI, MCP) leerían los mismos «generado» y enviarían dos veces: los ids se apartan
   // aquí, sin ningún await entre comprobar y apartar, en el mismo conjunto que las publicaciones (los ULID no chocan).
   const enVuelo = publicacionesEnVuelo();
-  if ((ids as string[]).some((id) => enVuelo.has(id))) {
+  if (ids.some((id) => enVuelo.has(id))) {
     throw new ErrorApiLocal("en_envio", "Alguno de esos fijados se está enviando ahora mismo. Espera a que termine.", 409, { mensaje_en: "Some of those pins are being sent right now. Wait for it to finish." });
   }
-  const apartados = [...new Set(ids as string[])];
-  apartados.forEach((id) => enVuelo.add(id));
+  ids.forEach((id) => enVuelo.add(id));
   try {
     // Se vuelven a leer ya apartados: durante el await de arriba otro «Publicar» pudo terminar y cambiarlos.
-    const frescas = (ids as string[]).map((id) => db.prepare(`SELECT ${COLUMNAS} FROM fijado WHERE id = ?`).get(id) as FilaFijado);
+    const frescas = ids.map((id) => db.prepare(`SELECT ${COLUMNAS} FROM fijado WHERE id = ?`).get(id) as FilaFijado);
     for (const f of frescas) {
       // Ya publicado, o ya en Zernio (con id): no se reenvía nunca.
       if (f.estado === "publicada" || f.estado === "en_zernio") continue;
@@ -286,6 +323,9 @@ export async function publicarFijados(ctx: Contexto, cuerpo: Record<string, unkn
         const hora = horaParaSubir(db, cuenta.id, externas);
         const programada = hora ? hora.toISOString() : null;
         const ruta = archivoFijado(db, marca_id, f.id);
+        // L3: como publicar(), queda en duda con su cuenta y su hora antes de enviarlo; si la app se cierra a mitad, el
+        // siguiente «Publicar» lo busca en Zernio antes de reenviarlo. La respuesta de Zernio lo cambia enseguida.
+        actualizar.run("dudoso", cuenta.id, null, programada, null, ahoraIso(), f.id);
         let enviado = false;
         let r;
         try {
@@ -334,9 +374,9 @@ export async function publicarFijados(ctx: Contexto, cuerpo: Record<string, unkn
       }
     }
   } finally {
-    apartados.forEach((id) => enVuelo.delete(id));
+    ids.forEach((id) => enVuelo.delete(id));
   }
-  const final = (ids as string[]).map((id) => db.prepare(`SELECT ${COLUMNAS} FROM fijado WHERE id = ?`).get(id) as FilaFijado);
+  const final = ids.map((id) => db.prepare(`SELECT ${COLUMNAS} FROM fijado WHERE id = ?`).get(id) as FilaFijado);
   return { fijados: final.map(publico), aviso_fijar: AVISO_FIJAR, aviso_fijar_en: AVISO_FIJAR_EN };
 }
 

@@ -7,7 +7,7 @@
 //   4. Lo de la papelera del kit de carruseles (carruseles/_papelera/<carrusel>_<fecha>/, carrusel.sh al cerrar) con más de
 //      30 días: el kit lo aparta en vez de borrarlo y nada lo vuelve a leer.
 // «Nombrar» = el id aparece como palabra (separada por lo que no es letra o número) en cualquier valor de texto de la base,
-// salvo los registros (actividad, error_app), las sesiones y las migraciones. Si no se puede demostrar que no se usa, no entra.
+// salvo los registros (actividad, error_app), las sesiones, las migraciones, metrica, credito_gasto y bandeja_central. Si no se puede demostrar que no se usa, no entra.
 // Nada fuera de carpetaDatos(), nunca brutos/, estilos/, modelos/ ni la base, y no se siguen enlaces simbólicos.
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +20,8 @@ export const FALLIDO_MIN_MS = 7 * 24 * 60 * 60_000;
 export const PAPELERA_MIN_MS = 30 * 24 * 60 * 60_000;
 
 const ID = /^[0-9A-Za-z]+$/;
-const TABLAS_QUE_NO_CUENTAN = new Set(["actividad", "error_app", "sesion", "migracion"]);
+// L9: tampoco las que solo guardan cifras, ids de fila y copias para el central (metrica crece sin tope y congelaba la app).
+const TABLAS_QUE_NO_CUENTAN = new Set(["actividad", "error_app", "sesion", "migracion", "metrica", "credito_gasto", "bandeja_central", "sesion_central"]);
 const RAICES_DE_VERSIONES = new Set(["trabajos", "versiones"]);
 const NUNCA = new Set(["brutos", "estilos", "modelos"]);
 

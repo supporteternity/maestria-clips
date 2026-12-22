@@ -125,6 +125,21 @@ function entre(ruta: string, enlaces: EnlaceNav[]): boolean {
  * Solo mira las pantallas de la tabla v2: las de la v1 (/publicar, /videos, /marca…) las enlazan otras pantallas.
  */
 export function fueraDelRol(rol: Rol, ruta: string): boolean {
-  const v2 = Object.entries(PANTALLAS).filter(([k]) => !DE_LA_V1.has(k as Pantalla)).map(([, e]) => e);
-  return entre(ruta, v2) && !entre(ruta, enlacesDe(menuDe(rol)));
+  return entre(ruta, DE_LA_V2) && !entre(ruta, enlacesDe(menuDe(rol)));
+}
+
+const DE_LA_V2 = Object.entries(PANTALLAS).filter(([k]) => !DE_LA_V1.has(k as Pantalla)).map(([, e]) => e);
+/** Pantallas que solo existen con el central: en modo local su API responde 404 «sin central». */
+const SOLO_CENTRAL = (["clientes", "equipo", "clippers", "pagos", "formacion"] as const).map((k) => PANTALLAS[k]);
+
+/**
+ * L17 (auditoría 21-dic): ¿se deja montar la pantalla de `ruta`, abierta a mano? Una de la tabla v2 espera a saber el rol (si
+ * no, su API da 403 antes del aviso de §6.3); con rol decide fueraDelRol; en modo local, las de SOLO_CENTRAL no se montan.
+ * null = se monta.
+ */
+export function sinMontar(estado: { sesion: boolean; rol?: Rol; central?: boolean } | null, ruta: string): "esperar" | "rol" | "local" | null {
+  if (!entre(ruta, DE_LA_V2)) return null;
+  if (!estado) return "esperar";
+  if (estado.rol) return fueraDelRol(estado.rol, ruta) ? "rol" : null;
+  return estado.sesion && !estado.central && entre(ruta, SOLO_CENTRAL) ? "local" : null;
 }

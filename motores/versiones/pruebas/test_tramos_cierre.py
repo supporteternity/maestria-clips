@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -131,3 +132,27 @@ def test_motor_idioma_invalido(crear_trabajo, clip):
     entrada = crear_trabajo("versiones", {"video": clip}, {"titulo_texto": "Hola", "idioma": "fr"})
     proc, res = ejecutar_motor("versiones", entrada)
     assert proc.returncode == 1 and res["error"]["codigo"] == "idioma_invalido", res
+
+
+def test_audio_mas_corto_que_la_imagen_no_se_desfasa(tmp_path):
+    """L10 (auditoría 21-dic): un clip de 3 s con solo 1 s de voz. Al reordenar, cada trozo de audio se rellena con
+    silencio hasta lo que dura su imagen: la voz sigue con su imagen y el audio dura lo mismo que el vídeo."""
+    hace_falta("ffmpeg", "ffprobe")
+    from versiones import ejecutar as ver  # noqa: PLC0415
+    clip, sale = tmp_path / "clip.mp4", tmp_path / "sale.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=64x64:d=3:r=25", "-f", "lavfi",
+                    "-i", "sine=f=440:d=1", "-c:v", "libx264", "-c:a", "aac", "-t", "3", "-y", str(clip)], check=True)
+    grafo = ver.montaje([[0.0, 1.5], [1.5, 3.0]], [1, 0], 3.0, True)
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(clip), "-filter_complex", grafo, "-map", "[src]", "-map",
+                    "[srca]", "-y", str(sale)], check=True)
+
+    def dura(flujo: str) -> float:
+        return float(subprocess.run(["ffprobe", "-v", "error", "-select_streams", flujo, "-show_entries",
+                                     "stream=duration", "-of", "csv=p=0", str(sale)],
+                                    capture_output=True, text=True, check=True).stdout.strip())
+    assert abs(dura("a") - dura("v")) < 0.1, (dura("a"), dura("v"))
+    # la voz (primer segundo del clip) suena con su imagen, que ahora va de 1,5 a 3 s
+    vol = subprocess.run(["ffmpeg", "-v", "info", "-ss", "0", "-t", "1.4", "-i", str(sale), "-vn", "-af", "volumedetect",
+                          "-f", "null", "-"], capture_output=True, text=True).stderr
+    hallado = re.search(r"max_volume: (-?[\d.]+|-inf) dB", vol)
+    assert hallado and float(hallado.group(1)) < -60, vol[-400:]

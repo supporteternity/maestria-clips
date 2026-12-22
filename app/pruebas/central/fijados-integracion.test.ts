@@ -19,6 +19,7 @@ import { ejecutarMotor, type PedidoMotor } from "@/lib/motores";
 import * as clientesRuta from "@/app/api/central/clientes/route";
 import * as fijadosRuta from "@/app/api/fijados/route";
 import * as publicarRuta from "@/app/api/fijados/publicar/route";
+import * as vistaPublicarRuta from "@/app/api/fijados/publicar/vista-previa/route";
 
 vi.mock("@/lib/motores", async (importOriginal) => {
   const o = await importOriginal<typeof import("@/lib/motores")>();
@@ -89,7 +90,11 @@ describe.skipIf(!URL_CENTRAL || !ANON)("F8 · fijado publicado llega al central 
     const g = await fijadosRuta.POST(new Request("http://127.0.0.1:3000/api/fijados", { method: "POST", headers: { cookie }, body: form }));
     expect(g.status).toBe(201);
     const id = (await g.json()).tanda.fijados[0].id as string;
-    const p = await publicarRuta.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids: [id], cuenta_social_id: CUENTA_MATEO, confirmar: true } }));
+    // M4: vista previa con su token de un solo uso y luego publicar con él.
+    const vp = await vistaPublicarRuta.POST(peticion("POST", "/api/fijados/publicar/vista-previa", { cookie, cuerpo: { ids: [id], cuenta_social_id: CUENTA_MATEO } }));
+    expect(vp.status, await vp.clone().text()).toBe(200);
+    const { token_confirmacion } = await vp.json();
+    const p = await publicarRuta.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { confirmar: true, token_confirmacion } }));
     expect(p.status, await p.clone().text()).toBe(200);
     const pub = (await p.json()).fijados[0];
     // P4-3: la semilla tiene una publicación de esta cuenta con hora now(); por la regla de 30 min el fijado sale programado.

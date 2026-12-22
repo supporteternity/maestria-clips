@@ -163,7 +163,7 @@ describe('mac/empaquetar.sh · sin docs/ interno (A8)', () => {
     expect(git(primera.cliente, 'rev-parse', 'HEAD')).toBe(e2);
     expect(readFileSync(path.join(primera.cliente, 'app', 'src', 'pantalla.ts'), 'utf8')).toBe('export const v = 2;\n');
     expect(existsSync(path.join(primera.cliente, 'docs', 'ESTADO.md'))).toBe(false);
-  });
+  }, 30_000); // L11: dos empaquetados y actualizar.sh reales; con el Mac cargado pasaban de 5 s
 
   it('si solo cambian los docs internos, no hay commit de entrega nuevo', () => {
     repoDelEquipo();
@@ -174,7 +174,7 @@ describe('mac/empaquetar.sh · sin docs/ interno (A8)', () => {
     const { r } = empaquetar('entrega-2');
     expect(git(raiz, 'rev-parse', 'entrega')).toBe(e1);
     expect(r.stdout).toMatch(/sin cambios para el cliente/i);
-  });
+  }, 30_000); // L11: dos empaquetados reales
 
   it('la primera entrega avisa: un cliente con un paquete anterior no puede actualizar con este .bundle', () => {
     repoDelEquipo();

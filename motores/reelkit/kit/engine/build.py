@@ -94,14 +94,17 @@ def caption_scene(ctx, groups, t_cta):
         js.append(estilo.pieza(anim))
     # PARCHE Maestria Clips: las palabras que Whisper oye antes del primer tramo de voz caen todas en el segundo 0 al
     # cortar los silencios. Con el mínimo de 0,1 s, un grupo acababa antes de empezar (data-duration negativa) y se
-    # quedaba en pantalla. Los inicios no bajan del final mínimo del grupo anterior (0,3 s): duraciones > 0, sin encimarse.
+    # quedaba en pantalla. Los inicios van al menos 0,1 s tras el anterior: duraciones > 0, sin encimarse. M5 (21-dic): con
+    # 0,3 s, una palabra por pantalla y habla rápida, el retraso se sumaba (3 s a los 9 s); ahora el anterior se acorta.
     starts = []
     adelanto = estilo.leer_montaje(ctx.spec)["adelanto_s"]  # PARCHE Maestria Clips (D4, 20-dic): 40 ms si no se dice
     for g in groups:
-        starts.append(max(0.1, g[0][1] - adelanto, starts[-1] + 0.3 if starts else 0.1))
+        starts.append(max(0.1, g[0][1] - adelanto, starts[-1] + 0.1 if starts else 0.1))
     fin_gancho = estilo.fin_del_gancho(E, [w for g in groups for w in g], t_cta)  # PARCHE: el gancho tapa estos
     for gi, g in enumerate(groups):
         start = starts[gi]
+        if start >= ctx.DUR - 0.05:  # PARCHE M5: nunca un subtítulo que empieza al final (duración ≤ 0)
+            continue
         if fin_gancho is not None and start < fin_gancho - 0.05:
             continue
         if any(a - 0.05 <= start < b - 0.05 for a, b in getattr(ctx, "sin_subtitulo", [])):

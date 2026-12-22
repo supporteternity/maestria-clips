@@ -690,7 +690,9 @@ def montaje(tramos: list[list[float]], orden: list[int], fin: float, con_audio: 
         partes.append(f"[0:v]trim=start={inicio:.3f}:end={final:.3f},setpts=PTS-STARTPTS[s{i}]")
         v.append(f"[s{i}]")
         if con_audio:
-            partes.append(f"[0:a]atrim=start={inicio:.3f}:end={final:.3f},asetpts=PTS-STARTPTS[a{i}]")
+            # L10: relleno de silencio hasta lo que dura la imagen, o con audio más corto la voz cae sobre otro tramo
+            # (también si el tramo no tiene nada de audio: por eso apad va antes del recorte)
+            partes.append(f"[0:a]apad,atrim=start={inicio:.3f}:end={final:.3f},asetpts=PTS-STARTPTS[a{i}]")
             a.append(f"[a{i}]")
     partes.append(f"{''.join(v)}concat=n={len(v)}:v=1:a=0[src]")
     if con_audio:

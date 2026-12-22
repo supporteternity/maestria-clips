@@ -12,7 +12,7 @@ import { SelectorIdioma, useIdioma } from "./Idioma";
 import { BotonTema } from "./Tema";
 import { Campana } from "./Campana";
 import { GRUPOS_NAVEGACION, NAVEGACION, SUELTOS, claveTitulo, enlaceActivo, tituloDocumento, type EnlaceNav } from "./navegacion";
-import { enlacesDe, fueraDelRol, menuDe, type ItemMenu } from "./navegacion-v2";
+import { enlacesDe, menuDe, sinMontar, type ItemMenu } from "./navegacion-v2";
 import { OnboardingV2 } from "./OnboardingV2";
 import { Buscador } from "./Buscador";
 import { SelectorCliente } from "./EqClientes";
@@ -220,6 +220,8 @@ export interface EstadoCabecera {
   errores: number;
   /** Modo central (v2): el rol en el cliente elegido (GET /api/sesion); con él la barra pinta menuDe(rol). Sin él, la de la v1. */
   rol?: Rol;
+  /** Modo central (GET /api/sesion `modo`), con o sin rol todavía: en modo local, las pantallas solo del central no se montan (L17). */
+  central?: boolean;
   /** D1: nombre de la persona del central (`nombre` de GET /api/sesion), para «Buenas tardes, <nombre>» en Inicio. Sin él, solo el saludo. */
   quien?: string;
 }
@@ -243,7 +245,7 @@ export async function cargarEstadoCabecera(): Promise<EstadoCabecera> {
   const email = sesion && typeof s.datos.persona?.email === "string" ? s.datos.persona.email : null;
   const errores = e && !e.error && Array.isArray(e.datos.errores) ? e.datos.errores.length : 0;
   const quien = sesion && s.datos.modo === "central" && typeof s.datos.nombre === "string" && s.datos.nombre.trim() ? s.datos.nombre.trim() : undefined;
-  return { sesion, nombre, email, errores, ...(rol ? { rol } : {}), ...(quien ? { quien } : {}) };
+  return { sesion, nombre, email, errores, ...(central ? { central } : {}), ...(rol ? { rol } : {}), ...(quien ? { quien } : {}) };
 }
 
 /** Repaso visual A5: el enlace activo del menú lateral se ve entero (el menú se desplaza lo justo; la página no se mueve). */
@@ -452,6 +454,7 @@ export function CabeceraVista({
   const menu = useRef<HTMLElement>(null);
   const hayMenu = !!(sesion && estado);
   const conMenuRol = !!menuRol;
+  const bloqueo = sinMontar(estado, ruta);
   useEffect(() => colocarMenu(menu.current, conMenuRol), [ruta, activo, hayMenu, conMenuRol]);
   // Inicio: el saludo (F6, como la maqueta); la entrada: «Bienvenida»; el resto: el nombre de su entrada del menú.
   const titulo = t(ruta === "/" ? saludo : ruta === "/bienvenida" ? "f6.titulo_bienvenida" : (claveTitulo(ruta, pestana, enlaces) ?? "app.nombre"));
@@ -586,12 +589,15 @@ export function CabeceraVista({
           </header>
         )}
         {sesion && estado && <AvisoEntradaSinRed />}
-        {/* §6.3: una pantalla de otro rol escrita a mano no se monta (su API daría 403, «fallo de red»). */}
-        {estado?.rol && fueraDelRol(estado.rol, ruta) ? (
+        {/* §6.3 y L17: una pantalla de otro rol (o solo del central, en modo local) escrita a mano no se monta: su API daría
+            403 o 404. Mientras no se sabe el rol, las de la tabla v2 esperan. */}
+        {bloqueo ? (
           <main id="contenido" className="contenido" tabIndex={-1}>
-            <p role="alert" className="aviso-caja info">
-              {t("v2.sin_pantalla")} <Link href="/">{t("v2.sin_pantalla_inicio")}</Link>
-            </p>
+            {bloqueo !== "esperar" && (
+              <p role="alert" className="aviso-caja info">
+                {t(bloqueo === "rol" ? "v2.sin_pantalla" : "v2.e3.solo_central")} <Link href="/">{t("v2.sin_pantalla_inicio")}</Link>
+              </p>
+            )}
           </main>
         ) : (
           children

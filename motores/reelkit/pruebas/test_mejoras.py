@@ -127,11 +127,23 @@ def test_muletillas_y_huecos(m):
     cortes = m.cortes_de_muletillas(palabras)
     assert [0.0, 0.3] in cortes          # «Eh,» al principio
     assert [0.75, 1.0] in cortes         # «em»
-    assert [1.8, 2.0] in cortes          # «Este» al principio de frase
+    assert [1.8, 2.0] not in cortes      # «Este truco…»: «Este» sin coma ni pausa es una palabra de verdad
     assert [3.2, 3.5] not in cortes      # «este.» en mitad de frase es una palabra de verdad
     assert [2.46, 2.94] in cortes        # hueco de 0,6 s entre «truco» y «es», con 0,06 s de margen a cada lado
     assert not any(a < 1.7 < b for a, b in cortes)  # 0,1 s entre «algo.» y «Este»: no es un hueco
 
+
+
+@pytest.mark.parametrize("este, siguiente_en, cortado", [
+    ("Este,", 2.1, True),     # con coma
+    ("Este…", 2.1, True),     # con puntos suspensivos
+    ("Este", 2.5, True),      # pausa de 0,5 s detrás
+    ("Este", 2.25, False),    # pausa de 0,25 s: no
+    ("Este", 2.0, False),     # «Este truco»: palabra de verdad
+])
+def test_este_al_inicio_solo_es_muletilla_con_coma_o_pausa(m, este, siguiente_en, cortado):
+    palabras = [p("algo.", 1.4, 1.7), p(este, 1.8, 2.0), p("truco", siguiente_en, siguiente_en + 0.3), p("ya.", 3.0, 3.2)]
+    assert ([1.8, 2.0] in m.cortes_de_muletillas(palabras)) is cortado
 
 # ------------------------------------------------------------------ Q4 umbral por clip
 

@@ -369,17 +369,20 @@ HUECO_MAXIMO, MARGEN_HUECO = 0.25, 0.06
 
 
 def cortes_de_muletillas(palabras: list[dict]) -> list[list[float]]:
-    """Q3: tramos (reloj del clip) que quitar: cada muletilla («eh», «em», «mm»…; al principio de una frase, «este» y
-    «bueno,»/«pues,»/«vale,» con coma) y cada hueco de más de 0,25 s entre dos palabras, dejando 0,06 s de margen a
-    cada lado."""
+    """Q3: tramos (reloj del clip) que quitar: cada muletilla («eh», «em», «mm»…; al principio de una frase,
+    «este» con coma, «…» o pausa de más de 0,3 s detrás, y «bueno,»/«pues,»/«vale,» con coma) y cada hueco de más
+    de 0,25 s entre dos palabras, dejando 0,06 s de margen a cada lado."""
     cortes = []
     for i, w in enumerate(palabras):
-        baja = _limpia(w["texto"]).lower()
+        baja = _limpia(w["texto"]).rstrip("…").lower()
         anterior = palabras[i - 1] if i else None
         empieza_frase = anterior is None or anterior["texto"].strip()[-1:] in ".?!…" or w["inicio"] - anterior["fin"] > 0.5
         final = w["texto"].strip()[-1:]
-        de_inicio = empieza_frase and i + 1 < len(palabras) and (
-            (baja == "este" and final not in ".?!") or (baja in CON_COMA_AL_INICIO and final == ","))
+        siguiente = palabras[i + 1] if i + 1 < len(palabras) else None
+        # «Este truco…» es una palabra de verdad: «este» solo es muletilla con coma, «…» o pausa de más de 0,3 s detrás
+        este_suelto = final in ",…" or (siguiente is not None and siguiente["inicio"] - w["fin"] > 0.3)
+        de_inicio = empieza_frase and siguiente is not None and (
+            (baja == "este" and este_suelto) or (baja in CON_COMA_AL_INICIO and final == ","))
         if baja in MULETILLAS or de_inicio:
             cortes.append([round(w["inicio"], 3), round(w["fin"], 3)])
         if anterior is not None and w["inicio"] - anterior["fin"] > HUECO_MAXIMO:

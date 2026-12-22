@@ -388,7 +388,7 @@ describe("recortar y versiones", () => {
     } finally {
       delete process.env.MCLIPS_RAIZ;
     }
-  });
+  }, 300_000); // L11: dos pasadas con recortar y limpiar reales; con el Mac cargado pasaban de los 30 s
 
   // H7 (con el sí del dueño, 12-dic): una pasada nueva de «recortar» sustituye solo a los clips sin trabajo hecho. El clip
   // con una edición terminada (POST /api/clips/:id/editar) y el que tiene una versión en una publicación se quedan.

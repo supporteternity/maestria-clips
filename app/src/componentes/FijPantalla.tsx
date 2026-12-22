@@ -8,7 +8,7 @@ import { Pantalla } from "./Pantalla";
 import { useIdioma } from "./Idioma";
 import { FijBloc, lineasDelBloc, problemaDelBloc } from "./FijBloc";
 import { FijVersiones, porEnviar } from "./FijVersiones";
-import { llamar } from "@/lib/llamar";
+import { llamar, type Resultado } from "@/lib/llamar";
 import { idiomaGuardado, traducirError } from "@/lib/errores-ui";
 import type { FijadoPublico } from "@/app/api/fijados/fijados";
 
@@ -30,6 +30,15 @@ function ultimaTanda(lista: FijadoPublico[]): FijadoPublico[] {
   if (!lista.length) return [];
   const t = lista[0].trabajo_id;
   return lista.filter((f) => f.trabajo_id === t).sort((a, b) => a.n - b.n);
+}
+
+type Llamar = <T>(ruta: string, opciones?: { metodo?: string; cuerpo?: unknown }) => Promise<Resultado<T>>;
+
+/** M4: el sí ya lo dio la persona en el diálogo; el servidor pide además la vista previa y su token de un solo uso. */
+export async function publicarConVistaPrevia(llamar: Llamar, ids: string[], cuenta: string): Promise<Resultado<{ fijados: FijadoPublico[] }>> {
+  const vista = await llamar<{ token_confirmacion: string }>("/api/fijados/publicar/vista-previa", { metodo: "POST", cuerpo: { ids, cuenta_social_id: cuenta } });
+  if (vista.error) return vista;
+  return llamar<{ fijados: FijadoPublico[] }>("/api/fijados/publicar", { metodo: "POST", cuerpo: { confirmar: true, token_confirmacion: vista.datos.token_confirmacion } });
 }
 
 export function FijPantalla() {
@@ -119,7 +128,7 @@ export function FijPantalla() {
     const ids = tanda.filter(porEnviar).map((f) => f.id);
     if (!ids.length) return;
     setOcupado("publicar");
-    const r = await llamar<{ fijados: FijadoPublico[] }>("/api/fijados/publicar", { metodo: "POST", cuerpo: { ids, cuenta_social_id: cuenta, confirmar: true } });
+    const r = await publicarConVistaPrevia(llamar, ids, cuenta);
     setOcupado(null);
     if (r.error) return setFallo(r.error.mensaje);
     const porId = new Map(r.datos.fijados.map((f) => [f.id, f]));

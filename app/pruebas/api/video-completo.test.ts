@@ -98,4 +98,26 @@ describe("DELETE /api/brutos/:id", () => {
     expect((await r.json()).error.codigo).toBe("bruto_ocupado");
     expect(fs.existsSync(path.join(datos, b.ruta))).toBe(true);
   });
+
+  // M7 (auditoría 21-dic): «ampliar ±10 s» (F10) recorta del original, pero su dominio solo lleva clip_id.
+  it("no borra un vídeo del que recorta una edición ampliada en cola (409), ni por la ruta ni por el clip", async () => {
+    const b = await brutoTranscrito();
+    const t = "2026-12-01T00:00:00Z";
+    const clip_id = nuevoId();
+    db.prepare("INSERT INTO clip (id, marca_id, persona_id, bruto_id, inicio_s, fin_s, creado_en, actualizado_en) SELECT ?, marca_id, persona_id, id, 0, 5, ?, ? FROM bruto WHERE id = ?").run(clip_id, t, t, b.id);
+    const video = path.join(datos, b.ruta);
+    const conRecorte = (v: string) => JSON.stringify({ entradas: { transcripcion: "x" }, opciones: {}, dominio: { clip_id }, recortar: { entradas: { video: v, transcripcion: "x" }, opciones: {}, guardar_en: "x" } });
+    const trabajo = nuevoId();
+    db.prepare("INSERT INTO trabajo (id, marca_id, persona_id, tipo, pesado, estado, entrada_json, creado_en, actualizado_en) SELECT ?, marca_id, persona_id, 'reelkit', 1, 'en_cola', ?, ?, ? FROM bruto WHERE id = ?").run(trabajo, conRecorte(video), t, t, b.id);
+    const r = await borrar(b.id);
+    expect(r.status).toBe(409);
+    expect((await r.json()).error.codigo).toBe("bruto_ocupado");
+    // La misma edición con la ruta escrita de otra forma: la reconoce por su clip.
+    db.prepare("UPDATE trabajo SET entrada_json = ? WHERE id = ?").run(conRecorte(`${datos}/./${b.ruta}`), trabajo);
+    expect((await borrar(b.id)).status).toBe(409);
+    expect(fs.existsSync(video)).toBe(true);
+    // Una edición normal del clip (sin recortar del original) no lo bloquea.
+    db.prepare("UPDATE trabajo SET entrada_json = ? WHERE id = ?").run(JSON.stringify({ entradas: { video: "clip.mp4" }, dominio: { clip_id } }), trabajo);
+    expect((await borrar(b.id)).status).toBe(200);
+  });
 });

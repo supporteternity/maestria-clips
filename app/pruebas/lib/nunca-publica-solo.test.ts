@@ -45,6 +45,26 @@ function archivosTs(dir: string): string[] {
   });
 }
 
+/**
+ * L4: los archivos de src que traen `nombres` del módulo `modulo` (ruta sin extensión, relativa a src), sea cual sea la
+ * forma de escribir la ruta (@/…, ../…, ./…). Cuenta también `import * as`, `export { … } from` e `import("…")`.
+ */
+function quienesImportan(modulo: string, nombres: string[], archivos: [string, string][] = archivosTs(SRC).map((f) => [f, fs.readFileSync(f, "utf8")])): string[] {
+  const objetivo = path.join(SRC, modulo);
+  const resolver = (desde: string, ruta: string) =>
+    (ruta.startsWith("@/") ? path.join(SRC, ruta.slice(2)) : ruta.startsWith(".") ? path.resolve(path.dirname(desde), ruta) : ruta).replace(/\.tsx?$/, "");
+  const conNombre = new RegExp(`\\b(${nombres.join("|")})\\b`);
+  const fuera: string[] = [];
+  for (const [f, texto] of archivos) {
+    if (f.replace(/\.tsx?$/, "") === objetivo) continue;
+    const estaticos = [...texto.matchAll(/\b(?:import|export)\s+(?:type\s+)?([\s\S]*?)\s+from\s+["']([^"']+)["']/g)].map((m) => ({ que: m[1], ruta: m[2] }));
+    const dinamicos = [...texto.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)].map((m) => ({ que: "*", ruta: m[1] }));
+    const trae = [...estaticos, ...dinamicos].some((i) => resolver(f, i.ruta) === objetivo && (i.que.includes("*") || conNombre.test(i.que)));
+    if (trae) fuera.push(path.relative(SRC, f));
+  }
+  return fuera.sort();
+}
+
 function version(): string {
   const t = new Date().toISOString();
   const bruto = nuevoId(), clip = nuevoId(), v = nuevoId();
@@ -130,6 +150,34 @@ describe("FR-034: nada se publica solo", () => {
       const texto = fs.readFileSync(path.join(SRC, f), "utf8");
       expect(texto, f).not.toMatch(/crearPublicacion|\bpublicar\s*\(|subirVideo|prepararSubida/);
     }
+  });
+
+  it("L4: solo una lista fija de archivos trae publicar o publicarImagenSuelta, escriba como escriba la ruta", () => {
+    expect(quienesImportan("lib/publicaciones", ["publicar", "publicarImagenSuelta"])).toEqual(
+      [
+        path.join("app", "api", "fijados", "fijados.ts"), // publicarImagenSuelta, solo con el token de su vista previa (M4)
+        path.join("app", "api", "publicaciones", "route.ts"), // publicar, solo con el token de su vista previa
+        path.join("lib", "central", "encargos.ts"), // publicar un encargo aprobado (lo confirma quien revisa)
+      ].sort(),
+    );
+  });
+
+  it("L4: solo una lista fija de archivos crea el cliente de ScrapeCreators (gasta créditos)", () => {
+    expect(quienesImportan("integraciones/scrapecreators/cliente", ["crearClienteScrapeCreators"])).toEqual(
+      [path.join("lib", "competencia.ts"), path.join("lib", "competencia-contenido.ts"), path.join("lib", "estilo-enlace.ts")].sort(),
+    );
+  });
+
+  it("L4: la búsqueda ve un import relativo y uno con «* as» (no solo «@/lib/publicaciones»)", () => {
+    const falsos: [string, string][] = [
+      [path.join(SRC, "lib", "uno.ts"), 'import { publicar as p } from "./publicaciones";'],
+      [path.join(SRC, "lib", "central", "dos.ts"), 'import * as todo from "../publicaciones";'],
+      [path.join(SRC, "app", "tres.ts"), 'const m = await import("@/lib/publicaciones");'],
+      [path.join(SRC, "lib", "cuatro.ts"), 'import {\n  crearClienteScrapeCreators,\n} from "../integraciones/scrapecreators/cliente";'],
+      [path.join(SRC, "lib", "cinco.ts"), 'import { prepararPublicacion } from "./publicaciones";'], // no publica
+    ];
+    expect(quienesImportan("lib/publicaciones", ["publicar", "publicarImagenSuelta"], falsos)).toEqual([path.join("app", "tres.ts"), path.join("lib", "central", "dos.ts"), path.join("lib", "uno.ts")]);
+    expect(quienesImportan("integraciones/scrapecreators/cliente", ["crearClienteScrapeCreators"], falsos)).toEqual([path.join("lib", "cuatro.ts")]);
   });
 
   it("el arranque (recuperarTrasCierre) no envía nada: la huérfana queda dudosa para reintentarla a mano", () => {

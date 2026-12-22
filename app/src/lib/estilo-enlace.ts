@@ -680,9 +680,13 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     const prompt = promptEnlace({ url: e.url, duracion, cambios, silencios: huecos, golpes, palabras, fotogramas, carpetaFotogramas, medido, carpetaRafagas: path.join(referencia, "rafagas") });
     const pedir = async (p: string) => {
       // Diseño §7.4: el clon de Competencia cuenta en el tope diario de Claude (salvo si no llegó al modelo, B4);
-      // «Estilo desde un enlace» sigue como hoy.
-      // Volver a analizar un clon de Competencia también cuenta (sin ScrapeCreators: la red no hace falta).
-      const gasto = competencia || filaExistente?.video_competencia_id ? contarLlamada(db, ids, `estilo_enlace ${e.estilo_id}`, "claude_competencia") : null;
+      // «Estilo desde un enlace» sigue como hoy. Volver a analizar cuenta siempre (L6): si no, se repetiría sin límite.
+      const gasto =
+        competencia || filaExistente?.video_competencia_id
+          ? contarLlamada(db, ids, `estilo_enlace ${e.estilo_id}`, "claude_competencia")
+          : filaExistente
+            ? contarLlamada(db, ids, `estilo_enlace ${e.estilo_id}`, "claude_reanalizar")
+            : null;
       try {
         return await pedirJsonAClaude(db, ids, "estilos.enlace", p, { herramientas: ["Read"], carpetas: [referencia], timeoutMs: TIEMPO_CLAUDE_MS });
       } catch (err) {

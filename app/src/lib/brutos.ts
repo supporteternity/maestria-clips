@@ -330,9 +330,19 @@ export function leerBruto(db: Database.Database, marca_id: string, id: string, c
 export function borrarBruto(db: Database.Database, marca_id: string, id: string): BrutoPublico | null {
   const b = leerBruto(db, marca_id, id);
   if (!b) return null;
+  const original = rutaEnDatos(b.ruta);
+  // M7: también un trabajo que lee el original por su ruta, o una edición «ampliar» (F10: su dominio solo lleva clip_id).
   const ocupado = db
-    .prepare("SELECT 1 FROM trabajo WHERE marca_id = ? AND estado IN ('en_cola','en_curso') AND eliminado_en IS NULL AND json_valid(entrada_json) AND json_extract(entrada_json, '$.dominio.bruto_id') = ? LIMIT 1")
-    .get(marca_id, id);
+    .prepare(
+      `SELECT 1 FROM trabajo WHERE marca_id = ? AND estado IN ('en_cola','en_curso') AND eliminado_en IS NULL AND json_valid(entrada_json) AND (
+         json_extract(entrada_json, '$.dominio.bruto_id') = ?
+         OR json_extract(entrada_json, '$.entradas.video') = ?
+         OR json_extract(entrada_json, '$.recortar.entradas.video') = ?
+         OR (json_extract(entrada_json, '$.recortar') IS NOT NULL
+             AND json_extract(entrada_json, '$.dominio.clip_id') IN (SELECT id FROM clip WHERE marca_id = ? AND bruto_id = ?))
+       ) LIMIT 1`,
+    )
+    .get(marca_id, id, original, original, marca_id, id);
   if (ocupado) {
     throw new ErrorApiLocal("bruto_ocupado", "Este vídeo tiene un trabajo en marcha. Espera a que acabe para borrarlo.", 409, {
       mensaje_en: "This video has a job running. Wait for it to finish before deleting it.",
@@ -340,7 +350,6 @@ export function borrarBruto(db: Database.Database, marca_id: string, id: string)
   }
   const ahora = ahoraIso();
   db.prepare("UPDATE bruto SET eliminado_en = ?, actualizado_en = ? WHERE id = ? AND marca_id = ?").run(ahora, ahora, id, marca_id);
-  const original = rutaEnDatos(b.ruta);
   if (original) fs.rmSync(original, { force: true });
   return b;
 }

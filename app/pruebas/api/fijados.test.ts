@@ -17,6 +17,8 @@ import * as sesion from "@/app/api/sesion/route";
 import * as fijados from "@/app/api/fijados/route";
 import * as imagen from "@/app/api/fijados/[id]/imagen/route";
 import * as publicar from "@/app/api/fijados/publicar/route";
+import * as vistaPublicar from "@/app/api/fijados/publicar/vista-previa/route";
+import { emitirToken } from "@/lib/confirmacion";
 import { ejecutarMotor, ErrorMotorApp, type PedidoMotor } from "@/lib/motores";
 import { vaciarBandeja } from "@/lib/central/bandeja";
 import { tokenCentralDe } from "@/lib/central/sesion-central";
@@ -69,6 +71,16 @@ function formulario(campos: Record<string, string | Blob>): FormData {
 function peticionForm(ruta: string, form: FormData, c = cookie): Request {
   return new Request(`http://127.0.0.1:3000${ruta}`, { method: "POST", headers: { cookie: c }, body: form });
 }
+
+/** M4: vista previa (token de un solo uso) y luego publicar con ese token; si la vista previa falla, devuelve su respuesta. */
+async function publicarConToken(c: string, cuerpo: { ids: string[]; cuenta_social_id: string }): Promise<Response> {
+  const v = await vistaPublicar.POST(peticion("POST", "/api/fijados/publicar/vista-previa", { cookie: c, cuerpo }));
+  if (v.status !== 200) return v;
+  const { token_confirmacion } = await v.json();
+  return publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie: c, cuerpo: { confirmar: true, token_confirmacion } }));
+}
+
+const estadosLocal = () => (db.prepare("SELECT estado FROM fijado ORDER BY n").all() as { estado: string }[]).map((f) => f.estado);
 
 const foto = () => new File([PNG], "frame.png", { type: "image/png" });
 
@@ -206,7 +218,7 @@ describe("modo local", () => {
     const ids = tanda.fijados.map((f: { id: string }) => f.id);
     const sinConfirmar = await publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids, cuenta_social_id: cuenta } }));
     expect(sinConfirmar.status).toBe(400);
-    const r = await publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids, cuenta_social_id: cuenta, confirmar: true } }));
+    const r = await publicarConToken(cookie, { ids, cuenta_social_id: cuenta });
     expect(r.status).toBe(200);
     const cuerpo = await r.json();
     // Regla 30–45 min (P4-3): el primero sale ya; el segundo queda programado en Zernio (31–45 min después).
@@ -215,18 +227,44 @@ describe("modo local", () => {
     expect(cuerpo.aviso_fijar).toMatch(/a mano/);
     expect(cuerpo.aviso_fijar_en).toMatch(/by hand/);
     // Publicar otra vez no duplica: lo ya publicado se queda como está.
-    const otra = await (await publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids, cuenta_social_id: cuenta, confirmar: true } }))).json();
+    const otra = await (await publicarConToken(cookie, { ids, cuenta_social_id: cuenta })).json();
     expect(otra.fijados.map((f: { zernio_post_id: string }) => f.zernio_post_id)).toEqual(cuerpo.fijados.map((f: { zernio_post_id: string }) => f.zernio_post_id));
     // Modo local: nada va a la bandeja del central.
     expect(db.prepare("SELECT COUNT(*) AS n FROM bandeja_central").get()).toEqual({ n: 0 });
   });
 
+  it("M4: publicar pide la vista previa y su token de un solo uso; sin él, con uno gastado o de otra acción, 400 y nada sale", async () => {
+    const cuenta = crearCuenta(db, { marca_id, persona_id }, "hugo_ig");
+    const { tanda } = await (await generar("Uno\nDos")).json();
+    const ids = tanda.fijados.map((f: { id: string }) => f.id);
+    const pedir = (cuerpo: Record<string, unknown>) => publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo }));
+    const sinToken = await pedir({ ids, cuenta_social_id: cuenta, confirmar: true });
+    expect(sinToken.status).toBe(400);
+    expect((await sinToken.json()).error.codigo).toBe("sin_confirmacion");
+    const otraAccion = emitirToken("publicar", marca_id, {}).token;
+    expect((await pedir({ confirmar: true, token_confirmacion: otraAccion })).status).toBe(400);
+    const v = await vistaPublicar.POST(peticion("POST", "/api/fijados/publicar/vista-previa", { cookie, cuerpo: { ids: [ids[0]], cuenta_social_id: cuenta } }));
+    expect(v.status).toBe(200);
+    const vista = await v.json();
+    expect(vista.que_pasara).toMatch(/1 imagen/);
+    expect(vista.que_pasara_en).toMatch(/1 single image/);
+    expect(vista.coste_creditos).toBeNull();
+    expect(estadosLocal()).toEqual(["generado", "generado"]); // la vista previa no publica
+    // Se publica exactamente lo previsualizado (un solo fijado), aunque el cuerpo pida otros.
+    const r = await pedir({ ids, confirmar: true, token_confirmacion: vista.token_confirmacion });
+    expect(r.status).toBe(200);
+    expect((await r.json()).fijados.map((f: { id: string }) => f.id)).toEqual([ids[0]]);
+    const gastado = await pedir({ confirmar: true, token_confirmacion: vista.token_confirmacion });
+    expect(gastado.status).toBe(400);
+    expect((await gastado.json()).error.codigo).toBe("token_invalido");
+  });
+
   it("publicar con una cuenta de otra marca o ids de otra marca: 404", async () => {
     const { tanda } = await (await generar("Uno")).json();
-    const r = await publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids: [tanda.fijados[0].id], cuenta_social_id: "01NOEXISTE", confirmar: true } }));
+    const r = await publicarConToken(cookie, { ids: [tanda.fijados[0].id], cuenta_social_id: "01NOEXISTE" });
     expect(r.status).toBe(404);
     const cuenta = crearCuenta(db, { marca_id, persona_id }, "hugo_ig");
-    const r2 = await publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids: ["01NOEXISTE"], cuenta_social_id: cuenta, confirmar: true } }));
+    const r2 = await publicarConToken(cookie, { ids: ["01NOEXISTE"], cuenta_social_id: cuenta });
     expect(r2.status).toBe(404);
   });
 
@@ -265,7 +303,7 @@ describe("modo central (doble del central)", () => {
     const cuenta = crearCuenta(db, { marca_id: ID_HUGO, persona_id: MATEO.id }, "mateo_hugo");
     const { tanda } = await (await generar("Uno", { canal: "Hugo" }, c)).json();
     const id = tanda.fijados[0].id;
-    const r = await publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie: c, cuerpo: { ids: [id], cuenta_social_id: cuenta, confirmar: true } }));
+    const r = await publicarConToken(c, { ids: [id], cuenta_social_id: cuenta });
     expect(r.status).toBe(200);
     const pub = (await r.json()).fijados[0];
     const v = await vaciarBandeja(db, (await tokenCentralDe(c.split("=")[1]))!);
@@ -281,7 +319,7 @@ describe("modo central (doble del central)", () => {
     const r = await generar("Uno", {}, c);
     expect(r.status).toBe(403);
     expect((await r.json()).error.codigo).toBe("sin_permiso");
-    const p = await publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie: c, cuerpo: { ids: ["x"], cuenta_social_id: "y", confirmar: true } }));
+    const p = await publicarConToken(c, { ids: ["x"], cuenta_social_id: "y" });
     expect(p.status).toBe(403);
     expect(pedidos).toHaveLength(0);
   });
@@ -302,7 +340,7 @@ describe("modo central (doble del central)", () => {
 
   it("un clipper en prueba no publica fijados: 403 en_prueba «Envíalo a revisión»; con el check, sí", async () => {
     const { c, cuenta, id } = await tandaDeLucia();
-    const pedir = () => publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie: c, cuerpo: { ids: [id], cuenta_social_id: cuenta, confirmar: true } }));
+    const pedir = () => publicarConToken(c, { ids: [id], cuenta_social_id: cuenta });
     const r = await pedir();
     expect(r.status).toBe(403);
     const j = await r.json();
@@ -318,7 +356,7 @@ describe("modo central (doble del central)", () => {
   it("con el central caído vale el en_prueba guardado en la sesión", async () => {
     const { c, cuenta, id } = await tandaDeLucia();
     doble.caido = true;
-    const pedir = () => publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie: c, cuerpo: { ids: [id], cuenta_social_id: cuenta, confirmar: true } }));
+    const pedir = () => publicarConToken(c, { ids: [id], cuenta_social_id: cuenta });
     db.prepare("UPDATE sesion_central SET en_prueba = 1 WHERE persona_id = ?").run(LUCIA.id);
     expect((await pedir()).status).toBe(403);
     db.prepare("UPDATE sesion_central SET en_prueba = 0 WHERE persona_id = ?").run(LUCIA.id);
@@ -386,7 +424,7 @@ describe("fijados en Zernio (P4-3)", () => {
     const { tanda } = await (await generar(frase)).json();
     return tanda.fijados[0].id;
   }
-  const publicarIds = async (ids: string[]) => (await publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids, cuenta_social_id: cuenta, confirmar: true } }))).json();
+  const publicarIds = async (ids: string[]) => (await publicarConToken(cookie, { ids, cuenta_social_id: cuenta })).json();
   const fila = (id: string) => db.prepare("SELECT estado, zernio_post_id, publicada_en, error FROM fijado WHERE id = ?").get(id) as { estado: string; zernio_post_id: string | null; publicada_en: string | null; error: string | null };
   const enZernio = (id: string, texto: string, status = "published") => ({ _id: id, content: texto, status, createdAt: new Date().toISOString(), platforms: [{ platform: "instagram", accountId: ZC, status: status === "published" ? "published" : "pending" }] });
 
@@ -452,7 +490,7 @@ describe("fijados en Zernio (P4-3)", () => {
 
   it("dos «Publicar» a la vez con el mismo fijado (doble clic, CLI): se envía una sola vez y el otro da 409 en_envio", async () => {
     const id = await unFijado();
-    const pedir = () => publicar.POST(peticion("POST", "/api/fijados/publicar", { cookie, cuerpo: { ids: [id], cuenta_social_id: cuenta, confirmar: true } }));
+    const pedir = () => publicarConToken(cookie, { ids: [id], cuenta_social_id: cuenta });
     const [a, b] = await Promise.all([pedir(), pedir()]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     expect((await (a.status === 409 ? a : b).json()).error.codigo).toBe("en_envio");
@@ -460,6 +498,25 @@ describe("fijados en Zernio (P4-3)", () => {
     // Al terminar el primero se puede volver a pedir (no queda bloqueado).
     expect((await pedir()).status).toBe(200);
     expect(envios()).toHaveLength(1);
+  });
+
+  it("L2: con un id repetido en «ids» se envía una sola vez", async () => {
+    const id = await unFijado();
+    const r = await publicarIds([id, id]);
+    expect(r.fijados).toHaveLength(1);
+    expect(envios()).toHaveLength(1);
+  });
+
+  it("L3: antes de enviarlo queda «dudoso» con su cuenta y la hora (si la app se cierra a mitad, no se reenvía a ciegas)", async () => {
+    const id = await unFijado();
+    let durante: { estado: string; cuenta_social_id: string | null } | undefined;
+    crear = () => {
+      durante = db.prepare("SELECT estado, cuenta_social_id FROM fijado WHERE id = ?").get(id) as typeof durante;
+      return g(201, { post: { _id: "P1", status: "published", platforms: [{ platform: "instagram", status: "published" }] } });
+    };
+    await publicarIds([id]);
+    expect(durante).toEqual({ estado: "dudoso", cuenta_social_id: cuenta });
+    expect(fila(id).estado).toBe("publicada");
   });
 
   it("al abrir Fijados se mira en Zernio (solo GET) cada «en_zernio»: si ya salió, queda publicado", async () => {

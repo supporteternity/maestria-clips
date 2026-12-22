@@ -5,6 +5,7 @@ import path from "node:path";
 import type Database from "better-sqlite3";
 import { carpetaDatos } from "./base";
 import { ahoraIso } from "./fechas";
+import { rutaPoster } from "./posteres";
 
 export const IDS_SIMULACION = {
   cuenta_social_id: "CUENTA_SIMULADA",
@@ -13,12 +14,22 @@ export const IDS_SIMULACION = {
   version_id: "VERSION_SIMULADA",
 } as const;
 
+/** L18: un JPG gris de 16 px como póster del bruto, el clip y la versión simulados (su vídeo no es un mp4 real). */
+const POSTER_SIMULADO = Buffer.from("/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYzLjEuMTAyAP/bAEMACBQUFxQXGxsbGxsbIB4gISEhICAgICEhISQkJCoqKiQkJCEhJCQoKCoqLi8uKysqKy8vMjIyPDw5OUZGSFZWZ//EAEsAAQEAAAAAAAAAAAAAAAAAAAAHAQEAAAAAAAAAAAAAAAAAAAAAEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAEAAQAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AmQAP/9k=", "base64");
+
 export function sembrarSimulacion(db: Database.Database, ids: { marca_id: string; persona_id: string }): void {
   const ahora = ahoraIso();
   const ruta = "simulacion/version-simulada.mp4";
   const abs = path.join(carpetaDatos(), ruta);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   if (!fs.existsSync(abs)) fs.writeFileSync(abs, "vídeo simulado: no es un mp4 real");
+  for (const [tipo, id] of [["bruto", IDS_SIMULACION.bruto_id], ["clip", IDS_SIMULACION.clip_id], ["version", IDS_SIMULACION.version_id]] as const) {
+    const poster = rutaPoster(tipo, id);
+    if (poster && !fs.existsSync(poster)) {
+      fs.mkdirSync(path.dirname(poster), { recursive: true });
+      fs.writeFileSync(poster, POSTER_SIMULADO);
+    }
+  }
   const { marca_id: m, persona_id: p } = ids;
   const I = IDS_SIMULACION;
   db.transaction(() => {

@@ -46,7 +46,7 @@ y `evento_clip` exigen el id (mismo ULID que en local).
 | `aprobar_solicitud(solicitud, cliente, rol) → void` | authenticated | Mismas reglas. Solo `pendiente` (si no, `22023`; si no existe, `P0002`). La pasa a `aprobada`; si la persona ya existe, crea la membresía. |
 | `guardar_clave_zernio(clave) → void` | authenticated | Guarda o rota en Vault la clave de quien llama; un secreto por persona. Sin sesión o clave vacía: error. |
 | `leer_clave_zernio(persona uuid) → text` | **solo `service_role`** (desvío 3) | Devuelve la clave en claro para la función de métricas de F5. |
-| `tomar_encargos() → setof encargo` | authenticated | Marca `en_curso` y devuelve los `pendiente` con `ejecuta = auth.uid()`; `for update skip locked`, así que nunca se dan dos veces. |
+| `tomar_encargos() → setof encargo` | authenticated | Marca `en_curso` y devuelve **uno** (el `pendiente` más antiguo con `ejecuta = auth.uid()` y membresía viva en su cliente, o superadmin), o ninguno; CTE `materialized` con `for update skip locked`, así que nunca se da dos veces ni se toman dos en una llamada (`20261231000600`, D3-3; prueba `central/pruebas/revision-endurecida.test.ts`). |
 | `nuevo_ulid() → text` | todos | ULID de 26 caracteres (default de los `id`). |
 
 Quién invita a quién (plan §5): superadmin → los 5 roles; admin → director, admin_clippers, clipper, usuario;
@@ -201,6 +201,7 @@ y borrar: `puede_publicar_estilo` de la primera carpeta.
 |---|---|---|
 | `metricas-hora` | sí (por defecto) | pg_cron vía `lanzar_metricas_hora()` (pg_net) con la clave guardada en Vault con `fijar_destino_metricas`. Lee las métricas de Zernio. |
 | `mcp` | **no** (`config.jsonc`: `functions.mcp.verify_jwt = false`) | Clientes MCP con `Authorization: Bearer mc_live_…`; la comprueba con `usar_clave_mcp` (service_role). |
+| `invitar` | **no** (el JWT lo comprueba PostgREST en el paso 1) | La app tras la función SQL `invitar` (`POST /api/central/equipo/invitar`). `POST { email, cliente, rol, app, modo? }` con el JWT de quien invita (nunca la clave de servicio: 401 `sin_sesion`). Comprueba `puede_dar_rol` (403 `sin_permiso`) y que haya una invitación viva de ese email, cliente y rol (403 `sin_invitacion`). Sin `modo`: Auth manda el email de invitación → `{ enviado: true }` o `{ enviado: false, motivo: 'ya_tiene_cuenta' }`. Con `modo: 'enlace'` (central sin SMTP): apunta el cliente en `enlace_invitacion` y devuelve `{ enlace }` para copiarlo a mano (`{ enlace: null, motivo: 'ya_tiene_cuenta' }` si ya tiene cuenta), con un freno de 20 al día por cliente (429 `limite`); solo si el email no tiene invitaciones en otros clientes. El enlace vuelve a `<app>/bienvenida?unirme=<código>` (URL del servidor y clave pública, nunca la de servicio). Otros: 400 `datos_invalidos`, 405 `metodo`, 502 `error_central`/`email`/`enlace`. Prueba: `central/supabase/functions/invitar/manejador_test.ts`. |
 
 Extensiones: `pg_cron` (esquema `pg_catalog`) y `pg_net` (esquema `extensions`). Trabajo de pg_cron `metricas-hora`,
 `0 * * * *` (cada hora en punto): `select public.lanzar_metricas_hora()`. `cron.schedule` con el mismo nombre lo
@@ -359,6 +360,19 @@ clave, fijados en el servidor.
   `clave_nombre` y `cliente_nombre` (`leerErroresCentral`; sin canal, `persona`). La pantalla Errores en modo central
   añade las columnas Quién (persona · clave «…» y el chip del canal), Rol y Cliente, como Logs; en local, como antes.
 
+### Enlace de un cliente y pago siendo clipper (20-dic y 21-dic)
+
+- **`enlace_invitacion`** (`20261231000700_enlace_un_cliente.sql`): `email text` pk (en minúsculas), `cliente_id`,
+  `creado_en`. El cliente del último enlace sacado para ese email: lo escribe solo la Edge Function `invitar` (clave de
+  servicio) antes de pedir el enlace a Auth; RLS sin políticas, nadie más lo lee ni lo escribe. `membresias_invitadas`
+  (al confirmar el email) solo convierte las invitaciones de ese cliente y gasta el apunte; las de otros clientes se
+  quedan. Prueba: `central/pruebas/enlace-un-cliente.test.ts`.
+- **`publicacion.por_clipper boolean not null default false`** (`20261231000500_pago_siendo_clipper.sql`): el
+  disparador `publicacion_por_clipper` lo fija al crear (membresía viva con rol `clipper` en ese cliente) y una sesión de
+  la app no lo cambia después (solo la clave de servicio). `calcular_pagos` solo cuenta las publicaciones con
+  `por_clipper` (decisión del dueño, 20-dic: se paga lo publicado siendo clipper). Prueba:
+  `central/pruebas/pagos-siendo-clipper.test.ts`.
+
 ### Panel por cliente, encargos del director y Trial al feed (17-dic, `202612220001…0003`)
 
 - `20261222000100_metricas_por_cliente`: `metricas_por(…, por = 'cliente')`: `clave` = `cliente.id`, `nombre` =
@@ -372,3 +386,70 @@ clave, fijados en el servidor.
   `al_feed_en` como feed: desde el mes de `al_feed_en`, lo ganado desde la última lectura con `leida_en <= al_feed_en`,
   y cuenta como publicación de ese mes (DECISIONES 3.9). Diseño:
   `docs/superpowers/specs/2026-12-17-trial-al-feed-cobra-design.md`. Prueba: `central/pruebas/trial-al-feed-pago.test.ts`.
+
+## Rutas de la app `/api/central/*` (L13, auditoría 21-dic; sacado del código de `app/src/app/api/central/`)
+
+Reglas comunes (`conSesionCentral`, `app/src/lib/central/ruta.ts`): petición local (A8); sin sesión de la app, 401
+`sin_sesion`; en modo local (sin servidor), 404 `sin_central`; sin red con el central, 503 `sin_conexion`; sesión del
+central caducada que no se renueva, 401 `sin_sesion`; otro error, 500 `error_interno` (queda en Logs → Errores). No piden
+cliente activo salvo donde dice «cliente» (sin él, 409 `sin_cliente`). Errores del central: `42501` → 403
+`sin_permiso`, `22023` → 400 `datos_invalidos`, `P0002` → 404 `no_encontrado`. «La RLS decide» = la app no filtra por
+rol: lo que vuelve es lo que el central deja ver. Las rutas que cambian algo con cliente activo lo anotan en Logs.
+
+| Método y ruta | Quién | Cuerpo o consulta | Respuesta | Errores propios |
+|---|---|---|---|---|
+| `GET /ajustes-globales` | cualquiera con sesión | — | `{ ajustes, puede_editar }` (`puede(rol, "ajustes_globales")`) | — |
+| `PUT /ajustes-globales` | superadmin | campos de `ajuste_global` y `ubicacion_global_id` (C4, arriba) | `{ ajustes, puede_editar: true }` | 403 `sin_permiso`; 400 `datos_invalidos` (con `campo`) |
+| `GET /avisos?zona=` | cliente; el rol elige los avisos | `zona` IANA (desconocida: UTC) | avisos de la campana (`leerAvisos`) | — |
+| `GET /brutos-enlace` | cliente; la RLS decide | — | `{ brutos }` | — |
+| `POST /brutos-enlace` | cliente; cualquiera con acceso (también usuario) | `{ url, titulo? }` (Drive o YouTube) | 201 `{ bruto }` | 400 `datos_invalidos` (`campo: "url"`) |
+| `GET /clientes-admin` | superadmin y admin | — | `{ rol, clientes }` (tarjetas) | 403 `sin_permiso` |
+| `POST /clientes-admin` | superadmin | `{ nombre, email_usuario?, email_director? }` | 201 cliente creado (y sus invitaciones) | 403 `sin_permiso`; 400 `datos_invalidos` |
+| `GET /clientes` | cualquiera con sesión (sin cliente también) | — | `{ clientes, activo }` | — |
+| `PUT /clientes` | quien tiene ese cliente | `{ cliente_id }` | `{ activo, rol }`; baja en segundo plano cuentas, estilos y marca | 400 `datos_invalidos` (`campo: "cliente_id"`); 403 `sin_acceso` |
+| `GET /clippers` | cliente; la RLS decide (`resumen_clippers`) | — | tabla de Clippers (`ResumenClippers`) | — |
+| `GET /clippers/:id` | cliente; la RLS decide | — | `{ clipper, cuentas }` | 404 `no_encontrado` si la lista no lo enseña |
+| `POST /clippers/:id/quitar-check` | cliente; quien puede revisar (`quitar_check`) | — | `{ en_prueba: true }` | 403 `sin_permiso` |
+| `POST /contrasena-nueva` | **sin sesión** (enlace del email); petición local | `{ access_token, refresh_token, contrasena }` | `{ cambiada: true }` | 404 `sin_central`; 429 `demasiadas_peticiones` (10 cada 10 min por equipo, `retry-after`); 400/401 de Auth |
+| `GET /encargos` | cliente; la RLS decide | — | `{ encargos }` (tipo, para quién, estado, desde cuándo, motivo) | — |
+| `GET /equipo[?cliente=todos]` | quien puede `invitar`; `todos`, superadmin y admin | — | `{ cliente_id, rol, yo, personas }` (con clientes y último acceso) | 403 `sin_permiso` |
+| `GET /equipo/enlace-acceso[?cliente_id=]` | quien puede `invitar` | — | `{ codigo, enlace }` para «Pide acceso» | 403 `sin_permiso`; 409 `sin_cliente` |
+| `POST /equipo/invitar` | quien puede dar ese rol (función `invitar`, arriba) | `{ email, rol, cliente_id?, modo? }` (`modo: "enlace"` sin SMTP) | `{ ok: true, email? }` o `{ ok: true, enlace }` (Edge Function `invitar`) | 403 `sin_permiso`; 400 `datos_invalidos` |
+| `POST /equipo/quitar` | lo decide `quitar_de_cliente` | `{ persona_id, cliente_id? }` | `{ ok: true }` | 403 `sin_permiso` |
+| `GET /formacion` | cliente; la RLS decide | — | lecciones del cliente y de todos, con `vista` (`DatosFormacion`) | — |
+| `POST /formacion` | superadmin, admin, admin de clippers (`leccion_editar`) | `{ titulo, duracion?, video_url?, resumen?, pasos?, mapa?, para_todos? }` (`para_todos`, solo superadmin) | 201 `{ leccion }` | 403 `sin_permiso`; 400 `datos_invalidos` |
+| `PATCH /formacion/:id` | los mismos | campos a cambiar | `{ leccion }` | 403; 404 `no_encontrado`; 400 |
+| `DELETE /formacion/:id` | los mismos | — | `{ borrada: true }` (borrado lógico) | 403; 404 |
+| `POST /formacion/:id/vista` | quien ve la lección | — | `{ vista: true }` (repetir no duplica) | 404 `no_encontrado` |
+| `GET /formacion/onboarding` | cualquiera con sesión | — | `{ progreso, pasos, mostrar }` | — |
+| `PUT /formacion/onboarding` | la propia persona | `{ plataforma?, hechos?, pospuesto? }` | `{ progreso }` | 400 `datos_invalidos` |
+| `GET /hoy?zona=` | cliente; solo clipper | `zona` | vista «Hoy» (metas, mes, estado, últimos clips) | 403 `sin_permiso` a otros roles |
+| `GET /metas?zona=` | cliente | `zona` | `{ mostrar: false }` a quien no es clipper (sin preguntar al central); al clipper, sus metas y si toca el aviso | — |
+| `GET /metas/persona?persona_id=` | lo decide el central | — | meta propia de esa persona (`MetaPersona`) | 403; 400 |
+| `POST /metas/persona` | superadmin, admin/director del cliente, admin de clippers con sus clippers | `{ persona_id, meta_clips_dia, meta_trials_dia }` (los dos null la quitan) | `{ ok: true }` | 403 `sin_permiso`; 400 `datos_invalidos` |
+| `GET /migrar` | superadmin | — | vista previa de «Pasar mis datos de la v1» (no envía nada) | 403 |
+| `POST /migrar` | superadmin | `{ marca_id? }` | `{ cliente_id, cuentas, publicaciones, metricas, … }`; repetirlo no duplica | 403; 400 |
+| `GET /objetivos?zona=` | sesión con cliente (`conSesion("cuenta.listar")`) | `zona` | «Objetivos de hoy»: cuentas, metas, publicado hoy y versiones listas; sin red, lo último leído con `sin_conexion: true` | 404 `sin_central`; 409 `sin_cliente` |
+| `GET /pagos?mes=AAAA-MM` | cliente; `metas_pagos_ver` | `mes` | pagos del mes (recalcula lo abierto) | 403 `sin_permiso`; 400 `datos_invalidos` (`campo: "mes"`) |
+| `POST /pagos` | cliente; `metas_pagos_configurar` | `{ accion: "cerrar", mes }` o `{ accion: "pagado", id }` | `{ cerrado: mes }` o `{ pagado: id }` | 403; 400 `datos_invalidos` (`campo: "accion"`); `22023` del central → 400 |
+| `GET /panel` | cliente; la RLS decide; `cliente=todos` solo superadmin y admin | `periodo=hoy\|ayer\|semana\|mes\|todo\|fechas` (`desde`, `hasta`), `trial=1`, `cliente=todos` | `{ rol, … }` Inicio por rol (`Panel & PortadaPanel`; `por_cliente` con `todos`) | 400 `datos_invalidos` (fechas) |
+| `GET /perfil` | la propia persona | — | `{ nombre, email, carpeta_drive }` | — |
+| `PATCH /perfil` | la propia persona | `{ nombre, carpeta_drive }` (el email no se cambia) | el perfil guardado | 400 `datos_invalidos` |
+| `POST /perfil/contrasena` | la propia persona (email de su sesión, nunca del cuerpo) | — | `{ enviado: true }` | 429 `demasiadas_peticiones` (3 por hora); 502 `email_no_enviado` |
+| `PUT /perfil/contrasena` | la propia persona | `{ actual, nueva }` | `{ cambiada: true }` | 400 `datos_invalidos`/`contrasena_actual_mal`; 429 `demasiadas_peticiones` |
+| `GET /publicado` | cliente; la RLS decide (usuario: todo su cliente, solo lectura) | — | `{ rol, … }` contenido publicado | — |
+| `GET /revision` | cliente; la RLS de `envio_revision` decide | — | permisos, cola del director, mis envíos, mis cuentas y mi carpeta de Drive | — |
+| `POST /revision` | cliente; clipper | `{ cuenta_social_id, version_ids, enlace_drive?, tipo? }` | 201 `{ envio }` | 400 `datos_invalidos`; 403 |
+| `POST /revision/:id` | cliente; superadmin, admin y director | `{ accion: "cambios" \| "aprobar" \| "check", comentario? }` | `{ ok: true, encargos? }` (`aprobar` crea un encargo `publicar` por versión) | 403; 400; 404 |
+| `GET /servidor` | superadmin (en local, la dueña de la instalación) | — | estado del servidor (nunca el token) y `esquema` | 403 `sin_permiso` |
+| `PUT /servidor` | superadmin | `{ token, ref }` | estado, `faltan`, `sobran`, `escritura_sin_comprobar`; guarda el token cifrado | 400 `datos_invalidos`/`servidor_sin_permiso` |
+| `DELETE /servidor` | superadmin | — | estado sin token | 403 |
+| `GET /servidor/vista-previa` | superadmin, con token | — | lo que haría «Preparar» (migraciones y funciones) | 403; 409 `servidor_sin_token` |
+| `POST /servidor/preparar` | superadmin | `{ confirmar: true }` | `{ migraciones, funciones, url, lectura_horaria, activo, primera_cuenta_pendiente }` | 400 `confirmacion_requerida` |
+| `POST /servidor/primera-cuenta` | superadmin (proyecto ya preparado) | `{ email, contrasena, nombre? }` | `{ activo, simulado }` | 409 `servidor_sin_preparar`; 400 `datos_invalidos` (`email`; contraseña < 10) |
+| `GET /solicitudes` | quien puede `invitar` | — | `{ solicitudes, invitaciones }` (la RLS decide cuáles) | 403 |
+| `POST /solicitudes` | **sin sesión** («Pide acceso»); petición local | `{ nombre, email, contrasena, codigo }` | 201 `{ estado: "pendiente" \| "activa" }` | 404 `sin_central`; 429 `demasiados_intentos` (5 cada 15 min); 400 `datos_invalidos` |
+| `POST /solicitudes/:id/aprobar` | lo decide `aprobar_solicitud` | `{ rol, cliente_id? }` | `{ ok: true }` | 403; 400; 404 |
+| `POST /solicitudes/:id/rechazar` | lo decide `rechazar_solicitud` | — | `{ ok: true }` | 403; 404 |
+| `POST /solicitudes/:id/anular` | lo decide `anular_invitacion` | — | `{ ok: true }` | 403; 404 |
+| `POST /unirme` | sesión local; o, sin cuenta local, el `access_token` de la invitación | `{ enlace, access_token? }` o `{ url, anon }` | `{ activo: true, url }`; deja `servidor-central.json` | 401 `sin_sesion`/`enlace_caducado`; 409 `ya_conectada`; 400 `enlace_invalido`/`datos_invalidos`; 502 `servidor_no_responde`; nunca acepta una clave de servicio |

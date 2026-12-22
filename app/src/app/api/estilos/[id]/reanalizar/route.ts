@@ -1,6 +1,6 @@
 // POST /api/estilos/:id/reanalizar (Fase 7, réplica fiel): vuelve a analizar un estilo copiado de un reel desde el reel
-// guardado (referencia/reel.mp4): encola `estilo_enlace` sin ScrapeCreators ni descarga (0 créditos; sí usa tu Claude y,
-// si es un clon de Competencia, cuenta en su tope diario). Los ajustes del panel y el modo se quedan.
+// guardado (referencia/reel.mp4): encola `estilo_enlace` sin ScrapeCreators ni descarga (0 créditos; sí usa tu Claude y
+// cuenta siempre en su tope diario, L6). Los ajustes del panel y el modo se quedan.
 // 202 { trabajo_id }; 409 sin_reel si no hay reel guardado, 409 analizando si ya hay uno en marcha.
 import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";

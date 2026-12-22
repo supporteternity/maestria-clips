@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { traducir, type ClaveTexto } from "@/i18n/textos";
 import { es as textosEs, en as textosEn } from "@/i18n/v2/f8";
 import type { FijadoPublico } from "@/app/api/fijados/fijados";
+import type { Resultado } from "@/lib/llamar";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => "/fijados", useRouter: () => ({ push: () => undefined, replace: () => undefined }) }));
 vi.mock("@/componentes/Idioma", async (original) => {
@@ -14,7 +15,7 @@ vi.mock("@/componentes/Idioma", async (original) => {
 });
 
 import { FijBloc, lineasDelBloc, problemaDelBloc, MAX_FRASES } from "@/componentes/FijBloc";
-import { FijPantalla } from "@/componentes/FijPantalla";
+import { FijPantalla, publicarConVistaPrevia } from "@/componentes/FijPantalla";
 import { FijVersiones, porEnviar } from "@/componentes/FijVersiones";
 import PaginaFijados from "@/app/fijados/page";
 
@@ -124,6 +125,30 @@ describe("versiones", () => {
     const html = pintar(createElement(FijVersiones, { ...base, cuentas: [], cuenta: "", fijados: [fijado(1)] }));
     expect(html).toContain(esc(es("v2.f8.sin_cuentas")));
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*<svg|<button[^>]*disabled=""/);
+  });
+});
+
+describe("publicar (M4)", () => {
+  it("pide la vista previa y publica con su token; si la vista previa falla, no publica", async () => {
+    const llamadas: { ruta: string; cuerpo: unknown }[] = [];
+    const llamar = async <T,>(ruta: string, o: { metodo?: string; cuerpo?: unknown } = {}): Promise<Resultado<T>> => {
+      llamadas.push({ ruta, cuerpo: o.cuerpo });
+      const datos = ruta.endsWith("/vista-previa") ? { token_confirmacion: "conf_x" } : { fijados: [] };
+      return { datos: datos as T, estado: 200 };
+    };
+    const r = await publicarConVistaPrevia(llamar, ["a", "b"], "c1");
+    expect(r.error).toBeUndefined();
+    expect(llamadas).toEqual([
+      { ruta: "/api/fijados/publicar/vista-previa", cuerpo: { ids: ["a", "b"], cuenta_social_id: "c1" } },
+      { ruta: "/api/fijados/publicar", cuerpo: { confirmar: true, token_confirmacion: "conf_x" } },
+    ]);
+    llamadas.length = 0;
+    const mal = async <T,>(ruta: string): Promise<Resultado<T>> => {
+      llamadas.push({ ruta, cuerpo: null });
+      return { error: { codigo: "cuenta_inactiva", mensaje: "no" }, estado: 400 };
+    };
+    expect((await publicarConVistaPrevia(mal, ["a"], "c1")).error?.codigo).toBe("cuenta_inactiva");
+    expect(llamadas).toHaveLength(1);
   });
 });
 

@@ -34,15 +34,22 @@ nada publica en cuentas reales sin permiso. **Resultado: sin violaciones.** Las 
 Maestria Content/
 ├── central/                    # NUEVO: proyecto de Supabase (supabase init)
 │   ├── supabase/migrations/    # NNNN_nombre.sql del central, con RLS
-│   ├── supabase/functions/     # mcp/, metricas-hora/, zernio-clave/, claves/, invitar/
+│   ├── supabase/functions/     # mcp/, metricas-hora/, invitar/ (desvío: zernio-clave/ y claves/ no existen, abajo)
 │   ├── supabase/seed.sql       # 6 personas de prueba, 2 clientes (solo local)
 │   └── pruebas/                # RLS por rol (vitest + supabase-js contra local)
 ├── app/src/lib/central/        # NUEVO: cliente de Supabase, sesión, sincronización de publicaciones
-├── app/src/app/{clientes,equipo,clippers,revision,trials,pagos,formacion,fijados,claves}/   # NUEVAS pantallas
-├── motores/fijado-youtube/     # NUEVO motor (HyperFrames)
+├── app/src/app/{clientes,equipo,clippers,revision,trials,pagos,formacion,fijados,publicado,brutos}/   # NUEVAS pantallas
+├── motores/fijado_youtube/     # NUEVO motor (HyperFrames)
 ├── windows/                    # NUEVO (última oleada): instalar.ps1, lanzar.ps1
 └── specs/002-maestria-clips-v2/
 ```
+
+**Desvío del árbol (auditoría 21-dic, L16).** No hay Edge Functions `zernio-clave/` ni `claves/` ni pantalla
+`app/src/app/claves/`: la clave de Zernio se guarda con la función SQL `guardar_clave_zernio` (Vault) desde Ajustes →
+Conexiones (`api/conexiones/[servicio]`), y las claves MCP con `crear_clave_mcp`/`revocar_clave_mcp` desde la pantalla
+«Claude CLI y MCP» (`/sistema`, `componentes/GSistema.tsx`, `api/claves-cli`). Ver `contracts/central.md`. Además
+salieron `publicado/` (contenido publicado del usuario) y `brutos/` («Mis brutos» del usuario); el motor es
+`fijado_youtube` (los motores de Python usan «_»).
 
 ## Cruce: maqueta y plan v2 frente a la v1
 

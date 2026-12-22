@@ -101,6 +101,22 @@ describe("PUT /api/estilos/:id/musica", () => {
     expect((await elegir(e, 5)).status).toBe(400);
     expect((await elegir("NOEXISTE", null)).status).toBe(404);
   });
+
+  it("L5: sin el campo pista_id da 400 y no toca la música del spec; un estilo del central da 409", async () => {
+    const p = pista();
+    const spec = { captions: { style: "pop" }, music: { pista: p, src: "assets/music.m4a", bed: 0.2 } };
+    const e = estilo(null, spec);
+    const r = await musicaEstilo.PUT(peticion("PUT", `/api/estilos/${e}/musica`, { cookie, cuerpo: {} }), params({ id: e }));
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toMatchObject({ codigo: "datos_invalidos", campo: "pista_id" });
+    expect(JSON.parse(fs.readFileSync(path.join(datos, `estilos/${e}/spec.json`), "utf8"))).toEqual(spec);
+    const central = estilo(null, spec);
+    db.prepare("UPDATE estilo SET origen = 'central' WHERE id = ?").run(central);
+    const c = await elegir(central, null);
+    expect(c.status).toBe(409);
+    expect((await c.json()).error.codigo).toBe("estilo_del_central");
+    expect(JSON.parse(fs.readFileSync(path.join(datos, `estilos/${central}/spec.json`), "utf8"))).toEqual(spec);
+  });
 });
 
 describe("subir una pista con el nombre de la canción del original", () => {

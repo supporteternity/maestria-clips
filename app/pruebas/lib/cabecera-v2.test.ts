@@ -28,7 +28,9 @@ describe("cargarEstadoCabecera en modo central", () => {
         return new Response(JSON.stringify(cuerpo), { status: 200 });
       }),
     );
-    expect((await cargarEstadoCabecera()).rol).toBe("clipper");
+    const e = await cargarEstadoCabecera();
+    expect(e.rol).toBe("clipper");
+    expect(e.central).toBe(true);
   });
 
   it("un rol desconocido no se cuela", async () => {
@@ -79,10 +81,26 @@ describe("barra lateral por rol", () => {
     expect(html.slice(html.indexOf("</nav>"))).toContain('href="/"');
   });
 
-  it("§6.3: dentro del menú, y sin modo central, la pantalla sale como siempre", () => {
+  it("§6.3: dentro del menú la pantalla sale como siempre", () => {
     expect(pintar({ ...base, rol: "clipper" }, "/revision")).toContain("<p>C</p>");
-    const local = pintar(base, "/clientes");
-    expect(local).toContain("<p>C</p>");
-    expect(local).not.toContain("Tu rol no tiene esta pantalla");
+    expect(pintar({ ...base, central: true }, "/clientes")).toContain("<p>C</p>"); // central aún sin rol: no se adivina
+  });
+
+  // L17 (auditoría 21-dic): abierta a mano, una pantalla del menú v2 no pide nada a la API antes de saber si el rol la tiene.
+  it("L17: mientras no se sabe el rol, una pantalla de la tabla v2 no se monta; las de la v1, sí", () => {
+    const sinEstado = (ruta: string) =>
+      renderToStaticMarkup(createElement(ProveedorIdioma, null, createElement(CabeceraVista, { ruta, estado: null }, createElement("p", null, "C"))));
+    for (const r of ["/equipo", "/clientes", "/logs", "/formacion", "/pagos", "/clippers"]) expect(sinEstado(r), r).not.toContain("<p>C</p>");
+    for (const r of ["/", "/publicar", "/videos", "/bienvenida"]) expect(sinEstado(r), r).toContain("<p>C</p>");
+  });
+
+  it("L17: en modo local, las pantallas que solo existen con el central no se montan y llevan a Inicio", () => {
+    for (const r of ["/clientes", "/clippers", "/equipo", "/formacion", "/pagos"]) {
+      const html = pintar(base, r);
+      expect(html, r).not.toContain("<p>C</p>");
+      expect(html).toContain("Solo con servidor central");
+      expect(html.slice(html.indexOf("</nav>"))).toContain('href="/"');
+    }
+    for (const r of ["/logs", "/trials", "/fijados", "/versiones"]) expect(pintar(base, r), r).toContain("<p>C</p>");
   });
 });

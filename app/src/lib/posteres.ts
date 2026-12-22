@@ -31,9 +31,9 @@ const esArchivo = (ruta: string) => {
   }
 };
 
-/** Dónde se guarda el póster (dentro de datos/posteres/). Solo ids con forma de id: nunca sale de esa carpeta. */
+/** Dónde se guarda el póster (dentro de datos/posteres/). Solo ids con forma de id (o los de la semilla, con «_»): nunca sale de esa carpeta. */
 export function rutaPoster(tipo: TipoPoster, id: string): string | null {
-  if (!/^[0-9A-Za-z]+$/.test(id)) return null;
+  if (!/^[0-9A-Za-z_]+$/.test(id)) return null;
   return rutaEnDatos(`posteres/${tipo}-${id}.jpg`);
 }
 

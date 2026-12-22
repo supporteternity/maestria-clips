@@ -12,6 +12,7 @@ import { nuevoId } from "@/lib/ulid";
 import { TIPOS_ARCHIVO_MARCA, MAXIMO_ARCHIVO_MARCA_BYTES } from "@/lib/configuracion-ui";
 import { ahoraIso } from "@/lib/fechas";
 import { textoDeDocxSinTextutil } from "@/lib/docx-texto";
+import { exigirEditar } from "@/lib/central/rol-edicion";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -55,6 +56,7 @@ const DEMASIADO_GRANDE = () =>
   });
 
 export const POST = conSesion("marca.subir_archivo", async (req, ctx) => {
+  exigirEditar(ctx);
   // formData() lee el cuerpo entero: uno que ya dice ser enorme se rechaza antes (1 MB de margen para el formulario).
   const largo = Number(req.headers.get("content-length"));
   if (Number.isFinite(largo) && largo > MAXIMO_ARCHIVO_MARCA_BYTES + 1024 * 1024) throw DEMASIADO_GRANDE();

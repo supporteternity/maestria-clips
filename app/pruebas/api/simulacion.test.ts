@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { prepararApp, peticion, cookieDe } from "../ayuda";
+import { prepararApp, peticion, cookieDe, params } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as vistaPrevia from "@/app/api/publicaciones/vista-previa/route";
 import * as publicaciones from "@/app/api/publicaciones/route";
+import * as posterBruto from "@/app/api/brutos/[id]/poster/route";
+import * as posterClip from "@/app/api/clips/[id]/poster/route";
+import * as posterVersion from "@/app/api/versiones/[id]/poster/route";
 import { IDS_SIMULACION } from "@/lib/simulacion";
 import { olvidarTokens } from "@/lib/confirmacion";
 import type Database from "better-sqlite3";
@@ -30,6 +33,20 @@ describe("semilla de simulación (MCLIPS_SIMULAR=1 y MCLIPS_SEMILLA=1; para las 
     const { token_confirmacion } = await v.json();
     const p = await publicaciones.POST(peticion("POST", "/api/publicaciones", { cookie, cuerpo: { confirmar: true, token_confirmacion } }));
     expect(p.status).toBe(201);
+  });
+
+  // L18 (auditoría 21-dic): /videos, /versiones, /publicar y /trials piden estos pósteres; antes daban 404.
+  it("los pósteres del bruto, el clip y la versión simulados se sirven (200, JPG)", async () => {
+    const cookie = cookieDe(await crear());
+    const pedir = [
+      posterBruto.GET(peticion("GET", "/api/brutos/BRUTO_SIMULADO/poster", { cookie }), params({ id: "BRUTO_SIMULADO" })),
+      posterClip.GET(peticion("GET", "/api/clips/CLIP_SIMULADO/poster", { cookie }), params({ id: "CLIP_SIMULADO" })),
+      posterVersion.GET(peticion("GET", "/api/versiones/VERSION_SIMULADA/poster", { cookie }), params({ id: "VERSION_SIMULADA" })),
+    ];
+    for (const r of await Promise.all(pedir)) {
+      expect(r.status, await r.clone().text()).toBe(200);
+      expect(r.headers.get("content-type")).toBe("image/jpeg");
+    }
   });
 
   it("sin MCLIPS_SIMULAR no siembra nada", async () => {

@@ -252,6 +252,28 @@ def test_subtitulos_sin_duracion_negativa_ni_encimados_con_palabras_antes_de_la_
     assert all(tramos[i][0] >= tramos[i - 1][1] - 1e-9 for i in range(1, len(tramos))), tramos
 
 
+
+def test_subtitulos_de_una_palabra_con_habla_rapida_no_se_retrasan(tmp_path):
+    """M5 (auditoría 21-dic): con captions.max_words=1 y una palabra cada 0,22 s, el inicio de cada subtítulo se empujaba
+    0,3 s tras el anterior: a los 9 s iban más de 3 s por detrás de la voz y los últimos salían con duración negativa."""
+    import re
+    sys.path.insert(0, str(KIT / "engine"))
+    build = cargar(KIT / "engine" / "build.py", "build_subtitulos_rapidos")
+    (tmp_path / "segments.json").write_text(json.dumps({"speed": 1.0, "segments": [[0, 9.0]]}), encoding="utf-8")
+    palabras = [{"text": f"palabra{i}", "start": round(i * 0.22, 3), "end": round(i * 0.22 + 0.21, 3)} for i in range(40)]
+    (tmp_path / "transcript.json").write_text(json.dumps({"words": palabras}), encoding="utf-8")
+    (tmp_path / "spec.json").write_text(json.dumps({"captions": {"max_words": 1}}), encoding="utf-8")
+    ctx = build.Ctx(str(tmp_path / "spec.json"))
+    grupos = build.group_words(ctx, build.load_words(ctx))
+    plantilla = build.caption_scene(ctx, grupos, ctx.DUR)
+    tramos = [(float(a), float(a) + float(d)) for a, d in re.findall(r'class="clip cap[^"]*" data-start="([\d.-]+)" data-duration="([\d.-]+)"', plantilla)]
+    assert len(tramos) == len(grupos) == 40
+    assert all(b - a > 0 for a, b in tramos), [t for t in tramos if t[1] <= t[0]]
+    assert all(a < ctx.DUR for a, _ in tramos), (ctx.DUR, tramos[-3:])
+    assert all(tramos[i][0] >= tramos[i - 1][1] - 1e-9 for i in range(1, len(tramos))), tramos
+    retraso = max(a - g[0][1] for (a, _), g in zip(tramos, grupos))
+    assert retraso < 0.15, retraso
+
 def test_sin_escenas_la_persona_va_a_pantalla_completa_todo_el_video(tmp_path):
     """R3-11: con un estilo sin escenas, la plantilla dejaba a la persona en una caja en la mitad de abajo y la de
     arriba vacía (la cuadrícula) hasta el cierre. Sin escenas no hay nada que poner arriba: pantalla completa desde

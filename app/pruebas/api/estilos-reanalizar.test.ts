@@ -14,6 +14,7 @@ import { colaDeLaApp, leerTrabajo } from "@/lib/trabajos";
 import { origenDeEstilo } from "@/lib/estilo-enlace";
 import { crearClienteScrapeCreators } from "@/integraciones/scrapecreators/cliente";
 import { nuevoId } from "@/lib/ulid";
+import { llamadasClaudeHoy } from "@/lib/ganchos-aprenden";
 import type { Ejecutor } from "@/integraciones/comun/ejecutor";
 import type Database from "better-sqlite3";
 
@@ -153,11 +154,13 @@ describe("POST /api/estilos/:id/reanalizar", () => {
     expect((await reanalizarYLeer({ analisis: { parecido } })).analisis.parecido).toBeUndefined();
   });
 
-  it("un estilo clonado de Competencia cuenta la llamada a Claude en el tope diario (sin ScrapeCreators); uno de enlace, no", async () => {
+  it("L6: volver a analizar siempre cuenta la llamada a Claude en el tope diario (clon de Competencia o de enlace), sin ScrapeCreators", async () => {
     await reanalizarYLeer({ video_competencia_id: nuevoId() });
     expect(contadas("claude_competencia")).toBe(1);
     await reanalizarYLeer({});
     expect(contadas("claude_competencia")).toBe(1);
+    expect(contadas("claude_reanalizar")).toBe(1);
+    expect(llamadasClaudeHoy(db, ids().marca_id)).toBe(2);
     expect(crearClienteScrapeCreators).not.toHaveBeenCalled();
   });
 
