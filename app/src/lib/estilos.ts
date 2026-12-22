@@ -10,7 +10,8 @@ import { ahoraIso } from "./fechas";
 import { medirDuracion, rutaEnDatos } from "./brutos";
 import { capturasDeEstilo, huecosDeSpec } from "./capturas";
 import { raizProyecto } from "./motores";
-import { CARPETA_POR_DEFECTO } from "./estilos-carpetas";
+import { CARPETA_POR_DEFECTO, normalizarCarpeta } from "./estilos-carpetas";
+import { validarCarpetaEstilo } from "./estilos-validador";
 import { colaDeLaApp } from "./trabajos";
 import { aplicarBranding, leerBranding } from "./branding";
 import { rutaLogoDeLaMarca } from "./marca";
@@ -366,5 +367,47 @@ export function asegurarEstiloDeSerie(db: Database.Database, ids: { marca_id: st
     db.prepare(
       "INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, validado_en, creado_en, actualizado_en, carpeta_menu) VALUES (?, ?, ?, ?, ?, 'reelkit', 'validado', ?, ?, ?, ?)",
     ).run(id, ids.marca_id, ids.persona_id, e.nombre, relativa, ahora, ahora, ahora, e.carpeta_menu);
+  }
+}
+
+/**
+ * Dueño, 22-dic: el zip de entrega lleva los estilos del equipo en <raíz>/estilos-incluidos/<carpeta>/ (fuera de git: GitHub
+ * nunca los tiene), cada uno con su estilo.json { nombre, carpeta_menu?, cancion_original? }. Se cargan una vez por marca,
+ * validados, al abrir Estilos; se mira por nombre sin distinguir mayúsculas y los borrados cuentan (uno borrado no vuelve).
+ * Uno que no vale (sin estilo.json, sin nombre o con la carpeta rota) se salta y los demás se cargan.
+ */
+export function importarEstilosIncluidos(db: Database.Database, ids: { marca_id: string; persona_id: string }): void {
+  const raiz = path.join(raizProyecto(), "estilos-incluidos");
+  if (!fs.existsSync(raiz)) return;
+  const nombres = new Set((db.prepare("SELECT nombre FROM estilo WHERE marca_id = ?").all(ids.marca_id) as { nombre: string }[]).map((n) => n.nombre.toLocaleLowerCase("es")));
+  for (const entrada of fs.readdirSync(raiz, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (entrada.name.startsWith(".") || !entrada.isDirectory()) continue;
+    const origen = path.join(raiz, entrada.name);
+    let meta: { nombre?: unknown; carpeta_menu?: unknown; cancion_original?: unknown };
+    try {
+      meta = JSON.parse(fs.readFileSync(path.join(origen, "estilo.json"), "utf8"));
+    } catch {
+      continue;
+    }
+    const nombre = typeof meta?.nombre === "string" ? meta.nombre.trim() : "";
+    if (!nombre || nombre.length > NOMBRE_MAXIMO || nombres.has(nombre.toLocaleLowerCase("es"))) continue;
+    if (!validarCarpetaEstilo(origen, { motor: "reelkit" }).ok) continue;
+    const id = nuevoId();
+    const relativa = `estilos/${id}`;
+    const temporal = path.join(carpetaDatos(), "estilos", `.incluyendo-${id}`);
+    try {
+      // Clon en APFS: instantáneo y sin ocupar el doble.
+      fs.cpSync(origen, temporal, { recursive: true, mode: fs.constants.COPYFILE_FICLONE });
+      fs.rmSync(path.join(temporal, "estilo.json"), { force: true });
+      fs.renameSync(temporal, path.join(carpetaDatos(), relativa));
+    } catch {
+      fs.rmSync(temporal, { recursive: true, force: true });
+      continue;
+    }
+    const ahora = ahoraIso();
+    db.prepare(
+      "INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, validado_en, creado_en, actualizado_en, carpeta_menu, cancion_original) VALUES (?, ?, ?, ?, ?, 'reelkit', 'validado', ?, ?, ?, ?, ?)",
+    ).run(id, ids.marca_id, ids.persona_id, nombre, relativa, ahora, ahora, ahora, normalizarCarpeta(meta.carpeta_menu) ?? CARPETA_POR_DEFECTO, typeof meta.cancion_original === "string" ? meta.cancion_original : null);
+    nombres.add(nombre.toLocaleLowerCase("es"));
   }
 }

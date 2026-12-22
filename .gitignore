@@ -28,6 +28,9 @@ mac/*.bundle
 central/supabase/.temp/
 central/node_modules/
 
+# Estilos del equipo que solo van en el .zip de entrega (mac/empaquetar.sh --estilos): nunca a git ni a GitHub
+estilos-incluidos/
+
 # Cachés y salidas locales de herramientas
 .playwright-mcp/
 .pytest_cache/

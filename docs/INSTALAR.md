@@ -102,6 +102,10 @@ La app solo se puede abrir desde tu propio Mac: nadie de fuera puede entrar.
 
 Consejo: arrastra `Abrir Maestria Clips.command` al Dock (a la derecha de la línea) para abrirla con un clic.
 
+### Los estilos del equipo
+
+El `.zip` trae los estilos de edición que ha preparado el equipo (están en la carpeta `estilos-incluidos`). Cuando crees tu cuenta en la bienvenida de la app (`/bienvenida`) y entres en **Estilos**, aparecen solos. La primera vez puede tardar unos segundos. Si borras uno, no vuelve. Las actualizaciones (`.bundle`) no traen estilos nuevos.
+
 ## 4. Conectar Claude Code (MCP)
 
 Con esto, Claude Code puede usar Maestria Clips por ti: buscar vídeos de la competencia, transcribir, recortar, editar y preparar publicaciones. Claude solo hace lo que tu clave le permite y todo queda apuntado en la app.
@@ -201,3 +205,12 @@ mac/empaquetar.sh ~/Desktop/entrega
 ```
 
 Deja en esa carpeta el `.zip` (instalación nueva) y el `.bundle` (actualización) de hoy. Solo lleva lo guardado en git: nunca `datos/`, claves ni cambios sin guardar. Para ver qué haría sin crear nada: `mac/empaquetar.sh --simular ~/Desktop/entrega`.
+
+Para que el `.zip` lleve los estilos validados del equipo, expórtalos antes y pásaselos (el `.bundle` y GitHub nunca los llevan):
+
+```
+mac/exportar-estilos.sh <carpeta de datos> ~/Desktop/estilos
+mac/empaquetar.sh --estilos ~/Desktop/estilos ~/Desktop/entrega
+```
+
+El paquete es ligero (unos 1,5 MB los 23): spec, análisis y la foto del gancho de cada estilo. No lleva vídeos, transcripciones, reels de otros creadores ni nada de la marca del equipo.

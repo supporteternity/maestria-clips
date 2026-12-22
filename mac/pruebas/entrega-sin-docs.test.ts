@@ -226,3 +226,54 @@ describe('mac/empaquetar.sh · la lista de lo que no va falla cerrada (A8)', () 
     expect(entrega.split('\n').filter((f) => f.startsWith('docs/'))).toEqual(['docs/INSTALAR.md']);
   });
 });
+
+// 22-dic: los estilos del equipo van solo en el .zip (--estilos): nunca en git, ni en el .bundle, ni en la rama entrega.
+describe('mac/empaquetar.sh · --estilos solo en el .zip', () => {
+  function carpetaDeEstilos(n = 2) {
+    const dir = path.join(base, 'estilos');
+    for (let i = 1; i <= n; i++) escribir(dir, `estilo-${i}/estilo.json`, `{"nombre":"e${i}"}\n`);
+    return dir;
+  }
+
+  it('el .zip trae estilos-incluidos, la copia queda limpia en git y ni el .bundle ni la rama entrega los llevan', () => {
+    repoDelEquipo();
+    const salida = path.join(base, 'entrega');
+    const r = correr(EMPAQUETAR, ['--estilos', carpetaDeEstilos(), salida]);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/estilos incluidos en el \.zip: 2 /);
+    const archivos = readdirSync(salida);
+    const fuera = path.join(base, 'cliente');
+    mkdirSync(fuera);
+    expect(spawnSync('/usr/bin/ditto', ['-x', '-k', path.join(salida, archivos.find((f) => f.endsWith('.zip'))!), fuera]).status).toBe(0);
+    const cliente = path.join(fuera, 'Maestria Clips');
+    expect(existsSync(path.join(cliente, 'estilos-incluidos/estilo-2/estilo.json'))).toBe(true);
+    expect(git(cliente, 'status', '--porcelain')).toBe('');
+    expect(git(raiz, 'ls-tree', '-r', '--name-only', 'entrega')).not.toContain('estilos-incluidos');
+    const delBundle = path.join(base, 'del-bundle');
+    git(base, 'clone', '-q', path.join(salida, archivos.find((f) => f.endsWith('.bundle'))!), delBundle);
+    expect(existsSync(path.join(delBundle, 'estilos-incluidos'))).toBe(false);
+  });
+
+  it('una carpeta sin ningún estilo.json para sin crear nada', () => {
+    repoDelEquipo();
+    const vacia = path.join(base, 'vacia');
+    mkdirSync(path.join(vacia, 'sin-ficha'), { recursive: true });
+    const salida = path.join(base, 'salida');
+    const r = correr(EMPAQUETAR, ['--estilos', vacia, salida]);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toMatch(/No se ha creado nada/);
+    expect(existsSync(salida)).toBe(false);
+    expect(gitSinFallar(raiz, 'rev-parse', '-q', '--verify', 'refs/heads/entrega').status).not.toBe(0);
+  });
+
+  it('si la .gitignore de la rama no ignora estilos-incluidos/, no saca ni .zip ni .bundle', () => {
+    repoDelEquipo();
+    writeFileSync(path.join(raiz, '.gitignore'), readFileSync(path.join(raiz, '.gitignore'), 'utf8').replace('estilos-incluidos/\n', ''));
+    git(raiz, 'commit', '-qam', 'sin la regla');
+    const salida = path.join(base, 'salida');
+    const r = correr(EMPAQUETAR, ['--estilos', carpetaDeEstilos(1), salida]);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toMatch(/no ignora estilos-incluidos/);
+    expect(readdirSync(salida)).toEqual([]);
+  });
+});

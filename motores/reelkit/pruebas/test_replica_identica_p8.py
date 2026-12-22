@@ -283,12 +283,18 @@ def _hyperframes_check(proyecto):
     import subprocess  # noqa: PLC0415
     if not shutil.which("npx"):
         return None
-    r = subprocess.run(["npx", "--yes", "hyperframes@0.10.10", "check", "--json"], cwd=proyecto, capture_output=True,
-                       text=True, timeout=600)
-    try:
-        return json.loads(r.stdout)
-    except json.JSONDecodeError:
-        pytest.skip(f"hyperframes check no corrió (¿sin red?): {r.stderr[-500:]}")
+    for _intento in range(2):  # con la máquina muy cargada Chromium a veces no cierra a tiempo: es del navegador, no del reel
+        r = subprocess.run(["npx", "--yes", "hyperframes@0.10.10", "check", "--json"], cwd=proyecto, capture_output=True,
+                           text=True, timeout=600)
+        try:
+            informe = json.loads(r.stdout)
+        except json.JSONDecodeError:
+            pytest.skip(f"hyperframes check no corrió (¿sin red?): {r.stderr[-500:]}")
+        codigos = {f.get("code") for v in informe.values() if isinstance(v, dict)
+                   for f in v.get("findings", []) if f.get("severity") == "error"}
+        if not codigos or not codigos <= {"check_runtime_failure", "check_cleanup_failure"}:
+            return informe
+    return informe
 
 
 def test_hyperframes_check_sin_red_se_salta_con_motivo(tmp_path, monkeypatch):
@@ -299,6 +305,35 @@ def test_hyperframes_check_sin_red_se_salta_con_motivo(tmp_path, monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "npm ERR! network"))
     with pytest.raises(pytest.skip.Exception, match="network"):
         _hyperframes_check(tmp_path)
+
+
+def _informe(*codigos):
+    return {"ok": not codigos, "runtime": {"errorCount": len(codigos),
+                                           "findings": [{"code": c, "severity": "error"} for c in codigos]}}
+
+
+def _check_con_respuestas(monkeypatch, *informes):
+    import shutil  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+    cola, llamadas = list(informes), []
+    monkeypatch.setattr(shutil, "which", lambda _p: "/usr/bin/npx")
+
+    def correr(*a, **k):
+        llamadas.append(a)
+        return subprocess.CompletedProcess(a, 1, json.dumps(cola.pop(0)), "")
+    monkeypatch.setattr(subprocess, "run", correr)
+    return llamadas
+
+
+def test_hyperframes_check_repite_si_solo_no_cerro_el_navegador(tmp_path, monkeypatch):
+    # Con la máquina muy cargada Chromium no cierra a tiempo: es del navegador, no del reel; se repite una vez.
+    llamadas = _check_con_respuestas(monkeypatch, _informe("check_runtime_failure", "check_cleanup_failure"), _informe())
+    assert _hyperframes_check(tmp_path)["ok"] and len(llamadas) == 2
+
+
+def test_hyperframes_check_no_repite_con_un_error_de_verdad(tmp_path, monkeypatch):
+    llamadas = _check_con_respuestas(monkeypatch, _informe("check_runtime_failure", "lint_error"), _informe())
+    assert not _hyperframes_check(tmp_path)["ok"] and len(llamadas) == 1
 
 
 # Lo que dice la voz en la de punta a punta: con dinero, «gratis» y un número, para que enfasis_auto (Q2) resalte.
