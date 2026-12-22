@@ -11,7 +11,22 @@ Necesitas:
 - Un Mac con macOS reciente y conexión a internet (solo para la instalación y para publicar).
 - **Homebrew**, el programa que instala las herramientas que usa Maestria Clips. Si no lo tienes, el instalador te pregunta y lo instala en la misma ventana: solo tendrás que escribir la contraseña de tu Mac (paso 1).
 - Una cuenta de Claude que incluya **Claude Code** (por ejemplo, el plan Pro o Max). Maestria Clips trabaja con Claude usando tu propia cuenta. Si no tienes Claude Code, el instalador te ofrece instalarlo. Se explica en el paso 2.
-- La carpeta de Maestria Clips en tu Mac. Te llega en un archivo `Maestria-Clips-AAAA-MM-DD.zip`: haz doble clic para descomprimirlo y deja la carpeta `Maestria Clips` en tu carpeta de inicio. No la cambies de sitio después de instalar. No hace falta ninguna cuenta de GitHub.
+- La carpeta de Maestria Clips en tu Mac. Te llega en un archivo `Maestria-Clips-AAAA-MM-DD.zip`: haz doble clic para descomprimirlo y deja la carpeta `Maestria Clips` en tu carpeta de inicio. No la cambies de sitio después de instalar. No hace falta ninguna cuenta de GitHub. (También se puede bajar de GitHub: mira «Si lo instalas desde GitHub», justo abajo.)
+
+### Si lo instalas desde GitHub
+
+En vez del `.zip`, puedes bajar Maestria Clips del repositorio público (no hace falta cuenta de GitHub):
+
+1. Abre Terminal y escribe `git --version`. Si el Mac te ofrece instalar las «herramientas de línea de comandos», pulsa **Instalar** y espera a que acabe.
+2. Pega esta línea y pulsa Intro. Deja la carpeta `Maestria Clips` en tu carpeta de inicio:
+
+   ```
+   git clone https://github.com/supporteternity/maestria-clips.git ~/"Maestria Clips"
+   ```
+
+3. Sigue con el paso 1: abre la carpeta `mac` y haz doble clic en **`Instalar Maestria Clips.command`**.
+
+Lo de GitHub llega sin estilos y sin vídeos: la app empieza vacía. Tu primer estilo lo copias tú en **Estilos**, pegando el enlace de un reel. Para actualizar no hace falta ningún `.bundle`: haz doble clic en **`Actualizar Maestria Clips.command`** y baja solo la versión nueva de GitHub.
 
 ## 1. Instalar
 
@@ -104,7 +119,7 @@ Consejo: arrastra `Abrir Maestria Clips.command` al Dock (a la derecha de la lí
 
 ### Los estilos del equipo
 
-El `.zip` trae los estilos de edición que ha preparado el equipo (están en la carpeta `estilos-incluidos`). Cuando crees tu cuenta en la bienvenida de la app (`/bienvenida`) y entres en **Estilos**, aparecen solos. La primera vez puede tardar unos segundos. Si borras uno, no vuelve. Las actualizaciones (`.bundle`) no traen estilos nuevos.
+El `.zip` trae los estilos de edición que ha preparado el equipo (están en la carpeta `estilos-incluidos`). Cuando crees tu cuenta en la bienvenida de la app (`/bienvenida`) y entres en **Estilos**, aparecen solos. La primera vez puede tardar unos segundos. Si borras uno, no vuelve. Las actualizaciones (`.bundle`) no traen estilos nuevos. Si lo instalaste desde GitHub no hay estilos del equipo: copia el primero desde un enlace en **Estilos**.
 
 ## 4. Conectar Claude Code (MCP)
 
@@ -171,6 +186,8 @@ node cli/mclips.ts ayuda
 Si dice que el archivo «no es una actualización válida», pídelo otra vez: puede haber llegado incompleto. No se habrá cambiado nada.
 
 Si lo prefieres, en Terminal, dentro de la carpeta de Maestria Clips: `mac/actualizar.sh`.
+
+Si lo instalaste desde GitHub, no hace falta el paso 2: sin ningún `.bundle` en la carpeta `mac`, la actualización baja la versión nueva de GitHub.
 
 Antes de actualizar hace una copia de tu base de datos en la carpeta `copias` de tus datos (también si los moviste a otro disco). Tus datos y tus claves se conservan.
 

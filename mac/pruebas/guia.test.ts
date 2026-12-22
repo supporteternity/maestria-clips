@@ -71,4 +71,17 @@ describe('docs/INSTALAR.md', () => {
     // Va antes de abrir la app: sin Claude conectado, la app no deja seguir.
     expect(g.indexOf(m![0])).toBeLessThan(g.search(/\n## \d+\. Abrir la app/));
   });
+
+  it('explica cómo instalar desde GitHub: clonar en ~/Maestria Clips, que no trae estilos y que Actualizar baja de GitHub', () => {
+    const g = leer();
+    const m = g.match(/\n### Si lo instalas desde GitHub\n([\s\S]*?)(?=\n## )/);
+    expect(m, 'falta la sección «### Si lo instalas desde GitHub»').not.toBeNull();
+    const paso = m![1];
+    expect(paso).toContain('git clone https://github.com/supporteternity/maestria-clips.git ~/"Maestria Clips"');
+    expect(paso).toContain('Instalar Maestria Clips.command');
+    expect(paso).toMatch(/sin estilos/);
+    expect(paso).toMatch(/Actualizar Maestria Clips\.command[^\n]*GitHub/);
+    // Va antes del paso 1, como alternativa al .zip.
+    expect(g.indexOf(m![0])).toBeLessThan(g.search(/\n## 1\. Instalar/));
+  });
 });
