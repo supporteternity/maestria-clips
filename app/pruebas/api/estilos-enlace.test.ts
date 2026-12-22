@@ -222,7 +222,10 @@ describe("POST /api/estilos/enlace", () => {
     const fotos = fs.readdirSync(path.join(dir, "referencia", "fotogramas"));
     expect(fotos.length).toBeGreaterThanOrEqual(8);
     expect(fotos.length).toBeLessThanOrEqual(60);
-    expect(fs.existsSync(path.join(dir, "muestra.mp4"))).toBe(false); // la muestra la elige la persona
+    // Sin vídeos tuyos transcritos no hay muestra ni prueba (la persona la elige después).
+    expect(fs.existsSync(path.join(dir, "muestra.mp4"))).toBe(false);
+    expect((trabajo.resultado as { datos: { validacion_trabajo_id?: string } }).datos.validacion_trabajo_id).toBeUndefined();
+    expect(db.prepare("SELECT COUNT(*) n FROM trabajo WHERE tipo = 'reelkit'").get()).toEqual({ n: 0 });
     expect(gastos()).toBe(1);
 
     // Claude: Read solo en la carpeta de referencia, con la documentación de reelkit y los fotogramas.

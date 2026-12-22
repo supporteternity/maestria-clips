@@ -41,11 +41,13 @@ function falso({ conVideos = true, primeraFalla = false } = {}) {
     }
     if (url === "/api/estilos/enlace/vista-previa") return json(PREVIA);
     if (url === "/api/estilos/enlace") return json({ trabajo_id: "T1", estilo_id: "NUEVO" }, 202);
-    if (url === "/api/trabajos/T1") return json(analisis.shift() ?? { id: "T1", tipo: "estilo_enlace", estado: "hecho", progreso: 1, paso: "terminado", resultado: {} });
+    // Navegador 21-dic: la prueba la encola el servidor al acabar (resultado.datos.validacion_trabajo_id); la pantalla la sigue.
+    const datos = { estilo_id: "NUEVO", nombre: "Hormozi", ...(conVideos ? { validacion_trabajo_id: primeraFalla ? "T0" : "T2" } : {}) };
+    if (url === "/api/trabajos/T1") return json(analisis.shift() ?? { id: "T1", tipo: "estilo_enlace", estado: "hecho", progreso: 1, paso: "terminado", resultado: { datos } });
     if (url === "/api/clips") return json({ clips: conVideos ? [{ id: "C1", bruto_id: "B1", inicio_s: 0, fin_s: 10 }] : [] });
     if (url === "/api/brutos") return json({ brutos: conVideos ? [{ id: "B1", nombre: "Mi bruto", transcripcion_ruta: "x" }] : [] });
     if (url === "/api/estilos/NUEVO/muestra") return json({ estilo: { id: "NUEVO" } });
-    if (url === "/api/estilos/NUEVO/validar") return json({ trabajo_id: primeraFalla && pedidos.filter((p) => p.url === url).length === 1 ? "T0" : "T2" }, 202);
+    if (url === "/api/estilos/NUEVO/validar") return json({ trabajo_id: "T2" }, 202);
     if (url === "/api/trabajos/T0") return json({ id: "T0", tipo: "reelkit", estado: "fallido", progreso: 1, paso: "terminado", resultado: { error: { codigo: "x", mensaje: "falló el render" } } });
     if (url === "/api/trabajos/T2") {
       // Con primeraFalla, la prueba nueva sigue en marcha la primera vez: el aviso se tiene que ir ya al pulsar.
@@ -133,10 +135,11 @@ describe("Copiar el estilo de un reel en 3 pasos", () => {
     expect(pasoActual()).toContain(ES("est3.paso2"));
     expect(caja.querySelectorAll("[data-analizando] .paso.hecho")).toHaveLength(1);
 
-    // Al acabar: muestra con el clip más reciente y su validación, solas.
+    // Al acabar: la prueba ya la encoló el servidor; la pantalla sigue ese trabajo sin poner muestra ni validar otra vez.
     await esperar(() => caja.querySelector("[data-comparar=NUEVO]"), "el paso 3");
-    expect(pedidos.find((p) => p.url === "/api/estilos/NUEVO/muestra")!.cuerpo).toEqual({ clip_id: "C1" });
-    expect(pedidos.some((p) => p.url === "/api/estilos/NUEVO/validar" && p.metodo === "POST")).toBe(true);
+    expect(pedidos.some((p) => p.url === "/api/trabajos/T2")).toBe(true);
+    expect(pedidos.some((p) => p.url === "/api/estilos/NUEVO/muestra")).toBe(false);
+    expect(pedidos.some((p) => p.url === "/api/estilos/NUEVO/validar")).toBe(false);
     expect(pasoActual()).toContain(ES("est3.paso3"));
 
     // 3. Comparar: los dos vídeos, lo que se copió y el interruptor.
@@ -166,8 +169,18 @@ describe("Copiar el estilo de un reel en 3 pasos", () => {
     await act(async () => boton(ES("est3.confirmar_si"))!.click());
     await esperar(() => caja.querySelector("[data-comparar=NUEVO]"), "el paso 3");
     expect(caja.textContent).toContain(ES("est3.sin_videos"));
-    expect(pedidos.some((p) => p.url === "/api/estilos/NUEVO/muestra")).toBe(false);
+    expect(pedidos.some((p) => p.url === "/api/estilos/NUEVO/muestra" || p.url === "/api/estilos/NUEVO/validar")).toBe(false);
     expect(caja.querySelector("[data-tu-video=nada]")).not.toBeNull();
+  });
+
+  it("si la muestra automática falló en el servidor, lo dice con su motivo", async () => {
+    analisis = [{ id: "T1", tipo: "estilo_enlace", estado: "hecho", progreso: 1, paso: "terminado", resultado: { datos: { estilo_id: "NUEVO", nombre: "Hormozi", muestra_fallo: { mensaje: "No encuentro el archivo de ese vídeo.", mensaje_en: "x" } } } }];
+    vi.stubGlobal("fetch", falso());
+    await hastaConfirmar();
+    await act(async () => boton(ES("est3.confirmar_si"))!.click());
+    await esperar(() => caja.querySelector("[data-comparar=NUEVO]"), "el paso 3");
+    expect(caja.querySelector("[role=alert]")!.textContent).toContain(ES("est3.prueba_fallida", { error: "No encuentro el archivo de ese vídeo." }));
+    expect(pedidos.some((p) => p.url === "/api/estilos/NUEVO/validar")).toBe(false);
   });
 
   it("EC-2: tras «Probar otra vez» que sale bien, el aviso rojo de la prueba fallida se va", async () => {

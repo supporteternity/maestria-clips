@@ -51,6 +51,26 @@ describe("opcionesDeVersiones · gancho quemado (EV-1)", () => {
     expect(opcionesDeVersiones(db, "M", c, "Título").gancho_hasta_s).toBe(2.9);
   });
 
+  it("un clip editado lleva también dónde empieza su cierre quemado (cierre_desde_s, del spec.cta)", () => {
+    const { db, clip, edicion, reel } = base();
+    clip("C0");
+    const c = clip("C1"), n = clip("C2");
+    edicion("C1");
+    reel("C1", { hook: { dur: 2 }, cta: { t: 18.5, box_at: 18.8, type_at: 19, dm_at: 19.5 } });
+    reel("C2", { hook: { dur: 2 }, cta: { t: 18.5 } }); // sin fila en edicion: no es un clip editado
+    expect(opcionesDeVersiones(db, "M", c, null).cierre_desde_s).toBe(18.5);
+    expect(opcionesDeVersiones(db, "M", n, null)).not.toHaveProperty("cierre_desde_s");
+  });
+
+  it("sin spec.cta, no lleva cierre_desde_s", () => {
+    const { db, clip, edicion, reel } = base();
+    clip("C0");
+    const c = clip("C1");
+    edicion("C1");
+    reel("C1", { hook: { dur: 2 } });
+    expect(opcionesDeVersiones(db, "M", c, null)).not.toHaveProperty("cierre_desde_s");
+  });
+
   it("sin spec.hook que leer, 3 s; con la edición borrada, nada", () => {
     const { db, clip, edicion } = base();
     clip("C0");

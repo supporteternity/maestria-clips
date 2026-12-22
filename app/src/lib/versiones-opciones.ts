@@ -243,7 +243,7 @@ export function hermanasDelClip(db: Database.Database, marca_id: string, clip_id
  * `opciones` del trabajo «versiones»: `titulo_texto` (el título o, sin él, la primera frase), `tramos` en los límites de
  * frase, `idioma` si la marca escribe en inglés (sin él el motor usa sus plantillas en español), `hermanas` si otros
  * estilos ya hicieron versiones de este clip, `marca` ({accent, letra?}) si la marca tiene branding y `gancho_hasta_s` si el
- * clip es la salida de una edición (EV-1). Sin nada de eso,
+ * clip es la salida de una edición (EV-1), con `cierre_desde_s` si se sabe dónde empieza su cierre (EV-3). Sin nada de eso,
  * {} (el motor hace sus cortes y no hay gancho).
  */
 export function opcionesDeVersiones(db: Database.Database, marca_id: string, clip: ClipPublico, titulo: string | null): Record<string, unknown> {
@@ -266,6 +266,8 @@ export function opcionesDeVersiones(db: Database.Database, marca_id: string, cli
   // EV-1: el clip editado ya lleva su gancho quemado: el motor no pinta el título encima.
   const gancho_hasta_s = ganchoQuemadoHasta(db, marca_id, clip.id, tr?.palabras ?? null);
   if (gancho_hasta_s !== null) opciones.gancho_hasta_s = gancho_hasta_s;
+  // EV-3: y su cierre (la píldora «Comenta…») quemado desde ahí: el título tampoco se pinta encima.
+  if (gancho_hasta_s !== null && tr?.cierreDesde != null) opciones.cierre_desde_s = tr.cierreDesde;
   return opciones;
 }
 

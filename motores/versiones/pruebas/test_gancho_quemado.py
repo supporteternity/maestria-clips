@@ -68,3 +68,46 @@ def test_ventanas_del_gancho_tapan_tambien_el_bucle_del_final():
     assert v.ventanas_del_gancho(tramos, [0, 1, 2, 3], 11.8, 3.0, 1.0) == [(0.0, 3.0), (11.6, 11.8)]  # r09
     assert v.ventanas_del_gancho(tramos, [3, 0, 1, 2], 12, 3.0, 1.0) == [(2.6, 6.0)]  # el final va justo antes
     assert v.ventanas_del_gancho(tramos, [0, 1, 2, 3], 11.4, 3.0, 1.0) == [(0.0, 3.0)]  # recortado: no se ve
+
+
+def test_cierre_desde_s_de_opciones():
+    # EV-3: dónde empieza el cierre quemado de la edición (la píldora «Comenta: … DM»), en el reloj del clip
+    v = ver()
+    assert v.cierre_desde_de_opciones({}) is None
+    assert v.cierre_desde_de_opciones({"cierre_desde_s": 18.5}) == 18.5
+    for malo in (0, -1, True, "3", None):
+        with pytest.raises(motor.ErrorMotor):
+            v.cierre_desde_de_opciones({"cierre_desde_s": malo})
+
+
+def test_ventanas_del_gancho_tapan_tambien_el_cierre_quemado():
+    # EV-3: el título tampoco se pinta encima de la píldora del cierre; sigue al tramo del cierre (siempre el último)
+    v = ver()
+    tramos = [[0, 2], [2, 5], [5, 9], [9, 12]]
+    assert v.ventanas_del_gancho(tramos, [0, 1, 2, 3], 12, 3.0, 1.0, 10.0) == [(0.0, 3.0), (10.0, 12.0)]
+    assert v.ventanas_del_gancho(tramos, [1, 0, 2, 3], 12, 3.0, 2.0, 10.0) == [(0.0, 0.5), (1.5, 2.5), (5.0, 6.0)]
+    # un cierre que empieza después del bucle no cambia nada
+    assert v.ventanas_del_gancho(tramos, [0, 1, 2, 3], 12, 3.0, 1.0, 11.9) == [(0.0, 3.0), (11.6, 12.0)]
+
+
+def test_con_gancho_quemado_no_se_recorta_el_final(crear_trabajo, tmp_path):
+    # EV-3: las recetas que recortan el final se comerían el gancho en bucle de reelkit (los últimos 0,4 s): con un clip
+    # editado, ninguna versión recorta, dura lo del clip a su velocidad y el título no tapa el cierre quemado.
+    import subprocess  # noqa: PLC0415
+    from conftest import ejecutar_motor, hace_falta  # noqa: PLC0415
+    hace_falta("ffmpeg", "ffprobe")
+    clip = tmp_path / "clip.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "mandelbrot=size=270x480:rate=30",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=12", "-t", "12", "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)], check=True)
+    entrada = crear_trabajo("versiones", {"video": clip}, {"gancho_hasta_s": 2.5, "cierre_desde_s": 9.5,
+                                                           "tramos": [[0, 3], [3, 6], [6, 9], [9, 12]]})
+    proc, res = ejecutar_motor("versiones", entrada)
+    assert proc.returncode == 0, (proc.stderr, res)
+    for ver_ in res["datos"]["versiones"]:
+        c = ver_["cambios"]
+        assert c["recorte_final_s"] == 0, ver_
+        salida = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                 str(entrada.parent / ver_["archivo"])], capture_output=True, text=True).stdout
+        assert abs(float(salida) - 12 / c["velocidad"]) < 0.3, ver_["numero"]
+    assert len({v["cambios"]["receta"] for v in res["datos"]["versiones"]}) == 5

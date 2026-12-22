@@ -4,7 +4,7 @@ import { idiomaGuardado, traducirError, type ErrorApi } from "./errores-ui";
 
 export type Resultado<T> = { datos: T; error?: undefined; estado: number } | { datos?: undefined; error: ErrorApi; estado: number };
 
-export async function llamar<T>(ruta: string, opciones: { metodo?: string; cuerpo?: unknown } = {}): Promise<Resultado<T>> {
+export async function llamar<T>(ruta: string, opciones: { metodo?: string; cuerpo?: unknown; signal?: AbortSignal } = {}): Promise<Resultado<T>> {
   try {
     const r = await fetch(ruta, {
       method: opciones.metodo ?? "GET",
@@ -12,6 +12,7 @@ export async function llamar<T>(ruta: string, opciones: { metodo?: string; cuerp
       body: opciones.cuerpo === undefined ? undefined : JSON.stringify(opciones.cuerpo),
       credentials: "same-origin",
       cache: "no-store",
+      signal: opciones.signal,
     });
     const json = await r.json().catch(() => null);
     if (!r.ok) {

@@ -3,7 +3,7 @@
 //  1. Pegar el enlace (y el nombre; en modo central, la carpeta del menú, T1) → vista previa con el gasto → CConfirmarGasto
 //     (1 crédito de ScrapeCreators, la misma caja que Competencia) → trabajo `estilo_enlace`.
 //  2. «Analizamos»: fases visibles sacadas del paso real del trabajo (lib/estilos-pantalla.ts) y, al terminar, la prueba
-//     en un vídeo tuyo: el clip o bruto transcrito más reciente como muestra y su validación (sin créditos), como Competencia.
+//     en un vídeo tuyo (sin créditos), que encola el servidor (lib/estilo-enlace.ts) y aquí solo se sigue.
 //  3. «Compara y guarda»: EComparar con el original y tu vídeo, el interruptor y lo que se copió.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -13,7 +13,7 @@ import { seguirTrabajo, ErrorSeguimiento, type TrabajoVisto } from "@/lib/seguir
 import { errorDeResultado } from "@/lib/pantallas-b";
 import { traducirError, type ErrorApi } from "@/lib/errores-ui";
 import { avisosIdioma } from "@/lib/publicar-ui";
-import { opcionesMuestra, pareceReelInstagram } from "@/lib/estilo-enlace-ui";
+import { pareceReelInstagram } from "@/lib/estilo-enlace-ui";
 import { carpetaElegida, CARPETA_POR_DEFECTO } from "@/lib/estilos-carpetas";
 import { FASES_ANALISIS, faseDelAnalisis } from "@/lib/estilos-pantalla";
 import type { EstiloLista } from "@/lib/edicion-ui";
@@ -75,7 +75,6 @@ export function EEstiloEnlace({ lista, alCambiar, alGuardar }: { lista: EstiloLi
   const [marcha, setMarcha] = useState<Marcha | null>(null);
   const [visto, setVisto] = useState<TrabajoVisto | null>(null);
   const [prueba, setPrueba] = useState<string | null>(null);
-  const [probandoBusca, setProbandoBusca] = useState(false);
   const [comparar, setComparar] = useState(false);
   const [aviso, setAviso] = useState<{ fallo: boolean; texto: string } | null>(null);
 
@@ -119,37 +118,21 @@ export function EEstiloEnlace({ lista, alCambiar, alGuardar }: { lista: EstiloLi
     if (fin?.estado === "hecho") {
       setVisto(fin);
       alCambiar();
-      void probar();
-      return;
+      return probar(fin.resultado);
     }
     setFallo(t("est3.fallido", { error: (fin && errorDeResultado(fin.resultado, idioma)) ?? error ?? t("trabajo.fallido") }));
     setMarcha(null);
     alCambiar();
   });
 
-  // Paso 2b: probarlo en tu vídeo más reciente (muestra + validar, sin créditos).
-  async function probar() {
-    if (!marcha) return;
-    setProbandoBusca(true);
-    const id = encodeURIComponent(marcha.estilo_id);
-    const [c, b] = await Promise.all([llamar<{ clips: Parameters<typeof opcionesMuestra>[0] }>("/api/clips"), llamar<{ brutos: Parameters<typeof opcionesMuestra>[1] }>("/api/brutos")]);
-    const primera = !c.error && !b.error ? opcionesMuestra(c.datos.clips, b.datos.brutos)[0] : undefined;
-    if (!primera) {
-      setProbandoBusca(false);
-      setAviso({ fallo: false, texto: t("est3.sin_videos") });
-      return setComparar(true);
-    }
-    const [tipo, vid] = primera.valor.split(":");
-    const m = await llamar(`/api/estilos/${id}/muestra`, { metodo: "POST", cuerpo: tipo === "clip" ? { clip_id: vid } : { bruto_id: vid } });
-    const v = m.error ? null : await llamar<{ trabajo_id: string }>(`/api/estilos/${id}/validar`, { metodo: "POST" });
-    setProbandoBusca(false);
-    const error = m.error ?? v?.error;
-    if (error || !v || v.error) {
-      setAviso({ fallo: true, texto: t("est3.prueba_fallida", { error: error ? texto(error) : t("trabajo.fallido") }) });
-      alCambiar();
-      return setComparar(true);
-    }
-    setPrueba(v.datos.trabajo_id);
+  // Paso 2b: la prueba en tu vídeo más reciente la encola el servidor al acabar (navegador 21-dic: así no se pierde si
+  // se cierra la pestaña); aquí solo se sigue. Sin ella, se dice por qué.
+  function probar(resultado: unknown) {
+    const d = (resultado as { datos?: { validacion_trabajo_id?: string; muestra_fallo?: { mensaje: string; mensaje_en: string } } } | null)?.datos;
+    if (d?.validacion_trabajo_id) return setPrueba(d.validacion_trabajo_id);
+    const f = d?.muestra_fallo;
+    setAviso(f ? { fallo: true, texto: t("est3.prueba_fallida", { error: idioma === "en" ? f.mensaje_en : f.mensaje }) } : { fallo: false, texto: t("est3.sin_videos") });
+    setComparar(true);
   }
 
   useSeguir(prueba, () => {}, (fin, error) => {
@@ -167,7 +150,7 @@ export function EEstiloEnlace({ lista, alCambiar, alGuardar }: { lista: EstiloLi
     setVisto(null);
   }
 
-  const fase = prueba || probandoBusca || visto?.estado === "hecho" ? 4 : faseDelAnalisis(visto);
+  const fase = prueba || visto?.estado === "hecho" ? 4 : faseDelAnalisis(visto);
   const estilo = marcha ? lista?.find((e) => e.id === marcha.estilo_id) : undefined;
   const pasos = [t("est3.paso1"), t("est3.paso2"), t("est3.paso3")];
 

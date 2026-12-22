@@ -283,16 +283,19 @@ describe("analizarReel desde Competencia (video_competencia_id)", () => {
 });
 
 describe("«Estilo desde un enlace» de siempre (sin video_competencia_id)", () => {
-  it("no cuenta llamadas, deja reel.mp4, no elige muestra y el nombre ocupado sigue siendo error", async () => {
+  it("no cuenta llamadas, deja reel.mp4, el servidor pone la muestra y encola la prueba, y el nombre ocupado sigue siendo error", async () => {
     bruto("archivo");
     claude({ spec: SPEC_BUENO, analisis: ANALISIS });
     const { estilo_id, dir, trabajo } = await clonar(undefined, URL_IG, "Copiado");
     expect(trabajo.estado, JSON.stringify(trabajo.resultado)).toBe("hecho");
-    expect(fila(estilo_id)).toMatchObject({ nombre: "Copiado", estado: "borrador", video_competencia_id: null });
+    expect(fila(estilo_id)).toMatchObject({ nombre: "Copiado", video_competencia_id: null });
     expect(fs.existsSync(path.join(dir, "referencia", "reel.mp4"))).toBe(true);
-    expect(fs.existsSync(path.join(dir, "muestra.mp4"))).toBe(false);
     expect(contadas("claude_competencia")).toBe(0);
-    expect(validaciones()).toHaveLength(0);
+    // Navegador 21-dic: la prueba no depende de que la pestaña siga abierta; la pantalla sigue este trabajo.
+    expect(fs.existsSync(path.join(dir, "muestra.mp4"))).toBe(true);
+    const [v] = db.prepare("SELECT id, entrada_json FROM trabajo WHERE tipo = 'reelkit'").all() as { id: string; entrada_json: string }[];
+    expect(JSON.parse(v.entrada_json).dominio).toEqual({ validar_estilo_id: estilo_id });
+    expect((trabajo.resultado as { datos: { validacion_trabajo_id?: string } }).datos.validacion_trabajo_id).toBe(v.id);
 
     const otro = await clonar(undefined, URL_IG, "copiado");
     expect(otro.trabajo.estado).toBe("fallido");

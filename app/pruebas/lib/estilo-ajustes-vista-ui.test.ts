@@ -113,6 +113,88 @@ describe("vista previa del panel de ajustes", () => {
     await esperar(() => posts === 2, "la vista previa nueva");
   });
 
+  it("navegador 21-dic (7): al cambiar un ajuste mientras compone, cancela la petición anterior (sin 409 en la consola)", async () => {
+    const senales: AbortSignal[] = [];
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/estilos/E1/vista-previa" && init?.method === "POST" && senales.length === 0) {
+        senales.push(init.signal!);
+        posts++;
+        return new Promise<Response>((_, mal) => init.signal!.addEventListener("abort", () => mal(new DOMException("abortada", "AbortError"))));
+      }
+      return base(url, init);
+    }));
+    await pintar();
+    await esperar(() => posts === 1, "la primera petición");
+    const tam = caja.querySelector<HTMLInputElement>("input[type=number]")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(tam, "90");
+      tam.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(senales[0].aborted).toBe(true);
+    await esperar(() => player(), "el reproductor de la segunda");
+    expect(posts).toBe(2);
+  });
+
+  it("navegador 21-dic (6): vista_previa_lenta enseña el aviso con «Reintentar», que la vuelve a pedir", async () => {
+    respuestas = [json({ error: { codigo: "vista_previa_lenta", mensaje: "El equipo va muy cargado…", mensaje_en: "The computer…" } }, 503)];
+    await pintar();
+    await esperar(() => caja.querySelector("[data-vista-previa]")?.textContent?.includes("El equipo va muy cargado"), "el aviso");
+    const boton = [...caja.querySelectorAll("button")].find((b) => b.textContent === traducir("es", "aj.vista_reintentar"))!;
+    expect(boton).toBeTruthy();
+    await act(async () => boton.click());
+    await esperar(() => player(), "el reproductor");
+    expect(posts).toBe(2);
+    expect([...caja.querySelectorAll("button")].some((b) => b.textContent === traducir("es", "aj.vista_reintentar"))).toBe(false);
+  });
+
+  it("navegador 21-dic (6): si tarda más de 10 s, dice que el equipo va cargado", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/estilos/E1/vista-previa") { posts++; return new Promise<Response>(() => {}); }
+        return base(url, init);
+      }));
+      await pintar();
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(posts).toBe(1);
+      const vista = () => caja.querySelector("[data-vista-previa]")!.textContent;
+      expect(vista()).toContain(traducir("es", "aj.vista_preparando"));
+      expect(vista()).not.toContain(traducir("es", "aj.vista_preparando_cargado"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(vista()).toContain(traducir("es", "aj.vista_preparando_cargado"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("navegador 21-dic (6): el aviso «va cargado» no pasa a la petición siguiente", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/estilos/E1/vista-previa") { posts++; return new Promise<Response>(() => {}); }
+        return base(url, init);
+      }));
+      await pintar();
+      await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+      const vista = () => caja.querySelector("[data-vista-previa]")!.textContent;
+      expect(vista()).toContain(traducir("es", "aj.vista_preparando_cargado"));
+      const tam = caja.querySelector<HTMLInputElement>("input[type=number]")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(tam, "90");
+        tam.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(posts).toBe(2);
+      expect(vista()).toContain(traducir("es", "aj.vista_preparando"));
+      expect(vista()).not.toContain(traducir("es", "aj.vista_preparando_cargado"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("AV-3 y AV-4: la vista previa queda fija al bajar y los selectores van en 1 columna en el móvil", async () => {
     await pintar();
     await esperar(() => caja.querySelector("[data-vista-previa]"), "el panel");

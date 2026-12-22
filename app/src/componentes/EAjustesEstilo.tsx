@@ -33,6 +33,8 @@ interface Ajustes {
 
 const ET = "text-[12px] font-semibold text-[var(--texto-2)]";
 const ESPERA_VISTA_MS = 400;
+/** Navegador 21-dic (6): a partir de aquí, «Preparando…» dice que el equipo va cargado. */
+const AVISO_CARGADO_MS = 10_000;
 /** AV-5: la vista previa no lleva música ni limpieza del ruido (vista_previa.py), así que cambiarlas no la recompone. */
 const sinLoQueNoSeVe = ({ musica_desde: _m, limpiar_audio: _l, ...resto }: Record<string, unknown>) => resto;
 
@@ -55,15 +57,20 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0, sinMuestr
   const [ocupado, setOcupado] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [hecho, setHecho] = useState(false);
-  const [vista, setVista] = useState<{ url?: string; aviso?: string; preparando?: boolean }>({});
+  const [vista, setVista] = useState<{ url?: string; aviso?: string; preparando?: boolean; cargado?: boolean; lenta?: boolean }>({});
+  const [intento, setIntento] = useState(0);
   const pedido = a ? JSON.stringify(sinLoQueNoSeVe(cuerpoDeAjustes(a))) : null;
 
   useEffect(() => {
     if (!pedido || sinMuestra) return;
     let vigente = true;
+    // Navegador 21-dic (7): la petición anterior se cancela al pedir otra, así no queda su 409 «reemplazada» en la consola.
+    const corte = new AbortController();
+    let cargado: ReturnType<typeof setTimeout> | undefined;
     const reloj = setTimeout(async () => {
-      setVista((v) => ({ ...v, preparando: true }));
-      const pedir = () => llamar<{ url: string }>(`/api/estilos/${estiloId}/vista-previa`, { metodo: "POST", cuerpo: JSON.parse(pedido) });
+      setVista((v) => (v.lenta ? { url: v.url, preparando: true } : { ...v, preparando: true, cargado: false }));
+      cargado = setTimeout(() => setVista((v) => ({ ...v, cargado: true })), AVISO_CARGADO_MS);
+      const pedir = () => llamar<{ url: string }>(`/api/estilos/${estiloId}/vista-previa`, { metodo: "POST", cuerpo: JSON.parse(pedido), signal: corte.signal });
       let r = await pedir();
       // AV-2: otra pestaña la reemplazó; se pide otra vez, hasta dos, con un respiro entre medias.
       for (let i = 0; i < 2 && vigente && r.error?.codigo === "vista_previa_reemplazada"; i++) {
@@ -71,6 +78,7 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0, sinMuestr
         if (vigente) r = await pedir();
       }
       if (!vigente) return;
+      clearTimeout(cargado);
       // Si sigue igual: la de antes sin aviso; sin una de antes, el aviso, para no quedarse en «Preparando…» para siempre.
       if (r.error?.codigo === "vista_previa_reemplazada") {
         const aviso = traducirError(r.error, idioma).mensaje;
@@ -82,15 +90,17 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0, sinMuestr
       }
       // Sin muestra no hay reproductor; con un ajuste que no vale se queda la vista previa de antes con el aviso.
       const aviso = r.error.codigo === "sin_muestra" ? t("aj.vista_sin_muestra") : r.error.codigo === "error_red" ? t("app.error_red") : traducirError(r.error, idioma).mensaje;
-      setVista((v) => ({ url: r.error.codigo === "sin_muestra" ? undefined : v.url, aviso }));
+      setVista((v) => ({ url: r.error.codigo === "sin_muestra" ? undefined : v.url, aviso, lenta: r.error.codigo === "vista_previa_lenta" }));
     }, ESPERA_VISTA_MS);
     return () => {
       vigente = false;
       clearTimeout(reloj);
+      clearTimeout(cargado);
+      corte.abort();
     };
     // t e idioma no piden otra vista previa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pedido, estiloId, refresco, sinMuestra]);
+  }, [pedido, estiloId, refresco, sinMuestra, intento]);
 
   async function cargar() {
     const r = await llamar<{ ajustes: Ajustes }>(`/api/estilos/${estiloId}/ajustes`);
@@ -242,10 +252,15 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0, sinMuestr
           ) : vista.url ? (
             createElement("hyperframes-player", { key: vista.url, src: vista.url, controls: true, className: "block aspect-[9/16] w-full overflow-hidden rounded-2xl bg-black" })
           ) : (
-            !vista.aviso && <div className="grid aspect-[9/16] w-full place-items-center rounded-2xl bg-[var(--fondo-2)] text-center text-[12px] text-[var(--texto-2)]">{t("aj.vista_preparando")}</div>
+            !vista.aviso && <div className="grid aspect-[9/16] w-full place-items-center rounded-2xl bg-[var(--fondo-2)] text-center text-[12px] text-[var(--texto-2)]">{t(vista.cargado ? "aj.vista_preparando_cargado" : "aj.vista_preparando")}</div>
           )}
-          {vista.url && vista.preparando && <p role="status" className="sub">{t("aj.vista_preparando")}</p>}
+          {vista.url && vista.preparando && <p role="status" className="sub">{t(vista.cargado ? "aj.vista_preparando_cargado" : "aj.vista_preparando")}</p>}
           {vista.aviso && <p role="status" className="sub [overflow-wrap:anywhere]">{vista.aviso}</p>}
+          {vista.lenta && (
+            <button type="button" className="btn btn-borde btn-peq self-start" onClick={() => setIntento((i) => i + 1)}>
+              {t("aj.vista_reintentar")}
+            </button>
+          )}
           {vista.url && <p className="sub">{t("aj.vista_difiere")}</p>}
         </section>
         </div>

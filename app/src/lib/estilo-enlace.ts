@@ -85,8 +85,8 @@ export function nombreLibre(db: Database.Database, marca_id: string, base: strin
 
 export function quePasaraEnlace(url: string): { que_pasara: string; que_pasara_en: string } {
   return {
-    que_pasara: `Se pedirá el Reel ${url} a ScrapeCreators (1 crédito), se bajará el vídeo y Claude copiará cómo está editado. El estilo nace en borrador: después eliges una muestra tuya y lo validas.`,
-    que_pasara_en: `The Reel ${url} will be fetched with ScrapeCreators (1 credit), the video will be downloaded and Claude will copy how it is edited. The style starts as a draft: then you choose one of your samples and validate it.`,
+    que_pasara: `Se pedirá el Reel ${url} a ScrapeCreators (1 crédito), se bajará el vídeo y Claude copiará cómo está editado. El estilo nace en borrador y se prueba solo en tu vídeo transcrito más reciente (sin créditos); si no tienes, eliges una muestra después.`,
+    que_pasara_en: `The Reel ${url} will be fetched with ScrapeCreators (1 credit), the video will be downloaded and Claude will copy how it is edited. The style starts as a draft and is tested by itself on your most recent transcribed video (no credits); if you have none, you choose a sample later.`,
   };
 }
 
@@ -739,8 +739,10 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en, carpeta_menu, video_competencia_id, cancion_original) VALUES (?, ?, ?, ?, ?, 'reelkit', 'borrador', ?, ?, ?, ?, ?)").run(
       e.estilo_id, ids.marca_id, ids.persona_id, nombre, relativa, ahora, ahora, normalizarCarpeta(e.carpeta_menu) ?? CARPETA_POR_DEFECTO, e.video_competencia_id ?? null, cancion,
     );
-    if (competencia) await muestraAutomatica(db, ids, e.estilo_id);
-    return { datos: { estilo_id: e.estilo_id, nombre } };
+    // Navegador 21-dic: la prueba la lanza el servidor (antes la pantalla, y se perdía al cerrar la pestaña); la pantalla
+    // sigue validacion_trabajo_id. Sin vídeo propio transcrito, sin prueba: la persona elige la muestra después.
+    const prueba = await muestraAutomatica(db, ids, e.estilo_id);
+    return { datos: { estilo_id: e.estilo_id, nombre, ...prueba } };
   } catch (err) {
     fallo = true;
     if (!db.prepare("SELECT 1 FROM estilo WHERE id = ?").get(e.estilo_id)) fs.rmSync(dir, { recursive: true, force: true });
@@ -772,7 +774,7 @@ function quitarDescargaDelTrabajo(referencia: string, trabajo_id: string, conRee
  * editado (salida de una edición): saldría con doble subtítulo y su reloj no cuadra con la transcripción del bruto. Sin ninguno, o si la
  * muestra falla, el estilo se queda en borrador (el crédito ya se gastó y el estilo vale).
  */
-async function muestraAutomatica(db: Database.Database, ids: { marca_id: string; persona_id: string }, estilo_id: string): Promise<void> {
+async function muestraAutomatica(db: Database.Database, ids: { marca_id: string; persona_id: string }, estilo_id: string): Promise<{ validacion_trabajo_id?: string; muestra_fallo?: FalloMuestra }> {
   const propio = "b.origen IN ('archivo','grabacion') AND b.transcripcion_ruta IS NOT NULL AND b.eliminado_en IS NULL";
   const elegido = db
     .prepare(
@@ -782,15 +784,17 @@ async function muestraAutomatica(db: Database.Database, ids: { marca_id: string;
        ORDER BY creado_en DESC LIMIT 1`,
     )
     .get(ids.marca_id, ids.marca_id) as { tipo: "clip" | "bruto"; id: string } | undefined;
-  if (!elegido) return;
+  if (!elegido) return {};
   try {
     await ponerMuestra(db, ids.marca_id, estilo_id, { [`${elegido.tipo}_id`]: elegido.id });
-    encolarValidacion(db, ids, estilo_id);
+    return { validacion_trabajo_id: encolarValidacion(db, ids, estilo_id).id };
   } catch (e) {
     // El estilo vale igual; la ficha dice por qué no hay muestra y la persona elige otra en Estilos.
     const carpeta = rutaEnDatos((db.prepare("SELECT carpeta FROM estilo WHERE id = ?").get(estilo_id) as { carpeta: string | null } | undefined)?.carpeta ?? null);
     const mensaje = e instanceof Error ? e.message : String(e);
-    if (carpeta) anotarFalloMuestra(carpeta, { mensaje, mensaje_en: (e instanceof ErrorApiLocal && e.mensaje_en) || mensaje });
+    const muestra_fallo = { mensaje, mensaje_en: (e instanceof ErrorApiLocal && e.mensaje_en) || mensaje };
+    if (carpeta) anotarFalloMuestra(carpeta, muestra_fallo);
+    return { muestra_fallo };
   }
 }
 

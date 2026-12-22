@@ -297,12 +297,13 @@ def _par(n: float) -> int:
 
 
 def ventanas_del_gancho(tramos: list[list[float]], orden: list[int], fin: float, hasta: float,
-                        velocidad: float) -> list[tuple[float, float]]:
+                        velocidad: float, cierre_desde: float | None = None) -> list[tuple[float, float]]:
     """EV-1: en qué segundos de la versión (montada en `orden`, recortada a `fin` y con `velocidad`) se ve el gancho que
     la edición ya lleva quemado: el trozo [0, hasta] del clip y los últimos BUCLE_S, donde el cierre en bucle de reelkit
-    lo vuelve a sacar (build.py, t_loop). Los trozos seguidos se juntan."""
+    lo vuelve a sacar (build.py, t_loop). Con `cierre_desde` (EV-3), también desde ahí hasta el final: el cierre quemado
+    («Comenta: … DM»). Los trozos seguidos se juntan."""
     duracion = max(b for _, b in tramos)  # los tramos siempre llegan al final del clip (tramos_para_versiones)
-    trozos = [(0.0, hasta), (duracion - BUCLE_S, duracion)]
+    trozos = [(0.0, hasta), (min(duracion - BUCLE_S, cierre_desde if cierre_desde is not None else duracion), duracion)]
     ventanas, t = [], 0.0
     for i in orden:
         inicio, final = tramos[i][0], min(tramos[i][1], fin)
@@ -520,6 +521,17 @@ def gancho_hasta_de_opciones(opciones: dict) -> float | None:
     dado = opciones["gancho_hasta_s"]
     if isinstance(dado, bool) or not isinstance(dado, (int, float)) or not 0 < dado <= GANCHO_HASTA_MAX_S:
         raise motor.ErrorMotor("opciones_invalidas", f"gancho_hasta_s tiene que ser un número de segundos entre 0 y {GANCHO_HASTA_MAX_S}.",
+                               repr(dado)[:200])
+    return float(dado)
+
+
+def cierre_desde_de_opciones(opciones: dict) -> float | None:
+    """opciones.cierre_desde_s (EV-3): en el clip editado, el segundo en que empieza su cierre quemado (más de 0)."""
+    if "cierre_desde_s" not in opciones:
+        return None
+    dado = opciones["cierre_desde_s"]
+    if isinstance(dado, bool) or not isinstance(dado, (int, float)) or not 0 < dado < float("inf"):
+        raise motor.ErrorMotor("opciones_invalidas", "cierre_desde_s tiene que ser un número de segundos mayor que 0.",
                                repr(dado)[:200])
     return float(dado)
 
@@ -764,6 +776,7 @@ def trabajo(ctx: motor.Contexto) -> None:
     hermanas = hermanas_de_opciones(ctx.opciones)
     marca = marca_de_opciones(ctx.opciones)
     gancho_hasta = gancho_hasta_de_opciones(ctx.opciones)
+    cierre_desde = cierre_desde_de_opciones(ctx.opciones)
     giro = len(hermanas) // len(FORMATOS)  # más o menos, cuántos estilos van antes: reparte por turnos lo ya usado
     duracion, ancho, alto, con_audio = sondear(video)
     minimo = max(huella.SEGUNDOS) + 1 + max(r["recorte_final_s"] for r in CATALOGO)
@@ -797,6 +810,10 @@ def trabajo(ctx: motor.Contexto) -> None:
         ctx.aviso("No llegó el título dibujado (entradas.titulo): las versiones con título salen sin él.")
     total = time.monotonic()
     versiones = []
+
+    def recorte_de(r: dict) -> float:  # EV-3: el clip editado acaba en su gancho en bucle: recortarlo rompería el bucle
+        return 0.0 if gancho_hasta else r["recorte_final_s"]
+
     for n, (formato, orden, png) in enumerate(zip(FORMATOS, ordenes, pngs), start=1):
         recetas = recetas_de_version(n - 1, hermanas, [v["cambios"]["receta"] for v in versiones])
         inicio = time.monotonic()
@@ -807,14 +824,14 @@ def trabajo(ctx: motor.Contexto) -> None:
         titulo = medida_titulo(png, ancho) if usa_titulo else None
 
         def crear(r: dict) -> list[str]:
-            fin = duracion - r["recorte_final_s"]
+            fin = duracion - recorte_de(r)
             # «-t» va ANTES de «-i»: limita lo que se lee del original. Después de «-i» se mediría ya con la velocidad
             # aplicada y, con velocidad mayor que 1, no recortaría nada.
             args = ["ffmpeg", "-v", "error", "-y", "-t", f"{fin:.3f}", "-i", str(video)]
             if usa_titulo:
                 args += ["-i", str(png)]
             # los tramos se montan en el orden de esta versión ([src], [srca]) y encima va su receta, como antes
-            tapado = ventanas_del_gancho(tramos, orden, fin, gancho_hasta, r["velocidad"]) if gancho_hasta else None
+            tapado = ventanas_del_gancho(tramos, orden, fin, gancho_hasta, r["velocidad"], cierre_desde) if gancho_hasta else None
             grafo = montaje(tramos, orden, fin, con_audio) + ";" + filtro(forma, r, ancho, alto, titulo, aspecto,
                                                                          marca and marca["accent"], tapado).replace("[0:v]", "[src]")
             if con_audio:
@@ -836,7 +853,7 @@ def trabajo(ctx: motor.Contexto) -> None:
                           "huella_amplia": ha, "intentos": intentos, "gancho": ganchos[n - 1] if ganchos else None,
                           "gancho_aspecto": aspecto if ganchos else None,
                           "cambios": {"encuadre": [r["escala"], r.get("posicion", "centro")], "velocidad": r["velocidad"],
-                                      "recorte_final_s": r["recorte_final_s"], "audio": r["audio"], "tono": r.get("tono", 1.0),
+                                      "recorte_final_s": recorte_de(r), "audio": r["audio"], "tono": r.get("tono", 1.0),
                                       "color": r.get("color", ""), "orden_tramos": orden,
                                       "receta": r["id"]}})
     ctx.medir("total", total)

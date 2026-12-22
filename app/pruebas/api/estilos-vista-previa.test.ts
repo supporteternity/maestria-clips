@@ -172,6 +172,26 @@ describe("revisión D9", () => {
     expect(segunda.status, await segunda.clone().text()).toBe(200);
   });
 
+  it("navegador 21-dic (6): si la composición pasa del tope, 503 vista_previa_lenta con mensaje es/en (no 500)", async () => {
+    const id = estilo();
+    const lento = path.join(datos, "python-muy-lento.sh");
+    fs.writeFileSync(lento, "#!/bin/sh\nsleep 5\nexit 0\n", { mode: 0o755 });
+    process.env.MCLIPS_PYTHON = lento;
+    const tope = process.env.MCLIPS_VISTA_PREVIA_MAX_MS;
+    process.env.MCLIPS_VISTA_PREVIA_MAX_MS = "300";
+    try {
+      const r = await crear(id);
+      expect(r.status).toBe(503);
+      const e = (await r.json()).error;
+      expect(e.codigo).toBe("vista_previa_lenta");
+      expect(e.mensaje).toContain("El equipo va muy cargado");
+      expect(e.mensaje_en).toContain("The computer is under heavy load");
+    } finally {
+      if (tope === undefined) delete process.env.MCLIPS_VISTA_PREVIA_MAX_MS;
+      else process.env.MCLIPS_VISTA_PREVIA_MAX_MS = tope;
+    }
+  });
+
   it("AV-2 (navegador 21-dic): dos pestañas con los mismos ajustes comparten la composición en curso; las dos dan 200", async () => {
     const id = estilo();
     const cuenta = path.join(datos, "veces.txt");

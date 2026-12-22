@@ -14,12 +14,14 @@ import { finDelGanchoEnClip, graficosPorReglas, leerPalabras, limpiarGraficosCli
 import { lanzamientoMotor, matarGrupo, raizProyecto } from "./motores";
 import { nuevoId } from "./ulid";
 
-const TIEMPO_MAX_MS = 60_000;
+/** Navegador 21-dic (6): con el equipo muy cargado 60 s no bastaban. MCLIPS_VISTA_PREVIA_MAX_MS, para las pruebas. */
+const tiempoMaxMs = () => Number(process.env.MCLIPS_VISTA_PREVIA_MAX_MS) || 180_000;
 /** La composición en curso de cada estilo: al pedir otra, la anterior sobra y se para con todo su grupo de procesos. */
 const enCurso = new Map<string, ChildProcess>();
 /** AV-2: las que paró otra petición del mismo estilo (otra pestaña): no fallaron, se rechazan aparte. */
 const reemplazadas = new WeakSet<ChildProcess>();
 class Reemplazada extends Error {}
+class Lenta extends Error {}
 
 function componer(estilo_id: string, args: string[]): Promise<void> {
   const anterior = enCurso.get(estilo_id);
@@ -33,12 +35,17 @@ function componer(estilo_id: string, args: string[]): Promise<void> {
     enCurso.set(estilo_id, hijo);
     let errores = "";
     hijo.stderr?.on("data", (d: Buffer) => { errores = (errores + d.toString()).slice(-4000); });
-    const reloj = setTimeout(() => hijo.pid && matarGrupo(hijo.pid, "SIGKILL"), TIEMPO_MAX_MS);
+    let agotada = false;
+    const reloj = setTimeout(() => {
+      agotada = true;
+      if (hijo.pid) matarGrupo(hijo.pid, "SIGKILL");
+    }, tiempoMaxMs());
     const acabar = (e?: Error) => {
       clearTimeout(reloj);
       if (enCurso.get(estilo_id) === hijo) enCurso.delete(estilo_id);
       // Solo si además falló: la que ya había salido bien (solo faltaba su «close») vale.
       if (e && reemplazadas.has(hijo)) mal(new Reemplazada());
+      else if (e && agotada) mal(new Lenta());
       else if (e) mal(e);
       else bien();
     };
@@ -123,6 +130,9 @@ async function componerVista(estilo_id: string, carpeta: string, receta: string)
     fs.rmSync(destino, { recursive: true, force: true });
     if (e instanceof Reemplazada) {
       throw new ErrorApiLocal("vista_previa_reemplazada", "Otra petición de este estilo ha pedido una vista previa más nueva.", 409, { mensaje_en: "Another request for this style asked for a newer preview." });
+    }
+    if (e instanceof Lenta) {
+      throw new ErrorApiLocal("vista_previa_lenta", "El equipo va muy cargado; la vista previa tarda demasiado. Prueba en un momento.", 503, { mensaje_en: "The computer is under heavy load; the preview is taking too long. Try again in a moment." });
     }
     // El detalle (puede llevar rutas del equipo) va al registro del servidor, no a la pantalla.
     console.error(`[vista-previa] ${estilo_id}: ${(e as Error).message}`);
