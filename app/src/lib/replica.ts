@@ -330,3 +330,57 @@ export const EJEMPLO_REPLICA = {
   graficos: { cada_s: 6, tipos: ["icono", "nota", "versus"] },
   broll: { cada_s: 5, fuentes: ["stock", "bruto", "captura"] },
 } as const;
+
+// ── B2 · CLIP-17 (21-dic): estilo desde un vídeo mío, sin créditos ──
+
+/** `datos` del motor estilo_local (contracts/motores.md, «Motor estilo_local»). */
+export interface FichaLocal {
+  duracion_s: number;
+  fps: number;
+  cortes: { t: number; tipo: string; dur_s: number; flash: boolean }[];
+  zooms: { t: number; escala: number }[];
+  flashes: number[];
+  ritmo: { plano_medio_s: number; zoom_cada_s?: number; cortes_al_ritmo: boolean; tipos_corte?: Record<string, number> };
+  color: { brillo: number; saturacion: number; contraste: number; calidez: number };
+  encuadre: { ancho: number; alto: number; vertical: boolean };
+}
+
+/** Tipo de corte medido → la transición de reelkit más parecida (orden de preferencia con el mismo reparto). Los
+ * fundidos no tienen pieza propia: el desenfoque en movimiento es lo más cercano. */
+const TRANSICION_DE_CORTE: Record<string, (typeof TRANSICIONES)[number]> = { barrido: "whip_pan", zoom: "zoom_through", fundido: "desenfoque_mov" };
+/** Valores de un vídeo «normal» (ni graduado ni apagado): a esa altura look.video queda en 1. */
+const COLOR_NEUTRO = { saturacion: 0.35, contraste: 0.22, brillo: 0.45 };
+const acotar = (x: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, x)) * 100) / 100;
+
+/**
+ * La ficha medida de un vídeo propio → spec de reelkit sobre el estilo de serie (sin Claude): ritmo tal cual, transiciones
+ * por el reparto de tipos de corte y color en look.video (rangos suaves dentro de los del editor). `aproximado`: lo que
+ * se suple o no se puede copiar. Idea de clipmint `style_match.py` (medidas → ajustes que ya existen); código propio.
+ */
+export function fichaAEstilo(serie: Obj, f: FichaLocal): { spec: Obj; aproximado: string[] } {
+  const spec: Obj = JSON.parse(JSON.stringify(serie));
+  const aproximado: string[] = [];
+  spec.ritmo = { ...f.ritmo };
+  const tipos = f.ritmo.tipos_corte ?? {};
+  const kinds = Object.keys(TRANSICION_DE_CORTE)
+    .filter((k) => (tipos[k] ?? 0) >= 0.05)
+    .sort((a, b) => (tipos[b] ?? 0) - (tipos[a] ?? 0))
+    .map((k) => TRANSICION_DE_CORTE[k]);
+  if (kinds.length) {
+    const secos = tipos.duro ?? 0;
+    spec.transitions = { kinds, intro: null, every: Math.min(6, Math.max(1, Math.round(1 / Math.max(1e-6, 1 - secos)))) };
+    if (kinds.length > 1) spec.montaje = { ...(objeto(spec.montaje) ? spec.montaje : {}), variar: true };
+    if (tipos.fundido) aproximado.push("Fundidos: se hacen con un desenfoque en movimiento (el editor no tiene fundido)");
+  }
+  const c = f.color;
+  const look = objeto(spec.look) ? spec.look : (spec.look = {});
+  look.video = {
+    ...(objeto(look.video) ? look.video : {}),
+    contrast: acotar(c.contraste / COLOR_NEUTRO.contraste, 0.85, 1.25),
+    saturation: acotar(c.saturacion / COLOR_NEUTRO.saturacion, 0.7, 1.3),
+    brightness: acotar(c.brillo / COLOR_NEUTRO.brillo, 0.9, 1.1),
+  };
+  if (Math.abs(c.calidez) > 0.05) aproximado.push(`Tono ${c.calidez > 0 ? "cálido" : "frío"}: el editor no cambia la temperatura del color; se copian contraste, saturación y brillo`);
+  if (!f.encuadre.vertical) aproximado.push(`Vídeo horizontal (${f.encuadre.ancho}×${f.encuadre.alto}): el reel sale vertical 9:16 con tu cara centrada`);
+  return { spec, aproximado };
+}

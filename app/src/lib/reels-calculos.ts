@@ -2,6 +2,7 @@
 // Un null de Zernio nunca cuenta como 0: queda fuera de sumas y medias.
 import { engagement } from "./metricas-graficos";
 import { tiron24h } from "./crecimiento";
+import { puntuacionOutlier } from "./competencia-calculos";
 
 /** Un reel publicado con su última lectura (null en las métricas si aún no tiene). Lo da GET /api/reels. */
 export interface ReelLista {
@@ -15,6 +16,8 @@ export interface ReelLista {
   estilo: string | null;
   duracion_s: number | null;
   cuenta: string | null;
+  /** La cuenta social (B4): el mismo usuario puede estar en Instagram y en TikTok. */
+  cuenta_social_id?: string | null;
   leida_en: string | null;
   vistas: number | null;
   likes: number | null;
@@ -32,6 +35,8 @@ export interface ReelCalculado extends ReelLista {
   engagement: number | null;
   /** Vistas ganadas en las últimas 24 h (crecimiento.ts); null si no se sabe. */
   tiron: number | null;
+  /** B4: 0–100 frente a la mediana de los reels anteriores de la misma cuenta; null sin base. */
+  outlier: number | null;
 }
 
 export type FiltroTipo = "todos" | "trial" | "normal";
@@ -55,6 +60,8 @@ export function mediaReferencia(reels: ReelLista[], ahora: Date): number | null 
   return media > 0 ? media : null;
 }
 
+const aPost = (x: ReelLista) => ({ id: x.id, vistas: x.vistas, publicado_en: x.publicada_en });
+
 export function conVsMedia(reels: ReelLista[], ahora: Date): ReelCalculado[] {
   const media = mediaReferencia(reels, ahora);
   return reels.map((x) => ({
@@ -62,6 +69,7 @@ export function conVsMedia(reels: ReelLista[], ahora: Date): ReelCalculado[] {
     vsMedia: x.vistas !== null && media !== null ? x.vistas / media : null,
     engagement: engagement({ ...x, publicacion_id: x.id, leida_en: x.leida_en ?? "" }),
     tiron: tiron24h(x),
+    outlier: puntuacionOutlier(aPost(x), reels.filter((o) => o.cuenta_social_id === x.cuenta_social_id && o.cuenta === x.cuenta).map(aPost), ahora),
   }));
 }
 

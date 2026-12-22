@@ -7,6 +7,9 @@ dibujado; ffmpeg de este equipo no tiene drawtext). Si en vez del PNG llega opci
 dibuja HyperFrames (comun/titulo.py, decisión P3); si llegan los dos, manda el PNG.
 -> salida/version_1.mp4 … version_5.mp4 y datos.versiones[{numero, formato, archivo, huella_dhash, cambios}].
 D10: datos.distintas_de_verdad = {distintas, total, pares_parecidos, metodo, umbral: "sin calibrar"}.
+B1 · CLIP-15: con audio, cada versión lleva huella_audio (landmarks, comun.huella) y audio_distinto {distinto, parecido},
+y datos.distintas_de_verdad.audio = {versiones: [{numero, distinto, parecido}], umbral, metodo: "landmarks"}; sin audio,
+null y sin «audio».
 
 Las 5 versiones son la base y los cuatro formatos de título (FR-022, tabla version.formato):
   1 base               vídeo completo, sin título
@@ -765,6 +768,18 @@ def distintas_de_verdad(videos: list, huellas: list) -> dict:
             "metodo": metodo, "umbral": "sin calibrar"}
 
 
+def audio_de_versiones(huellas: list) -> list:
+    """B1: por versión, {distinto, parecido}: parecido es el mayor con cualquier otra; distinto si no llega al umbral."""
+    salida = []
+    for i, h in enumerate(huellas):
+        if h is None:
+            salida.append(None)
+            continue
+        parecido = max([huella.parecido_audio(h, o) for j, o in enumerate(huellas) if j != i and o is not None], default=0.0)
+        salida.append({"distinto": parecido < huella.UMBRAL_AUDIO, "parecido": round(parecido, 3)})
+    return salida
+
+
 def trabajo(ctx: motor.Contexto) -> None:
     video = ctx.ruta_entrada("video")
     titulo_png = ctx.ruta_entrada("titulo") if "titulo" in ctx.entrada.get("entradas", {}) else None
@@ -850,7 +865,8 @@ def trabajo(ctx: motor.Contexto) -> None:
         ctx.medir(f"version_{n}", inicio)
         ctx.anadir_archivo(destino, "video")
         versiones.append({"numero": n, "formato": formato, "archivo": ctx.archivos[-1]["ruta"], "huella_dhash": h,
-                          "huella_amplia": ha, "intentos": intentos, "gancho": ganchos[n - 1] if ganchos else None,
+                          "huella_amplia": ha, "huella_audio": huella.huella_audio(destino) if con_audio else None,
+                          "intentos": intentos, "gancho": ganchos[n - 1] if ganchos else None,
                           "gancho_aspecto": aspecto if ganchos else None,
                           "cambios": {"encuadre": [r["escala"], r.get("posicion", "centro")], "velocidad": r["velocidad"],
                                       "recorte_final_s": recorte_de(r), "audio": r["audio"], "tono": r.get("tono", 1.0),
@@ -869,6 +885,16 @@ def trabajo(ctx: motor.Contexto) -> None:
     inicio = time.monotonic()
     comprobacion = distintas_de_verdad([ctx.salida / f"version_{v['numero']}.mp4" for v in versiones],
                                        [(v["huella_dhash"], v["huella_amplia"]) for v in versiones])
+    audios = audio_de_versiones([v["huella_audio"] for v in versiones])
+    for v, a in zip(versiones, audios):
+        v["audio_distinto"] = a
+        del v["huella_audio"]  # ~23 KB por versión en trabajo.resultado_json y la app no la lee: solo audio_distinto
+    if con_audio:
+        comprobacion["audio"] = {"versiones": [{"numero": v["numero"], **v["audio_distinto"]} for v in versiones],
+                                 "umbral": huella.UMBRAL_AUDIO, "metodo": "landmarks"}
+        iguales = [str(v["numero"]) for v in versiones if not v["audio_distinto"]["distinto"]]
+        if iguales:
+            ctx.aviso("Mismo audio (umbral sin calibrar con voz real) en las versiones " + ", ".join(iguales) + ".")
     ctx.medir("distintas_de_verdad", inicio)
     if comprobacion["pares_parecidos"]:
         ctx.aviso(f"Distintas de verdad: {comprobacion['distintas']}/{comprobacion['total']} ({comprobacion['metodo']}, "

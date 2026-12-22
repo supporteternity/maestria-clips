@@ -5,6 +5,8 @@
 //  2. «Analizamos»: fases visibles sacadas del paso real del trabajo (lib/estilos-pantalla.ts) y, al terminar, la prueba
 //     en un vídeo tuyo (sin créditos), que encola el servidor (lib/estilo-enlace.ts) y aquí solo se sigue.
 //  3. «Compara y guarda»: EComparar con el original y tu vídeo, el interruptor y lo que se copió.
+// B2 · CLIP-17 (21-dic): «Desde un vídeo mío» elige un vídeo propio (subido o grabado) y POST /api/estilos/local lo mide
+// en local (motor estilo_local), sin créditos: sin vista previa ni confirmación; los pasos 2 y 3 son los mismos.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronRight, Clapperboard, Save, Sparkles, WandSparkles } from "lucide-react";
@@ -15,7 +17,7 @@ import { traducirError, type ErrorApi } from "@/lib/errores-ui";
 import { avisosIdioma } from "@/lib/publicar-ui";
 import { pareceReelInstagram } from "@/lib/estilo-enlace-ui";
 import { carpetaElegida, CARPETA_POR_DEFECTO } from "@/lib/estilos-carpetas";
-import { FASES_ANALISIS, faseDelAnalisis } from "@/lib/estilos-pantalla";
+import { FASES_ANALISIS, FASES_LOCAL, faseDelAnalisis } from "@/lib/estilos-pantalla";
 import type { EstiloLista } from "@/lib/edicion-ui";
 import { ElegirCarpeta, useCarpetasDeEstilos, type EleccionCarpeta } from "./EEstilosCarpetas";
 import { CConfirmarGasto } from "./CConfirmarGasto";
@@ -33,10 +35,20 @@ interface Previa {
   requiere_confirmacion_extra: boolean;
 }
 
+/** Un vídeo propio de GET /api/brutos (los de un enlace no valen: no son tuyos). */
+interface BrutoPropio {
+  id: string;
+  origen: string;
+  nombre: string | null;
+  creado_en: string;
+}
+
 interface Marcha {
   estilo_id: string;
   nombre: string;
   trabajo: string;
+  /** B2: desde un vídeo mío (sin descarga, sonidos ni letra). */
+  local?: true;
 }
 
 /** Sigue un trabajo de la cola (GET /api/trabajos/:id) y avisa de cada cambio y del final. */
@@ -70,6 +82,9 @@ export function EEstiloEnlace({ lista, alCambiar, alGuardar }: { lista: EstiloLi
   const conCarpeta = carpetas?.central === true;
   const carpetaLista = conCarpeta ? carpetaElegida(carpeta.seleccion, carpeta.nueva) : null;
   const botonCopiar = useRef<HTMLButtonElement>(null);
+  const [origen, setOrigen] = useState<"enlace" | "video">("enlace");
+  const [brutos, setBrutos] = useState<BrutoPropio[] | null>(null);
+  const [brutoId, setBrutoId] = useState("");
 
   // Pasos 2 y 3.
   const [marcha, setMarcha] = useState<Marcha | null>(null);
@@ -92,6 +107,33 @@ export function EEstiloEnlace({ lista, alCambiar, alGuardar }: { lista: EstiloLi
     setPreparando(false);
     if (r.error) return setFallo(texto(r.error));
     setPrevia({ ...r.datos, nombre: nombre.trim() });
+  }
+
+  useEffect(() => {
+    if (origen !== "video" || brutos) return;
+    void llamar<{ brutos: BrutoPropio[] }>("/api/brutos").then((r) => {
+      if (r.error) return setFallo(texto(r.error));
+      setBrutos(r.datos.brutos.filter((b) => b.origen === "archivo" || b.origen === "grabacion"));
+    });
+    // texto solo traduce; no hace falta pedir otra vez al cambiar de idioma
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [origen, brutos]);
+
+  async function desdeVideo(ev: React.FormEvent) {
+    ev.preventDefault();
+    setFallo(null);
+    if (conCarpeta && !carpetaLista) return setFallo(t("v2.f7.nueva_mal"));
+    setEnviando(true);
+    const n = nombre.trim();
+    const r = await llamar<{ trabajo_id: string; estilo_id: string }>("/api/estilos/local", { metodo: "POST", cuerpo: { bruto_id: brutoId, nombre: n, ...(carpetaLista ? { carpeta: carpetaLista } : {}) } });
+    setEnviando(false);
+    if (r.error) return setFallo(texto(r.error));
+    setBrutoId("");
+    setNombre("");
+    setCarpeta({ seleccion: CARPETA_POR_DEFECTO, nueva: "" });
+    setAviso(null);
+    setVisto(null);
+    setMarcha({ estilo_id: r.datos.estilo_id, nombre: n, trabajo: r.datos.trabajo_id, local: true });
   }
 
   async function confirmar(confirmarTope: boolean) {
@@ -150,7 +192,8 @@ export function EEstiloEnlace({ lista, alCambiar, alGuardar }: { lista: EstiloLi
     setVisto(null);
   }
 
-  const fase = prueba || visto?.estado === "hecho" ? 4 : faseDelAnalisis(visto);
+  const fases = marcha?.local ? FASES_LOCAL : FASES_ANALISIS;
+  const fase = prueba || visto?.estado === "hecho" ? fases.length - 1 : marcha?.local ? 0 : faseDelAnalisis(visto);
   const estilo = marcha ? lista?.find((e) => e.id === marcha.estilo_id) : undefined;
   const pasos = [t("est3.paso1"), t("est3.paso2"), t("est3.paso3")];
 
@@ -173,7 +216,54 @@ export function EEstiloEnlace({ lista, alCambiar, alGuardar }: { lista: EstiloLi
         ))}
       </ol>
 
-      {paso === 1 && (
+      {paso === 1 && !previa && (
+        <fieldset className="fila !gap-2 mb-3" data-origen-estilo>
+          <legend className="et !mt-0">{t("v2.b2.origen")}</legend>
+          {(["enlace", "video"] as const).map((o) => (
+            <label key={o} className={`btn ${origen === o ? "btn-primario" : "btn-borde"}`}>
+              <input type="radio" name="origen-estilo" className="sr-only" value={o} checked={origen === o} onChange={() => { setOrigen(o); setFallo(null); }} />
+              {t(o === "enlace" ? "v2.b2.desde_enlace" : "v2.b2.desde_video")}
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {paso === 1 && origen === "video" && (
+        <form onSubmit={desdeVideo} className="flex flex-col" noValidate data-desde-video>
+          <div className="grid gap-x-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div className="min-w-0">
+              <label className="et !mt-0" htmlFor="local-video">{t("v2.b2.video")}</label>
+              <select id="local-video" value={brutoId} onChange={(e) => setBrutoId(e.target.value)} aria-describedby="local-video-ayuda" disabled={!brutos?.length}>
+                <option value="">{t("v2.b2.video_elige")}</option>
+                {brutos?.map((b) => (
+                  <option key={b.id} value={b.id}>{b.nombre ?? b.id} · {b.creado_en.slice(0, 10)}</option>
+                ))}
+              </select>
+              <p id="local-video-ayuda" className="sub mt-1">{brutos && !brutos.length ? t("v2.b2.sin_videos") : t("v2.b2.video_ayuda")}</p>
+            </div>
+            <div className="min-w-0">
+              <label className="et !mt-0" htmlFor="local-nombre">{t("enl.nombre")}</label>
+              <input id="local-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} autoComplete="off" />
+            </div>
+            {conCarpeta && (
+              <div className="min-w-0">
+                <ElegirCarpeta id="local-carpeta" rutas={carpetas.rutas} valor={carpeta} alCambiar={setCarpeta} disabled={enviando} />
+                <p className="sub mt-1">{t("v2.f7.carpeta_ayuda")}</p>
+              </div>
+            )}
+          </div>
+          <div className="fila mt-3">
+            <p className="sub">{t("v2.b2.coste_nota")}</p>
+            <span className="sp" />
+            <button className="btn btn-primario" data-local-sacar disabled={enviando || !brutoId || !nombre.trim() || (conCarpeta && !carpetaLista)}>
+              <Sparkles aria-hidden="true" />
+              {enviando ? t("v2.b2.enviando") : t("v2.b2.sacar")}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {paso === 1 && origen === "enlace" && (
         <form onSubmit={verCoste} className="flex flex-col" noValidate>
           <div className="grid gap-x-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div className="min-w-0">
@@ -226,7 +316,7 @@ export function EEstiloEnlace({ lista, alCambiar, alGuardar }: { lista: EstiloLi
         <div className="flex flex-col gap-3" data-analizando>
           <p className="font-medium [overflow-wrap:anywhere]">{t("est3.analizando", { nombre: marcha.nombre })}</p>
           <ol className="pasos" aria-live="polite">
-            {FASES_ANALISIS.map((f, i) => (
+            {fases.map((f, i) => (
               <li key={f} className={`paso ${i < fase ? "hecho" : i === fase ? "va" : ""}`} aria-current={i === fase ? "step" : undefined}>
                 <i aria-hidden="true">{i < fase ? <Check className="i14" /> : i + 1}</i>
                 {t(f)}

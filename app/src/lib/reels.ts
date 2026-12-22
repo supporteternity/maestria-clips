@@ -10,7 +10,7 @@ export function listarReels(db: Database.Database, marca_id: string): ReelLista[
   return db
     .prepare(
       `SELECT p.id, p.version_id, p.tipo, p.publicada_en, p.retirada_en,
-              v.gancho, v.formato, e.nombre AS estilo, (c.fin_s - c.inicio_s) AS duracion_s, cs.usuario AS cuenta,
+              v.gancho, v.formato, e.nombre AS estilo, (c.fin_s - c.inicio_s) AS duracion_s, cs.usuario AS cuenta, p.cuenta_social_id,
               m.leida_en, m.vistas, m.likes, m.comentarios, m.compartidos, m.guardados,
               (SELECT m3.vistas FROM metrica m3
                 WHERE m3.publicacion_id = p.id AND m3.eliminado_en IS NULL AND m3.vistas IS NOT NULL

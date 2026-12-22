@@ -23,6 +23,7 @@ import { es as es_e4, en as en_e4 } from "./v2/e4";
 import { es as es_e2, en as en_e2 } from "./v2/e2";
 import { es as es_e3, en as en_e3 } from "./v2/e3";
 import { es as es_gan, en as en_gan } from "./v2/ganchos";
+import { es as es_b3, en as en_b3 } from "./v2/b3";
 import { es as es_comp2, en as en_comp2 } from "./v2/comp2";
 // front-facil:C
 import { es as es_ffc, en as en_ffc } from "./v2/front-facil-c";
@@ -34,9 +35,12 @@ import { es as es_edi3, en as en_edi3 } from "./v2/front-facil-e";
 // front-facil:P
 import { es as es_front_p, en as en_front_p } from "./v2/front-p";
 import { es as es_parecido, en as en_parecido } from "./v2/parecido"; // front-facil:D7
+import { es as es_b1, en as en_b1 } from "./v2/b1"; // B1 · CLIP-15
 // front-facil:S (Fase 5, Estilos)
 import { es as es_est3, en as en_est3 } from "./v2/est3";
 import { es as es_ffs2, en as en_ffs2 } from "./v2/front-facil-s2"; // front-facil:S2
+import { es as es_b4, en as en_b4 } from "./v2/b4"; // B4 · puntuación de outlier
+import { es as es_b2, en as en_b2 } from "./v2/b2"; // B2 · CLIP-17
 export type IdiomaInterfaz = "es" | "en";
 
 const es = {
@@ -2162,6 +2166,7 @@ const es = {
   ...es_e2,
   ...es_e3,
   ...es_gan,
+  ...es_b3,
   ...es_comp2,
   ...es_ffc, // front-facil:C
   ...es_ffsfx, // Fase 7 · R3 (sonidos y música)
@@ -2169,8 +2174,11 @@ const es = {
   ...es_edi3, // front-facil:E
   ...es_front_p, // front-facil:P
   ...es_parecido, // front-facil:D7
+  ...es_b1, // B1 · CLIP-15
   ...es_est3, // front-facil:S
   ...es_ffs2, // front-facil:S2
+  ...es_b4, // B4 · puntuación de outlier
+  ...es_b2, // B2 · CLIP-17
 };
 
 type Claves = keyof typeof es;
@@ -4293,6 +4301,7 @@ const en: Record<Claves, string> = {
   ...en_e2,
   ...en_e3,
   ...en_gan,
+  ...en_b3,
   ...en_comp2,
   ...en_ffc, // front-facil:C
   ...en_ffsfx, // Fase 7 · R3 (sonidos y música)
@@ -4300,8 +4309,11 @@ const en: Record<Claves, string> = {
   ...en_edi3, // front-facil:E
   ...en_front_p, // front-facil:P
   ...en_parecido, // front-facil:D7
+  ...en_b1, // B1 · CLIP-15
   ...en_est3, // front-facil:S
   ...en_ffs2, // front-facil:S2
+  ...en_b4, // B4 · puntuación de outlier
+  ...en_b2, // B2 · CLIP-17
 };
 
 export type ClaveTexto = Claves;

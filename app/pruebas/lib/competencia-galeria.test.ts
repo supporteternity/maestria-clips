@@ -189,3 +189,16 @@ describe("CGaleria", () => {
     for (const t of tarjetas()) expect(t.querySelector("img")?.getAttribute("src")).toMatch(/\/fotograma$/);
   });
 });
+
+describe("CGaleria · B4 puntuación de outlier", () => {
+  const f = (d: number) => `2026-01-${String(d).padStart(2, "0")}T12:00:00Z`;
+  it("enseña «N/100» al lado de las veces, frente a los anteriores de la misma cuenta; sin base, nada", () => {
+    const base = [1, 2, 3, 4, 5].map((d) => video(`b${d}`, 2, { vistas: 100, publicado_en: f(d) }));
+    pintar([...base, video("x", 2, { vistas: 200, publicado_en: f(10) }), video("otra", 2, { cuenta_competencia_id: "c2", publicado_en: f(10) })]);
+    const de = (id: string) => tarjetas().find((b) => b.dataset.reel === id)!;
+    expect(de("x").textContent).toContain("75/100");
+    expect(de("x").querySelector("[data-outlier]")?.getAttribute("title")).toMatch(/mediana/);
+    expect(de("otra").querySelector("[data-outlier]")).toBeNull();
+    expect(de("b1").querySelector("[data-outlier]")).toBeNull();
+  });
+});

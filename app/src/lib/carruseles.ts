@@ -13,7 +13,9 @@ import { ejecutarMotor, ErrorMotorApp, type ResultadoMotor } from "./motores";
 import type { ContextoTrabajo } from "./cola";
 import { leerSecreto, simulando } from "./conexiones";
 import { mesDe } from "./competencia";
-import { formatoLogo } from "./marca";
+import { formatoLogo, rutaLogoDeLaMarca } from "./marca";
+import { leerBranding } from "./branding";
+import { FUENTES } from "./replica";
 import { nuevoId } from "./ulid";
 import { ahoraIso } from "./fechas";
 import { apuntarGastoScrapeCreators } from "./integraciones";
@@ -566,7 +568,12 @@ export async function ejecutarTrabajoCarrusel(db: Database.Database, ctx: Contex
       aplicarEstado(db, id, paso.orden, datos?.estado_carrusel, { codigo });
       throw e;
     }
-    aplicarEstado(db, id, paso.orden, ultimo.datos.estado_carrusel, null);
+    const estado = ultimo.datos.estado_carrusel as { avisos_ficha?: unknown } | undefined;
+    // B3: el texto que no cabe en la plantilla solo llega en `avisos`: se enseña con los de la ficha (los rehace la siguiente orden)
+    const conAvisos = paso.orden === "plantilla" && ultimo.avisos.length && estado
+      ? { ...estado, avisos_ficha: [...(Array.isArray(estado.avisos_ficha) ? estado.avisos_ficha : []), ...ultimo.avisos] }
+      : estado;
+    aplicarEstado(db, id, paso.orden, conAvisos, null);
   }
   return { datos: { carrusel_id: id, orden: ultimo?.datos.orden ?? null, codigo_kit: ultimo?.datos.codigo_kit ?? null } };
 }
@@ -584,7 +591,7 @@ function crearFila(db: Database.Database, ids: Ids, datos: { origen: "guion" | "
 
 export const GUION_MAXIMO = 20_000;
 
-/** POST /api/carruseles { modo: "guion" }: crea el carrusel y su ficha (orden `guion`), esperando al motor. */
+/** POST /api/carruseles { modo: "guion", imagenes?: "plantilla" }: crea el carrusel y su ficha (orden `guion`), esperando al motor. */
 export async function crearDesdeGuion(db: Database.Database, ids: Ids, cuerpo: Record<string, unknown>): Promise<CarruselPublico> {
   const titulo = typeof cuerpo.titulo === "string" ? cuerpo.titulo.trim() : "";
   if (!titulo || titulo.length > 200) throw invalido("Escribe un título de 1 a 200 caracteres.", "Type a title of 1 to 200 characters.", "titulo");
@@ -607,6 +614,15 @@ export async function crearDesdeGuion(db: Database.Database, ids: Ids, cuerpo: R
     // Sin ficha no hay carrusel: no se deja una fila a medias en la lista.
     db.prepare("UPDATE carrusel SET eliminado_en = ?, actualizado_en = ? WHERE id = ?").run(ahoraIso(), ahoraIso(), id);
     throw e;
+  }
+  // B3: «Con mi plantilla (gratis)»: los slides en local con el color, la letra y el logo de la marca, sin Codex. No se
+  // espera: el detalle sigue el trabajo.
+  if (cuerpo.imagenes === "plantilla") {
+    const logo = rutaLogoDeLaMarca(db, ids.marca_id);
+    // Solo letras de FUENTES (todas en motores/comun/letras): otra haría fallar el motor con opciones_invalidas.
+    const letra = leerBranding(ids.marca_id)?.letra;
+    const conLetra = letra && (FUENTES as readonly string[]).includes(letra) ? { letra } : {};
+    encolarCarrusel(db, ids, id, [{ orden: "plantilla", ...(logo ? { logo } : {}), ...conLetra }]);
   }
   return leerCarrusel(db, ids.marca_id, id);
 }

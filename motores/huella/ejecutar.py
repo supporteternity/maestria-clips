@@ -2,7 +2,8 @@
 
     python3 motores/huella/ejecutar.py --entrada <carpeta>/entrada.json
 
-entradas.video -> datos.huella_dhash (dos cadenas hex de 16 letras), datos.segundos, datos.duracion_s.
+entradas.video -> datos.huella_dhash (dos cadenas hex de 16 letras), datos.segundos, datos.duracion_s y (B1, CLIP-15)
+datos.huella_audio: landmarks del audio (enteros, comun.huella.huella_audio) o null si el vídeo no tiene audio.
 """
 from __future__ import annotations
 
@@ -35,6 +36,14 @@ def trabajo(ctx: motor.Contexto) -> None:
     if lisos:
         ctx.aviso("El fotograma del segundo " + " y ".join(str(s) for s in lisos)
                   + " es liso (negro, blanco o fundido): la huella puede confundir este vídeo con otro.")
+    ctx.progreso(0.6, "calculando huella de audio")
+    try:
+        ctx.datos["huella_audio"] = huella.huella_audio(video)
+    except motor.ErrorMotor as e:
+        if e.codigo != "video_ilegible":
+            raise
+        ctx.datos["huella_audio"] = None  # la huella de imagen vale sola (encargos.ts la guarda para la regla de 4 días)
+        ctx.aviso("No se pudo leer el audio: sale sin huella de audio.")
     ctx.datos["duracion_s"] = duracion
     ctx.medir("huella", inicio)
 

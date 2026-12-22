@@ -24,3 +24,37 @@ export function vecesSobre(vistas: number | null, media: number | null): number 
   if (vistas === null || !media) return null;
   return Math.round((vistas / media) * 100) / 100;
 }
+
+// B4 · Puntuación de outlier 0–100. Idea de codelasak/openoutlier `src/metrics.js` (viralScore, inBaseline) y de
+// ddsky-in/Reel-Radar `src/lib/metrics.ts` (profileOutlier), ambos MIT; reescrito aquí, avisos en LICENCIA-outlier.md.
+// Solo se muestra al lado: no cambia la regla de «pegando» (10×) ni el P80.
+const H72 = 72 * 3600 * 1000;
+export const OUTLIER_MAX_BASE = 30;
+// shortcut: mínimo 5 (Reel-Radar pide 10) porque las cuentas propias tienen pocos reels; calibrar con datos reales.
+export const OUTLIER_MIN_BASE = 5;
+
+export interface PostOutlier {
+  id: string;
+  vistas: number | null;
+  publicado_en: string | null;
+  fijado?: boolean;
+}
+
+/**
+ * 50 + 25·log2(vistas / mediana), recortado a 0–100 y redondeado: igual que la mediana = 50, el doble = 75, ×4 = 100.
+ * La base son los hasta 30 posts ANTERIORES al puntuado (nunca posteriores) de la misma cuenta (quien llama filtra),
+ * sin fijados, con vistas > 0 y con más de 72 h. Con menos de 5, sin fecha o sin vistas (null o 0) → null.
+ */
+export function puntuacionOutlier(post: PostOutlier, cuenta: PostOutlier[], ahora: Date): number | null {
+  const t = post.publicado_en ? Date.parse(post.publicado_en) : NaN;
+  if (!post.vistas || Number.isNaN(t)) return null; // 0 vistas = aún sin dato (recién publicado)
+  const base = cuenta
+    .map((o) => ({ o, t: o.publicado_en ? Date.parse(o.publicado_en) : NaN }))
+    .filter(({ o, t: to }) => o.id !== post.id && !o.fijado && o.vistas !== null && o.vistas > 0 && to < t && ahora.getTime() - to >= H72)
+    .sort((a, b) => b.t - a.t)
+    .slice(0, OUTLIER_MAX_BASE)
+    .map(({ o }) => ({ vistas: o.vistas, publicado_en: null }));
+  if (base.length < OUTLIER_MIN_BASE) return null;
+  const mediana = medianaVistas(base, ahora)!;
+  return Math.min(100, Math.max(0, Math.round(50 + 25 * Math.log2(post.vistas / mediana))));
+}

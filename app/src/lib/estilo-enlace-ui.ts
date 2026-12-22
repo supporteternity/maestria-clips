@@ -8,7 +8,8 @@ export interface PuntoOrigen {
 }
 /** `origen` de GET /api/estilos: de dónde se copió el estilo y qué se copió. */
 export interface OrigenEstilo {
-  url: string;
+  /** null: sacado de un vídeo propio (B2), sin enlace. */
+  url: string | null;
   copiado: PuntoOrigen[];
   aproximado: PuntoOrigen[];
   no_copiado: PuntoOrigen[];

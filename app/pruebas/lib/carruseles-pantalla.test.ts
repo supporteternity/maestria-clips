@@ -12,7 +12,7 @@ vi.mock("@/componentes/Idioma", async (original) => {
 });
 
 import { ListaCarruseles, KCarruseles } from "@/componentes/KCarruseles";
-import { KNuevoCarrusel } from "@/componentes/KNuevoCarrusel";
+import { ElegirImagenes, KNuevoCarrusel } from "@/componentes/KNuevoCarrusel";
 import { DetalleCarrusel } from "@/componentes/KCarrusel";
 import { CajaGasto } from "@/componentes/KConfirmarGasto";
 import { FormularioMarca } from "@/componentes/KMarcaCarrusel";
@@ -90,6 +90,13 @@ describe("nuevo carrusel", () => {
     expect(html).toContain(es("car.nuevo_guion"));
     expect(html).toContain(es("car.enlace"));
     expect(html).toMatch(/<button[^>]*data-car-ver-coste[^>]*disabled/);
+  });
+  it("B3: en «Mi guion» se elige Codex (de pago) o mi plantilla (gratis), con la plantilla marcada", () => {
+    const html = pintar(createElement(ElegirImagenes, { valor: "plantilla", alCambiar: () => undefined }));
+    expect(html).toContain(esc(es("v2.b3.codex")));
+    expect(html).toContain(esc(es("v2.b3.plantilla")));
+    expect(html).toMatch(/<input[^>]*checked=""[^>]*value="plantilla"/);
+    expect(html).toContain(esc(es("v2.b3.plantilla_ayuda")));
   });
   it("dice cuántas láminas caben y que todas llevan el mismo estilo", () => {
     expect(pintar(createElement(KNuevoCarrusel))).toContain(esc(es("car.reglas_laminas")));

@@ -31,7 +31,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from comun import motor  # noqa: E402
+from carrusel import plantilla  # noqa: E402
+from comun import letras, motor  # noqa: E402
 
 AQUI = Path(__file__).resolve().parent
 KIT = AQUI / "kit"
@@ -41,7 +42,7 @@ FICHA_PY = COMUN_KIT / "ficha.py"
 PRUEBAS_KIT = COMUN_KIT / "pruebas"
 RAIZ_REPO = AQUI.parents[1]
 
-ORDENES = ("guion", "bajar", "ficha_ia", "guardar_ficha", "comprobar", "generar", "corregir", "elegir",
+ORDENES = ("guion", "bajar", "ficha_ia", "guardar_ficha", "comprobar", "generar", "plantilla", "corregir", "elegir",
            "descripcion", "cerrar")
 ID = re.compile(r"^[0-9A-Za-z]{26}$")                      # ULID, como marca_id y trabajo_id
 ARCHIVO_MARCA = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$")  # un nombre de archivo, sin carpetas ni comas
@@ -642,6 +643,26 @@ def orden_generar(ctx, esp, kit) -> None:
         raise error_del_kit(kit, "generar")
 
 
+def orden_plantilla(ctx, esp, kit) -> None:
+    """B3: los slides con la plantilla de la marca, en local y gratis (sin Codex ni red)."""
+    _ficha_existe(esp)
+    op = ctx.opciones
+    familia = op.get("letra") or "Inter"
+    if familia not in letras.FAMILIAS:
+        raise opciones_invalidas(f"letra: {familia!r} no está en el repo")
+    logo = op.get("logo")
+    if logo is not None:
+        ruta = Path(logo).resolve() if isinstance(logo, str) else None
+        if ruta is None or not ruta.is_relative_to(esp.mclips) or not ruta.is_file():
+            raise motor.ErrorMotor("entrada_invalida", "El logo de la marca está fuera de su carpeta.", str(logo)[:300])
+        logo = ruta
+    ficha = leer_ficha_texto(esp.ficha.read_text(encoding="utf-8"))
+    ctx.progreso(0.1, "montando los slides con tu plantilla")
+    (esp.salida / "_logs").mkdir(parents=True, exist_ok=True)  # como «generar» del kit: «corregir» escribe ahí su log
+    for aviso in plantilla.renderizar(ficha["slides"], op["marca"], esp.salida, familia, logo):
+        ctx.aviso(aviso)
+
+
 def orden_corregir(ctx, esp, kit) -> None:
     op = ctx.opciones
     total = _slides_de_la_ficha(esp)
@@ -694,6 +715,7 @@ def orden_cerrar(ctx, esp, kit) -> None:
 
 ACCIONES = {"guion": orden_guion, "bajar": orden_bajar, "ficha_ia": orden_ficha_ia,
             "guardar_ficha": orden_guardar_ficha, "comprobar": orden_comprobar, "generar": orden_generar,
+            "plantilla": orden_plantilla,
             "corregir": orden_corregir, "elegir": orden_elegir, "descripcion": orden_descripcion,
             "cerrar": orden_cerrar}
 assert set(ACCIONES) == set(ORDENES)

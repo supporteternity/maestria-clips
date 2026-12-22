@@ -65,6 +65,7 @@ describe("GET /api/reels", () => {
         estilo: "SALVAJE",
         duracion_s: 32.5,
         cuenta: "maestria",
+        cuenta_social_id: cuenta,
         leida_en: "2026-12-12T10:00:00Z",
         vistas: 900,
         likes: 40,

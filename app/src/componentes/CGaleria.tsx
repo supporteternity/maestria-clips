@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { Flame } from "lucide-react";
 import { ordenarVideos, superaMedia } from "@/lib/pantallas-b";
+import { puntuacionOutlier } from "@/lib/competencia-calculos";
 import { useIdioma } from "./Idioma";
 import { CTarjetaReel, MarcaRed, type VideoGaleria } from "./CTarjetaReel";
 import { Vacio } from "./Estados";
@@ -30,6 +31,10 @@ export function CGaleria({ videos, alAbrir }: { videos: VideoGaleria[] | null; a
   const elegida = cuentas.some((c) => c.cuenta_competencia_id === cuenta) ? cuenta : null;
   const deCuenta = ordenarVideos((videos ?? []).filter((v) => !elegida || v.cuenta_competencia_id === elegida), "veces");
   const vistos = todos ? deCuenta : deCuenta.filter((v) => superaMedia(v.veces_sobre_media));
+  // B4: la base son los reels anteriores de la misma cuenta, de toda la lista (no solo los que se ven).
+  const ahora = new Date();
+  const outlier = (v: VideoGaleria) =>
+    puntuacionOutlier({ ...v, publicado_en: v.publicado_en ?? null }, (videos ?? []).filter((o) => o.cuenta_competencia_id === v.cuenta_competencia_id).map((o) => ({ ...o, publicado_en: o.publicado_en ?? null })), ahora);
 
   return (
     <div className="vidrio tarjeta">
@@ -60,7 +65,7 @@ export function CGaleria({ videos, alAbrir }: { videos: VideoGaleria[] | null; a
           )}
           <div className="@container mt-3">
             <div className={REJILLA}>
-              {vistos.map((v) => <CTarjetaReel key={v.id} video={v} alAbrir={alAbrir} />)}
+              {vistos.map((v) => <CTarjetaReel key={v.id} video={v} alAbrir={alAbrir} outlier={outlier(v)} />)}
             </div>
           </div>
           {deCuenta.length > 0 && (

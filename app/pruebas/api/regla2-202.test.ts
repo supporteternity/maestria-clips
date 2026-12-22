@@ -22,6 +22,7 @@ import * as afinarPrevia from "@/app/api/estilos/[id]/afinar/vista-previa/route"
 import * as afinar from "@/app/api/estilos/[id]/afinar/route";
 import * as enlacePrevia from "@/app/api/estilos/enlace/vista-previa/route";
 import * as enlace from "@/app/api/estilos/enlace/route";
+import * as estiloLocal from "@/app/api/estilos/local/route";
 import * as trabajo from "@/app/api/trabajos/[id]/route";
 import * as cambios from "@/app/api/ediciones/[id]/cambios/route";
 import * as carGenerarPrevia from "@/app/api/carruseles/[id]/generar/vista-previa/route";
@@ -174,6 +175,12 @@ const RUTAS: { ruta: string; tipo: string; pedir: () => Promise<Response> }[] = 
       const v = await (await enlacePrevia.POST(peticion("POST", "/api/estilos/enlace/vista-previa", { cookie, cuerpo: { url: "https://www.instagram.com/reel/ABC/", nombre: "Copiado" } }))).json();
       return enlace.POST(peticion("POST", "/api/estilos/enlace", { cookie, cuerpo: { confirmar: true, token_confirmacion: v.token_confirmacion } }));
     },
+  },
+  {
+    // B2 · CLIP-17 «Desde un vídeo mío»: sin créditos, sin vista previa; el mismo trabajo `estilo_enlace` con bruto_id.
+    ruta: "POST /api/estilos/local",
+    tipo: "estilo_enlace",
+    pedir: () => estiloLocal.POST(peticion("POST", "/api/estilos/local", { cookie, cuerpo: { bruto_id: brutoYClip().bruto, nombre: "Mío" } })),
   },
   {
     // Fase 7 · R8 «Afinar»: vista previa (no llama a Claude) y confirmación con su token; el trabajo es el que espera a Claude.
@@ -387,7 +394,7 @@ describe("regla 2: las rutas largas responden 202 con un trabajo_id que existe e
     recorrer(API);
     // ediciones/[id]/chat responde 200 a propósito (diseño 2026-12-13 §9): espera a Claude y devuelve su respuesta; el render
     // que encola (trabajo_id) se sigue igual. Su 200 con trabajo_id se prueba en ediciones-chat.test.ts.
-    const cubiertas = ["brutos", "transcripciones", "brutos/[id]/recortar", "clips/[id]/versiones", "clips/[id]/editar", "clips/[id]/paginas", "estilos", "estilos/[id]/transcribir", "estilos/[id]/reanalizar", "estilos/[id]/validar", "estilos/[id]/afinar", "estilos/enlace", "ediciones/[id]/cambios", "ediciones/[id]/chat",
+    const cubiertas = ["brutos", "transcripciones", "brutos/[id]/recortar", "clips/[id]/versiones", "clips/[id]/editar", "clips/[id]/paginas", "estilos", "estilos/[id]/transcribir", "estilos/[id]/reanalizar", "estilos/[id]/validar", "estilos/[id]/afinar", "estilos/enlace", "estilos/local", "ediciones/[id]/cambios", "ediciones/[id]/chat",
       "carruseles/[id]/generar", "carruseles/[id]/slides/[n]/corregir", "carruseles/[id]/elegir", "carruseles/[id]/descripcion", "carruseles/[id]/cerrar", "carruseles/[id]/ficha-ia", "ganchos/etiquetar", "jugo",
       "videos-competencia/[id]/contenido", "competencia/[id]/buscar", "videos-competencia/[id]/clonar"];
     expect(conTrabajo.sort()).toEqual(cubiertas.sort());

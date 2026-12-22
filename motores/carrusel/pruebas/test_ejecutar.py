@@ -242,6 +242,46 @@ def test_codex_rehace_imagenes_deja_fase_elegir_y_elegir_la_resuelve(car):
     assert e["fase"] == "revision" and [i["n"] for i in e["imagenes"]] == [1, 2, 3] and e["para_elegir"] == []
 
 
+def test_plantilla_hace_los_slides_gratis_sin_codex(car, tmp_path):
+    from PIL import Image
+    car.ok("guion", guion=GUION, titulo="Tres pasos")
+    logo = car.datos / "marca" / "logo.png"
+    logo.parent.mkdir(parents=True)
+    Image.new("RGBA", (120, 60), (255, 0, 0, 255)).save(logo)
+    d = car.ok("plantilla", logo=str(logo), letra="Montserrat")
+    e = d["estado_carrusel"]
+    assert e["fase"] == "revision" and [i["n"] for i in e["imagenes"]] == [1, 2, 3]
+    assert e["gastadas_24h"] == 0
+    for i in e["imagenes"]:
+        with Image.open(car.datos / i["archivo"]) as im:
+            assert im.size == (1080, 1350)
+
+
+def test_plantilla_y_cerrar_deja_los_jpg(car):
+    con_herramientas()
+    car.ok("guion", guion=GUION, titulo="Tres pasos")
+    car.ok("plantilla")
+    e = car.ok("cerrar")["estado_carrusel"]
+    assert e["fase"] == "cerrado" and [i["n"] for i in e["imagenes"]] == [1, 2, 3]
+
+
+def test_corregir_un_slide_de_la_plantilla_sube_su_version(car):
+    # el kit corrige sobre _sin_pie/<n>.png: la plantilla también tiene que dejarlo ahí
+    con_herramientas()
+    car.ok("guion", guion=GUION, titulo="Tres pasos")
+    car.ok("plantilla")
+    d = car.ok("corregir", n=2, cambio="sube el texto", rediseno=False)
+    assert {i["n"]: i["version"] for i in d["estado_carrusel"]["imagenes"]} == {1: 1, 2: 2, 3: 1}
+
+
+@pytest.mark.parametrize("opciones,codigo", [({"letra": "Comic Sans"}, "opciones_invalidas"),
+                                             ({"logo": "/etc/passwd"}, "entrada_invalida")])
+def test_plantilla_con_letra_o_logo_que_no_valen_es_error(car, opciones, codigo):
+    car.ok("guion", guion=GUION, titulo="Tres pasos")
+    res = car.error("plantilla", **opciones)
+    assert res["error"]["codigo"] == codigo and "plantilla" in res["datos"]["orden"]
+
+
 def test_elegir_con_numeros_que_no_valen_es_opciones_invalidas(car):
     res = car.error("elegir", lista=["1; rm", 2])
     assert res["error"]["codigo"] == "opciones_invalidas"

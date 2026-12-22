@@ -54,6 +54,13 @@ describe("ReelsVista", () => {
     expect(html).toContain("color:var(--texto)");
   });
 
+  it("B4: chip «N/100» de outlier en la tarjeta cuando hay 5 reels anteriores de la cuenta", () => {
+    const base = [1, 2, 3, 4, 5].map((d) => r(`b${d}`, { vistas: 100, publicada_en: `2026-12-0${d}T12:00:00Z` }));
+    const html = pintar([...base, r("x", { vistas: 200, publicada_en: "2026-12-10T12:00:00Z" })]);
+    expect(html).toContain(">75/100<");
+    expect(html.split("data-outlier").length - 1).toBe(1);
+  });
+
   it("chip «+N en 24 h» cuando el reel ha ganado vistas en el último día", () => {
     const html = pintar([r("1", { vistas: 900, likes: 9, vistas_hace_24h: 600 }), r("2", { vistas: 50, likes: 5, vistas_hace_24h: 50 })]);
     expect(html).toContain(traducir("es", "rl.tiron", { n: "300" }));

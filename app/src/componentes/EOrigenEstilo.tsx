@@ -36,13 +36,17 @@ export function EOrigenEstilo({ origen, estiloId, alCambiar }: { origen: OrigenE
   );
   return (
     <div className="flex flex-col gap-1.5 text-[13px]" data-origen>
-      <p className="sub [overflow-wrap:anywhere]">
-        {t("enl.copiado_de")}{" "}
-        <a href={origen.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">
-          {origen.url.replace(/^https?:\/\/(www\.)?/, "")}
-          <ExternalLink className="i14" aria-hidden="true" />
-        </a>
-      </p>
+      {origen.url ? (
+        <p className="sub [overflow-wrap:anywhere]">
+          {t("enl.copiado_de")}{" "}
+          <a href={origen.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">
+            {origen.url.replace(/^https?:\/\/(www\.)?/, "")}
+            <ExternalLink className="i14" aria-hidden="true" />
+          </a>
+        </p>
+      ) : (
+        <p className="sub">{t("v2.b2.sacado_de_video")}</p>
+      )}
       {origen.muestra_fallo && (
         <p role="status" className="aviso-caja">
           {t("enl.muestra_fallo", { motivo: idioma === "en" ? origen.muestra_fallo.mensaje_en : origen.muestra_fallo.mensaje })}

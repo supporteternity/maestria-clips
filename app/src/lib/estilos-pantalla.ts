@@ -3,6 +3,8 @@ import type { OrigenEstilo } from "./estilo-enlace-ui";
 
 /** Las fases de «Analizando» (maqueta v3, analizar()); la última es la prueba en un vídeo tuyo (muestra + validar). */
 export const FASES_ANALISIS = ["est3.fase_descargar", "est3.fase_cortes", "est3.fase_sonidos", "est3.fase_letra", "est3.fase_probar"] as const;
+/** B2 · «Desde un vídeo mío»: el motor estilo_local solo mide cortes y color; luego, la prueba. */
+export const FASES_LOCAL = ["est3.fase_cortes", "est3.fase_probar"] as const;
 
 // Pasos que escribe analizarReel (lib/estilo-enlace.ts) con ctx.avisar.
 const FASE_DEL_PASO: Record<string, number> = {

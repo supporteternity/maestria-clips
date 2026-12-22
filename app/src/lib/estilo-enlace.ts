@@ -16,7 +16,7 @@ import { MUESTRA_MAXIMA_S, NOMBRE_MAXIMO, encolarValidacion, faltanParaValidar, 
 import { ErrorMotorApp, carpetaTrabajo, ejecutarMotor, raizProyecto } from "./motores";
 import { pedirJsonAClaude } from "./ia";
 import { validarSpecCopiado } from "./spec-reelkit";
-import { EJEMPLO_REPLICA, LETRAS_PARECIDAS, esErrorDeReplica, letraParecida, sanearReplica, validarReplica } from "./replica";
+import { EJEMPLO_REPLICA, LETRAS_PARECIDAS, esErrorDeReplica, fichaAEstilo, letraParecida, sanearReplica, validarReplica, type FichaLocal } from "./replica";
 import { leerSecreto, simulando } from "./conexiones";
 import { apuntarGastoScrapeCreators, conIntegracion } from "./integraciones";
 import { mesDe } from "./competencia";
@@ -526,6 +526,8 @@ export interface EntradaEnlace {
   video_competencia_id?: string;
   /** Volver a analizar un estilo que ya existe desde su reel guardado (sin ScrapeCreators ni descarga). */
   reanalizar?: true;
+  /** B2 · CLIP-17: «Desde un vídeo mío». El estilo sale de un bruto propio con el motor estilo_local (sin créditos ni Claude). */
+  bruto_id?: string;
 }
 
 interface Contexto {
@@ -598,7 +600,7 @@ export function pedidoReanalizar(db: Database.Database, marca_id: string, estilo
   const fila = db.prepare("SELECT nombre, carpeta FROM estilo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(estilo_id, marca_id) as { nombre: string; carpeta: string | null } | undefined;
   if (!fila) throw new ErrorApiLocal("no_encontrado", "No existe ese estilo.", 404, { mensaje_en: "That style doesn't exist." });
   const origen = origenDeEstilo(rutaEnDatos(fila.carpeta));
-  if (!origen?.reel_guardado) throw sinReel();
+  if (!origen?.reel_guardado || !origen.url) throw sinReel();
   const enMarcha = db
     .prepare("SELECT 1 FROM trabajo WHERE marca_id = ? AND tipo = 'estilo_enlace' AND estado IN ('en_cola','en_curso') AND eliminado_en IS NULL AND json_extract(entrada_json, '$.estilo_id') = ? LIMIT 1")
     .get(marca_id, estilo_id);
@@ -608,6 +610,7 @@ export function pedidoReanalizar(db: Database.Database, marca_id: string, estilo
 
 export async function analizarReel(db: Database.Database, ids: { marca_id: string; persona_id: string }, e: EntradaEnlace, ctx: Contexto): Promise<{ datos: { estilo_id: string; nombre: string } }> {
   if (!/^[0-9A-Z]{26}$/.test(e.estilo_id)) throw new ErrorApiLocal("entrada_invalida", "El trabajo no trae un estilo válido.", 400, { mensaje_en: "The job does not carry a valid style." });
+  if (e.bruto_id) return analizarVideoPropio(db, ids, { ...e, bruto_id: e.bruto_id }, ctx);
   const relativa = `estilos/${e.estilo_id}`;
   const dir = path.join(carpetaDatos(), relativa);
   const referencia = path.join(dir, "referencia");
@@ -752,6 +755,88 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
   }
 }
 
+// ── B2 · CLIP-17: estilo desde un vídeo mío, en local y sin créditos ──
+
+/** El detector de cortes (analisis_reel) guarda todos los fotogramas en memoria: un estilo sale de un reel, no de 1 h. */
+const VIDEO_PROPIO_MAXIMO_S = 180;
+
+/** Un bruto de la persona (subido o grabado, no de un enlace) con su archivo; si no, el error que ve la persona. */
+function videoPropio(db: Database.Database, marca_id: string, bruto_id: string): string {
+  const b = leerBruto(db, marca_id, bruto_id);
+  if (!b) throw new ErrorApiLocal("no_encontrado", "No existe ese vídeo.", 404, { mensaje_en: "That video doesn't exist." });
+  if (b.origen !== "archivo" && b.origen !== "grabacion") {
+    throw new ErrorApiLocal("video_ajeno", "Ese vídeo no es tuyo (viene de un enlace). Elige un vídeo grabado o subido por ti.", 409, { mensaje_en: "That video isn't yours (it comes from a link). Choose a video you recorded or uploaded." });
+  }
+  if (b.duracion_s !== null && b.duracion_s > VIDEO_PROPIO_MAXIMO_S) {
+    throw new ErrorApiLocal("video_largo", `Ese vídeo dura más de ${VIDEO_PROPIO_MAXIMO_S / 60} min: elige un reel ya editado, no una grabación larga.`, 413, { mensaje_en: `That video is longer than ${VIDEO_PROPIO_MAXIMO_S / 60} min: choose an edited reel, not a long recording.` });
+  }
+  const ruta = rutaEnDatos(b.ruta);
+  if (!ruta || !fs.existsSync(ruta)) throw new ErrorApiLocal("archivo_falta", "No encuentro el archivo de ese vídeo.", 409, { mensaje_en: "I can't find that video's file." });
+  return ruta;
+}
+
+/** POST /api/estilos/local { bruto_id, nombre, carpeta? }: comprueba el pedido antes de encolar (0 créditos). */
+export function pedidoVideoPropio(db: Database.Database, marca_id: string, cuerpo: Record<string, unknown>): { bruto_id: string; nombre: string } {
+  const bruto_id = typeof cuerpo.bruto_id === "string" ? cuerpo.bruto_id.trim() : "";
+  if (!bruto_id) throw invalido("Elige uno de tus vídeos.", "Choose one of your videos.", "bruto_id");
+  const nombre = typeof cuerpo.nombre === "string" ? cuerpo.nombre.trim() : "";
+  if (!nombre || nombre.length > NOMBRE_MAXIMO) throw invalido(`Escribe un nombre de 1 a ${NOMBRE_MAXIMO} caracteres.`, `Type a name of 1 to ${NOMBRE_MAXIMO} characters.`, "nombre");
+  videoPropio(db, marca_id, bruto_id);
+  exigirNombreLibre(db, marca_id, nombre);
+  return { bruto_id, nombre };
+}
+
+/** Lo medido por estilo_local, en las listas de analisis.json (mismo formato que el enlace). */
+function analisisDeFicha(f: FichaLocal, aproximado: string[]): Analisis {
+  const t = f.ritmo.tipos_corte;
+  const tipos = t ? ` (${Object.entries(t).map(([k, v]) => `${k} ${Math.round(v * 100)} %`).join(", ")})` : "";
+  const flashes = f.flashes.length ? `; ${f.flashes.length} flash${f.flashes.length > 1 ? "es" : ""} que no cuentan como corte` : "";
+  return {
+    copiado: [
+      { que: `Ritmo medido: un plano cada ${f.ritmo.plano_medio_s} s${tipos}${f.ritmo.zoom_cada_s ? `, un zoom cada ${f.ritmo.zoom_cada_s} s` : ""}${flashes}`.slice(0, TEXTO_MAXIMO), tiempo_s: null },
+      { que: "Color medido: contraste, saturación y brillo del vídeo", tiempo_s: null },
+    ],
+    aproximado: aproximado.map((que) => ({ que: que.slice(0, TEXTO_MAXIMO), como: "medido en local, sin créditos", tiempo_s: null })),
+    no_copiado: [
+      { que: "Letra, subtítulos, sonidos y música", por_que: "sin Claude ni audio medido se quedan los del estilo de serie; cámbialos en los ajustes", tiempo_s: null },
+    ],
+  };
+}
+
+/**
+ * Trabajo `estilo_enlace` con bruto_id: motor estilo_local sobre el vídeo propio → fichaAEstilo sobre el estilo de serie →
+ * spec.json y analisis.json → fila en borrador y prueba automática, como el enlace. Sin ScrapeCreators ni Claude.
+ */
+async function analizarVideoPropio(db: Database.Database, ids: { marca_id: string; persona_id: string }, e: EntradaEnlace & { bruto_id: string }, ctx: Contexto): Promise<{ datos: { estilo_id: string; nombre: string } }> {
+  const video = videoPropio(db, ids.marca_id, e.bruto_id);
+  const relativa = `estilos/${e.estilo_id}`;
+  const dir = path.join(carpetaDatos(), relativa);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    ctx.avisar(0.4, "midiendo cortes y color");
+    const r = await ejecutarMotor({ motor: "estilo_local", trabajo_id: ctx.trabajo_id, marca_id: ids.marca_id, entradas: { video }, opciones: {}, subcarpeta: "estilo_local", tiempoMaximoMs: TIEMPO_MEDIR_MS });
+    const ficha = r.datos as unknown as FichaLocal;
+    ctx.avisar(0.9, "comprobando el estilo");
+    const serie = JSON.parse(fs.readFileSync(path.join(raizProyecto(), "motores", "reelkit", "estilos", "maestria", "spec.json"), "utf8")) as Record<string, unknown>;
+    const { spec, aproximado } = fichaAEstilo(serie, ficha);
+    const s = validarSpecCopiado(spec);
+    if (!s.ok) {
+      throw new ErrorApiLocal("estilo_no_copiado", `No se pudo sacar el estilo del vídeo. Motivo: ${s.errores.slice(0, 5).join(" ")}`.slice(0, 1500), 502, { mensaje_en: "The style could not be taken from the video." });
+    }
+    fs.writeFileSync(path.join(dir, "spec.json"), JSON.stringify(s.spec, null, 2));
+    fs.writeFileSync(path.join(dir, "analisis.json"), JSON.stringify({ version: 1, origen: "video_propio", bruto_id: e.bruto_id, creado_en: ahoraIso(), duracion_s: ficha.duracion_s, ficha, ...analisisDeFicha(ficha, aproximado) }, null, 2));
+    exigirNombreLibre(db, ids.marca_id, e.nombre); // pudo cogerlo otro estilo mientras tanto
+    const ahora = ahoraIso();
+    db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en, carpeta_menu) VALUES (?, ?, ?, ?, ?, 'reelkit', 'borrador', ?, ?, ?)").run(
+      e.estilo_id, ids.marca_id, ids.persona_id, e.nombre, relativa, ahora, ahora, normalizarCarpeta(e.carpeta_menu) ?? CARPETA_POR_DEFECTO,
+    );
+    return { datos: { estilo_id: e.estilo_id, nombre: e.nombre, ...(await muestraAutomatica(db, ids, e.estilo_id)) } };
+  } catch (err) {
+    if (!db.prepare("SELECT 1 FROM estilo WHERE id = ?").get(e.estilo_id)) fs.rmSync(dir, { recursive: true, force: true });
+    throw err;
+  }
+}
+
 /**
  * ¿Se borra el reel descargado (referencia/reel.mp4) al acabar? Decisión del dueño (20-dic): se guarda para comparar el
  * original con tu vídeo lado a lado (GET /api/estilos/:id/original); solo se borra si el análisis falla. Los fotogramas,
@@ -817,8 +902,11 @@ export interface FalloMuestra {
   mensaje_en: string;
 }
 
-/** `origen` de GET /api/estilos: el enlace y las listas de analisis.json; null si el estilo no viene de un enlace. */
-export function origenDeEstilo(carpetaEstilo: string | null): ({ url: string; muestra_fallo?: FalloMuestra; reel_guardado: boolean } & Analisis) | null {
+/**
+ * `origen` de GET /api/estilos: el enlace y las listas de analisis.json; null si el estilo no viene de un enlace ni de un
+ * vídeo propio (B2: `origen: "video_propio"`, sin enlace: url null).
+ */
+export function origenDeEstilo(carpetaEstilo: string | null): ({ url: string | null; muestra_fallo?: FalloMuestra; reel_guardado: boolean } & Analisis) | null {
   if (!carpetaEstilo) return null;
   try {
     const j = JSON.parse(fs.readFileSync(path.join(carpetaEstilo, "analisis.json"), "utf8")) as Record<string, unknown>;
@@ -826,7 +914,8 @@ export function origenDeEstilo(carpetaEstilo: string | null): ({ url: string; mu
     const url = urlReelInstagram(j.url);
     const f = j.muestra_fallo as Partial<FalloMuestra> | undefined;
     const muestra_fallo = f && typeof f.mensaje === "string" && typeof f.mensaje_en === "string" ? { mensaje: f.mensaje, mensaje_en: f.mensaje_en } : undefined;
-    return url && a.ok ? { url, ...a.analisis, ...(muestra_fallo ? { muestra_fallo } : {}), reel_guardado: fs.existsSync(rutaReelGuardado(carpetaEstilo)) } : null;
+    const propio = j.origen === "video_propio";
+    return (url || propio) && a.ok ? { url: url || null, ...a.analisis, ...(muestra_fallo ? { muestra_fallo } : {}), reel_guardado: fs.existsSync(rutaReelGuardado(carpetaEstilo)) } : null;
   } catch {
     return null;
   }

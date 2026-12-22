@@ -1,7 +1,8 @@
 "use client";
 // «Nuevo carrusel» (C5; maqueta-v2 V.carruseles): dos pestañas. «Copiar de Instagram»: enlace → vista previa del gasto
 // (1 crédito de ScrapeCreators + Claude) → confirmar → 202 { trabajo_id, carrusel_id } y se abre su detalle, que sigue el
-// trabajo. «Mi guion»: título + guion en bloques «SLIDE n» → 201 { carrusel } y se abre su detalle (no gasta).
+// trabajo. «Mi guion»: título + guion en bloques «SLIDE n» → 201 { carrusel } y se abre su detalle (no gasta). B3: con
+// «Con mi plantilla (gratis)» el motor monta además los slides en local, sin Codex.
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FilePlus2, Link2, PenLine, Search } from "lucide-react";
@@ -12,10 +13,28 @@ import { CajaGasto, useDosPasos } from "./KConfirmarGasto";
 import { useIdioma } from "./Idioma";
 
 type Modo = "instagram" | "guion";
+type Imagenes = "codex" | "plantilla";
 
 export const ANCLA_NUEVO_CARRUSEL = "car-nuevo";
 
 export const rutaCarrusel = (id: string) => `/carruseles/${encodeURIComponent(id)}`;
+
+/** B3: cómo salen las imágenes de un carrusel desde un guion. */
+export function ElegirImagenes({ valor, alCambiar }: { valor: Imagenes; alCambiar: (v: Imagenes) => void }) {
+  const { t } = useIdioma();
+  return (
+    <fieldset className="mt-3 flex flex-wrap gap-2" aria-describedby="car-imagenes-ayuda">
+      <legend className="et mb-1.5">{t("v2.b3.imagenes")}</legend>
+      {(["plantilla", "codex"] as const).map((v) => (
+        <label key={v} className={`chip min-h-9 cursor-pointer gap-2 ${valor === v ? "" : "gris"}`}>
+          <input type="radio" name="car-imagenes" value={v} checked={valor === v} onChange={() => alCambiar(v)} className="!w-auto" />
+          {t(v === "plantilla" ? "v2.b3.plantilla" : "v2.b3.codex")}
+        </label>
+      ))}
+      <p id="car-imagenes-ayuda" className="sub mt-1 w-full">{valor === "plantilla" ? t("v2.b3.plantilla_ayuda") : t("v2.b3.codex_ayuda")}</p>
+    </fieldset>
+  );
+}
 
 export function KNuevoCarrusel() {
   const { t, idioma } = useIdioma();
@@ -24,6 +43,7 @@ export function KNuevoCarrusel() {
   const [enlace, setEnlace] = useState("");
   const [titulo, setTitulo] = useState("");
   const [guion, setGuion] = useState("");
+  const [imagenes, setImagenes] = useState<Imagenes>("codex");
   const [creando, setCreando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
 
@@ -56,7 +76,7 @@ export function KNuevoCarrusel() {
     if (bloques === 0) return setFallo(t("car.err.guion_sin_slides"));
     if (bloques > MAX_LAMINAS) return setFallo(t("car.guion_demasiadas", { n: bloques }));
     setCreando(true);
-    const r = await llamar<{ carrusel: CarruselPublico }>("/api/carruseles", { metodo: "POST", cuerpo: { modo: "guion", titulo: titulo.trim(), guion } });
+    const r = await llamar<{ carrusel: CarruselPublico }>("/api/carruseles", { metodo: "POST", cuerpo: { modo: "guion", titulo: titulo.trim(), guion, imagenes } });
     setCreando(false);
     if (r.error) return setFallo(mensajeErrorCarrusel(r.error, idioma));
     router.push(rutaCarrusel(r.datos.carrusel.id));
@@ -131,6 +151,7 @@ export function KNuevoCarrusel() {
           <p id="car-guion-cuenta" className={`mt-1 tabular-nums ${bloques > MAX_LAMINAS ? "aviso-caja" : "sub"}`} aria-live="polite">
             {bloques > MAX_LAMINAS ? t("car.guion_demasiadas", { n: bloques }) : bloques > 0 ? t("car.guion_bloques", { n: bloques }) : guion.trim() ? t("car.guion_sin_bloques") : ""}
           </p>
+          <ElegirImagenes valor={imagenes} alCambiar={setImagenes} />
           <button className="btn btn-primario mt-4 w-full" data-car-crear disabled={creando || !titulo.trim() || bloques === 0 || bloques > MAX_LAMINAS}>
             <PenLine aria-hidden="true" />
             {creando ? t("car.creando") : t("car.crear")}

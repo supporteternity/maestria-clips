@@ -1,0 +1,9 @@
+{
+  "version_contrato": 1,
+  "trabajo_id": "01JZ0000000000000000000001",
+  "motor": "estilo_local",
+  "marca_id": "01JZ0000000000000000000002",
+  "entradas": { "video": "entrada/video.mp4" },
+  "opciones": {},
+  "carpeta_salida": "salida/"
+}

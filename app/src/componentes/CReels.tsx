@@ -192,6 +192,7 @@ function Tarjeta({ x, serie }: { x: ReelCalculado; serie?: { dia: string; valor:
           <p className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1">
             <b className="tabular-nums">{numero(x.vistas, idioma)}</b><span className="sub">{t("rl.vistas")}</span>
             {x.vsMedia !== null && <span className={`chip ${claseVsMedia(x.vsMedia)}`} aria-label={t("rl.vs_media_aria", { n: textoVsMedia(x.vsMedia, idioma) })}>{textoVsMedia(x.vsMedia, idioma)}</span>}
+            {x.outlier !== null && <span data-outlier className="chip gris" title={t("v2.b4.outlier_ayuda", { n: x.outlier })}>{t("v2.b4.outlier", { n: x.outlier })}</span>}
             {x.engagement !== null && <span className="sub">{porcentaje(x.engagement, idioma)} {t("rl.eng_corto")}</span>}
             {x.tiron !== null && x.tiron > 0 && <span className="chip">{t("rl.tiron", { n: numero(x.tiron, idioma) })}</span>}
           </p>

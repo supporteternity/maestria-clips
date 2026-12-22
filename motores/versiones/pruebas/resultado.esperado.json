@@ -82,7 +82,11 @@
         },
         "gancho": null,
         "gancho_aspecto": null,
-        "intentos": 1
+        "intentos": 1,
+        "audio_distinto": {
+          "distinto": true,
+          "parecido": 0.012
+        }
       }
     ]
   },

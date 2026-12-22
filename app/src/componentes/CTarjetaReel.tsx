@@ -12,7 +12,7 @@ import { useIdioma } from "./Idioma";
 export type VideoGaleria = Pick<
   VideoCompetencia,
   "id" | "cuenta_competencia_id" | "red" | "usuario" | "vistas" | "veces_sobre_media" | "duracion_s" | "fotograma_url" | "fotograma_origen" | "estilo_id"
-> & Partial<Pick<VideoCompetencia, "texto">>;
+> & Partial<Pick<VideoCompetencia, "texto" | "publicado_en">>;
 
 /** La primera frase del texto del reel (hasta el primer punto, interrogación, exclamación o salto de línea). */
 export function primeraFrase(texto: string | null | undefined): string | null {
@@ -27,7 +27,8 @@ export function MarcaRed({ red, className = "" }: { red: VideoGaleria["red"]; cl
   return <span className={`red ${red === "tiktok" ? "tt" : "ig"} ${className}`} aria-hidden="true">{red === "tiktok" ? "TT" : "IG"}</span>;
 }
 
-export function CTarjetaReel({ video: v, alAbrir }: { video: VideoGaleria; alAbrir: (id: string) => void }) {
+/** `outlier`: puntuación 0–100 (B4) que calcula la galería con los reels de la cuenta; sin ella, no se pinta. */
+export function CTarjetaReel({ video: v, alAbrir, outlier = null }: { video: VideoGaleria; alAbrir: (id: string) => void; outlier?: number | null }) {
   const { t, idioma } = useIdioma();
   const etiqueta = etiquetaViralidad(v.veces_sobre_media);
   const [rota, setRota] = useState(false);
@@ -53,6 +54,7 @@ export function CTarjetaReel({ video: v, alAbrir }: { video: VideoGaleria; alAbr
         </span>
         <span className="v2-inf flex-wrap text-[11.5px] font-semibold text-white">
           <span className="whitespace-nowrap" title={v.veces_sobre_media !== null ? t("b.comp2.veces_ayuda") : undefined}>{vecesCorto(v.veces_sobre_media, idioma)}</span>
+          {outlier !== null && <span data-outlier className="whitespace-nowrap" title={t("v2.b4.outlier_ayuda", { n: outlier })}>{t("v2.b4.outlier", { n: outlier })}</span>}
           <span className="whitespace-nowrap">{t("b.comp2.vistas", { n: conteoCompacto(v.vistas, idioma) })}</span>
         </span>
       </span>

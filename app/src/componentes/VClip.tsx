@@ -158,6 +158,15 @@ export interface DistintasDeVerdad {
   distintas: number;
   total: number;
   pares_parecidos: [number, number][];
+  /** B1 · CLIP-15: huella de audio de cada versión de la tanda (solo si el clip tiene audio). */
+  audio?: { versiones: { numero: number; distinto: boolean; parecido: number }[]; umbral?: number; metodo?: string };
+}
+
+/** B1: el audio medido de la versión del motor `numero`, o null (sin dato o con forma rara: no rompe la pantalla). */
+function audioDe(d: DistintasDeVerdad | null | undefined, numero: number) {
+  const lista: unknown = d?.audio?.versiones;
+  const a = Array.isArray(lista) ? (lista as { numero?: unknown; distinto?: unknown; parecido?: unknown }[]).find((x) => x?.numero === numero) : undefined;
+  return a && typeof a.distinto === "boolean" && typeof a.parecido === "number" ? { distinto: a.distinto, parecido: a.parecido } : null;
 }
 
 /**
@@ -206,6 +215,7 @@ export function VVersiones({ clipId, versiones, etiquetaFormato, distintas }: { 
       <ol className="v2-versiones5">
         {versiones.map((v) => {
           const vid = encodeURIComponent(v.id);
+          const audio = corrimiento >= 0 ? audioDe(distintas, v.numero - corrimiento) : null; // B1
           return (
             <li key={v.id} className="v2-ver" onPointerEnter={(e) => e.pointerType === "mouse" && setVivo(v.id)} onPointerLeave={(e) => e.pointerType === "mouse" && setVivo((x) => (x === v.id ? null : x))}>
               <VMarco
@@ -229,6 +239,11 @@ export function VVersiones({ clipId, versiones, etiquetaFormato, distintas }: { 
                     <span className="text-[12px] [overflow-wrap:anywhere]">{v.gancho_pantalla}</span>
                     {v.gancho_origen && <span className="chip gris self-start">{t(`v2.gan.origen_${v.gancho_origen}` as ClaveTexto)}</span>}
                   </>
+                )}
+                {audio && (
+                  <span data-audio-distinto={audio.distinto ? "si" : "no"} title={t("b1.titulo")} className={`sub !text-[11.5px] ${audio.distinto ? "" : "!text-[var(--aviso)]"}`}>
+                    {t("b1.audio_distinto", { valor: t(audio.distinto ? "b1.si" : "b1.no", { pct: Math.round(audio.parecido * 100) }) })}
+                  </span>
                 )}
                 {v.limpio ? (
                   <span className="chip ok self-start">

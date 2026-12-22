@@ -71,3 +71,21 @@ def test_motor_versiones_distintas_con_8_fotogramas_y_con_otro_tono(crear_trabaj
     # D10: el resultado dice cuántas son distintas de verdad (signature + dHash)
     assert res["datos"]["distintas_de_verdad"]["distintas"] == 5
     assert res["datos"]["distintas_de_verdad"]["pares_parecidos"] == []
+    # B1 · CLIP-15: cada versión dice si su audio es distinto del de las demás; los landmarks no van en el resultado
+    # (revisión final: pesaban ~23 KB por versión en trabajo.resultado_json y la app no los lee)
+    assert all("huella_audio" not in v and isinstance(v["audio_distinto"]["distinto"], bool) for v in vs)
+    audio = res["datos"]["distintas_de_verdad"]["audio"]
+    assert audio["umbral"] == huella.UMBRAL_AUDIO and audio["metodo"] == "landmarks"
+    assert [a["numero"] for a in audio["versiones"]] == [1, 2, 3, 4, 5]
+    assert [a for a in audio["versiones"]] == [{"numero": v["numero"], **v["audio_distinto"]} for v in vs]
+
+
+def test_audio_de_versiones_marca_las_que_comparten_audio():
+    """B1: «distinto» si su audio no se parece (umbral de comun.huella) al de ninguna otra; parecido = el mayor."""
+    from versiones import ejecutar as ver  # noqa: PLC0415
+    a = [(t << 20) | 100 for t in range(50)]
+    b = [(t << 20) | 200 for t in range(50)]
+    r = ver.audio_de_versiones([a, b, list(a)])
+    assert r == [{"distinto": False, "parecido": 1.0}, {"distinto": True, "parecido": 0.0},
+                 {"distinto": False, "parecido": 1.0}]
+    assert ver.audio_de_versiones([None, None]) == [None, None]

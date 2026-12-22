@@ -65,6 +65,7 @@ def test_motor_huella_con_su_entrada_de_ejemplo(crear_trabajo, clip_sintetico):
     assert set(res["datos"]) == set(esperado["datos"])
     assert res["datos"]["segundos"] == [3, 8]
     assert res["datos"]["huella_dhash"] == huella.huella_video(clip_sintetico)
+    assert res["datos"]["huella_audio"] == huella.huella_audio(clip_sintetico)  # B1: el clip lleva un tono
     for linea in proc.stdout.splitlines():
         jsonschema.validate(json.loads(linea), esquema("evento.schema.json"))
 
@@ -129,3 +130,97 @@ def test_huella_liso_detecta_ceros_y_unos():
 def test_motor_huella_sin_aviso_en_video_normal(crear_trabajo, clip_sintetico):
     _, res = ejecutar_motor("huella", crear_trabajo("huella", {"video": clip_sintetico}))
     assert res["avisos"] == []
+
+
+# --- B1 · CLIP-15: huella de audio (idea de dpwe/audfprint, MIT) ---
+
+def _audio(destino: Path, fuente: str, filtro: str | None = None) -> Path:
+    """8 s de audio de lavfi en AAC (como sale de las versiones)."""
+    hace_falta("ffmpeg")
+    args = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", fuente]
+    if filtro:
+        args += ["-af", filtro]
+    subprocess.run(args + ["-c:a", "aac", "-b:a", "128k", str(destino)], check=True)
+    return destino
+
+
+@pytest.fixture(scope="module")
+def audios(tmp_path_factory):
+    carpeta = tmp_path_factory.mktemp("audios")
+    ruido = "anoisesrc=color=pink:seed={}:duration=8:sample_rate=44100"
+    return {"a": _audio(carpeta / "a.m4a", ruido.format(1)),
+            "a_menos_3db": _audio(carpeta / "a3.m4a", ruido.format(1), "volume=-3dB"),
+            "b": _audio(carpeta / "b.m4a", ruido.format(2))}
+
+
+def test_huella_audio_del_mismo_audio_coincide(audios):
+    a1, a2 = huella.huella_audio(audios["a"]), huella.huella_audio(audios["a"])
+    assert a1 == a2 and len(a1) > 50 and all(isinstance(x, int) for x in a1)
+    assert huella.parecido_audio(a1, a2) == pytest.approx(1.0)
+    assert huella.mismo_audio(a1, a2)
+
+
+def test_huella_audio_de_un_ruido_distinto_no_coincide(audios):
+    a, b = huella.huella_audio(audios["a"]), huella.huella_audio(audios["b"])
+    assert huella.parecido_audio(a, b) < huella.UMBRAL_AUDIO / 2
+    assert not huella.mismo_audio(a, b)
+
+
+def test_huella_audio_a_menos_3_db_sigue_coincidiendo(audios):
+    """Bajar el volumen no cambia el audio de verdad: el hueco de CLIP-14 (volumen y ecualización no bastan)."""
+    a, a3 = huella.huella_audio(audios["a"]), huella.huella_audio(audios["a_menos_3db"])
+    assert huella.mismo_audio(a, a3), huella.parecido_audio(a, a3)
+
+
+def test_huella_audio_coincide_aunque_empiece_mas_tarde(audios, tmp_path):
+    """El recuento va por desfase: el mismo audio sin su primer segundo sigue siendo el mismo."""
+    hace_falta("ffmpeg")
+    tarde = tmp_path / "tarde.m4a"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1", "-i", str(audios["a"]), "-c:a", "aac", str(tarde)], check=True)
+    assert huella.mismo_audio(huella.huella_audio(audios["a"]), huella.huella_audio(tarde))
+
+
+def test_huella_audio_sin_pista_de_audio_es_none(clip_distinto):
+    assert huella.huella_audio(clip_distinto) is None
+
+
+def test_parecido_audio_de_huellas_vacias_es_cero():
+    assert huella.parecido_audio([], [1, 2]) == 0.0 and not huella.mismo_audio([], [])
+
+
+def test_motor_huella_sin_audio_da_huella_audio_null(crear_trabajo, clip_distinto):
+    proc, res = ejecutar_motor("huella", crear_trabajo("huella", {"video": clip_distinto}))
+    assert proc.returncode == 0, proc.stderr
+    assert res["datos"]["huella_audio"] is None
+
+
+def test_picos_de_audio_largo_no_disparan_la_memoria():
+    """Revisión B1: el motor huella también mira vídeos largos (encargos de Drive); 2 min no pueden pedir casi 1 GB."""
+    import tracemalloc
+
+    import numpy as np
+    muestras = np.random.default_rng(1).standard_normal(huella.MUESTREO_AUDIO * 120).astype(np.float32) * 3000
+    tracemalloc.start()
+    try:
+        picos = huella._picos(muestras)
+        pico_mb = tracemalloc.get_traced_memory()[1] / 1e6
+    finally:
+        tracemalloc.stop()
+    assert len(picos) > 1000
+    assert pico_mb < 150, pico_mb
+
+
+def test_motor_huella_guarda_el_dhash_aunque_falle_el_audio(tmp_path, clip_sintetico, monkeypatch):
+    """Revisión B1: un audio ilegible no puede tirar la huella de imagen (encargos.ts la guarda para la regla de 4 días)."""
+    from comun import motor
+    from huella import ejecutar as motor_huella  # noqa: PLC0415
+
+    def falla(_video):
+        raise motor.ErrorMotor("video_ilegible", "No se pudo leer el audio del vídeo para calcular su huella.")
+    monkeypatch.setattr(huella, "huella_audio", falla)
+    (tmp_path / "v.mp4").write_bytes(Path(clip_sintetico).read_bytes())
+    ctx = motor.Contexto(entrada={"entradas": {"video": "v.mp4"}}, carpeta=tmp_path, salida=tmp_path / "salida")
+    motor_huella.trabajo(ctx)
+    assert ctx.datos["huella_dhash"] == huella.huella_video(clip_sintetico)
+    assert ctx.datos["huella_audio"] is None
+    assert any("audio" in a for a in ctx.avisos)

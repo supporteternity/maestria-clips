@@ -1,6 +1,7 @@
 // C4 · API de carruseles (api-local.md regla 56, que sustituye a la 19 del 501). El motor `carrusel` se sustituye por un
 // doble que imita al kit (estado_carrusel del contrato «Motor carrusel» de motores.md): ni Codex, ni Claude, ni ScrapeCreators.
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { guardarBranding } from "@/lib/branding";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -33,6 +34,7 @@ import { ejecutarMotor, ErrorMotorApp, type PedidoMotor, type ResultadoMotor } f
 import { colaDeLaApp } from "@/lib/trabajos";
 import { olvidarTokens } from "@/lib/confirmacion";
 import { guardarClave } from "@/lib/conexiones";
+import { fijarLogo } from "@/lib/marca";
 import type Database from "better-sqlite3";
 
 vi.mock("@/lib/motores", async (importOriginal) => {
@@ -156,6 +158,10 @@ async function doble(p: PedidoMotor): Promise<ResultadoMotor> {
         k.versiones = k.ficha.slides.map(() => 1);
         escribirImagenes(id, k);
       }
+      break;
+    case "plantilla":
+      k.versiones = k.ficha.slides.map(() => 1);
+      escribirImagenes(id, k);
       break;
     case "corregir":
       gastadas += 1;
@@ -317,6 +323,43 @@ describe("crear, ver y borrar", () => {
     expect((pedidos[0].opciones as { marca: { fotos: string[] } }).marca.fotos).toHaveLength(1);
     expect(db.prepare("SELECT nombre, fase FROM carrusel WHERE id = ?").get(c.id)).toEqual({ nombre: `c_${c.id.toLowerCase()}`, fase: "ficha" });
     expect(actividad("carrusel.crear")).toEqual(["error 400", "error 400", "ok"]);
+  });
+
+  it("desde un guion con mi plantilla (gratis): sin kit completo, orden plantilla con el logo de Mi marca y sin gasto", async () => {
+    fs.mkdirSync(path.join(datos, "marca"), { recursive: true });
+    fs.writeFileSync(path.join(datos, "marca", "logo.limpio.png"), PNG);
+    fijarLogo(db, marca_id, "marca/logo.limpio.png");
+    const r = await carruseles.POST(pedir("POST", "/api/carruseles", { modo: "guion", titulo: "Gratis", guion: GUION, imagenes: "plantilla" }));
+    expect(r.status).toBe(201);
+    const { id } = (await r.json()).carrusel;
+    await esperarCola();
+    expect(pedidos.map((p) => (p.opciones as { orden: string }).orden)).toEqual(["guion", "plantilla"]);
+    expect(pedidos[1].opciones).toMatchObject({ logo: path.join(datos, "marca", "logo.limpio.png") });
+    expect((pedidos[1].opciones as { letra?: string }).letra).toBeUndefined(); // sin branding: la del motor (Inter)
+    const c = await verCarrusel(id);
+    expect(c.fase).toBe("revision");
+    expect(c.imagenes).toHaveLength(3);
+    expect(gastadas).toBe(0);
+  });
+
+  it("con mi plantilla: lleva la letra de Mi marca (revisión final B3)", async () => {
+    guardarBranding(marca_id, { accent: "#ff3366", good: "#22aa55", bad: "#cc2222", ink: "#111111", letra: "Montserrat", handle: null });
+    const r = await carruseles.POST(pedir("POST", "/api/carruseles", { modo: "guion", titulo: "Con letra", guion: GUION, imagenes: "plantilla" }));
+    expect(r.status).toBe(201);
+    await esperarCola();
+    expect(pedidos[1].opciones).toMatchObject({ orden: "plantilla", letra: "Montserrat" });
+    guardarBranding(marca_id, null);
+  });
+
+  it("con mi plantilla: el aviso del motor de un texto que no cabe se ve en los avisos de la ficha", async () => {
+    vi.mocked(ejecutarMotor).mockImplementation(async (p) => {
+      const r = await doble(p);
+      return (p.opciones as { orden: string }).orden === "plantilla" ? { ...r, avisos: ["slide 2: el texto no cabe en la caja; se ha cortado. Acórtalo."] } : r;
+    });
+    const r = await carruseles.POST(pedir("POST", "/api/carruseles", { modo: "guion", titulo: "Gratis", guion: GUION, imagenes: "plantilla" }));
+    const { id } = (await r.json()).carrusel;
+    await esperarCola();
+    expect((await verCarrusel(id)).avisos_ficha).toEqual(["slide 2: el texto no cabe en la caja; se ha cortado. Acórtalo."]);
   });
 
   it("lista sin borrados, más recientes primero; detalle con 404; DELETE lógico", async () => {

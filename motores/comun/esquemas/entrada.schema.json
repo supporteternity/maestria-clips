@@ -7,7 +7,7 @@
   "properties": {
     "version_contrato": { "const": 1 },
     "trabajo_id": { "type": "string", "pattern": "^[0-9A-Z]{26}$" },
-    "motor": { "enum": ["descargar", "transcribir", "recortar", "reelkit", "versiones", "limpiar", "huella", "carrusel", "voz", "avatar", "objeto3d", "fijado_youtube", "parecido", "analisis_reel"] },
+    "motor": { "enum": ["descargar", "transcribir", "recortar", "reelkit", "versiones", "limpiar", "huella", "carrusel", "voz", "avatar", "objeto3d", "fijado_youtube", "parecido", "analisis_reel", "estilo_local"] },
     "marca_id": { "type": "string", "pattern": "^[0-9A-Z]{26}$" },
     "entradas": {
       "type": "object",

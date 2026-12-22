@@ -2,7 +2,7 @@
   "version_contrato": 1,
   "estado": "ok",
   "archivos": [],
-  "datos": { "huella_dhash": ["<16 hex del segundo 3>", "<16 hex del segundo 8>"], "segundos": [3, 8], "duracion_s": 10.0 },
+  "datos": { "huella_dhash": ["<16 hex del segundo 3>", "<16 hex del segundo 8>"], "huella_audio": [5767297, 5771393], "segundos": [3, 8], "duracion_s": 10.0 },
   "avisos": [],
   "error": null,
   "tiempos_s": { "total": 0.3 }

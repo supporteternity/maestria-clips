@@ -15,6 +15,7 @@ const PASOS_EN: Record<string, string> = {
   "comparando lo dicho con las páginas": "comparing what was said with the pages",
   fallido: "failed",
   "calculando huella": "computing fingerprint",
+  "calculando huella de audio": "computing audio fingerprint", // B1
   "creando el proyecto": "creating the project",
   "cortando silencios": "cutting silences",
   "renderizando el reel": "rendering the reel",
@@ -33,6 +34,9 @@ const PASOS_EN: Record<string, string> = {
   "comprobando el estilo": "checking the style",
   // Réplica fiel (Fase 7): motor analisis_reel.
   "midiendo cortes y sonidos": "measuring cuts and sounds",
+  "midiendo cortes y color": "measuring cuts and colour", // B2: estilo desde un vídeo mío
+  "midiendo el color": "measuring the colour", // motor estilo_local
+  "montando los slides con tu plantilla": "building the slides with your template", // motor carrusel, orden plantilla (B3)
   "midiendo los subtítulos": "measuring the subtitles",
   "comprobando que las versiones son distintas": "checking that the versions are different",
   "buscando cortes": "finding cuts",
