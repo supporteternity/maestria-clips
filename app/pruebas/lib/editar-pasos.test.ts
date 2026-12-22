@@ -218,7 +218,7 @@ describe("Volver de «Copiar el estilo de un reel»", () => {
 });
 
 describe("Paso 3 · Resultado", () => {
-  it("un clip editado: el estudio y debajo Publicar (con el clip), 5 versiones (al título) y Sacar el jugo; «Elige el estilo» vuelve al paso 2", async () => {
+  it("un clip editado: el estudio y debajo Publicar (con el clip), 5 versiones (al título) y sin Sacar el jugo (fuera por decisión del dueño, 22-dic); «Elige el estilo» vuelve al paso 2", async () => {
     await pintar("/versiones?clip=c1", api((url) => (url === "/api/clips/c1/ediciones" ? json(EDICIONES) : null)));
     await esperar(() => pasoActual()?.includes(ES("edi3.paso3")), "el paso 3");
     await esperar(() => caja.querySelector(".edi3-acciones"), "las acciones");
@@ -228,7 +228,8 @@ describe("Paso 3 · Resultado", () => {
     expect(publicar.getAttribute("href")).toBe("/publicar?clip=c1");
     await act(async () => boton(ES("edi3.cinco"))!.click());
     expect(document.activeElement?.id).toBe("ver-titulo");
-    expect(caja.querySelector(".edi3-acciones")!.textContent).toContain(ES("jugo.boton"));
+    expect(caja.querySelector(".edi3-acciones")!.textContent).not.toContain(ES("jugo.boton"));
+    expect(caja.textContent).not.toContain(ES("jugo.boton"));
     const paso2 = [...caja.querySelectorAll("nav button")].find((b) => b.textContent?.includes(ES("edi3.paso2"))) as HTMLButtonElement;
     await act(async () => paso2.click());
     await esperar(() => caja.querySelector("#edi-titulo"), "los estilos");

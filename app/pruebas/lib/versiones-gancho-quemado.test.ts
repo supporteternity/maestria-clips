@@ -71,6 +71,21 @@ describe("opcionesDeVersiones · gancho quemado (EV-1)", () => {
     expect(opcionesDeVersiones(db, "M", c, null)).not.toHaveProperty("cierre_desde_s");
   });
 
+  // Réplica idéntica P1 (22-dic): el rótulo fijo es el gancho quemado de la edición; el título no se pinta encima mientras
+  // dura (con «final» o «cierre», hasta el tope del motor de versiones, 30 s).
+  it("con spec.rotulo, hasta donde dura el rótulo", () => {
+    const { db, clip, edicion, reel } = base();
+    clip("C0");
+    const [a, b, c] = [clip("C1"), clip("C2"), clip("C3")];
+    for (const id of ["C1", "C2", "C3"]) edicion(id);
+    reel("C1", { hook: { dur: 2 }, rotulo: { hasta: 12.5 } });
+    reel("C2", { rotulo: { hasta: "final" } });
+    reel("C3", { formato: "texto_musica" });
+    expect(opcionesDeVersiones(db, "M", a, null).gancho_hasta_s).toBe(12.5);
+    expect(opcionesDeVersiones(db, "M", b, null).gancho_hasta_s).toBe(30);
+    expect(opcionesDeVersiones(db, "M", c, null).gancho_hasta_s).toBe(30);
+  });
+
   it("sin spec.hook que leer, 3 s; con la edición borrada, nada", () => {
     const { db, clip, edicion } = base();
     clip("C0");

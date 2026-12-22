@@ -9,7 +9,6 @@ import { prepararApp, peticion, cookieDe } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as estilos from "@/app/api/estilos/route";
 import { colaDeLaApp } from "@/lib/trabajos";
-import { ESTILOS_DE_SERIE } from "@/lib/estilos";
 import type Database from "better-sqlite3";
 
 vi.setConfig({ testTimeout: 90_000 }); // cola real con el kit falso: con el Mac cargado pasaba de 30 s
@@ -119,8 +118,8 @@ describe("POST /api/estilos con transcripción", () => {
     expect(act.resultado).toBe("ok");
     // Aparece en la lista
     const lista = (await (await estilos.GET(peticion("GET", "/api/estilos", { cookie }))).json()).estilos;
-    // y los que vienen con la app (regla 48 y fase 5 del plan v2)
-    expect(lista.map((e: { nombre: string }) => e.nombre).sort()).toEqual([...ESTILOS_DE_SERIE.map((e) => e.nombre), "Maestría limpio"].sort());
+    // y solo él: una instalación nueva no trae estilos (dueño, 22-dic)
+    expect(lista.map((e: { nombre: string }) => e.nombre)).toEqual(["Maestría limpio"]);
   });
 
   it("sin motor queda reelkit y sin capturas no crea la carpeta capturas/", async () => {

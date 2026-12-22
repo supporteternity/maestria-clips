@@ -7,13 +7,11 @@ import { hayCentral } from "@/lib/central/config";
 import { puede } from "@/lib/permisos";
 import { arbolDeEstilos } from "@/lib/estilos-carpetas";
 import { estilosDelMenu, estilosRotos } from "@/lib/estilos-menu";
-import { asegurarEstiloDeSerie } from "@/lib/estilos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const GET = conSesion("estilo.carpetas", async (_req, ctx) => {
-  asegurarEstiloDeSerie(ctx.db, ctx);
   const central = hayCentral();
   const cliente = central ? ((ctx.db.prepare("SELECT nombre FROM marca WHERE id = ?").get(ctx.marca_id) as { nombre: string } | undefined)?.nombre ?? null) : null;
   return ok({

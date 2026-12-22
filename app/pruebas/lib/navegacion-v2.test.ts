@@ -13,13 +13,13 @@ const forma = (items: ItemMenu[]) => items.map((i) => ("grupo" in i ? `|${TEXTOS
 
 describe("menuDe(rol): el MENU de la maqueta v2", () => {
   const esperado: Record<Rol, string[]> = {
-    superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Ideas", "/competencia", "/guiones", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/publicar", "/revision", "/trials", "/metricas", "/reels", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes", "/marca"],
-    admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Ideas", "/competencia", "/guiones", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/publicar", "/revision", "/trials", "/metricas", "/reels", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes", "/marca"],
+    superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Ideas", "/competencia", "/guiones", "|Crear", "/versiones", "/estilos", "/carruseles", "/fijados", "|Publicar", "/publicar", "/revision", "/trials", "/metricas", "/reels", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes", "/marca"],
+    admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "|Ideas", "/competencia", "/guiones", "|Crear", "/versiones", "/estilos", "/carruseles", "/fijados", "|Publicar", "/publicar", "/revision", "/trials", "/metricas", "/reels", "|Gestión", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes", "/marca"],
     // 19-dic (decisión del dueño): el director tiene Equipo, para fijar la meta diaria de los clippers.
-    director: ["/", "/equipo", "/clippers", "/cuentas", "|Ideas", "/competencia", "/guiones", "|Crear", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "|Publicar", "/publicar", "/revision", "/trials", "/metricas", "/reels", "|Gestión", "/pagos", "/ajustes", "/marca"],
+    director: ["/", "/equipo", "/clippers", "/cuentas", "|Ideas", "/competencia", "/guiones", "|Crear", "/versiones", "/estilos", "/carruseles", "/fijados", "|Publicar", "/publicar", "/revision", "/trials", "/metricas", "/reels", "|Gestión", "/pagos", "/ajustes", "/marca"],
     admin_clippers: ["/", "/equipo", "/clippers", "/cuentas", "|Gestión", "/pagos", "/formacion", "/ajustes"],
     // Auditoría 20-dic §6.4: «Mis envíos» (/revision) en «Lo mío»; antes solo se llegaba desde la campana.
-    clipper: ["/", "|Ideas", "/competencia", "/guiones", "|Crear", "/versiones", "/carruseles", "/jugo", "/fijados", "|Lo mío", "/publicar", "/revision", "/cuentas", "/pagos", "/formacion", "/ajustes"],
+    clipper: ["/", "|Ideas", "/competencia", "/guiones", "|Crear", "/versiones", "/carruseles", "/fijados", "|Lo mío", "/publicar", "/revision", "/cuentas", "/pagos", "/formacion", "/ajustes"],
     // Auditoría 18-dic: el usuario comparte su bruto en «Mis brutos» (/brutos).
     usuario: ["/", "/publicado", "/brutos", "/cuentas", "/ajustes"],
   };

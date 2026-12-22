@@ -83,11 +83,11 @@ const GRUPOS: Record<Grupo, ClaveTexto> = {
 };
 
 const MENU: Record<Rol, (Pantalla | Grupo)[]> = {
-  superadmin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Ideas", "competencia", "guiones", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "publicar", "revision", "trials", "metricas", "reels", "|Gestión", "pagos", "formacion", "logs", "errores", "claves", "ajustes", "marca"],
-  admin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Ideas", "competencia", "guiones", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "publicar", "revision", "trials", "metricas", "reels", "|Gestión", "pagos", "formacion", "logs", "errores", "ajustes", "marca"],
-  director: ["inicio", "equipo", "clippers", "cuentas", "|Ideas", "competencia", "guiones", "|Crear", "editar", "estilos", "carruseles", "jugo", "fijados", "|Publicar", "publicar", "revision", "trials", "metricas", "reels", "|Gestión", "pagos", "ajustes", "marca"],
+  superadmin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Ideas", "competencia", "guiones", "|Crear", "editar", "estilos", "carruseles", "fijados", "|Publicar", "publicar", "revision", "trials", "metricas", "reels", "|Gestión", "pagos", "formacion", "logs", "errores", "claves", "ajustes", "marca"],
+  admin: ["inicio", "clientes", "equipo", "clippers", "cuentas", "|Ideas", "competencia", "guiones", "|Crear", "editar", "estilos", "carruseles", "fijados", "|Publicar", "publicar", "revision", "trials", "metricas", "reels", "|Gestión", "pagos", "formacion", "logs", "errores", "ajustes", "marca"],
+  director: ["inicio", "equipo", "clippers", "cuentas", "|Ideas", "competencia", "guiones", "|Crear", "editar", "estilos", "carruseles", "fijados", "|Publicar", "publicar", "revision", "trials", "metricas", "reels", "|Gestión", "pagos", "ajustes", "marca"],
   admin_clippers: ["inicio", "equipo", "clippers", "cuentas", "|Gestión", "pagos", "formacion", "ajustes"],
-  clipper: ["inicio", "|Ideas", "competencia", "guiones", "|Crear", "editar", "carruseles", "jugo", "fijados", "|Lo mío", "publicar", "revision", "cuentas", "pagos", "formacion", "ajustes"],
+  clipper: ["inicio", "|Ideas", "competencia", "guiones", "|Crear", "editar", "carruseles", "fijados", "|Lo mío", "publicar", "revision", "cuentas", "pagos", "formacion", "ajustes"],
   usuario: ["inicio", "publicado", "brutos", "cuentas", "ajustes"],
 };
 

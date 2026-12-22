@@ -179,6 +179,10 @@ def leer(spec):
         E["versus"] = "partida"
     E["montaje"] = leer_montaje(spec)  # D4 (20-dic)
     E["trazo"] = _uno(spec.get("trazo"), TRAZOS, "limpio")  # D6 (20-dic)
+    nuevas = leer_replica_identica(spec)  # 22-dic: P1, P3 y P5; sin sus claves no añade nada a E
+    if nuevas and look.get("progress") is not True:
+        E["sin_barra"] = True  # la barra de la plantilla de serie quedaba encima del rótulo y de la franja de arriba
+    E.update(nuevas)
     return E
 
 
@@ -501,6 +505,8 @@ def fin_del_gancho(E, words, t_cta):
         return None
     t0 = max(0.05, words[0][1])
     fin = min(t0 + H["dur"], t_cta - 0.3)
+    if E.get("rotulo") and E["rotulo"]["desde_s"] < fin:
+        return None  # P1 (22-dic): mientras se ve el rótulo no sale el gancho (es el mismo texto)
     return fin if fin > t0 + 0.3 else None
 
 
@@ -833,6 +839,12 @@ def index(E, ctx, cortes, t_cta, words):
     A = E["audio"]
     if A and A["riser"] and t_cta > 1.5:
         ctx.sfx("riser", t_cta)
+    if banda(E, ctx):  # P3 (22-dic): franjas encima del vídeo (por debajo de rótulo, subtítulos y gráficos)
+        body.extend(franjas(E))
+    if E.get("rotulo"):  # P1 (22-dic)
+        for lista, x in zip((css, body, js), rotulo_index(E, ctx, words, t_cta)):
+            if x:
+                lista.append(x)
     return "\n      ".join(css), "\n      ".join(body), "\n      ".join(js)
 
 
@@ -928,3 +940,220 @@ def _js_sting(box, typ, dm):
             f'tl.to("#cta-ring",{{scale:2.4,opacity:0,duration:.4,ease:"power3.out"}},{g:.3f});'
             f'tl.set("#cta-flash",{{opacity:1}},{g:.3f});tl.set("#cta-flash",{{opacity:0}},{g + 1 / 30:.3f});'
             f'tl.fromTo("#cta-d",{{opacity:0}},{{opacity:1,duration:.2}},{max(dm, g):.3f});')
+
+
+# ------------------------------------------------------------------ réplica idéntica (22-dic): P1, P3 y P5
+# docs/superpowers/specs/2026-12-22-replica-identica-design.md. Espejo de ROTULO, MARCO, FORMATOS y VOCES de
+# app/src/lib/replica.ts: mismas listas y rangos. Aquí, lo mal escrito o fuera de rango vale lo de serie (como si no
+# estuviera); un `rotulo` que no es objeto, un `marco` que no es de franjas o un `formato` desconocido, no existen.
+TEXTOS_ROTULO = ("gancho", "primera_frase")
+HASTAS_ROTULO = ("final", "cierre")
+FONDOS_ROTULO = ("ninguno", "caja", "franja")
+SOMBRAS_ROTULO = {"ninguna": "none", "suave": SOMBRAS["soft"], "dura": SOMBRAS["hard"]}
+ROTULO_DE_SERIE = {"texto": "gancho", "desde_s": 0, "hasta": "final", "y": 300, "size": 64, "lineas": 2,
+                   "color": "#FFFFFF", "fondo": "ninguno", "sombra": "suave", "upper": False, "italic": False,
+                   "salida_s": 0}
+# clave: (mínimo, máximo, entero)
+RANGOS_ROTULO = {"desde_s": (0, 30, False), "y": (120, 1650, True), "size": (36, 120, True), "lineas": (1, 4, True),
+                 "salida_s": (0, 2, False)}
+HASTA_S = (0.5, 60)
+FORMATOS = ("texto_musica",)
+VOCES = ("silenciar", "mantener")
+VOLUMEN_VOZ_MANTENIDA = 0.3
+ALTO_MARCO = (0.4, 0.9)
+MARCO_DE_SERIE = {"tipo": "franjas", "alto": 0.5625, "color": "#000000"}  # 0,5625 = vídeo 1:1 en 1080×1920
+MARGEN_ARRIBA = 120  # la barra de arriba de Instagram: el rótulo no sube de aquí
+
+
+def _bien(v, lo, hi, entero):
+    if not _es_num(v, lo, hi) or (entero and v != int(v)):
+        return None
+    return int(v) if entero else v
+
+
+def _rotulo(r):
+    out = dict(ROTULO_DE_SERIE)
+    out["texto"] = _uno(r.get("texto"), TEXTOS_ROTULO, out["texto"])
+    out["fondo"] = _uno(r.get("fondo"), FONDOS_ROTULO, out["fondo"])
+    out["sombra"] = _uno(r.get("sombra"), tuple(SOMBRAS_ROTULO), out["sombra"])
+    out["color"] = _hex(r.get("color")) or out["color"]
+    for k in ("upper", "italic"):
+        out[k] = _si(r.get(k), out[k])
+    for k, (lo, hi, entero) in RANGOS_ROTULO.items():
+        v = _bien(r.get(k), lo, hi, entero)
+        out[k] = out[k] if v is None else v
+    h = r.get("hasta")
+    out["hasta"] = h if h in HASTAS_ROTULO else h if _es_num(h, *HASTA_S) else out["hasta"]
+    return out
+
+
+def leer_replica_identica(spec):
+    """rotulo (P1), marco (P3), formato y audio.voz (P5), saneados. {} si el spec no trae ninguna."""
+    out = {}
+    if isinstance(spec.get("rotulo"), dict):
+        out["rotulo"] = _rotulo(spec["rotulo"])
+    m = spec.get("marco")
+    if isinstance(m, dict) and m.get("tipo") == "franjas":
+        out["marco"] = {"tipo": "franjas", "alto": _bien(m.get("alto"), *ALTO_MARCO, False) or MARCO_DE_SERIE["alto"],
+                        "color": _hex(m.get("color")) or MARCO_DE_SERIE["color"]}
+    if spec.get("formato") in FORMATOS:
+        out["formato"] = spec["formato"]
+        out["voz"] = _uno(_dic(spec.get("audio")).get("voz"), VOCES, "silenciar")
+        out.setdefault("rotulo", dict(ROTULO_DE_SERIE))  # rótulo obligatorio: el gancho hasta el final
+    return out
+
+
+# Las mismas reglas que frasesDe y ganchoDeFrases de app/src/lib/versiones-opciones.ts (el gancho de la versión sin
+# título): así el rótulo «gancho» dice lo mismo que la versión pintaría encima.
+PAUSA_FRASE_S = 0.7
+FIN_DE_FRASE = re.compile(r"[.?!…][\"»”)]*$")
+MAX_GANCHO = 120
+PALABRAS_MINIMAS_GANCHO = 4
+
+
+def frases(words):
+    out, actual = [], []
+    for i, w in enumerate(words):
+        if not w[0].strip():
+            continue
+        actual.append(w[0].strip())
+        sig = words[i + 1] if i + 1 < len(words) else None
+        if FIN_DE_FRASE.search(w[0].strip()) or not sig or sig[1] - w[2] >= PAUSA_FRASE_S:
+            out.append(" ".join(actual))
+            actual = []
+    return out + ([" ".join(actual)] if actual else [])
+
+
+def texto_del_rotulo(R, words):
+    """Texto del rótulo con la voz del clip (nunca el del reel original); «» sin palabras. Sin escapar."""
+    fs = frases(words)
+    if not fs:
+        return ""
+    if R["texto"] == "primera_frase":
+        texto = fs[0]
+    else:
+        texto = ""
+        for f in fs:
+            texto = f"{texto} {f}".strip()
+            if len(texto.split()) >= PALABRAS_MINIMAS_GANCHO:
+                break
+    if len(texto) <= MAX_GANCHO:
+        return texto
+    corto = ""
+    for w in texto.split():
+        if len(f"{corto} {w}".strip()) > MAX_GANCHO - 1:
+            break
+        corto = f"{corto} {w}".strip()
+    return f"{corto or texto[:MAX_GANCHO - 1]}…"
+
+
+def banda(E, ctx):
+    """P3: (arriba, abajo) en px de la banda del vídeo, centrada; None sin marco o con escenas (el marco es de los
+    estilos copiados, que van sin escenas)."""
+    M = E.get("marco")
+    if not M or not getattr(ctx, "solo", False):
+        return None
+    alto = round(M["alto"] * 1920)
+    arriba = (1920 - alto) // 2
+    return arriba, arriba + alto
+
+
+def franjas(E):
+    a, b = (1920 - round(E["marco"]["alto"] * 1920)) // 2, (1920 + round(E["marco"]["alto"] * 1920)) // 2
+    pie = f'z-index:8;pointer-events:none;background:{E["marco"]["color"]}"></div>'
+    return [f'<div id="franja-a" data-layout-ignore aria-hidden="true" style="position:absolute;left:0;top:0;width:1080px;'
+            f'height:{a}px;{pie}',
+            f'<div id="franja-b" data-layout-ignore aria-hidden="true" style="position:absolute;left:0;top:{b}px;'
+            f'width:1080px;height:{1920 - b}px;{pie}']
+
+
+def alto_rotulo(R):
+    return R["size"] * 1.15 * R["lineas"] + (24 if R["fondo"] != "ninguno" else 0)
+
+
+def zona_subtitulos(E, ctx):
+    """(arriba, abajo) en px de donde salen los subtítulos (antes del cierre); None si no hay."""
+    if E.get("sin_subtitulos"):
+        return None
+    c = E["caption"] or {"size": 86, "lines": 1}
+    alto = alto_subtitulo(c["size"], c["lines"])
+    b = banda(E, ctx)
+    if css_subtitulos_en_franja(E, ctx):
+        arriba = b[1] + 24
+    elif E["caption"]:
+        arriba = E["caption"]["y"]
+    elif getattr(ctx, "solo", False):  # .cap.full de serie: anclado por abajo a la zona segura
+        arriba = ZONA_SEGURA - alto_subtitulo(86)
+    else:
+        arriba = 1012
+    return arriba, arriba + alto
+
+
+def sitio_del_rotulo(E, ctx, R):
+    """(R, top): con marco, en la franja de arriba si cabe; si pisa los subtítulos, sube por encima de ellos y, si arriba
+    no cabe, con menos líneas y luego más pequeño (el check no lo ve: el rótulo lleva data-layout-ignore)."""
+    R = dict(R)
+    zona = zona_subtitulos(E, ctx)
+    b = banda(E, ctx)
+    while True:
+        alto = alto_rotulo(R)
+        top = min(R["y"], ZONA_SEGURA - alto)
+        if b and MARGEN_ARRIBA + alto + 20 <= b[0]:
+            top = MARGEN_ARRIBA + (b[0] - MARGEN_ARRIBA - alto) / 2
+        if zona and top < zona[1] + 20 and top + alto + 20 > zona[0]:
+            top = zona[0] - 20 - alto
+        if top >= MARGEN_ARRIBA or (R["lineas"] == 1 and R["size"] <= RANGOS_ROTULO["size"][0]):
+            return R, int(max(top, MARGEN_ARRIBA))
+        if R["lineas"] > 1:
+            R["lineas"] -= 1
+        else:
+            R["size"] = max(RANGOS_ROTULO["size"][0], R["size"] - 8)
+
+
+def rotulo_index(E, ctx, words, t_cta):
+    """(css, html, js) del rótulo: texto quieto y opaco desde `desde_s` hasta el final, el cierre o `hasta` s; con
+    salida_s, se desvanece al acabar. Con marco, en la franja de arriba si cabe."""
+    R = E["rotulo"]
+    # «final» con cierre en pantalla acaba donde entra el cierre: encima de él se pisaban (content_overlap, el render no sale).
+    # Sin cierre (cta.activo false, P6) llega al final.
+    texto = html.escape(texto_del_rotulo(R, words))
+    if not texto.strip():
+        return "", "", ""  # sin palabras no hay rótulo (un #rotulo-t vacío contaba como gancho)
+    con_cierre = _si(_dic(_dic(getattr(ctx, "spec", None)).get("cta")).get("activo"), True)
+    final = t_cta if con_cierre else ctx.DUR
+    fin = final if R["hasta"] == "final" else t_cta if R["hasta"] == "cierre" else min(R["hasta"], t_cta)
+    a = min(R["desde_s"], max(0.0, fin - 0.5))
+    R, top = sitio_del_rotulo(E, ctx, R)
+    claro = es_claro(R["color"])
+    fondo = "rgba(0,0,0,.6)" if claro else "rgba(255,255,255,.88)"
+    css = (f"#rotulo-t {{ display:-webkit-inline-box; -webkit-box-orient:vertical; -webkit-line-clamp:{R['lineas']}; "
+           f"overflow:hidden; max-width:960px; font-family:{familia_titular(E)}; font-weight:900; font-size:{R['size']}px; "
+           f"line-height:1.15; letter-spacing:-.01em; color:{R['color']}; text-shadow:{SOMBRAS_ROTULO[R['sombra']]};"
+           + (" text-transform:uppercase;" if R["upper"] else "") + (" font-style:italic;" if R["italic"] else "")
+           + (f" background:{fondo}; border-radius:18px; padding:12px 28px;" if R["fondo"] == "caja" else "") + " }")
+    caja = (f"left:0;width:1080px;padding:12px 60px;background:{fondo};" if R["fondo"] == "franja"
+            else "left:60px;width:960px;")
+    # data-layout-ignore como #hook: el comprobador no ve la sombra y, quieto sobre un vídeo claro, el blanco «falla»
+    # el contraste en todas sus muestras (error que para el render).
+    body = (f'<div id="rotulo" class="clip" data-start="{a:.3f}" data-duration="{fin - a:.3f}" data-track-index="6" '
+            f'data-layout-ignore style="position:absolute;top:{top}px;{caja}text-align:center;z-index:21"><div id="rotulo-t">{texto}</div></div>')
+    js = ""
+    if R["salida_s"] and fin - a > R["salida_s"]:
+        js = f'tl.to("#rotulo-t",{{opacity:0,duration:{R["salida_s"]:.3f},ease:"power2.in"}},{fin - R["salida_s"]:.3f});'
+    return css, body, js
+
+
+def voz_del_video(E, hay_musica):
+    """P5: atributos de sonido de #talk. Sin pista no se calla la voz (saldría un reel mudo)."""
+    if E.get("formato") != "texto_musica" or not hay_musica:
+        return 'data-has-audio="true" data-volume="1"'
+    return "muted" if E["voz"] == "silenciar" else f'data-has-audio="true" data-volume="{VOLUMEN_VOZ_MANTENIDA}"'
+
+
+def css_subtitulos_en_franja(E, ctx):
+    """P3: los subtítulos, en la franja de abajo si caben por encima de la zona segura; si no, donde siempre («»)."""
+    b = banda(E, ctx)
+    c = E["caption"] or {"size": 86, "lines": 1}
+    if not b or b[1] + 24 + alto_subtitulo(c["size"], c["lines"]) > ZONA_SEGURA:
+        return ""
+    return f"\n  .cap, .cap.solo, .cap.full {{ {abajo(b[1] + 24, c['size'], c['lines'])} }}"

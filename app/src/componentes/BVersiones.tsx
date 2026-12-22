@@ -6,7 +6,7 @@
 //   2 · /versiones?clip=<id>      → «Elige el estilo»: tarjetas de estilos validados (A2, regla 14), palabra del cierre y
 //                                   páginas oficiales en «Más opciones»; también crear sus 5 versiones (FR-021, FR-022)
 //   3 · clip editado, o &estudio=1 → «Resultado y cambios»: el estudio (vídeo y chat con Claude, VEstudio) y debajo
-//                                   Publicar, 5 versiones y Sacar el jugo; historial, versiones y descripciones
+//                                   Publicar y 5 versiones (Sacar el jugo, fuera el 22-dic); historial, versiones y descripciones
 // Mientras GET /api/galeria no exista (404), la galería se arma con GET /api/clips + GET /api/brutos.
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -17,7 +17,6 @@ import { Pantalla } from "./Pantalla";
 import { AvisoFallo, Vacio } from "./Estados";
 import { SeguirTrabajo } from "./SeguirTrabajo";
 import { PDescripciones } from "./PDescripciones";
-import { BotonJugo } from "./JJugo";
 import { ConfirmarMontaje, PPaginas } from "./PPaginas";
 import { contradicciones, cuerpoEditar, type EleccionHuecos, type PaginaVista } from "@/lib/paginas-ui";
 import type { Carga } from "./useCarga";
@@ -665,7 +664,6 @@ export function BVersiones() {
                       <Copy aria-hidden="true" />
                       {t("edi3.cinco")}
                     </button>
-                    <BotonJugo clipId={clipId} />
                     <button type="button" className="btn btn-borde" onClick={() => irAPaso(2)} disabled={bloqueado}>
                       <Palette aria-hidden="true" />
                       {t("v2.editar_otro")}
@@ -827,7 +825,6 @@ export function BVersiones() {
             )}
 
             <PDescripciones clipId={clipId} recarga={recargaDesc} />
-            {paso === 2 && <BotonJugo clipId={clipId} />}
           </div>
         </>
       )}

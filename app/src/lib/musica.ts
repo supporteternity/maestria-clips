@@ -11,7 +11,7 @@ import { carpetaDatos } from "./base";
 import { nuevoId } from "./ulid";
 import { ahoraIso } from "./fechas";
 import { lanzamientoMotor, raizProyecto } from "./motores";
-import { DURACION_MAX_PISTA_S, DURACION_MIN_PISTA_S, MAXIMO_PISTA_BYTES, type Energia, type PistaPublica } from "./musica-ui";
+import { DURACION_MAX_PISTA_S, DURACION_MIN_PISTA_S, MAXIMO_PISTA_BYTES, pistaRecomendada, type Energia, type PistaPublica } from "./musica-ui";
 import { ENERGIAS } from "./replica";
 
 export { MAXIMO_PISTA_BYTES, type PistaPublica };
@@ -107,12 +107,8 @@ export async function medirRitmo(absoluta: string): Promise<RitmoPista | undefin
  * (solo bpm) vale tal cual, con energía null. */
 export async function ritmoDePista(absoluta: string, medir: (a: string) => Promise<RitmoPista | undefined> = medirRitmo): Promise<RitmoPista> {
   const cache = `${absoluta}.bpm.json`;
-  try {
-    const c = JSON.parse(fs.readFileSync(cache, "utf8")) as { bpm?: unknown; energia?: unknown };
-    if (c.bpm === null || typeof c.bpm === "number") return { bpm: c.bpm, energia: energiaOk(c.energia) };
-  } catch {
-    // sin medir todavía
-  }
+  const guardado = ritmoGuardado(absoluta);
+  if (guardado) return guardado;
   const r = await medir(absoluta);
   if (r === undefined) return { bpm: null, energia: null };
   try {
@@ -121,6 +117,30 @@ export async function ritmoDePista(absoluta: string, medir: (a: string) => Promi
     // shortcut: sin poder escribir junto a la pista, se vuelve a medir en la próxima lista
   }
   return r;
+}
+
+/** El ritmo ya medido de una pista (su `<archivo>.bpm.json`), o null si aún no se midió. */
+function ritmoGuardado(absoluta: string): RitmoPista | null {
+  try {
+    const c = JSON.parse(fs.readFileSync(`${absoluta}.bpm.json`, "utf8")) as { bpm?: unknown; energia?: unknown };
+    if (c.bpm === null || typeof c.bpm === "number") return { bpm: c.bpm, energia: energiaOk(c.energia) };
+  } catch {
+    // sin medir todavía
+  }
+  return null;
+}
+
+/**
+ * Réplica idéntica P5 (22-dic): la pista de la marca para un estilo «texto y música», que no puede salir sin música. La de
+ * ritmo más parecido a audio.musica (pistaRecomendada, solo con lo ya medido: aquí no se mide nada) o, sin medidas, la
+ * más reciente. null si la marca no tiene pistas.
+ */
+export function pistaParaTextoYMusica(db: Database.Database, marca_id: string, musica: unknown): string | null {
+  const filas = db.prepare("SELECT id, ruta FROM pista_musica WHERE marca_id = ? AND eliminado_en IS NULL ORDER BY creado_en DESC, id DESC").all(marca_id) as { id: string; ruta: string }[];
+  const m = musica && typeof musica === "object" ? (musica as { bpm?: unknown; energia?: unknown }) : {};
+  const pistas = filas.map((f) => ({ id: f.id, ...(ritmoGuardado(path.join(carpetaDatos(), f.ruta)) ?? { bpm: null, energia: null }) }));
+  const bpm = typeof m.bpm === "number" ? m.bpm : null;
+  return pistaRecomendada(bpm, pistas, energiaOk(m.energia))?.id ?? filas[0]?.id ?? null;
 }
 
 /** Las pistas vivas de la marca con su bpm y energía (GET /api/marca/musica). Mide, de una en una, las que no lo tienen. */

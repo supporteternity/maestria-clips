@@ -55,6 +55,12 @@ Diseño 2026-12-18 (marca y versiones entre estilos):
 Revisión 21-dic (EV-1): opciones.gancho_hasta_s (número, 0 < s <= 30) dice que el clip es la salida de una edición y lleva
 su gancho quemado hasta ese segundo. Entonces la base no pinta nada y el título de las demás no sale mientras se ve ese
 trozo del clip (ventanas_del_gancho: sigue al tramo que lo lleva, sea cual sea el orden, y a la velocidad).
+
+Revisión 21-dic (EV-3): opciones.cierre_desde_s (número > 0, opcional, en el reloj del clip; lo saca la app del cta de la
+edición) dice dónde empieza el cierre quemado: ventanas_del_gancho tapa también desde min(duración − 0,4,
+cierre_desde_s) hasta el final, siguiendo orden y velocidad. Si falta, se porta como antes (solo el bucle de 0,4 s). Con
+gancho_hasta_s, ninguna receta recorta el final (cambios.recorte_final_s = 0) para no comerse el gancho en bucle; las
+versiones siguen siendo distintas por orden, velocidad y título.
 """
 from __future__ import annotations
 

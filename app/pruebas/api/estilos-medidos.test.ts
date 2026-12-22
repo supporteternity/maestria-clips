@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { prepararApp, peticion, cookieDe, params } from "../ayuda";
+import { prepararApp, peticion, cookieDe, params, sembrarEstilosDeSerie } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as estilos from "@/app/api/estilos/route";
 import * as estilo from "@/app/api/estilos/[id]/route";
@@ -83,6 +83,7 @@ beforeEach(async () => {
   process.env.MCLIPS_REELKIT = kit;
   process.env.MCLIPS_ESPIA_SPECS = espias;
   cookie = cookieDe(await sesion.POST(peticion("POST", "/api/sesion", { cuerpo: { email: "ana@ejemplo.com", contrasena: "contrasena-larga" } })));
+  await sembrarEstilosDeSerie(db); // la app ya no los crea sola (dueño, 22-dic)
   ids = { marca_id: (db.prepare("SELECT id FROM marca").get() as { id: string }).id, persona_id: (db.prepare("SELECT id FROM persona").get() as { id: string }).id };
 });
 afterEach(() => {
@@ -96,7 +97,7 @@ type Nodo = { ruta: string; estilos: { nombre: string }[]; subcarpetas: Nodo[] }
 const menu = async () => (await (await carpetas.GET(peticion("GET", "/api/estilos/carpetas", { cookie }))).json()) as { carpetas: Nodo[]; rotos: { nombre: string }[] };
 const nombresEn = (nodos: Nodo[], ruta: string) => nodos.find((n) => n.ruta === ruta)?.estilos.map((e) => e.nombre) ?? [];
 
-describe("los 5 estilos medidos vienen con la app", () => {
+describe("los 5 estilos medidos (sembrados: desde el 22-dic la app no los crea sola)", () => {
   it("cada uno tiene su spec en motores/reelkit/estilos y vale como estilo de reelkit (validarSpecCopiado)", () => {
     for (const [slug] of MEDIDOS) {
       const spec = JSON.parse(fs.readFileSync(path.join(RAIZ_ESTILOS, slug, "spec.json"), "utf8"));
@@ -106,7 +107,7 @@ describe("los 5 estilos medidos vienen con la app", () => {
     expect(ESTILOS_DE_SERIE.map((e) => e.slug)).toEqual(expect.arrayContaining(MEDIDOS.map(([slug]) => slug)));
   });
 
-  it("GET /api/estilos los crea una vez, validados y con su spec; salen en el menú en Viral, Motion y Talking head", async () => {
+  it("sembrados una vez, validados y con su spec; salen en el menú en Viral, Motion y Talking head", async () => {
     const lista = await listar();
     for (const [slug, nombre] of MEDIDOS) {
       const e = lista.find((x) => x.nombre === nombre);
@@ -122,7 +123,7 @@ describe("los 5 estilos medidos vienen con la app", () => {
     expect(nombresEn(arbol, "Talking head")).toEqual(["Edición Claude v2"]);
   });
 
-  it("el menú (GET /api/estilos/carpetas) los trae aunque nadie haya abierto antes la lista de estilos", async () => {
+  it("el menú (GET /api/estilos/carpetas) los trae sin abrir antes la lista de estilos", async () => {
     const { carpetas: arbol } = await menu();
     expect(nombresEn(arbol, "Motion")).toEqual(["Minecraft"]);
     expect(nombresEn(arbol, "Talking head")).toEqual(["Edición Claude v2"]);
@@ -131,6 +132,7 @@ describe("los 5 estilos medidos vienen con la app", () => {
   it("si la persona borra uno, no vuelve (los demás siguen)", async () => {
     const albert = (await listar()).find((e) => e.nombre === "Albert explosivo")!;
     expect((await estilo.DELETE(peticion("DELETE", `/api/estilos/${albert.id}`, { cookie }), params({ id: albert.id }))).status).toBe(200);
+    await sembrarEstilosDeSerie(db);
     const nombres = (await listar()).map((e) => e.nombre);
     expect(nombres).not.toContain("Albert explosivo");
     expect(nombres).toEqual(expect.arrayContaining(["Animationviral", "Viral2", "Minecraft", "Edición Claude v2"]));

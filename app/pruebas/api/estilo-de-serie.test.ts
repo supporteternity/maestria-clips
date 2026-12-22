@@ -1,9 +1,9 @@
-// Estilo de serie «Maestria (de serie)» (contrato, regla 48; aprobado por el dueño el 2026-12-11): viene con la app, aparece
-// solo y ya validado la primera vez que la marca mira sus estilos, y no vuelve si la persona lo borra.
+// Estilo de serie «Maestria (de serie)» (regla 48, 2026-12-11). Desde el 22-dic la app no lo crea sola (dueño: una instalación
+// nueva no trae estilos, ver sin-estilos-de-serie.test.ts); asegurarEstiloDeSerie lo crea validado y no lo duplica.
 import { describe, it, expect, beforeEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { prepararApp, peticion, cookieDe, params } from "../ayuda";
+import { prepararApp, peticion, cookieDe, params, sembrarEstilosDeSerie } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as estilos from "@/app/api/estilos/route";
 import * as estilo from "@/app/api/estilos/[id]/route";
@@ -19,6 +19,7 @@ let cookie: string;
 beforeEach(async () => {
   ({ db, datos } = prepararApp());
   cookie = cookieDe(await sesion.POST(peticion("POST", "/api/sesion", { cuerpo: { email: "ana@ejemplo.com", contrasena: "contrasena-larga" } })));
+  await sembrarEstilosDeSerie(db); // la app ya no los crea sola (dueño, 22-dic): aquí se prueba asegurarEstiloDeSerie
 });
 
 const listarTodos = async () => (await (await estilos.GET(peticion("GET", "/api/estilos", { cookie }))).json()).estilos as { id: string; nombre: string; estado: string; motor: string; huecos: string[]; tiene_muestra: boolean }[];
@@ -27,7 +28,7 @@ const MEDIDOS = new Set(ESTILOS_DE_SERIE.filter((e) => e.nombre !== NOMBRE_DE_SE
 const listar = async () => (await listarTodos()).filter((e) => !MEDIDOS.has(e.nombre));
 
 describe("estilo de serie", () => {
-  it("GET /api/estilos lo crea una vez, validado, con el spec de motores/reelkit/estilos/maestria", async () => {
+  it("asegurarEstiloDeSerie lo crea una vez, validado, con el spec de motores/reelkit/estilos/maestria", async () => {
     const lista = await listar();
     expect(lista).toHaveLength(1);
     expect(lista[0]).toMatchObject({ nombre: NOMBRE_DE_SERIE, estado: "validado", motor: "reelkit", huecos: [] });
@@ -42,15 +43,18 @@ describe("estilo de serie", () => {
   it("si la persona lo borra, no vuelve", async () => {
     const [e] = await listar();
     expect((await estilo.DELETE(peticion("DELETE", `/api/estilos/${e.id}`, { cookie }), params({ id: e.id }))).status).toBe(200);
+    await sembrarEstilosDeSerie(db);
     expect(await listar()).toEqual([]);
   });
 
   it("H40 (regla 26): si ya hay un estilo «maestria (DE SERIE)» con otras mayúsculas, no crea un duplicado", async () => {
+    db.prepare("DELETE FROM estilo").run();
     const marca = db.prepare("SELECT m.id marca_id, p.id persona_id FROM marca m JOIN persona p").get() as { marca_id: string; persona_id: string };
     const T = "2026-12-01T00:00:00Z";
     db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en) VALUES ('ESTILO_PROPIO', ?, ?, 'maestria (DE SERIE)', 'estilos/ESTILO_PROPIO', 'reelkit', 'borrador', ?, ?)").run(
       marca.marca_id, marca.persona_id, T, T,
     );
+    await sembrarEstilosDeSerie(db);
     const lista = await listar();
     expect(lista.map((e) => e.nombre)).toEqual(["maestria (DE SERIE)"]);
   });

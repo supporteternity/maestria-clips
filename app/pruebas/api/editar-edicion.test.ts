@@ -247,6 +247,33 @@ describe("mejoras 19-dic: varias ediciones de un clip, una por estilo", () => {
     await colaDeLaApp(db).esperarVacia();
   });
 
+  // Réplica idéntica P5 (22-dic): un estilo «texto y música» no sale sin música: sin pista elegida, la de la marca con el
+  // ritmo (bpm y energía de audio.musica) más parecido; la elegida en la ficha sigue mandando.
+  it("P5: con formato texto_musica y sin pista elegida, la pista de la marca de ritmo más parecido", async () => {
+    const clip = clipConBruto(), sin = estilo("Texto y música"), con = estilo("Texto y música con pista");
+    for (const [id, nombre] of [["P3", "Lenta"], ["P4", "Rápida"]]) {
+      ponerArchivo(`marca/musica/${id}.mp3`, muestra);
+      db.prepare("INSERT INTO pista_musica (id, marca_id, persona_id, nombre, ruta, duracion_s, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 6, ?, ?)").run(id, ids.marca_id, ids.persona_id, nombre, `marca/musica/${id}.mp3`, T, T);
+    }
+    fs.writeFileSync(path.join(datos, "marca/musica/P3.mp3.bpm.json"), JSON.stringify({ bpm: 80, energia: "baja" }));
+    fs.writeFileSync(path.join(datos, "marca/musica/P4.mp3.bpm.json"), JSON.stringify({ bpm: 126, energia: "alta" }));
+    db.prepare("UPDATE estilo SET pista_id = 'P3' WHERE id = ?").run(con);
+    for (const e of [sin, con]) {
+      const carpeta = (db.prepare("SELECT carpeta FROM estilo WHERE id = ?").get(e) as { carpeta: string }).carpeta;
+      fs.writeFileSync(path.join(datos, carpeta, "spec.json"), JSON.stringify({ scenes: [], formato: "texto_musica", audio: { musica: { bpm: 124, energia: "alta" } } }));
+    }
+    const leer = async (estilo_id: string) => {
+      const { trabajo_id } = await (await pedirEditar(clip, { estilo_id })).json();
+      const entrada = JSON.parse((db.prepare("SELECT entrada_json FROM trabajo WHERE id = ?").get(trabajo_id) as { entrada_json: string }).entrada_json);
+      await colaDeLaApp(db).esperarVacia();
+      return { musica: entrada.entradas.musica, spec: JSON.parse(fs.readFileSync(entrada.entradas.spec, "utf8")) };
+    };
+    const a = await leer(sin);
+    expect(a.musica).toBe(path.join(datos, "marca/musica/P4.mp3"));
+    expect(a.spec.music).toEqual({ pista: "P4", src: "assets/music.m4a", bed: 0.2, intro: 0.2, media_start: 0 });
+    expect((await leer(con)).spec.music.pista).toBe("P3");
+  });
+
   it("D8: la música nunca va por defecto; aunque el spec traiga audio.musica medido, sin pista elegida no hay música, y con una, va esa", async () => {
     const clip = clipConBruto(), sin = estilo("Sin pista"), con = estilo("Con pista");
     for (const [id, nombre] of [["P3", "Lenta"], ["P4", "Rápida"]]) {

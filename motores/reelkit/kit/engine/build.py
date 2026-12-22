@@ -179,7 +179,7 @@ def caption_scene(ctx, groups, t_cta):
   .cap.cta .in {{ color:#fff; font-size:96px; text-shadow:0 4px 0 #000, 0 0 24px rgba(0,0,0,.75); }}
   .cap.cta .hl {{ text-shadow:none; }}
   .cap.solo .in {{ color:#fff; text-shadow:0 4px 0 #000, 0 0 24px rgba(0,0,0,.75); }}
-  .cap.solo .hl {{ text-shadow:none; }}{estilo.css_subtitulos(E, ctx)}
+  .cap.solo .hl {{ text-shadow:none; }}{estilo.css_subtitulos(E, ctx)}{estilo.css_subtitulos_en_franja(E, ctx)}
   </style>
   <div id="root" data-composition-id="captions" data-width="{W}" data-height="{H}">
     {nl.join(items)}
@@ -368,12 +368,14 @@ def build_audio(ctx):
     for i, (t, f, v) in enumerate(A.get("extra", [])):
         add(f"x-{i}", f, ctx.m(t), 0.0, v, 2.0)
     M = ctx.spec.get("music")
-    if M and not os.path.exists(M.get("src", "")):
+    if M and not hay_musica(ctx.spec):
         print(f"AVISO: no encuentro la música {M.get('src')} — el reel sale sin música (copia tu mp3 ahí y vuelve a correr build)")
         M = None
     if M:
         q = lambda d: json.dumps(d, separators=(",", ":")).replace('"', "&quot;")
         bed, intro = M.get("bed", 0.17), M.get("intro", 0.34)
+        if E.get("formato") == "texto_musica":  # PARCHE (P5, 22-dic): la música es lo que se oye, no va de fondo
+            bed = intro = 0.9 if E["voz"] == "silenciar" else 0.7
         v0 = ctx.m(M.get("voice_start", ctx.SEGS[0][0]))
         pts = [(0, intro), (max(0.05, v0 - 0.12), intro), (v0 + 0.1, bed)]
         rt = getattr(ctx, "reveal_t", None)
@@ -391,6 +393,12 @@ def build_audio(ctx):
                    f'data-media-start="{M.get("media_start", 0)}" data-volume="1" data-automation="{q(lane)}" '
                    f'data-fx-chain="{q(fx)}" src="{M["src"]}"></audio>')
     return out
+
+
+def hay_musica(S):
+    """La pista de spec.music existe en el proyecto (si no, el reel sale sin música)."""
+    M = S.get("music")
+    return bool(M) and os.path.exists(M.get("src", ""))
 
 
 # ------------------------------------------------------------------ root
@@ -424,6 +432,8 @@ def build(spec_path):
     words = load_words(ctx)
     E = estilo.leer(S)  # PARCHE Maestria Clips: ritmo, transiciones, gancho y efectos (vacío = como siempre)
     groups = estilo.juntar_sueltas(E, group_words(ctx, words))
+    if E.get("formato") == "texto_musica" and hay_musica(S):
+        E["sin_subtitulos"] = True  # PARCHE (P5, 22-dic): texto y música sin subtítulos; sin pista, la voz y sus subtítulos
 
     P = S.get("presenter", {})
     FACE = P.get("face", [540, 560])
@@ -433,6 +443,10 @@ def build(spec_path):
     # corto y se veía el fondo (visto el 14-dic con un estilo copiado, cara en x 840).
     _dentro = lambda v, z, lado: min(0.0, max(lado - z * lado, v))
     tf_full = lambda z: "{x:%.1f,y:%.1f,scale:%.4f" % (_dentro(540 - z * FACE[0], z, W), _dentro(560 - z * FACE[1], z, H), z)
+    banda = estilo.banda(E, ctx)  # PARCHE Maestria Clips (P3, 22-dic): vídeo en una banda centrada entre franjas
+    if banda:  # la cara al centro de la banda y el vídeo siempre tapando la banda entera
+        tf_full = lambda z: "{x:%.1f,y:%.1f,scale:%.4f" % (_dentro(540 - z * FACE[0], z, W),
+                                                          min(banda[0], max(banda[1] - z * H, 960 - z * FACE[1])), z)
     if ctx.solo:
         tf_split = tf_full
     cuts = P.get("cuts")
@@ -492,7 +506,9 @@ def build(spec_path):
     # PARCHE T7d: presenter.camara (yt-camera-move) mueve la cámara en cada corte en vez de saltar.
     pres = estilo.camara(E, sorted(cuts + punches), tf_split, t_cta - 0.15) or \
         [f'tl.set("#pres-move",{tf_split(z)}}},{t:.3f});' for t, z in sorted(cuts + punches)]
-    if E["audio"] and E["audio"]["pop"]:  # pop en las palabras clave
+    if banda:  # P3: encuadrado en la banda desde el fotograma 0
+        pres.insert(0, f'tl.set("#pres-move",{tf_split(1.0)}}},0.000);')
+    if E["audio"] and E["audio"]["pop"] and not E.get("sin_subtitulos"):  # pop en las palabras clave (P5: sin subtítulos, sin pop)
         HL = set(S.get("captions", {}).get("highlight", [])) | {w.lower() for w in S.get("captions", {}).get("green", [])}
         # PARCHE Maestria Clips (14-dic, el dueño): la palabra resaltada que entra con el gancho no suena encima de su impact.
         # K8: el gancho y su impact salen en el fotograma 0 (no con la primera palabra).
@@ -546,7 +562,7 @@ def build(spec_path):
     pres.append(shake("#pres-clip", punch + 0.02, 12, 5))
     if loop:
         en0 = [z for t, z in cuts if t <= 0]
-        pres.append(f'tl.to("#pres-move",{tf_split(en0[-1]) if en0 else "{x:0.0,y:0.0,scale:1.0000"},duration:.4,'
+        pres.append(f'tl.to("#pres-move",{tf_split(en0[-1]) if en0 else tf_split(1.0) if banda else "{x:0.0,y:0.0,scale:1.0000"},duration:.4,'
                     f'ease:"power2.inOut"}},{t_loop:.3f});')
         # PARCHE Maestria Clips (19-dic, bucle sin salto): el último fotograma lleva lo que hay en t=0: sin cierre ni
         # subtítulo y, si hay gancho, con el gancho.
@@ -620,7 +636,7 @@ def build(spec_path):
       <div id="bg" data-layout-ignore aria-hidden="true"><div id="bg-light"></div><div id="bg-move">{paper}{arc_a}{arc_b}</div><div id="bg-vig"></div></div>
       <div id="pres-clip">
         <div id="pres-move">
-          <video id="talk" class="clip" data-start="0" data-duration="{DUR}" data-track-index="0" data-has-audio="true" data-volume="1"
+          <video id="talk" class="clip" data-start="0" data-duration="{DUR}" data-track-index="0" {estilo.voz_del_video(E, hay_musica(S))}
                  playsinline src="{S.get("footage", "assets/talk_tight.mp4")}"></video>
         </div>
       </div>
@@ -669,7 +685,8 @@ def build(spec_path):
         open(os.path.join(proj, "compositions", f"{cid}.html"), "w").write(h)
     for cid, _, _, h in montados:
         open(os.path.join(proj, "compositions", f"{cid}.html"), "w").write(h)
-    open(os.path.join(proj, "compositions", "captions.html"), "w").write(caption_scene(ctx, groups, t_cta))
+    # PARCHE Maestria Clips (P5, 22-dic): «texto y música» con pista va sin subtítulos (los grupos siguen dando los cortes).
+    open(os.path.join(proj, "compositions", "captions.html"), "w").write(caption_scene(ctx, [] if E.get("sin_subtitulos") else groups, t_cta))
     print(f"OK  duración {DUR}s · {len(scenes)} escenas · {len(groups)} grupos de subtítulos · {len(audio)} audios · cortes a pantalla completa {len(ctx.fulls)}")
 
 

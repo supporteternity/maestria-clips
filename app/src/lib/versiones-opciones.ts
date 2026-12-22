@@ -141,6 +141,8 @@ export function transcripcionDelClip(db: Database.Database, marca_id: string, cl
   return palabras ? { palabras: palabrasDelClip(palabras, clip), cierreDesde: null } : null;
 }
 
+/** Lo más que admite el motor de versiones en opciones.gancho_hasta_s (motores/versiones, GANCHO_HASTA_MAX_S). */
+const GANCHO_HASTA_MAX_S = 30;
 /** Sin poder leer el gancho de la edición, se supone que dura esto (EV-1). */
 const GANCHO_QUEMADO_S = 3;
 
@@ -157,6 +159,13 @@ export function ganchoQuemadoHasta(db: Database.Database, marca_id: string, clip
     .prepare("SELECT id FROM trabajo WHERE marca_id = ? AND tipo = 'reelkit' AND estado = 'hecho' AND eliminado_en IS NULL AND json_extract(resultado_json, '$.datos.clip_id') = ? ORDER BY creado_en DESC LIMIT 1")
     .get(marca_id, clip_id) as { id: string } | undefined;
   const spec = reel ? leerJson(rutaEnDatos(`trabajos/${reel.id}/salida/proyecto/spec.json`)) : undefined;
+  // Réplica idéntica P1 (22-dic): el rótulo fijo hace de gancho quemado (con formato «texto_musica» siempre lo hay).
+  // shortcut: con «final» o «cierre» vale hasta GANCHO_HASTA_MAX_S (30 s, el tope del motor); en un clip más largo el título
+  // podría salir a partir de ahí. Si hace falta, pasar el fin real del rótulo en el reloj del clip.
+  if (objeto(spec) && (objeto(spec.rotulo) || spec.formato === "texto_musica")) {
+    const hasta = objeto(spec.rotulo) ? spec.rotulo.hasta : undefined;
+    return numero(hasta) && hasta >= 0.5 && hasta <= GANCHO_HASTA_MAX_S ? r3(hasta) : GANCHO_HASTA_MAX_S;
+  }
   const hook = objeto(spec) && objeto(spec.hook) ? spec.hook : null;
   if (!hook) return GANCHO_QUEMADO_S;
   const dur = numero(hook.dur) ? Math.min(4, Math.max(0.8, hook.dur)) : 2;

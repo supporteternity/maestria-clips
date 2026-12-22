@@ -57,3 +57,14 @@ export function cookieDe(respuesta: Response): string {
 export function params<T extends Record<string, string>>(valores: T): { params: Promise<T> } {
   return { params: Promise.resolve(valores) };
 }
+
+/**
+ * Los 6 estilos de motores/reelkit/estilos, validados, para cada marca con persona. La app ya no los crea sola (dueño,
+ * 22-dic: una instalación nueva no trae estilos); las pruebas que editan con ellos los siembran con esto tras la sesión.
+ */
+export async function sembrarEstilosDeSerie(db: Database.Database): Promise<void> {
+  const { asegurarEstiloDeSerie } = await import("@/lib/estilos");
+  for (const ids of db.prepare("SELECT m.id AS marca_id, (SELECT id FROM persona ORDER BY id LIMIT 1) AS persona_id FROM marca m").all() as { marca_id: string; persona_id: string | null }[]) {
+    if (ids.persona_id) asegurarEstiloDeSerie(db, { marca_id: ids.marca_id, persona_id: ids.persona_id });
+  }
+}

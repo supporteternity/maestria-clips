@@ -35,7 +35,7 @@ export const CAMARAS = ["punch_in", "paneo", "inclinacion"] as const;
 export const ANIM_GANCHO = ["desenfoque", "prisma"] as const;
 /** cta.style: caja, texto y (A4) el texto con la entrada de logo-sting. */
 export const ESTILOS_CIERRE = ["box", "texto", "sting"] as const;
-export const AUDIO_REPLICA = ["sfx", "whoosh", "pop", "riser", "impact", "sfx_eventos", "musica", "musica_desde"] as const;
+export const AUDIO_REPLICA = ["sfx", "whoosh", "pop", "riser", "impact", "sfx_eventos", "musica", "musica_desde", "voz"] as const;
 /** D8: desde dónde suena la pista (por defecto «fuerte»: la ventana de 4 compases más fuerte; «inicio»: desde 0). */
 export const MUSICA_DESDE = ["fuerte", "inicio"] as const;
 /** Contrato de la Fase 7 (docs/superpowers/specs/2026-12-20-replica-fiel-design.md): lo escriben el análisis (ritmo,
@@ -55,7 +55,7 @@ type Obj = Record<string, unknown>;
 const objeto = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const numero = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-type Regla = { tipo: "num"; min: number; max: number; entero?: boolean } | { tipo: "uno"; de: readonly unknown[] } | { tipo: "bool" } | { tipo: "hex"; o: readonly unknown[] };
+type Regla = { tipo: "num"; min: number; max: number; entero?: boolean; o?: readonly unknown[] } | { tipo: "uno"; de: readonly unknown[] } | { tipo: "bool" } | { tipo: "hex"; o: readonly unknown[] };
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 /** R4: un color #RRGGBB (solo hex de 6: va tal cual al CSS del render) o uno de `o`. */
 const hex = (...o: unknown[]): Regla => ({ tipo: "hex", o });
@@ -77,6 +77,18 @@ const RITMO: Record<string, Regla> = { plano_medio_s: num(0.2, 30), zoom_cada_s:
 const MUSICA: Record<string, Regla> = { bpm: num(40, 240), energia: uno(...ENERGIAS), claridad: num(0, 1), fase_s: num(0, 10) };
 const EVENTO: Record<string, Regla> = { tipo: uno(...TIPOS_SFX), en: uno(...MOMENTOS_SFX), frecuencia: num(0, 1), ganancia_db: num(-40, 6) };
 const MAX_EVENTOS = 20;
+
+/** Réplica idéntica (diseño 2026-12-22): rótulo fijo (P1), marco con franjas (P3) y formato «texto y música» (P5).
+ * Espejo de estilo.leer_replica_identica (motor): mismas listas y rangos. */
+export const TEXTOS_ROTULO = ["gancho", "primera_frase"] as const;
+export const FORMATOS = ["texto_musica"] as const;
+export const VOCES = ["silenciar", "mantener"] as const;
+const ROTULO: Record<string, Regla> = {
+  texto: uno(...TEXTOS_ROTULO), desde_s: num(0, 30), hasta: { tipo: "num", min: 0.5, max: 60, o: ["final", "cierre"] }, y: num(120, 1650, true),
+  size: num(36, 120, true), lineas: num(1, 4, true), color: hex(), fondo: uno("ninguno", "caja", "franja"), sombra: uno("ninguna", "suave", "dura"),
+  upper: BOOL, italic: BOOL, salida_s: num(0, 2),
+};
+const MARCO: Record<string, Regla> = { tipo: uno("franjas"), alto: num(0.4, 0.9), color: hex() };
 const TEXTO_EVENTO = `una lista de hasta ${MAX_EVENTOS} { tipo: ${TIPOS_SFX.join("|")}, en: ${MOMENTOS_SFX.join("|")}, frecuencia de 0 a 1, ganancia_db de -40 a 6 (opcional) }`;
 /** Un evento de sonido válido: solo esas claves, tipo, en y frecuencia obligatorias. */
 const eventoValido = (v: unknown): boolean =>
@@ -86,7 +98,7 @@ const tiposCorteValidos = (v: unknown): boolean =>
   objeto(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => (TIPOS_CORTE as readonly string[]).includes(k) && cumple(x, num(0, 1)));
 
 function texto(r: Regla): string {
-  if (r.tipo === "num") return `${r.entero ? "un entero" : "un número"} de ${r.min} a ${r.max}`;
+  if (r.tipo === "num") return `${r.o?.length ? `uno de: ${r.o.map((x) => JSON.stringify(x)).join(", ")} o ` : ""}${r.entero ? "un entero" : "un número"} de ${r.min} a ${r.max}`;
   if (r.tipo === "bool") return "true o false";
   if (r.tipo === "hex") return `${r.o.length ? `uno de: ${r.o.map((x) => JSON.stringify(x)).join(", ")} o ` : ""}un color #RRGGBB`;
   return `uno de: ${r.de.map((x) => JSON.stringify(x)).join(", ")}`;
@@ -96,6 +108,7 @@ function cumple(v: unknown, r: Regla): boolean {
   if (r.tipo === "bool") return typeof v === "boolean";
   if (r.tipo === "uno") return r.de.includes(v);
   if (r.tipo === "hex") return r.o.includes(v) || (typeof v === "string" && HEX.test(v));
+  if (r.o?.includes(v)) return true;
   return numero(v) && v >= r.min && v <= r.max && (!r.entero || Number.isInteger(v));
 }
 
@@ -148,6 +161,12 @@ export function validarReplica(spec: Obj, e: string[]): void {
     }
   }
   if (objeto(spec.audio)) validarAudioReplica(spec.audio, e, false);
+  if (spec.rotulo !== undefined) grupo(spec.rotulo, "rotulo", ROTULO, e);
+  if (spec.marco !== undefined) {
+    grupo(spec.marco, "marco", MARCO, e);
+    if (objeto(spec.marco) && spec.marco.tipo === undefined) e.push('«marco.tipo» hace falta ("franjas").');
+  }
+  if (spec.formato !== undefined && !(FORMATOS as readonly unknown[]).includes(spec.formato)) e.push('«formato» tiene que ser "texto_musica" (o no ponerlo).');
 }
 
 /** Las claves de audio que admite un estilo copiado, con su comprobación. */
@@ -160,6 +179,7 @@ export function validarAudioReplica(a: Obj, e: string[], basicas = true): void {
   // Las del contrato de la Fase 7 (validarReplica las mira; validarSpecCopiado ya llama aquí con basicas).
   if (a.sfx_eventos !== undefined && !(Array.isArray(a.sfx_eventos) && a.sfx_eventos.length <= MAX_EVENTOS && a.sfx_eventos.every(eventoValido))) e.push(`«audio.sfx_eventos» tiene que ser ${TEXTO_EVENTO}.`);
   if (a.musica_desde !== undefined && !(MUSICA_DESDE as readonly unknown[]).includes(a.musica_desde)) e.push('«audio.musica_desde» tiene que ser "fuerte" o "inicio".');
+  if (a.voz !== undefined && !(VOCES as readonly unknown[]).includes(a.voz)) e.push('«audio.voz» tiene que ser "silenciar" o "mantener".');
   if (a.musica !== undefined) {
     grupo(a.musica, "audio.musica", MUSICA, e);
     if (objeto(a.musica)) for (const k of ["bpm", "energia"]) if (a.musica[k] === undefined) e.push(`«audio.musica.${k}» hace falta.`);
@@ -167,7 +187,7 @@ export function validarAudioReplica(a: Obj, e: string[], basicas = true): void {
 }
 
 /** Las claves de réplica: un error que empieza por una de ellas se puede arreglar quitando esa clave. */
-const PREFIJOS_REPLICA = ["look", "transitions", "hook", "graficos", "broll", "ritmo", "presenter.auto", "presenter.camara", ...AUDIO_REPLICA.map((k) => `audio.${k}`)];
+const PREFIJOS_REPLICA = ["look", "transitions", "hook", "graficos", "broll", "ritmo", "rotulo", "marco", "formato", "presenter.auto", "presenter.camara", ...AUDIO_REPLICA.map((k) => `audio.${k}`)];
 
 export function esErrorDeReplica(error: string): boolean {
   const m = /^«([^»]+)»/.exec(error);
@@ -311,6 +331,28 @@ export function sanearReplica(entrada: Obj): { spec: Obj; quitado: string[] } {
       quitado.push("audio.musica_desde");
       delete a.musica_desde;
     }
+    if (a.voz !== undefined && !(VOCES as readonly unknown[]).includes(a.voz)) {
+      quitado.push("audio.voz");
+      delete a.voz;
+    }
+  }
+  if (spec.rotulo !== undefined) {
+    const g = sanearGrupo(spec.rotulo, "rotulo", ROTULO, quitado);
+    if (g) spec.rotulo = g;
+    else delete spec.rotulo;
+  }
+  if (spec.marco !== undefined) {
+    // Sin tipo «franjas» no hay marco que dibujar: se va entero.
+    const g = objeto(spec.marco) && spec.marco.tipo === "franjas" ? sanearGrupo(spec.marco, "marco", MARCO, quitado) : undefined;
+    if (g) spec.marco = g;
+    else {
+      quitado.push("marco");
+      delete spec.marco;
+    }
+  }
+  if (spec.formato !== undefined && !(FORMATOS as readonly unknown[]).includes(spec.formato)) {
+    quitado.push("formato");
+    delete spec.formato;
   }
   return { spec, quitado };
 }
@@ -326,9 +368,12 @@ export const EJEMPLO_REPLICA = {
   presenter: { auto: { every: 2, zoom: 1.15 } },
   transitions: { kinds: ["whip", "flash"], intro: "zoom_blur", every: 2 },
   hook: { words: 5, dur: 2, style: "caption", y: 300 },
-  audio: { sfx_gain: 0.7, sfx: "propios", whoosh: true, pop: true, impact: true, riser: false },
+  audio: { sfx_gain: 0.7, sfx: "propios", whoosh: true, pop: true, impact: true, riser: false, voz: "silenciar" },
   graficos: { cada_s: 6, tipos: ["icono", "nota", "versus"] },
   broll: { cada_s: 5, fuentes: ["stock", "bruto", "captura"] },
+  rotulo: { texto: "gancho", desde_s: 0, hasta: "final", y: 300, size: 64, lineas: 2, color: "#FFFFFF", fondo: "ninguno", sombra: "suave", upper: false, italic: false, salida_s: 0 },
+  marco: { tipo: "franjas", alto: 0.5625, color: "#000000" },
+  formato: "texto_musica",
 } as const;
 
 // ── B2 · CLIP-17 (21-dic): estilo desde un vídeo mío, sin créditos ──

@@ -209,11 +209,11 @@ describe.skipIf(!URL_CENTRAL || !ANON)("oleada 2 · Historias 2 a 6 contra el ce
   // ───────────────────────────── Historia 2 · Roles, equipo y clientes ─────────────────────────────
   describe("Historia 2 · roles, equipo y clientes", () => {
     const MENUS: Record<Rol, string[]> = {
-      superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "/competencia", "/videos#guiones", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "/publicar", "/revision", "/trials", "/metricas", "/reels", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes", "/marca"],
-      admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "/competencia", "/videos#guiones", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "/publicar", "/revision", "/trials", "/metricas", "/reels", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes", "/marca"],
-      director: ["/", "/equipo", "/clippers", "/cuentas", "/competencia", "/videos#guiones", "/versiones", "/estilos", "/carruseles", "/jugo", "/fijados", "/publicar", "/revision", "/trials", "/metricas", "/reels", "/pagos", "/ajustes", "/marca"],
+      superadmin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "/competencia", "/videos#guiones", "/versiones", "/estilos", "/carruseles", "/fijados", "/publicar", "/revision", "/trials", "/metricas", "/reels", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/sistema", "/ajustes", "/marca"],
+      admin: ["/", "/clientes", "/equipo", "/clippers", "/cuentas", "/competencia", "/videos#guiones", "/versiones", "/estilos", "/carruseles", "/fijados", "/publicar", "/revision", "/trials", "/metricas", "/reels", "/pagos", "/formacion", "/logs", "/logs?pestana=errores", "/ajustes", "/marca"],
+      director: ["/", "/equipo", "/clippers", "/cuentas", "/competencia", "/videos#guiones", "/versiones", "/estilos", "/carruseles", "/fijados", "/publicar", "/revision", "/trials", "/metricas", "/reels", "/pagos", "/ajustes", "/marca"],
       admin_clippers: ["/", "/equipo", "/clippers", "/cuentas", "/pagos", "/formacion", "/ajustes"],
-      clipper: ["/", "/competencia", "/videos#guiones", "/versiones", "/carruseles", "/jugo", "/fijados", "/publicar", "/revision", "/cuentas", "/pagos", "/formacion", "/ajustes"],
+      clipper: ["/", "/competencia", "/videos#guiones", "/versiones", "/carruseles", "/fijados", "/publicar", "/revision", "/cuentas", "/pagos", "/formacion", "/ajustes"],
       usuario: ["/", "/publicado", "/brutos", "/cuentas", "/ajustes"],
     };
 

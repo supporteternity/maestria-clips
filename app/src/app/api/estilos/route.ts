@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { exigirCrearEstilos } from "@/lib/central/rol-edicion";
 import { ok, conSesion, ErrorApiLocal } from "@/lib/api";
-import { crearEstilo, deshacerEstilo, asegurarEstiloDeSerie, tieneMuestra, fotoGanchoOriginal, SPEC_MAXIMO_BYTES, MUESTRA_MAXIMA_BYTES, CAPTURAS_MAXIMAS, CAPTURA_MAXIMA_BYTES } from "@/lib/estilos";
+import { crearEstilo, deshacerEstilo, tieneMuestra, fotoGanchoOriginal, SPEC_MAXIMO_BYTES, MUESTRA_MAXIMA_BYTES, CAPTURAS_MAXIMAS, CAPTURA_MAXIMA_BYTES } from "@/lib/estilos";
 import { colaDeLaApp } from "@/lib/trabajos";
 import { huecosDeEstilo } from "@/lib/capturas";
 import { aparienciaDeEstilo } from "@/lib/apariencia";
@@ -23,9 +23,8 @@ export const dynamic = "force-dynamic";
 // Regla 50: y `apariencia`, lo que se ve del estilo (escenas, subtítulos, cierre, música), para dibujar su ficha.
 // `tiene_video`: si hay prueba.mp4 (lo que sirve /video). `tiene_muestra`: si hay muestra.mp4 con la que volver a validar (el mismo criterio que POST /api/estilos/:id/validar).
 // Estilo desde un enlace (diseño 2026-12-13): `origen` = { url, copiado, aproximado, no_copiado } de analisis.json, o null.
-// Regla 48: la primera vez que la marca mira sus estilos aparece el estilo de serie, ya validado.
+// Regla 48 retirada (dueño, 22-dic): una instalación nueva no trae estilos; el cliente copia los suyos.
 export const GET = conSesion("estilo.listar", async (_req, ctx) => {
-  asegurarEstiloDeSerie(ctx.db, ctx);
   // Mejoras 19-dic (música): `cancion_original` del reel copiado y `pista_id`, la elegida (viva) o, sin elección, la de su spec.
   const filas = ctx.db
     .prepare("SELECT e.id, e.nombre, e.motor, e.estado, e.validado_en, e.creado_en, e.carpeta, e.cancion_original, p.id AS pista_id FROM estilo e LEFT JOIN pista_musica p ON p.id = e.pista_id AND p.eliminado_en IS NULL WHERE e.marca_id = ? AND e.eliminado_en IS NULL ORDER BY e.id")

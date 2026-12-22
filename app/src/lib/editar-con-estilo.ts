@@ -18,6 +18,7 @@ import { crearEdicion, clipOrigenDe, palabrasDelClip, type PalabraBruto } from "
 import { archivoDeLaMusica, edicionEnCursoDeOrigen } from "./cambiar-edicion";
 import { rutaLogoDeLaMarca } from "./marca";
 import { ARCHIVO_MUSICA, VOLUMEN_MUSICA_POR_DEFECTO } from "./edicion-cambios";
+import { pistaParaTextoYMusica } from "./musica";
 
 /** FR-043 (regla 46): `paginas` = { <hueco>: <id de página> }. La captura de esa página oficial del clip sustituye a la del
  *  estilo en ese hueco (captura_<hueco>). El hueco se llama como admite el motor (a-z y _). */
@@ -98,11 +99,14 @@ export interface PedidoEditar {
  */
 function ponerPistaDelEstilo(db: Database.Database, marca_id: string, estilo_id: string, spec: Record<string, unknown>): Record<string, unknown> {
   const fila = db.prepare("SELECT p.id FROM estilo e JOIN pista_musica p ON p.id = e.pista_id AND p.marca_id = e.marca_id AND p.eliminado_en IS NULL WHERE e.id = ? AND e.marca_id = ?").get(estilo_id, marca_id) as { id: string } | undefined;
-  // D8: la música nunca va por defecto; la recomendada solo se sugiere en EMusicaEstilo.
-  if (!fila) return spec;
   const antes = spec.music && typeof spec.music === "object" ? (spec.music as { bed?: unknown }) : null;
+  // D8: la música nunca va por defecto; la recomendada solo se sugiere en EMusicaEstilo. Salvo P5 (22-dic): un estilo
+  // «texto y música» sin pista va con la de la marca de ritmo más parecido (sin ninguna, el motor deja la voz y avisa).
+  const audio = spec.audio && typeof spec.audio === "object" ? (spec.audio as { musica?: unknown }) : {};
+  const id = fila?.id ?? (spec.formato === "texto_musica" && !antes ? pistaParaTextoYMusica(db, marca_id, audio.musica) : null);
+  if (!id) return spec;
   const v = typeof antes?.bed === "number" ? antes.bed : VOLUMEN_MUSICA_POR_DEFECTO / 100;
-  return { ...spec, music: { pista: fila.id, src: ARCHIVO_MUSICA, bed: v, intro: v, media_start: 0 } };
+  return { ...spec, music: { pista: id, src: ARCHIVO_MUSICA, bed: v, intro: v, media_start: 0 } };
 }
 
 export function editarConEstilo(o: PedidoEditar): { en_curso: string } | { trabajo_id: string; edicion_id: string } {

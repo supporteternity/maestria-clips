@@ -6,6 +6,7 @@ import type Database from "better-sqlite3";
 import { carpetaDatos } from "./base";
 import { ahoraIso } from "./fechas";
 import { rutaPoster } from "./posteres";
+import { asegurarEstiloDeSerie } from "./estilos";
 
 export const IDS_SIMULACION = {
   cuenta_social_id: "CUENTA_SIMULADA",
@@ -30,6 +31,8 @@ export function sembrarSimulacion(db: Database.Database, ids: { marca_id: string
       fs.writeFileSync(poster, POSTER_SIMULADO);
     }
   }
+  // La app ya no trae estilos (dueño, 22-dic); la semilla de pruebas sí, para editar con el de serie sin preparar nada.
+  asegurarEstiloDeSerie(db, ids);
   const { marca_id: m, persona_id: p } = ids;
   const I = IDS_SIMULACION;
   db.transaction(() => {

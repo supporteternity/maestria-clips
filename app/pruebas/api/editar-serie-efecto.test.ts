@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { prepararApp, peticion, cookieDe, params } from "../ayuda";
+import { prepararApp, peticion, cookieDe, params, sembrarEstilosDeSerie } from "../ayuda";
 import * as sesion from "@/app/api/sesion/route";
 import * as estilos from "@/app/api/estilos/route";
 import * as editar from "@/app/api/clips/[id]/editar/route";
@@ -59,6 +59,7 @@ beforeEach(async () => {
   process.env.MCLIPS_ESPIA_SPEC = espia;
   fs.rmSync(espia, { force: true });
   cookie = cookieDe(await sesion.POST(peticion("POST", "/api/sesion", { cuerpo: { email: "ana@ejemplo.com", contrasena: "contrasena-larga" } })));
+  await sembrarEstilosDeSerie(db); // la app ya no los crea sola (dueño, 22-dic)
   ids = { marca_id: (db.prepare("SELECT id FROM marca").get() as { id: string }).id, persona_id: (db.prepare("SELECT id FROM persona").get() as { id: string }).id };
 });
 afterEach(() => {

@@ -336,7 +336,8 @@ export const ESTILOS_DE_SERIE: readonly { slug: string; nombre: string; carpeta_
 ];
 
 /**
- * Crea los estilos que vienen con la app, ya validados, que la marca nunca ha tenido (si borró uno, no vuelve; se mira por
+ * Ya no lo llama la app (dueño, 22-dic: una instalación nueva no trae estilos); queda para las pruebas que necesitan estilos
+ * validados. Crea los estilos que vienen con la app, ya validados, que la marca nunca ha tenido (si borró uno, no vuelve; se mira por
  * nombre, sin distinguir mayúsculas). Uno sin su spec en motores/reelkit/estilos, no se crea.
  */
 export function asegurarEstiloDeSerie(db: Database.Database, ids: { marca_id: string; persona_id: string }): void {

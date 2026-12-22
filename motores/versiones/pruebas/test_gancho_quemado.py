@@ -90,24 +90,38 @@ def test_ventanas_del_gancho_tapan_tambien_el_cierre_quemado():
     assert v.ventanas_del_gancho(tramos, [0, 1, 2, 3], 12, 3.0, 1.0, 11.9) == [(0.0, 3.0), (11.6, 12.0)]
 
 
-def test_con_gancho_quemado_no_se_recorta_el_final(crear_trabajo, tmp_path):
+def test_con_gancho_quemado_no_se_recorta_el_final(crear_trabajo, tmp_path, monkeypatch):
     # EV-3: las recetas que recortan el final se comerían el gancho en bucle de reelkit (los últimos 0,4 s): con un clip
-    # editado, ninguna versión recorta, dura lo del clip a su velocidad y el título no tapa el cierre quemado.
+    # editado, ninguna versión recorta, dura lo del clip a su velocidad y el título no tapa el cierre quemado (trabajo()
+    # pasa cierre_desde_s a ventanas_del_gancho en cada versión). Se corre en el proceso para espiar la llamada.
+    import io  # noqa: PLC0415
+    import json  # noqa: PLC0415
     import subprocess  # noqa: PLC0415
-    from conftest import ejecutar_motor, hace_falta  # noqa: PLC0415
+    from conftest import hace_falta  # noqa: PLC0415
     hace_falta("ffmpeg", "ffprobe")
+    v = ver()
+    llamadas = []
+    original = v.ventanas_del_gancho
+
+    def espia(*args, **kwargs):
+        llamadas.append((args, kwargs))
+        return original(*args, **kwargs)
+    monkeypatch.setattr(v, "ventanas_del_gancho", espia)
     clip = tmp_path / "clip.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "mandelbrot=size=270x480:rate=30",
                     "-f", "lavfi", "-i", "sine=frequency=440:duration=12", "-t", "12", "-c:v", "libx264",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)], check=True)
     entrada = crear_trabajo("versiones", {"video": clip}, {"gancho_hasta_s": 2.5, "cierre_desde_s": 9.5,
                                                            "tramos": [[0, 3], [3, 6], [6, 9], [9, 12]]})
-    proc, res = ejecutar_motor("versiones", entrada)
-    assert proc.returncode == 0, (proc.stderr, res)
+    codigo = motor.ejecutar("versiones", v.trabajo, ["--entrada", str(entrada)], flujo=io.StringIO())
+    res = json.loads((entrada.parent / "resultado.json").read_text(encoding="utf-8"))
+    assert codigo == 0, res
+    assert len(llamadas) == 5  # una por versión
+    assert all((a[5] if len(a) > 5 else k.get("cierre_desde")) == 9.5 for a, k in llamadas), llamadas
     for ver_ in res["datos"]["versiones"]:
         c = ver_["cambios"]
         assert c["recorte_final_s"] == 0, ver_
         salida = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                  str(entrada.parent / ver_["archivo"])], capture_output=True, text=True).stdout
         assert abs(float(salida) - 12 / c["velocidad"]) < 0.3, ver_["numero"]
-    assert len({v["cambios"]["receta"] for v in res["datos"]["versiones"]}) == 5
+    assert len({v_["cambios"]["receta"] for v_ in res["datos"]["versiones"]}) == 5

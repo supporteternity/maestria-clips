@@ -14,7 +14,7 @@ export type ResultadoSpec = { ok: true; spec: Record<string, unknown> } | { ok: 
 export const ARCHIVOS_DE_PREP = { footage: "assets/talk_tight.mp4", segments: "segments.json", transcript: "transcript.json" } as const;
 
 // look, transitions y hook: vocabulario de réplica (diseño 2026-12-14 estilo-replica, lib/replica.ts).
-const ARRIBA = new Set(["_nota", "brand", "captions", "teaser", "presenter", "scenes", "cta", "audio", "look", "transitions", "hook", "graficos", "graficos_clip", "broll", "broll_clip", "loop", "modo", "ritmo", "limpiar_audio", "montaje", "trazo", ...Object.keys(ARCHIVOS_DE_PREP)]);
+const ARRIBA = new Set(["_nota", "brand", "captions", "teaser", "presenter", "scenes", "cta", "audio", "look", "transitions", "hook", "graficos", "graficos_clip", "broll", "broll_clip", "loop", "modo", "ritmo", "limpiar_audio", "montaje", "trazo", "rotulo", "marco", "formato", ...Object.keys(ARCHIVOS_DE_PREP)]);
 const LISTAS_CAPTIONS = ["highlight", "green", "join_next", "no_break_after", "break_before"];
 const CAPTIONS = new Set(["max_words", "fix", "replace", "fix_after", ...LISTAS_CAPTIONS]);
 const TIEMPOS_CTA = ["t", "box_at", "type_at", "punch_at", "dm_at"];

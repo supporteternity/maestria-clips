@@ -384,6 +384,7 @@ def grupos(palabras: list[list], max_palabras: int) -> list[list[list]]:
 
 
 _GANCHO_DIV = re.compile(r'<div id="hook"[^>]*style="([^"]*)"')
+_ROTULO = re.compile(r'<div id="rotulo" class="clip" data-start="([\d.]+)"[^>]*><div id="rotulo-t">[^<\s]')
 _GANCHO_ENTRA = re.compile(r'tl\.fromTo\("#hook",\{[^}]*\},\{[^}]*duration:([\d.]+)[^}]*\},([\d.]+)\)')
 
 
@@ -392,7 +393,8 @@ def momento_del_gancho(index_html: str) -> float | None:
     opaco desde el principio; si no, cuando acaba su entrada (18-dic: antes cualquier spec con `hook` daba 0)."""
     div = _GANCHO_DIV.search(index_html)
     if not div:
-        return None
+        rotulo = _ROTULO.search(index_html)  # P1 (22-dic): el rótulo fijo hace de gancho, opaco desde que entra
+        return round(float(rotulo.group(1)), 2) if rotulo else None
     if not re.search(r"opacity:\s*0(?![.\d])", div.group(1)):
         return 0.0
     entra = _GANCHO_ENTRA.search(index_html)
