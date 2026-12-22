@@ -196,7 +196,7 @@ describe("Paso 2 · Elige el estilo", () => {
     expect(caja.querySelector<HTMLInputElement>("input[value='S1']")!.checked).toBe(false);
     expect(boton(ES("edi3.editar_con", { estilo: "Dos" }))).not.toBeNull();
     const tarjeta = caja.querySelector("input[value='S1']")!.closest("label")!;
-    expect(tarjeta.querySelector("img")?.getAttribute("src")).toBe("/api/estilos/S1/poster");
+    expect(tarjeta.querySelector("img")?.getAttribute("src")).toBe("/api/estilos/S1/poster?gancho=1");
     expect(tarjeta.querySelector(".gui3-sin-foto")?.textContent).toBe("Uno");
     const copiar = caja.querySelector<HTMLAnchorElement>(".edi3-estilos > a")!;
     // Lleva el clip: al volver con «Usarlo en un vídeo» se abre este mismo clip.

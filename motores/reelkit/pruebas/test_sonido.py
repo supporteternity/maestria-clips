@@ -415,3 +415,29 @@ def test_efectos_cortes_ninguno_quita_los_whoosh_de_sfx_eventos(tmp_path):
     assert len(todos) >= 2
     ninguno = audios(construir(tmp_path / "b", ev, extra={"montaje": {"efectos_cortes": "ninguno"}}))
     assert not [a for a in ninguno if "whoosh-" in a["src"]]
+
+
+def _golpes(index):
+    manif = {s["archivo"]: s for s in json.loads((BIB / "manifest.json").read_text(encoding="utf-8"))["sonidos"]}
+    golpes = {}
+    for a in audios(index):
+        if a["id"].startswith("ev-"):
+            s = manif[a["src"].rsplit("/", 1)[1]]
+            golpes.setdefault(s["tipo"], []).append(round(float(a["start"]) + s["golpe_s"] - 1 / 30, 3))
+    return golpes
+
+
+def test_zooms_puntuales_suenan_en_zoom_y_no_como_palabra_resaltada(tmp_path):
+    # M2/HF-2: los zooms de P8 iban sueltos en `punches` (que va por parejas palabra/vuelta) y momentos() tomaba
+    # punches[::2]: el 1.º y el 3.º zoom sonaban como palabra resaltada y el 2.º no sonaba en «zoom».
+    eventos = [{"tipo": "pop", "en": "palabra_resaltada", "frecuencia": 1.0, "ganancia_db": -12},
+               {"tipo": "whoosh", "en": "zoom", "frecuencia": 1.0, "ganancia_db": -9}]
+    index = construir(tmp_path, {"sfx": "propios", "sfx_gain": 0.7, "sfx_eventos": eventos},
+                      {"captions": {"highlight": []},
+                       "presenter": {"face": [540, 600], "cuts": [[0, 1.0]],
+                                     "zooms": [{"en_frac": 0.2, "zoom": 1.3}, {"en_frac": 0.5, "zoom": 1.2},
+                                               {"en_frac": 0.8, "zoom": 1.4}]}})
+    zooms = [float(t) for t in re.findall(r'tl\.set\("#pres-move",\{x:[-\d.]+,y:[-\d.]+,scale:1\.[234]000\},([\d.]+)\);', index)]
+    golpes = _golpes(index)
+    assert len(zooms) == 3 and "pop" not in golpes, golpes
+    assert golpes["whoosh"] == pytest.approx(zooms, abs=0.02), (golpes, zooms)

@@ -474,7 +474,7 @@ export function apartarDelGancho(
  */
 function inicioDelCierre(spec: Record<string, unknown>, finVoz: number, m: (t: number) => number): number {
   const cta = objeto(spec.cta) ? spec.cta : null;
-  if (!cta || !Number.isFinite(finVoz)) return Infinity;
+  if (!cta || cta.activo === false || !Number.isFinite(finVoz)) return Infinity;
   const t0 = numero(cta.t) ? cta.t : 0;
   const resto = Math.max(0, ...(["box_at", "type_at", "punch_at", "dm_at"] as const).map((k) => cta[k]).filter(numero).map((v) => v - t0));
   let t: number | null = null;

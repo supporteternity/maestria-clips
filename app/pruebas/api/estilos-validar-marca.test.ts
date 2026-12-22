@@ -64,7 +64,7 @@ describe("validar un estilo con la marca", () => {
     const logo = ponerLogo();
     const { entradas, spec, dominio } = await validarPorRuta(id);
     expect(entradas.logo).toBe(logo);
-    expect(spec.brand).toEqual({ ...DE_LA_MARCA, font: "Poppins" });
+    expect(spec.brand).toEqual({ ...DE_LA_MARCA, font: "Poppins", estilo_accent: null }); // null: el estilo no tenía acento (señal de marca puesta)
     expect(spec.cta).toEqual(SPEC.cta);
     expect(dominio).toEqual({ validar_estilo_id: id });
     const enDisco = path.join(datos, "estilos", id, "spec.json");
@@ -85,7 +85,7 @@ describe("validar un estilo con la marca", () => {
     const id = estiloEnBorrador();
     guardarBranding(ids.marca_id, DE_LA_MARCA);
     const t = encolarValidacion(db, ids, id);
-    expect((await entradaDe(t.id)).spec.brand).toEqual(DE_LA_MARCA);
+    expect((await entradaDe(t.id)).spec.brand).toEqual({ ...DE_LA_MARCA, estilo_accent: null });
     fs.rmSync(path.join(datos, "estilos", id, "muestra.mp4"));
     expect(() => encolarValidacion(db, ids, id)).toThrow(/muestra\.mp4/);
   });

@@ -364,8 +364,11 @@ export async function pedirAcceso(datos: { nombre: unknown; email: unknown; cont
   }
   if (alta.error) {
     if (alta.error.status === 0 || alta.error.name === "AuthRetryableFetchError") throw errorDeRpc(null);
-    // L8 (20261231000900): el central rechaza registrarse sobre una invitación por email sin abrir (invitada_sin_robo).
-    if (alta.error.status === 500 && /database error/i.test(alta.error.message ?? "")) throw SIN_ENLACE();
+    // L8 (20261231000900): el central rechaza registrarse sobre una invitación por email sin abrir (invitada_sin_robo, un
+    // before update: GoTrue dice «updating user»). Otro 500 (p. ej. «saving new user» de un alta nueva) es del servidor (S1).
+    // shortcut: un fallo de persona_confirmada en un update también sale sin_enlace; separarlo pide un código propio en L8.
+    if (alta.error.status === 500 && /database error updating user/i.test(alta.error.message ?? "")) throw SIN_ENLACE();
+    if (alta.error.status === 500) throw errorDeRpc({ code: alta.error.code || "500" });
     if (alta.error.code === "user_already_exists" || /already registered/i.test(alta.error.message ?? "")) {
       throw new ErrorApiLocal("ya_existe", "Ya hay una cuenta con este email. Entra con tu contraseña.", 409, { mensaje_en: "There is already an account with this email. Sign in with your password.", campo: "email" });
     }

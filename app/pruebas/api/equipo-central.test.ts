@@ -171,6 +171,21 @@ describe("Pide acceso: POST /api/central/solicitudes (sin sesión)", () => {
     expect(rpcs.map((x) => x.nombre)).toEqual(["estado_pedir_acceso"]);
   });
 
+  // Auditoría 22-dic (S1): solo el freno L8 (un update de una invitada sin abrir) es sin_enlace; otro fallo de la base al dar
+  // de alta (p. ej. persona_desde_auth en el insert) es del servidor, no de su enlace.
+  it("otro fallo de la base en el alta («Database error saving new user»): error del servidor, no sin_enlace", async () => {
+    const original = doble.clienteCon.bind(doble);
+    doble.clienteCon = (t: string | null): SupabaseClient => {
+      const c = original(t);
+      (c as unknown as { auth: Record<string, unknown> }).auth.signUp = async () => ({ data: { user: null, session: null }, error: { status: 500, code: "unexpected_failure", name: "AuthApiError", message: "Database error saving new user" } });
+      return c;
+    };
+    const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "otro@prueba.local", contrasena: "contrasena-larga", codigo: "c0d1g0enlace" } }));
+    expect(r.status).toBeGreaterThanOrEqual(500);
+    expect(((await r.json()) as { error: { codigo: string } }).error.codigo).not.toBe("sin_enlace");
+    expect(rpcs.map((x) => x.nombre)).toEqual(["estado_pedir_acceso"]);
+  });
+
   it("invitación guardada (sin email enviado) y sin código: crea la cuenta y no deja solicitud", async () => {
     estadoPedir = "invitado";
     const r = await solicitudes.POST(peticion("POST", "/api/central/solicitudes", { cuerpo: { nombre: "Nuevo", email: "otro@prueba.local", contrasena: "contrasena-larga" } }));

@@ -3,7 +3,7 @@
 // (lib/replica.ts, graficos-reglas.ts, broll-reglas.ts). Funciones puras: leen y devuelven el spec, no tocan archivos.
 import { TIPOS_GRAFICO, validarGraficosEstilo } from "./graficos-reglas";
 import { validarBrollEstilo } from "./broll-reglas";
-import { ANIM_GANCHO, ANIM_SUBTITULO, ESTILOS_CIERRE, MODOS, MUSICA_DESDE, modoDeSpec, type ModoEstilo } from "./replica";
+import { ANIM_GANCHO, ANIM_SUBTITULO, ESTILOS_CIERRE, KARAOKE_PROPIO, MODOS, MUSICA_DESDE, modoDeSpec, type ModoEstilo } from "./replica";
 
 export interface AjustesEstilo {
   tam_subtitulos: number;
@@ -29,6 +29,8 @@ export interface AjustesEstilo {
   anim_subtitulo: string;
   /** cta.style: caja, texto o «sting». */
   cierre: string;
+  /** P6 (22-dic): con cierre («Comenta: PALABRA») o sin él (cta.activo false). Sin la clave, con cierre. */
+  con_cierre: boolean;
   /** hook.anim («ninguna» si no lleva); null si el estilo no tiene gancho (no se crea uno desde aquí). */
   gancho: string | null;
   /** graficos.versus: las dos tarjetas o la pantalla partida. */
@@ -56,7 +58,7 @@ export const ADELANTOS_MS = [0, 40, 80, 120] as const;
 const efectosValidos = (v: unknown): v is EfectosCortes => (EFECTOS_CORTES as readonly unknown[]).includes(v);
 const adelantoValido = (v: unknown): v is number => (ADELANTOS_MS as readonly unknown[]).includes(v);
 
-export const LIMITES = { tam_subtitulos: [40, 140], graficos_cada_s: [4, 15], broll_cada_s: [3, 20] } as const;
+export const LIMITES = { tam_subtitulos: [24, 140], graficos_cada_s: [4, 15], broll_cada_s: [3, 20] } as const;
 /** Al encender los gráficos en un estilo que no los tenía: todos los tipos menos los que piden un dato concreto. */
 const TIPOS_POR_DEFECTO = ["objeto3d", "nota", "versus", "golpe", "icono"];
 
@@ -85,6 +87,7 @@ export function leerAjustes(spec: Obj): AjustesEstilo {
     trazo: trazoValido(spec.trazo) ? spec.trazo : "limpio",
     anim_subtitulo: en(ANIM_SUBTITULO, caption.anim) ? (caption.anim as string) : "pop",
     cierre: objeto(spec.cta) && en(ESTILOS_CIERRE, spec.cta.style) ? (spec.cta.style as string) : "box",
+    con_cierre: !(objeto(spec.cta) && spec.cta.activo === false),
     gancho: objeto(spec.hook) ? (en(ANIM_GANCHO, spec.hook.anim) ? (spec.hook.anim as string) : "ninguna") : null,
     versus: g?.versus === "partida" ? "partida" : "tarjetas",
     musica_desde: objeto(spec.audio) && musicaDesdeValida(spec.audio.musica_desde) ? spec.audio.musica_desde : "fuerte",
@@ -94,8 +97,8 @@ export function leerAjustes(spec: Obj): AjustesEstilo {
 /** Lo que el panel manda al guardar (PUT /ajustes) y a la vista previa (D9): todo menos `tipos` (no se cambia ahí) y `modo`
  * (lo guarda EModoEstilo aparte). */
 export function cuerpoDeAjustes(a: Omit<AjustesEstilo, "modo"> & { modo?: ModoEstilo }): Obj {
-  const { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms, trazo, anim_subtitulo, cierre, gancho, versus, musica_desde } = a;
-  return { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms, trazo, anim_subtitulo, cierre, versus, musica_desde, ...(gancho === null ? {} : { gancho }) };
+  const { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms, trazo, anim_subtitulo, cierre, con_cierre, gancho, versus, musica_desde } = a;
+  return { tam_subtitulos, graficos, graficos_cada_s, destacar, broll, broll_cada_s, limpiar_audio, variar_transiciones, efectos_cortes, adelanto_ms, trazo, anim_subtitulo, cierre, con_cierre, versus, musica_desde, ...(gancho === null ? {} : { gancho }) };
 }
 
 export interface ErrorAjuste {
@@ -104,7 +107,7 @@ export interface ErrorAjuste {
   mensaje_en: string;
 }
 
-const CAMPOS = new Set(["tam_subtitulos", "graficos", "graficos_cada_s", "destacar", "broll", "broll_cada_s", "modo", "limpiar_audio", "variar_transiciones", "efectos_cortes", "adelanto_ms", "trazo", "anim_subtitulo", "cierre", "gancho", "versus", "musica_desde"]);
+const CAMPOS = new Set(["tam_subtitulos", "graficos", "graficos_cada_s", "destacar", "broll", "broll_cada_s", "modo", "limpiar_audio", "variar_transiciones", "efectos_cortes", "adelanto_ms", "trazo", "anim_subtitulo", "cierre", "con_cierre", "gancho", "versus", "musica_desde"]);
 
 /** Aplica los ajustes pedidos (todos opcionales) a una copia del spec. */
 export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } | { ok: false; errores: ErrorAjuste[] } {
@@ -131,7 +134,7 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
     mal("gancho", objeto(spec.hook) ? `Tiene que ser una de: ${GANCHOS.join(", ")}.` : "Este estilo no tiene gancho.", objeto(spec.hook) ? `It must be one of: ${GANCHOS.join(", ")}.` : "This style has no hook.");
   }
   if (pedido.musica_desde !== undefined && !musicaDesdeValida(pedido.musica_desde)) mal("musica_desde", "Tiene que ser «fuerte» o «inicio».", 'It must be "fuerte" or "inicio".');
-  for (const k of ["graficos", "broll", "limpiar_audio", "variar_transiciones"]) if (pedido[k] !== undefined && typeof pedido[k] !== "boolean") mal(k, "Tiene que ser sí o no.", "It must be yes or no.");
+  for (const k of ["graficos", "broll", "limpiar_audio", "variar_transiciones", "con_cierre"]) if (pedido[k] !== undefined && typeof pedido[k] !== "boolean") mal(k, "Tiene que ser sí o no.", "It must be yes or no.");
 
   const s: Obj = JSON.parse(JSON.stringify(spec));
   const actual = leerAjustes(s);
@@ -152,7 +155,13 @@ export function aplicarAjustes(spec: Obj, pedido: Obj): { ok: true; spec: Obj } 
     const look = objeto(s.look) ? s.look : (s.look = {});
     (objeto(look.caption) ? look.caption : (look.caption = {})).anim = pedido.anim_subtitulo;
   }
+  // C1 (auditoría 22-dic): pildora y resalte no van con la mezcla (validarReplica los rechaza); se quita como en sanearReplica.
+  const cap = objeto(s.look) && objeto(s.look.caption) ? s.look.caption : null;
+  if (cap && en(KARAOKE_PROPIO, cap.anim)) delete cap.mezcla;
   if (pedido.cierre !== undefined && pedido.cierre !== actual.cierre && objeto(s.cta)) s.cta.style = pedido.cierre;
+  // P6: apagado = cta.activo false; encendido = sin la clave (como los estilos de antes).
+  if (pedido.con_cierre === false && objeto(s.cta)) s.cta.activo = false;
+  else if (pedido.con_cierre === true && objeto(s.cta)) delete s.cta.activo;
   if (objeto(s.hook) && pedido.gancho === "ninguna") delete s.hook.anim;
   else if (objeto(s.hook) && pedido.gancho !== undefined) s.hook.anim = pedido.gancho;
   if (pedido.limpiar_audio === true) s.limpiar_audio = true;

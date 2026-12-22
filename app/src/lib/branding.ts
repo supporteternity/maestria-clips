@@ -131,8 +131,10 @@ export function aplicarBranding(spec: Record<string, unknown>, b: BrandingDelRen
   const antes = spec.brand && typeof spec.brand === "object" ? (spec.brand as Record<string, unknown>) : {};
   // Solo el @usuario: los colores (y la letra) del estilo se quedan.
   if (!("accent" in b) || modoDeSpec(spec) === "identico") return b.handle && HANDLE.test(b.handle) ? { ...spec, brand: { ...antes, handle: b.handle } } : spec;
-  const original = [antes.estilo_accent, antes.accent].find((x): x is string => typeof x === "string" && HEX.test(x));
+  // estilo_accent va siempre (null si el estilo no tenía acento): el motor lo lee como «marca puesta» (estilo.con_marca).
+  const previo = "estilo_accent" in antes ? antes.estilo_accent : antes.accent;
+  const original = typeof previo === "string" && HEX.test(previo) ? previo : null;
   const font = b.letra && (FUENTES as readonly string[]).includes(b.letra) ? { font: b.letra } : {};
   const handle = b.handle && HANDLE.test(b.handle) ? { handle: b.handle } : {};
-  return { ...spec, brand: { accent: b.accent, good: b.good, bad: b.bad, ink: b.ink, ...font, ...handle, ...(original ? { estilo_accent: original } : {}) } };
+  return { ...spec, brand: { accent: b.accent, good: b.good, bad: b.bad, ink: b.ink, ...font, ...handle, estilo_accent: original } };
 }

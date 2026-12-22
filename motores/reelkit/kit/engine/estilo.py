@@ -17,19 +17,21 @@ FUENTES = ("Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic",
            "Open Sans", "Source Sans 3", "Playfair Display", "EB Garamond", "Bebas Neue", "Anton", "Archivo", "Barlow",
            "Barlow Condensed", "Kanit", "Bangers", "Titan One", "Rubik", "Space Grotesk", "DM Sans", "Manrope", "Sora",
            "Work Sans", "Raleway", "Fjalla One", "Teko", "Jost", "Plus Jakarta Sans", "Figtree", "TikTok Sans",
-           "Bricolage Grotesque", "Lexend")
+           "Bricolage Grotesque", "Lexend", "Tinos", "Crimson Pro", "Inter Tight")  # P8 (22-dic): Times, Crimson, SF Pro Display
 # R5: letra de pago o de sistema que sale en reels (en minúsculas) → la libre de FUENTES más parecida. La usa el análisis
 # (app/src/lib/estilo-enlace.ts) para elegir y avisar al cliente; espejo de LETRAS_PARECIDAS en app/src/lib/replica.ts.
 PARECIDAS = {
-    "proxima nova": "Montserrat", "gotham": "Montserrat", "mont": "Montserrat", "helvetica": "Inter", "helvetica neue": "Inter",
-    "neue haas grotesk": "Inter", "arial": "Inter", "sf pro": "Inter", "sf pro display": "Inter", "san francisco": "Inter",
-    "graphik": "Inter", "coolvetica": "Inter", "instagram sans": "Figtree", "avenir": "Figtree", "avenir next": "Figtree",
+    "proxima nova": "Montserrat", "gotham": "Montserrat", "mont": "Montserrat", "helvetica": "Inter",
+    "neue haas grotesk": "Inter", "arial": "Inter", "sf pro": "Inter", "sf pro display": "Inter Tight", "san francisco": "Inter",
+    "graphik": "Inter", "coolvetica": "Inter Tight", "instagram sans": "Figtree", "avenir": "Figtree", "avenir next": "Figtree",
     "gilroy": "Plus Jakarta Sans", "circular": "DM Sans", "product sans": "DM Sans", "google sans": "DM Sans", "futura": "Jost",
     "impact": "Anton", "the bold font": "Anton", "druk": "Anton", "druk wide": "Archivo Black", "akira expanded": "Archivo Black",
     "arial black": "Archivo Black", "bebas": "Bebas Neue", "komika axis": "Bangers", "komika": "Bangers", "luckiest guy": "Bangers",
     "cooper black": "Titan One", "franklin gothic": "Archivo", "din": "Barlow", "din condensed": "Barlow Condensed",
     "trade gothic": "Fjalla One", "knockout": "Oswald", "eurostile": "Teko", "lato": "Source Sans 3", "garamond": "EB Garamond",
-    "times new roman": "EB Garamond", "georgia": "Playfair Display"}
+    "times new roman": "Tinos", "georgia": "Playfair Display",
+    # P8 (22-dic): Times y Crimson tienen libre propia; Helvetica Neue y SF Pro Display, la apretada de Inter.
+    "times": "Tinos", "crimson": "Crimson Pro", "crimson text": "Crimson Pro", "helvetica neue": "Inter Tight"}
 
 
 def letra_parecida(nombre):
@@ -44,9 +46,9 @@ def letra_parecida(nombre):
 # presenter.camara copian piezas de hyperframes-registry (kit/assets/hyperframes/<pieza>/, con su fuente y licencia).
 # R6 (Fase 7, 20-dic): seis entradas de subtítulo y tres transiciones más, del mismo modo (HyperFrames 0.10.10).
 TRANSICIONES = ("zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through", "zoom_punch",
-                "flash_blanco", "desenfoque_mov")
+                "flash_blanco", "desenfoque_mov", "fundido_negro")  # P2 (22-dic): fundido_negro, de fade-through
 ANIM_SUBTITULO = ("pop", "rise", "type", "none", "barrido", "golpe", "pildora", "resalte", "maquina", "crece", "rebote",
-                  "enfoque")
+                  "enfoque", "fundido")  # P8 (22-dic): fundido, de per-word-crossfade
 CAMARAS = ("punch_in", "paneo", "inclinacion")
 PIEZAS = {"wipe": "directional-wipe", "whip_pan": "whip-pan-cut", "zoom_through": "zoom-through-transition",
           "barrido": "caption-clip-wipe", "golpe": "caption-kinetic-slam", "desenfoque": "blur-out-up",
@@ -55,7 +57,9 @@ PIEZAS = {"wipe": "directional-wipe", "whip_pan": "whip-pan-cut", "zoom_through"
           "enfoque": "blur-in", "zoom_punch": "cinematic-zoom", "flash_blanco": "flash-through-white",
           "desenfoque_mov": "transitions-blur",
           # A4 (21-dic): cierre «sting», gancho «prisma» y versus en pantalla partida (HyperFrames 0.10.10)
-          "sting": "logo-sting", "prisma": "yt-prism-title", "partida": "comparison-split"}
+          "sting": "logo-sting", "prisma": "yt-prism-title", "partida": "comparison-split",
+          "fundido_negro": "fade-through",  # P2 (22-dic, réplica idéntica)
+          "fundido": "per-word-crossfade", "diferencia": "caption-blend-difference"}  # P8 (22-dic)
 ANIM_GANCHO = ("desenfoque", "prisma")
 # Animaciones que traen su propia palabra activa (la de serie se apaga) y las que ya entran con su escala (sin el golpe
 # de escala de la palabra resaltada).
@@ -126,8 +130,8 @@ def leer(spec):
     if isinstance(look.get("caption"), dict):
         c = look["caption"]
         E["caption"] = {
-            # 800 no viene en las letras de HyperFrames (pediría la letra a internet): sale en 900.
-            "size": _num(c.get("size"), 40, 140, 86, True), "weight": 900 if c.get("weight") == 800 else _uno(c.get("weight"), (700, 900), 900),
+            # P8 (22-dic): 400–900 (comun/letras trae cada grosor que tiene la letra; sale el más cercano) y desde 24 px.
+            "size": _num(c.get("size"), 24, 140, 86, True), "weight": _uno(c.get("weight"), PESOS, 900),
             "upper": _si(c.get("upper"), False), "color": _uno(c.get("color"), ("ink", "white"), None) or _hex(c.get("color")) or "ink",
             "hl": _uno(c.get("hl"), ("box", "text"), "box"), "stroke": _num(c.get("stroke"), 0, 12, 0, True),
             "shadow": _uno(c.get("shadow"), ("none", "soft", "hard"), "none"), "y": _num(c.get("y"), 300, 1650, 1012, True),
@@ -149,8 +153,9 @@ def leer(spec):
         E["caption"]["y"] = min(E["caption"]["y"], ZONA_SEGURA - alto_subtitulo(E["caption"]["size"], E["caption"]["lines"]))
     if isinstance(look.get("video"), dict):
         v = look["video"]
-        E["video"] = {"contrast": _num(v.get("contrast"), 0.8, 1.4, 1.0), "saturation": _num(v.get("saturation"), 0, 1.6, 1.0),
-                      "brightness": _num(v.get("brightness"), 0.8, 1.2, 1.0), "gradient": _num(v.get("gradient"), 0, 1, 0),
+        E["video"] = {"contrast": _num(v.get("contrast"), *VIDEO["contrast"], 1.0),  # P8: rangos de lo medido
+                      "saturation": _num(v.get("saturation"), *VIDEO["saturation"], 1.0),
+                      "brightness": _num(v.get("brightness"), *VIDEO["brightness"], 1.0), "gradient": _num(v.get("gradient"), 0, 1, 0),
                       "vignette": _num(v.get("vignette"), 0, 1, 0), "grain": _num(v.get("grain"), 0, 1, 0)}
     auto = _dic(spec.get("presenter")).get("auto")
     if isinstance(auto, dict):
@@ -183,7 +188,141 @@ def leer(spec):
     if nuevas and look.get("progress") is not True:
         E["sin_barra"] = True  # la barra de la plantilla de serie quedaba encima del rótulo y de la franja de arriba
     E.update(nuevas)
+    leer_identica(spec, look, E)  # P2/P4/P7 (22-dic)
     return E
+
+
+# ------------------------------------------------------------------ réplica idéntica (22-dic): P2, P4, P6, P7 y P8
+# Diseño 2026-12-22-replica-identica. Cada clave entra en E solo si viene bien (fuera de rango o mal escrita = como si no
+# estuviera, sin acotar): E de los estilos de antes, igual. Espejo de app/src/lib/replica.ts.
+def leer_identica(spec, look, E):
+    entrada, salida = look.get("entrada_negro_s"), look.get("salida_negro_s")
+    entrada, salida = (entrada if _es_num(entrada, 0, 1.5) else 0), (salida if _es_num(salida, 0, 2) else 0)
+    if entrada or salida:  # P2: la imagen sale de negro al empezar y baja a negro al acabar
+        E["negro"] = {"entrada": entrada, "salida": salida}
+    bn, oscurecer = look.get("planos_bn"), look.get("oscurecer_antes_corte") is True
+    bn = bn if _es_num(bn, 0, 1) else 0
+    if bn or oscurecer:  # P4: color por plano
+        E["planos"] = {"bn": bn, "oscurecer": oscurecer}
+    if E["caption"] and _dic(look.get("caption")).get("italic") is True:  # P7
+        E["caption"]["italic"] = True
+    if _dic(spec.get("captions")).get("upper_clave") is True:  # P7: la palabra resaltada en mayúsculas
+        E["upper_clave"] = True
+    leer_fidelidad(spec, look, E)
+
+
+# P8 (22-dic, fidelidad visual): espejo de app/src/lib/replica.ts. Igual que arriba: solo entra lo que viene bien.
+PESOS = (400, 500, 600, 700, 800, 900)
+VIDEO = {"contrast": (0.6, 1.6), "saturation": (0, 1.8), "brightness": (0.5, 1.3)}
+MEZCLAS = ("diferencia",)
+FUNDIDO_PALABRA_S = (0.05, 0.4)
+ZOOMS_MAX = 8
+ZOOM_PUNTUAL = (1.0, 1.5)
+
+
+def con_marca(spec):
+    """Modo «marca» con los colores de Mi marca puestos (lib/branding.ts): mandan sobre los del reel. aplicarBranding
+    siempre escribe brand.estilo_accent (null si el reel no tenía acento); sin él, brand.accent es el del reel."""
+    b = _dic(_dic(spec).get("brand"))
+    return _dic(spec).get("modo") != "identico" and "estilo_accent" in b and bool(_hex(b.get("accent")))
+
+
+def _texto_p8(d, sombras):
+    """fondo_color, contorno (px) y contorno_color de rotulo/hook y, en el gancho, sombra: solo lo que viene bien."""
+    out = {k: d[k] for k in ("fondo_color", "contorno_color") if _hex(d.get(k))}
+    if _bien(d.get("contorno"), 0, 12, True) is not None:
+        out["contorno"] = int(d["contorno"])
+    if sombras and d.get("sombra") in sombras:
+        out["sombra"] = d["sombra"]
+    return out
+
+
+def leer_fidelidad(spec, look, E):
+    if look.get("font_titulo") in FUENTES and _dic(spec.get("brand")).get("font") not in FUENTES:
+        E["titular"] = look["font_titulo"]  # rótulo, gancho y cierre; la letra de la marca sigue mandando
+    c = _dic(look.get("caption"))
+    if E["caption"]:
+        if c.get("weight_clave") in PESOS:
+            E["caption"]["weight_clave"] = c["weight_clave"]
+        # pildora y resalte pintan su propia palabra dicha (color o caja): con «diferencia» salían invertidas (H1)
+        if c.get("mezcla") in MEZCLAS and E["caption"].get("anim") not in KARAOKE_PROPIO:
+            E["caption"]["mezcla"] = c["mezcla"]
+        if _es_num(c.get("fundido_s"), *FUNDIDO_PALABRA_S):
+            E["caption"]["fundido_s"] = c["fundido_s"]
+        b = _dic(spec.get("brand"))
+        if "accent" in b and b["accent"] is None and "resaltado" not in E["caption"]:
+            E["caption"]["sin_acento"] = True  # brand.accent null: el reel no tiene color de acento
+    if E["hook"]:
+        E["hook"].update(_texto_p8(_dic(spec.get("hook")), SOMBRAS_ROTULO))
+    z = _dic(spec.get("presenter")).get("zooms")
+    if isinstance(z, list) and 0 < len(z) <= ZOOMS_MAX and all(
+            isinstance(x, dict) and set(x) == {"en_frac", "zoom"} and _es_num(x["en_frac"], 0, 1)
+            and _es_num(x["zoom"], *ZOOM_PUNTUAL) for x in z):
+        E["zooms"] = [(x["en_frac"], x["zoom"]) for x in z]
+
+
+def cierre_activo(spec):
+    """P6: `cta.activo: false` quita el cierre (escena, sonido y subtítulos de cierre). Sin la clave, con cierre."""
+    return _dic(_dic(spec).get("cta")).get("activo") is not False
+
+
+FUNDIDO_S = 0.55  # P2: 0,25 s bajando a negro y 0,3 s subiendo al plano nuevo
+N_SALIDA = lambda E: (E.get("negro") or {}).get("salida", 0)  # noqa: E731
+NEGRO_Z = 14  # P2: tapa el vídeo, el B-roll (8) y las escenas (10); por debajo del cierre (15), gráficos (19), subtítulos (20) y gancho (22)
+OSCURO = 0.5  # P4: brillo al que baja el plano en su último 0,4 s
+ENTRADA_BUCLE_S = 0.3  # salida a negro sin entrada y con bucle: el fotograma 0 ya es negro (como la intro fundido_negro)
+
+
+def _filtro(V, sat, brillo):
+    return f"contrast({V['contrast']}) saturate({sat}) brightness({brillo})"
+
+
+def js_planos(E, cortes, fin):
+    """P4 con el mismo mecanismo que look.video (el filtro CSS de #talk), ahora por tramos con GSAP: cada plano pone su
+    filtro al empezar; los de blanco y negro (planos_bn, desde el segundo y repartidos) con saturate(0); con
+    oscurecer_antes_corte, el brillo baja en su último 0,4 s. En `fin` (el cierre o el final) vuelve el color."""
+    P = E["planos"]
+    V = E["video"] or {"contrast": 1.0, "saturation": 1.0, "brightness": 1.0}
+    bordes = sorted({0.0, *(round(t, 3) for t in cortes if 0.05 < t < fin - 0.05)}) + [fin]
+    out = []
+    for i, (a, b) in enumerate(zip(bordes, bordes[1:])):
+        j = i - 1  # el segundo plano es el primero que puede ir en blanco y negro
+        en_bn = j >= 0 and math.ceil((j + 1) * P["bn"] - 1e-9) > math.ceil(j * P["bn"] - 1e-9)
+        sat = 0 if en_bn else V["saturation"]
+        out.append(f'tl.set("#talk",{{filter:"{_filtro(V, sat, V["brightness"])}"}},{a:.3f});')
+        if P["oscurecer"] and b < fin:
+            d = min(0.4, (b - a) / 2)
+            out.append(f'tl.to("#talk",{{filter:"{_filtro(V, sat, round(V["brightness"] * OSCURO, 3))}",duration:{d:.3f},'
+                       f'ease:"power1.in"}},{b - d:.3f});')
+    out.append(f'tl.set("#talk",{{filter:"{_filtro(V, V["saturation"], V["brightness"])}"}},{fin:.3f});')
+    return out
+
+
+def entrada_negro(E, ctx):
+    """Segundos de la entrada desde negro. Resto P2: con salida a negro, bucle y sin entrada, la vuelta empezaba en la
+    imagen tras acabar en negro; ahora el fotograma 0 también es negro (salvo con la intro fundido_negro, que ya lo es)."""
+    N, T = E.get("negro") or {}, E["trans"] or {}
+    if N.get("entrada") or not N.get("salida") or not bucle(ctx) or T.get("intro") == "fundido_negro":
+        return N.get("entrada", 0)
+    return ENTRADA_BUCLE_S
+
+
+def css_identica(E):
+    """P7: cursiva del subtítulo y la palabra resaltada en mayúsculas («» sin ellas)."""
+    out = []
+    if (E["caption"] or {}).get("italic"):
+        out.append(".cap .in, .cap.solo .in { font-style:italic; }")
+    if E.get("upper_clave"):
+        out.append(".cap .hl, .cap.solo .hl { text-transform:uppercase; }")
+    c = E["caption"] or {}
+    if c.get("weight_clave"):  # P8: la palabra clave en otro grosor (negrita con el resto fino)
+        out.append(f".cap .hl, .cap.solo .hl {{ font-weight:{c['weight_clave']}; }}")
+    if c.get("mezcla") == "diferencia":  # caption-blend-difference: texto blanco que invierte lo que tiene detrás
+        # HF-1: también las verdes (.hl.g) y la línea grande de lines:2 (.l2 .w), que ganaban por especificidad
+        out.append(".cap .in, .cap.solo .in, .cap .hl, .cap.solo .hl, .cap .hl.g, .cap.solo .hl.g, .cap .l2 .w "
+                   "{ color:#fff; background:none; text-shadow:none; "
+                   "-webkit-text-stroke:0; }")
+    return "".join("\n  " + x for x in out)
 
 
 # ------------------------------------------------------------------ contrato Fase 7 (espejo de app/src/lib/replica.ts)
@@ -203,7 +342,8 @@ def _es_num(v, lo, hi):
 def ritmo(spec):
     """spec.ritmo con solo lo que vale (None si no queda nada)."""
     r = _dic(_dic(spec).get("ritmo"))
-    out = {k: r[k] for k, lo, hi in (("plano_medio_s", 0.2, 30), ("zoom_cada_s", 0.5, 60)) if _es_num(r.get(k), lo, hi)}
+    out = {k: r[k] for k, lo, hi in (("plano_medio_s", 0.2, 30), ("zoom_cada_s", 0.5, 60), ("acelera_final", 0, 1))  # P7
+           if _es_num(r.get(k), lo, hi)}
     if isinstance(r.get("cortes_al_ritmo"), bool):
         out["cortes_al_ritmo"] = r["cortes_al_ritmo"]
     t = r.get("tipos_corte")
@@ -325,6 +465,8 @@ def activa(E, spec):
         return False  # el reel no colorea palabras: tampoco la activa (con el acento de la marca)
     if E["caption"] and E["caption"]["anim"] in KARAOKE_PROPIO:  # R6: la pieza ya enciende la palabra a su manera
         return False
+    if (E["caption"] or {}).get("mezcla"):  # P8: con «diferencia» el color lo da lo de detrás; una caja se invertía
+        return False
     return not (E["caption"] and E["caption"]["lines"] == 2)
 
 
@@ -436,11 +578,11 @@ _ANCHOS = json.loads((Path(__file__).resolve().parent / "anchos_letras.json").re
 ESPACIADO_SUBTITULO = -0.02  # letter-spacing de .cap .in en build.py (em)
 
 
-def ancho_texto(E, texto, size):
-    """Ancho en px del subtítulo con la letra y el peso del estilo (anchos_letras.json, sin kerning)."""
+def ancho_texto(E, texto, size, peso=None):
+    """Ancho en px del subtítulo con la letra y el peso del estilo, o `peso` (anchos_letras.json, sin kerning)."""
     c = E["caption"] or {}
     pesos = _ANCHOS["familias"][E["font"] or "Inter"]  # Inter: la letra de serie del subtítulo (build.py)
-    tabla = pesos[min(pesos, key=lambda p: (abs(int(p) - c.get("weight", 900)), -int(p)))]
+    tabla = pesos[min(pesos, key=lambda p: (abs(int(p) - (peso or c.get("weight", 900))), -int(p)))]
     media = sum(tabla[_ANCHOS["alfabeto"].index(x)] for x in "aeiosnrtl") / 9
     texto = texto.upper() if c.get("upper") else texto
     por_letra = [tabla[i] if (i := _ANCHOS["alfabeto"].find(x)) >= 0 else media for x in texto]
@@ -458,12 +600,15 @@ def partir_largos(E, groups, t_cta, hl=frozenset()):
 
     def ancho(g, size):
         palabras = [w[0].strip(",.;:¿?¡!") for w in g]
-        px = ancho_texto(E, " ".join(palabras), size)
+        px = ancho_texto(E, " ".join(p.upper() if E.get("upper_clave") and p in hl else p for p in palabras), size)  # P7
         for p in palabras:
             if c["anim"] == "resalte":  # .cap .w con padding 0 .12em en cada palabra
                 px += 0.24 * size
             elif p in hl and c["hl"] == "box" and c["anim"] != "pildora":  # .cap .hl: padding 0 14px
                 px += 28
+            if p in hl and c.get("weight_clave"):  # B2: .hl se pinta con weight_clave (P8)
+                q = p.upper() if E.get("upper_clave") else p
+                px += ancho_texto(E, q, size, c["weight_clave"]) - ancho_texto(E, q, size)
             if p in hl and c["anim"] == "crece":  # las resaltadas a 1,3 em
                 px += 0.3 * ancho_texto(E, p, size)
         return px
@@ -523,9 +668,12 @@ def js_grupo(anim, gid, start):
     return f'tl.set("#{gid} .in",{{opacity:1}},{start:.3f});'
 
 
-def js_palabra(anim, wid, ws, primera, n=0, hasta=None, letras=1):
+def js_palabra(anim, wid, ws, primera, n=0, hasta=None, letras=1, fundido_s=0.2):
     """Entrada de una palabra. `hasta`: cuándo deja de decirse (la siguiente o el final del grupo); `letras`: su largo."""
     hasta = ws + 0.3 if hasta is None else max(hasta, ws + 0.13)
+    if anim == "fundido":  # P8, per-word-crossfade: solo su fundido (opacidad, power3.out) en look.caption.fundido_s
+        return f'tl.fromTo("#{wid}",{{opacity:0}},{{opacity:1,duration:{fundido_s:.3f},ease:"power3.out"}},{ws:.3f});'
+
     if anim == "pildora":  # caption-pill-karaoke: gris claro hasta que se dice, luego oscura (las resaltadas, del acento)
         return f'tl.fromTo("#{wid}:not(.hl)",{{color:"#A6A6A6"}},{{color:"#1C1E1D",duration:.1,ease:"none"}},{max(0, ws - 0.05):.3f});'
     if anim == "resalte":  # caption-highlight: la caja entra en 0,12 s y se va al acabar la palabra
@@ -627,6 +775,11 @@ def filtrar_efectos_cortes(eventos, modo):
 
 
 def _js_transicion(kind, t, ctx):
+    if kind == "fundido_negro":  # P2, fade-through con lavado negro: sin whoosh (un fundido no suena)
+        a = max(0.0, t - 0.25)
+        return (pieza(kind) + f'tl.set("#fx-negro",{{opacity:0}},{a:.3f});'
+                f'tl.to("#fx-negro",{{opacity:1,duration:{t - a:.3f},ease:"power2.inOut"}},{a:.3f});'
+                f'tl.to("#fx-negro",{{opacity:0,duration:.3,ease:"power2.inOut"}},{t:.3f});')
     if kind in PIEZAS:
         return pieza(kind) + _js_pieza(kind, t, ctx)
     if kind == "zoom_blur":
@@ -790,11 +943,33 @@ def index(E, ctx, cortes, t_cta, words):
         if "wipe" in T["kinds"] or T["intro"] == "wipe":
             body.append(f'<div id="fx-wipe" data-layout-ignore aria-hidden="true" style="position:absolute;inset:0;z-index:18;'
                         f'pointer-events:none;clip-path:inset(0% 100% 0% 0%);background:{ctx.BLUE}"></div>')
-        if T["intro"]:
+        # P2: un fundido dura 0,55 s; uno que caería encima del anterior (o de la entrada de negro) se queda en corte seco.
+        entrada = entrada_negro(E, ctx)
+        negro = 0.05 if T["intro"] == "fundido_negro" else entrada - 0.35 if entrada else -1.0
+        if T["intro"] == "fundido_negro" and not entrada:  # sale de negro desde el fotograma 0 (bajar a negro parpadeaba)
+            js.append(pieza("fundido_negro") + 'tl.fromTo("#fx-negro",{opacity:1},{opacity:0,duration:.3,ease:"power1.out"},0);')
+        elif T["intro"] and T["intro"] != "fundido_negro":  # con entrada de negro ya sale de negro
             js.append(_js_transicion(T["intro"], 0.05, ctx))
         tipos = (ritmo(getattr(ctx, "spec", None)) or {}).get("tipos_corte")
         for t, kind in tiempos_de_transicion(E, cortes, t_cta, tipos):
+            if kind == "fundido_negro":
+                if t - negro < FUNDIDO_S + 0.05 or t > ctx.DUR - (N_SALIDA(E) + 0.35):
+                    continue
+                negro = t
             js.append(_js_transicion(kind, t, ctx))
+    # P2 y P4 (22-dic, réplica idéntica): solo con sus claves.
+    if E.get("negro") or (T and "fundido_negro" in (*T["kinds"], T["intro"])):
+        body.append(f'<div id="fx-negro" data-layout-ignore aria-hidden="true" style="position:absolute;inset:0;z-index:{NEGRO_Z};'
+                    f'pointer-events:none;opacity:0;background:#000"></div>')
+    N = E.get("negro") or {}
+    if entrada_negro(E, ctx):
+        js.append(f'tl.fromTo("#fx-negro",{{opacity:1}},{{opacity:0,duration:{entrada_negro(E, ctx):.3f},ease:"power1.out"}},0.000);')
+    if N.get("salida"):
+        js.append(f'tl.to("#fx-negro",{{opacity:1,duration:{N["salida"]:.3f},ease:"power1.in"}},{ctx.DUR - N["salida"]:.3f});')
+    if E.get("planos"):
+        js.extend(js_planos(E, cortes, t_cta))
+    if (E["caption"] or {}).get("mezcla") == "diferencia":  # P8: caption-blend-difference contra el vídeo
+        css.append(f"{pieza('diferencia')} #root {{ isolation:isolate; }} #captions {{ mix-blend-mode:difference; }}")
     H = E["hook"]
     fin = fin_del_gancho(E, words, t_cta)
     if fin is not None:
@@ -807,15 +982,20 @@ def index(E, ctx, cortes, t_cta, words):
                 todas = palabras_del_gancho(E, words).split(" ")
                 k = max(1, (n + 1) // 2) if n > 1 else 0
                 peso = E["caption"]["weight"] if E["caption"] else 900
+                trazo = (f"text-shadow:{SOMBRAS_ROTULO[H['sombra']]};" if H.get("sombra") else "") + contorno_css(H)
                 css.append(f"#hook span {{ font-family:{familia}; font-weight:{peso}; line-height:1.0; letter-spacing:-.01em; "
-                           f"{_sombra_y_trazo(E)} }}")
+                           f"{_sombra_y_trazo(E)}{trazo} }}")
                 css.append("#hook .hl1 { display:block; color:#fff; font-size:52px; }")
                 css.append(f"#hook .hl2 {{ display:block; color:{ctx.BLUE}; font-size:118px; margin-top:-4px; }}")
                 dentro = (f'<span class="hl1">{" ".join(todas[:k])}</span>' if k else "") + \
                          f'<span class="hl2">{" ".join(todas[k:])}</span>'
             else:
-                fondo = (f"background:{ctx.BLUE};color:{ctx.ON};border-radius:20px;padding:10px 30px;" if H["style"] == "box"
-                         else f"color:#fff;text-shadow:{SOMBRAS['hard']};")
+                caja = ctx.BLUE if not H.get("fondo_color") or con_marca(getattr(ctx, "spec", None)) else H["fondo_color"]
+                fondo = (f"background:{caja};color:{ctx.ON if caja == ctx.BLUE else texto_sobre(caja)};border-radius:20px;padding:10px 30px;"
+                         if H["style"] == "box" else f"color:#fff;text-shadow:{SOMBRAS['hard']};")
+                if H.get("sombra"):  # P8: ninguna, suave o dura
+                    fondo += f"text-shadow:{SOMBRAS_ROTULO[H['sombra']]};"
+                fondo += contorno_css(H).strip()
                 dentro = (f'<span style="display:inline-block;font-family:{familia};font-size:88px;font-weight:900;'
                           f'line-height:1.05;letter-spacing:-.01em;{fondo}">{palabras_del_gancho(E, words)}</span>')
             if mano:
@@ -837,7 +1017,7 @@ def index(E, ctx, cortes, t_cta, words):
                 js.append(js_mano("hook-mano", 0.05, min(0.4, max(0.1, fin - 0.3))))
             ctx.sfx("impact", 0.0)
     A = E["audio"]
-    if A and A["riser"] and t_cta > 1.5:
+    if A and A["riser"] and t_cta > 1.5 and cierre_activo(getattr(ctx, "spec", None)):  # P6: sin cierre, sin su riser
         ctx.sfx("riser", t_cta)
     if banda(E, ctx):  # P3 (22-dic): franjas encima del vídeo (por debajo de rótulo, subtítulos y gráficos)
         body.extend(franjas(E))
@@ -954,8 +1134,9 @@ ROTULO_DE_SERIE = {"texto": "gancho", "desde_s": 0, "hasta": "final", "y": 300, 
                    "color": "#FFFFFF", "fondo": "ninguno", "sombra": "suave", "upper": False, "italic": False,
                    "salida_s": 0}
 # clave: (mínimo, máximo, entero)
-RANGOS_ROTULO = {"desde_s": (0, 30, False), "y": (120, 1650, True), "size": (36, 120, True), "lineas": (1, 4, True),
-                 "salida_s": (0, 2, False)}
+RANGOS_ROTULO = {"desde_s": (0, 30, False), "y": (120, 1650, True), "size": (24, 120, True), "lineas": (1, 4, True),
+                 "salida_s": (0, 2, False)}  # P8: desde 24 px
+ENCOGER_HASTA = 36  # sitio_del_rotulo no encoge un rótulo por debajo de esto (el de antes de P8)
 HASTA_S = (0.5, 60)
 FORMATOS = ("texto_musica",)
 VOCES = ("silenciar", "mantener")
@@ -984,6 +1165,7 @@ def _rotulo(r):
         out[k] = out[k] if v is None else v
     h = r.get("hasta")
     out["hasta"] = h if h in HASTAS_ROTULO else h if _es_num(h, *HASTA_S) else out["hasta"]
+    out.update(_texto_p8(r, None))  # P8
     return out
 
 
@@ -1058,9 +1240,9 @@ def banda(E, ctx):
     return arriba, arriba + alto
 
 
-def franjas(E):
+def franjas(E):  # B3: z-index 9, encima del B-roll (8) y debajo de subtítulos y gráficos (18+)
     a, b = (1920 - round(E["marco"]["alto"] * 1920)) // 2, (1920 + round(E["marco"]["alto"] * 1920)) // 2
-    pie = f'z-index:8;pointer-events:none;background:{E["marco"]["color"]}"></div>'
+    pie = f'z-index:9;pointer-events:none;background:{E["marco"]["color"]}"></div>'
     return [f'<div id="franja-a" data-layout-ignore aria-hidden="true" style="position:absolute;left:0;top:0;width:1080px;'
             f'height:{a}px;{pie}',
             f'<div id="franja-b" data-layout-ignore aria-hidden="true" style="position:absolute;left:0;top:{b}px;'
@@ -1102,12 +1284,12 @@ def sitio_del_rotulo(E, ctx, R):
             top = MARGEN_ARRIBA + (b[0] - MARGEN_ARRIBA - alto) / 2
         if zona and top < zona[1] + 20 and top + alto + 20 > zona[0]:
             top = zona[0] - 20 - alto
-        if top >= MARGEN_ARRIBA or (R["lineas"] == 1 and R["size"] <= RANGOS_ROTULO["size"][0]):
+        if top >= MARGEN_ARRIBA or (R["lineas"] == 1 and R["size"] <= ENCOGER_HASTA):
             return R, int(max(top, MARGEN_ARRIBA))
         if R["lineas"] > 1:
             R["lineas"] -= 1
         else:
-            R["size"] = max(RANGOS_ROTULO["size"][0], R["size"] - 8)
+            R["size"] = max(ENCOGER_HASTA, R["size"] - 8)
 
 
 def rotulo_index(E, ctx, words, t_cta):
@@ -1126,9 +1308,14 @@ def rotulo_index(E, ctx, words, t_cta):
     R, top = sitio_del_rotulo(E, ctx, R)
     claro = es_claro(R["color"])
     fondo = "rgba(0,0,0,.6)" if claro else "rgba(255,255,255,.88)"
+    color = R["color"]
+    if R.get("fondo_color") and R["fondo"] != "ninguno":  # P8: la caja del color del reel; con la marca, su acento
+        fondo = ctx.BLUE if con_marca(getattr(ctx, "spec", None)) else R["fondo_color"]
+        color = ctx.ON if fondo == ctx.BLUE else color
     css = (f"#rotulo-t {{ display:-webkit-inline-box; -webkit-box-orient:vertical; -webkit-line-clamp:{R['lineas']}; "
            f"overflow:hidden; max-width:960px; font-family:{familia_titular(E)}; font-weight:900; font-size:{R['size']}px; "
-           f"line-height:1.15; letter-spacing:-.01em; color:{R['color']}; text-shadow:{SOMBRAS_ROTULO[R['sombra']]};"
+           f"line-height:1.15; letter-spacing:-.01em; color:{color}; text-shadow:{SOMBRAS_ROTULO[R['sombra']]};"
+           + contorno_css(R)
            + (" text-transform:uppercase;" if R["upper"] else "") + (" font-style:italic;" if R["italic"] else "")
            + (f" background:{fondo}; border-radius:18px; padding:12px 28px;" if R["fondo"] == "caja" else "") + " }")
     caja = (f"left:0;width:1080px;padding:12px 60px;background:{fondo};" if R["fondo"] == "franja"
@@ -1138,9 +1325,22 @@ def rotulo_index(E, ctx, words, t_cta):
     body = (f'<div id="rotulo" class="clip" data-start="{a:.3f}" data-duration="{fin - a:.3f}" data-track-index="6" '
             f'data-layout-ignore style="position:absolute;top:{top}px;{caja}text-align:center;z-index:21"><div id="rotulo-t">{texto}</div></div>')
     js = ""
-    if R["salida_s"] and fin - a > R["salida_s"]:
+    # Con bucle, un rótulo que se ve en t=0 y llega al final no se desvanece: la vuelta saltaba a él (resto P1).
+    vuelta = bucle(ctx) and a < 0.05 and fin >= ctx.DUR - 0.05
+    if R["salida_s"] and fin - a > R["salida_s"] and not vuelta:
         js = f'tl.to("#rotulo-t",{{opacity:0,duration:{R["salida_s"]:.3f},ease:"power2.in"}},{fin - R["salida_s"]:.3f});'
     return css, body, js
+
+
+def contorno_css(d):
+    """P8: contorno del texto (rotulo/hook) en px y color (negro si no se dice); «» sin contorno."""
+    if not d.get("contorno"):
+        return ""
+    return f" -webkit-text-stroke:{d['contorno']}px {d.get('contorno_color', '#000000')}; paint-order:stroke fill;"
+
+
+def bucle(ctx):
+    return _dic(getattr(ctx, "spec", None)).get("loop", True) is not False
 
 
 def voz_del_video(E, hay_musica):

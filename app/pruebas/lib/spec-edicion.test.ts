@@ -287,3 +287,18 @@ describe("validarSpecEdicion: T7d · piezas de hyperframes-registry", () => {
     }
   });
 });
+
+// Revisión adversarial (22-dic, A1): con cta.activo false no hay cierre; el relleno «PALABRA» no bloquea la edición.
+describe("validarSpecEdicion: sin cierre (cta.activo false)", () => {
+  it("la palabra del cierre y el teaser con «PALABRA» no se exigen; el HTML del teaser se sigue mirando", () => {
+    const s = serie();
+    s.cta = { ...s.cta, keyword: "PALABRA", activo: false };
+    s.teaser = { html: "Comenta <b>PALABRA</b> ↓", from: 0 };
+    expect(errores(s)).toEqual([]);
+    expect(errores(s, { ...SIN, specBase: s })).toEqual([]);
+    const t = serie();
+    t.cta = { ...t.cta, activo: false };
+    t.teaser = { html: 'Hola <img src=x onerror="alert(1)">', from: 0 };
+    expect(errores(t).join(" ")).toMatch(/teaser\.html/);
+  });
+});

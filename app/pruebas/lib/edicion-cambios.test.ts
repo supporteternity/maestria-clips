@@ -511,7 +511,7 @@ describe("aplicarCambios: F11 · claves de réplica", () => {
     const s = spec([{ op: "poner", clave: "look.caption.size", valor: 110 }, { op: "poner", clave: "look.caption.anim", valor: "rise" }], conGrupos());
     expect(s.look).toEqual({ font: "Montserrat", caption: { size: 110, y: 1000, anim: "rise" } });
     expect(spec([{ op: "poner", clave: "look.caption.y", valor: 1400 }]).look).toEqual({ caption: { y: 1400 } });
-    for (const [clave, valor] of [["look.caption.size", 39], ["look.caption.size", 141], ["look.caption.size", 90.5], ["look.caption.y", 200], ["look.caption.y", 1700], ["look.caption.anim", "baile"]] as const) {
+    for (const [clave, valor] of [["look.caption.size", 23], ["look.caption.size", 141], ["look.caption.size", 90.5], ["look.caption.y", 200], ["look.caption.y", 1700], ["look.caption.anim", "baile"]] as const) {
       expect(mal([{ op: "poner", clave, valor }])[0].motivo).toContain(clave);
     }
   });

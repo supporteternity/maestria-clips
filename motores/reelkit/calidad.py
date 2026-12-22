@@ -443,6 +443,8 @@ def calcular(reel: Path, proyecto: Path) -> dict:
     def cta_inicio():
         spec, _, m = datos()
         c = spec.get("cta")
+        if isinstance(c, dict) and c.get("activo") is False:  # P6 (22-dic): sin cierre, el vídeo va entero
+            return None
         return m(c["t"]) if isinstance(c, dict) and c.get("t") is not None else None
 
     medir("duracion", lambda: (round(dur(), 2), estado_duracion(dur())))
@@ -543,7 +545,12 @@ def calcular(reel: Path, proyecto: Path) -> dict:
             return None, estado_cierre(None, None, None, dur())
         inicio = cta_inicio()
         return str(c.get("keyword", "")), estado_cierre(c.get("keyword"), inicio, dur() - inicio, dur())
-    medir("cierre", f_cierre)
+    try:  # P6 (22-dic): un estilo sin cierre (cta.activo false) no se mide por él
+        sin_cierre = (datos()[0].get("cta") or {}).get("activo") is False
+    except Exception:  # noqa: BLE001 - sin spec, la medida sale «sin medir» como siempre
+        sin_cierre = False
+    if not sin_cierre:
+        medir("cierre", f_cierre)
 
     def volumen():
         if "vol" not in cache:

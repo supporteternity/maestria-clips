@@ -98,6 +98,14 @@ export interface ColoresMarca {
   bad: string;
 }
 
+/** Los colores de spec.brand para Blender; brand.accent null (el reel no tiene acento, P8) es blanco, como en el motor
+ * (reelkit core.py). Sin color válido, los de serie. */
+export function coloresDeMarca(spec: Record<string, unknown>): ColoresMarca {
+  const b = spec.brand && typeof spec.brand === "object" ? (spec.brand as Record<string, unknown>) : {};
+  const color = (k: string, d: string) => (typeof b[k] === "string" && /^#[0-9a-fA-F]{6}$/.test(b[k] as string) ? (b[k] as string) : d);
+  return { accent: b.accent === null ? "#FFFFFF" : color("accent", "#1F7AF5"), good: color("good", "#16A34A"), bad: color("bad", "#E5322D") };
+}
+
 /** El objeto 3D animado (WebM con alfa) con los colores de la marca: de la caché o hecho ahora con el motor objeto3d. */
 export async function objeto3d(objeto: string, c: ColoresMarca, ids: { trabajo_id: string; marca_id: string }): Promise<string | null> {
   const nombre = `${objeto}_${[c.accent, c.good, c.bad].map((x) => x.replace("#", "").toLowerCase()).join("_")}.webm`;

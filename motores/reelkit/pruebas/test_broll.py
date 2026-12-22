@@ -87,3 +87,15 @@ def test_ejecutar_copia_solo_las_entradas_de_broll_con_nombre_y_extension_buenos
     ejecutar.copiar_broll({"broll_0": origen / "x.mp4", "broll_1": origen / "y.jpg", "broll_2": origen / "z.exe",
                            "broll_../a": origen / "x.mp4"}, tmp_path / "p")
     assert sorted(p.name for p in (tmp_path / "p" / "assets" / "broll").iterdir()) == ["broll_0.mp4", "broll_1.jpg"]
+
+
+def test_con_marco_de_franjas_el_broll_queda_debajo_de_las_franjas(tmp_path):
+    # B3: franjas y B-roll iban los dos a z-index 8 y el B-roll, después en el HTML, tapaba el marco del reel.
+    hace_falta("ffmpeg")
+    (tmp_path / "assets" / "broll").mkdir(parents=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=1080x1920", "-frames:v", "1",
+                    str(tmp_path / "assets" / "broll" / "b1.jpg")], check=True)
+    index, _ = construir(tmp_path, {"marco": {"tipo": "franjas", "alto": 0.5625},
+                                    "broll_clip": [{"t": 12, "dur": 1.5, "archivo": "assets/broll/b1.jpg"}]})
+    z = lambda i: int(re.search(rf'<div id="{i}"[^>]*z-index:(\d+)', index).group(1))  # noqa: E731
+    assert z("franja-a") > z("bw0") and z("franja-b") > z("bw0")

@@ -1,0 +1,302 @@
+{
+ "sin_marca": {
+  "_nota": "Estilo de serie de Maestria Clips: la persona a pantalla completa, subtítulos blancos y el cierre «Comenta: PALABRA» al final. La palabra la pone la persona al editar (regla 48). Sin escenas: no pide capturas.",
+  "brand": {
+   "accent": null,
+   "good": "#16A34A",
+   "bad": "#E5322D",
+   "ink": "#111111"
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "captions": {
+   "max_words": 3,
+   "highlight": [],
+   "green": [],
+   "join_next": [],
+   "no_break_after": [
+    "comenta"
+   ],
+   "break_before": [],
+   "upper_clave": true
+  },
+  "presenter": {
+   "auto": {
+    "every": 2,
+    "zoom": 1.15
+   },
+   "camara": "punch_in",
+   "zooms": [
+    {
+     "en_frac": 0.4,
+     "zoom": 1.3
+    }
+   ]
+  },
+  "scenes": [],
+  "cta": {
+   "desde_el_final": 5,
+   "t": 0,
+   "keyword": "PALABRA",
+   "label": "Comenta:",
+   "box_at": 0.4,
+   "type_at": 1,
+   "dm_at": 1.6,
+   "dm_text": "y te mando el link por DM",
+   "style": "texto",
+   "activo": false
+  },
+  "audio": {
+   "sfx_gain": 0.7,
+   "sfx": "propios",
+   "whoosh": true,
+   "pop": false,
+   "impact": false,
+   "riser": false,
+   "voz": "silenciar",
+   "sfx_eventos": [
+    {
+     "tipo": "whoosh",
+     "en": "corte",
+     "frecuencia": 1,
+     "ganancia_db": -2
+    }
+   ]
+  },
+  "look": {
+   "progress": false,
+   "font": "Inter",
+   "font_titulo": "Crimson Pro",
+   "caption": {
+    "size": 56,
+    "weight": 500,
+    "weight_clave": 900,
+    "upper": false,
+    "color": "#FFFFFF",
+    "resaltado_color": "#FFD400",
+    "hl": "text",
+    "stroke": 2,
+    "shadow": "soft",
+    "y": 1000,
+    "lines": 1,
+    "anim": "fundido",
+    "fundido_s": 0.12,
+    "italic": true,
+    "mezcla": "diferencia"
+   },
+   "video": {
+    "gradient": 0.3,
+    "vignette": 0.2,
+    "grain": 0.1,
+    "brightness": 1.3,
+    "contrast": 1.33
+   },
+   "entrada_negro_s": 0.5,
+   "salida_negro_s": 1,
+   "planos_bn": 0.5,
+   "oscurecer_antes_corte": true
+  },
+  "transitions": {
+   "kinds": [
+    "whip",
+    "fundido_negro"
+   ],
+   "intro": "zoom_blur",
+   "every": 2
+  },
+  "hook": {
+   "words": 4,
+   "dur": 2,
+   "style": "box",
+   "y": 300,
+   "fondo_color": "#FF0055",
+   "contorno": 2,
+   "contorno_color": "#000000",
+   "sombra": "ninguna"
+  },
+  "rotulo": {
+   "texto": "gancho",
+   "desde_s": 3,
+   "hasta": "final",
+   "y": 260,
+   "size": 30,
+   "lineas": 2,
+   "color": "#111111",
+   "fondo": "caja",
+   "fondo_color": "#FFD400",
+   "contorno": 1,
+   "contorno_color": "#FFFFFF",
+   "sombra": "ninguna",
+   "upper": true,
+   "italic": false,
+   "salida_s": 0.4
+  },
+  "marco": {
+   "tipo": "franjas",
+   "alto": 0.5625,
+   "color": "#000000"
+  },
+  "formato": "texto_musica",
+  "ritmo": {
+   "plano_medio_s": 2,
+   "cortes_al_ritmo": false,
+   "tipos_corte": {
+    "duro": 1
+   },
+   "acelera_final": 0.4
+  },
+  "modo": "identico"
+ },
+ "con_marca": {
+  "_nota": "Estilo de serie de Maestria Clips: la persona a pantalla completa, subtítulos blancos y el cierre «Comenta: PALABRA» al final. La palabra la pone la persona al editar (regla 48). Sin escenas: no pide capturas.",
+  "brand": {
+   "accent": "#7C3AED",
+   "good": "#22C55E",
+   "bad": "#EF4444",
+   "ink": "#0F172A",
+   "font": "Poppins",
+   "estilo_accent": null
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "captions": {
+   "max_words": 3,
+   "highlight": [],
+   "green": [],
+   "join_next": [],
+   "no_break_after": [
+    "comenta"
+   ],
+   "break_before": [],
+   "upper_clave": true
+  },
+  "presenter": {
+   "auto": {
+    "every": 2,
+    "zoom": 1.15
+   },
+   "camara": "punch_in",
+   "zooms": [
+    {
+     "en_frac": 0.4,
+     "zoom": 1.3
+    }
+   ]
+  },
+  "scenes": [],
+  "cta": {
+   "desde_el_final": 5,
+   "t": 0,
+   "keyword": "PALABRA",
+   "label": "Comenta:",
+   "box_at": 0.4,
+   "type_at": 1,
+   "dm_at": 1.6,
+   "dm_text": "y te mando el link por DM",
+   "style": "texto",
+   "activo": false
+  },
+  "audio": {
+   "sfx_gain": 0.7,
+   "sfx": "propios",
+   "whoosh": true,
+   "pop": false,
+   "impact": false,
+   "riser": false,
+   "voz": "silenciar",
+   "sfx_eventos": [
+    {
+     "tipo": "whoosh",
+     "en": "corte",
+     "frecuencia": 1,
+     "ganancia_db": -2
+    }
+   ]
+  },
+  "look": {
+   "progress": false,
+   "font": "Inter",
+   "font_titulo": "Crimson Pro",
+   "caption": {
+    "size": 56,
+    "weight": 500,
+    "weight_clave": 900,
+    "upper": false,
+    "color": "#FFFFFF",
+    "resaltado_color": "#FFD400",
+    "hl": "text",
+    "stroke": 2,
+    "shadow": "soft",
+    "y": 1000,
+    "lines": 1,
+    "anim": "fundido",
+    "fundido_s": 0.12,
+    "italic": true,
+    "mezcla": "diferencia"
+   },
+   "video": {
+    "gradient": 0.3,
+    "vignette": 0.2,
+    "grain": 0.1,
+    "brightness": 1.3,
+    "contrast": 1.33
+   },
+   "entrada_negro_s": 0.5,
+   "salida_negro_s": 1,
+   "planos_bn": 0.5,
+   "oscurecer_antes_corte": true
+  },
+  "transitions": {
+   "kinds": [
+    "whip",
+    "fundido_negro"
+   ],
+   "intro": "zoom_blur",
+   "every": 2
+  },
+  "hook": {
+   "words": 4,
+   "dur": 2,
+   "style": "box",
+   "y": 300,
+   "fondo_color": "#FF0055",
+   "contorno": 2,
+   "contorno_color": "#000000",
+   "sombra": "ninguna"
+  },
+  "rotulo": {
+   "texto": "gancho",
+   "desde_s": 3,
+   "hasta": "final",
+   "y": 260,
+   "size": 30,
+   "lineas": 2,
+   "color": "#111111",
+   "fondo": "caja",
+   "fondo_color": "#FFD400",
+   "contorno": 1,
+   "contorno_color": "#FFFFFF",
+   "sombra": "ninguna",
+   "upper": true,
+   "italic": false,
+   "salida_s": 0.4
+  },
+  "marco": {
+   "tipo": "franjas",
+   "alto": 0.5625,
+   "color": "#000000"
+  },
+  "formato": "texto_musica",
+  "ritmo": {
+   "plano_medio_s": 2,
+   "cortes_al_ritmo": false,
+   "tipos_corte": {
+    "duro": 1
+   },
+   "acelera_final": 0.4
+  },
+  "modo": "marca"
+ }
+}

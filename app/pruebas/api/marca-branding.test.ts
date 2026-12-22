@@ -184,6 +184,10 @@ describe("branding por marca (§2)", () => {
     expect(una.brand).toEqual({ ...COLORES, handle: "@marca", estilo_accent: "#1F7AF5" });
     const dos = aplicarBranding(una, { ...COLORES, accent: "#00FF00" });
     expect(dos.brand).toEqual({ ...COLORES, accent: "#00FF00", estilo_accent: "#1F7AF5" });
-    expect(aplicarBranding({}, COLORES).brand).toEqual(COLORES); // sin acento del estilo, sin estilo_accent
+    // Sin acento del estilo, estilo_accent null: es la señal de «marca puesta» para el motor (estilo.con_marca, revisión
+    // R2), y al volver a aplicar no se toma el acento de la marca por el del estilo.
+    const sinAcento = aplicarBranding({ brand: { accent: null } }, COLORES);
+    expect(sinAcento.brand).toEqual({ ...COLORES, estilo_accent: null });
+    expect(aplicarBranding(sinAcento, { ...COLORES, accent: "#00FF00" }).brand).toEqual({ ...COLORES, accent: "#00FF00", estilo_accent: null });
   });
 });

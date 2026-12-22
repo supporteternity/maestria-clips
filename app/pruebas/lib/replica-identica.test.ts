@@ -76,5 +76,8 @@ describe("el análisis sabe cuándo ponerlas", () => {
     const p = promptEnlace({ url: "https://www.instagram.com/reel/X/", duracion: 12, cambios: [], silencios: [], palabras: [], fotogramas: [], carpetaFotogramas: "/r/fotogramas" });
     for (const k of ["rotulo", "marco", "formato", "audio.voz"]) expect(p).toContain(`- ${k}:`);
     expect(p).toMatch(/solo estas claves arriba:[^\n]*rotulo, marco, formato/);
+    // Auditoría 22-dic (P2, P3): ritmo.acelera_final se pide más abajo, así que ritmo va en la lista; y presenter no es «solo auto».
+    expect(p).toMatch(/solo estas claves arriba:[^\n]*broll, ritmo \(solo acelera_final\)/);
+    expect(p).toMatch(/- presenter: auto \{ every, zoom \}[^\n]*presenter\.zooms[^\n]*inclinacion/);
   });
 });

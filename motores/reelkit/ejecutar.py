@@ -157,7 +157,9 @@ def adaptar_spec(spec: dict, fin_voz: float) -> tuple[dict, float]:
         mayor[0] = max(mayor[0], t)
         return t
 
-    _mapear_tiempos(spec, ver)
+    # P6 (22-dic): sin cierre (cta.activo false) sus tiempos no cuentan: no hacen encoger lo demás.
+    sin_cierre = isinstance(spec.get("cta"), dict) and spec["cta"].get("activo") is False
+    _mapear_tiempos({k: v for k, v in spec.items() if k != "cta"} if sin_cierre else spec, ver)
     limite = fin_voz - MARGEN_FINAL
     if mayor[0] <= limite:
         return spec, 1.0
@@ -166,6 +168,13 @@ def adaptar_spec(spec: dict, fin_voz: float) -> tuple[dict, float]:
                                f"la voz dura {fin_voz:.1f} s y hacen falta al menos {VOZ_MINIMA + MARGEN_FINAL:.1f} s")
     factor = limite / mayor[0]
     nuevo = _mapear_tiempos(spec, lambda t: round(t * factor, 3))
+    # Resto P1 (22-dic): el rótulo encoge con lo demás (no cuenta para el factor: «hasta» puede llegar a 60 s).
+    r = nuevo.get("rotulo")
+    if isinstance(r, dict):
+        for k, minimo in (("desde_s", 0.0), ("hasta", 0.5)):
+            v = r.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                r[k] = round(max(minimo, v * factor), 3)
     # Al encoger, el precio nuevo de la factura («AHORA: $0») apenas se leía (0,23 s con una voz de 14 s): se adelanta
     # el `reveal` para dejar tras él lo mismo que la plantilla, sin ir antes del final del contador.
     for esc_o, esc in zip(spec.get("scenes") or [], nuevo.get("scenes") or []):
@@ -780,6 +789,12 @@ def preparar_letras(spec: dict, proyecto: Path) -> None:
     E = estilo.leer(spec)
     if letra := E["font"]:
         usos.setdefault(letra, set()).update({700, 900})  # 900 de serie, 700 si look.caption.weight lo pide
+    c = E["caption"] or {}
+    pesos = {c[k] for k in ("weight", "weight_clave") if c.get(k)}  # P8: 400–900
+    if pesos:
+        usos.setdefault(E["font"] or "Inter", set()).update(pesos)
+    if (titular := E["titular"]) and titular != E["font"]:  # P8: look.font_titulo (rótulo, gancho y cierre a 900)
+        usos.setdefault(titular, set()).update({700, 900} | pesos)
     if E["trazo"] == "mano":  # D6: gráficos y gancho «a mano»
         usos["Caveat"] = {700}
     usos = {f: {letras.peso_cercano(f, p) for p in pesos} for f, pesos in usos.items()}
@@ -790,6 +805,16 @@ def preparar_letras(spec: dict, proyecto: Path) -> None:
         shutil.copyfile(archivo, destino)
     css = letras.font_face_css(usos, lambda a: "assets/fonts/" + a.relative_to(letras.CARPETA).as_posix())
     (fuentes / "letras.css").write_text(css + "\n      * { font-synthesis-weight:none; }", encoding="utf-8")
+
+
+def receta_del_reel(spec: dict, palabras: list[dict], fin_voz: float, mejoras: dict[str, bool]) -> tuple[dict, float]:
+    """El spec que se construye, con las palabras que suenan: cierre a «comenta» (Q5), énfasis (Q2), cierre al final y
+    tiempos a la voz. Lo usa trabajo() y la prueba de punta a punta P1–P8 (auditoría T3), para que sea el mismo camino."""
+    if mejoras["cierre_sync"]:  # Q5
+        spec = cierre_sincronizado(spec, palabras, fin_voz)
+    if mejoras["enfasis"]:  # Q2
+        spec = enfasis_auto(spec, palabras)
+    return adaptar_spec(cierre_al_final(spec, fin_voz), fin_voz)
 
 
 def trabajo(ctx: motor.Contexto) -> None:
@@ -854,11 +879,7 @@ def trabajo(ctx: motor.Contexto) -> None:
         suenan = {(w["start"], w["end"], w["text"]) for w in montadas}
         palabras = [p for p in palabras if (p["inicio"], p["fin"], p["texto"]) in suenan]
         (proyecto / "transcript.json").write_text(json.dumps({"words": montadas}, ensure_ascii=False), encoding="utf-8")
-    if mejoras["cierre_sync"]:  # Q5
-        spec = cierre_sincronizado(spec, palabras, fin_voz)
-    if mejoras["enfasis"]:  # Q2
-        spec = enfasis_auto(spec, palabras)
-    spec, factor = adaptar_spec(cierre_al_final(spec, fin_voz), fin_voz)
+    spec, factor = receta_del_reel(spec, palabras, fin_voz, mejoras)
     if factor < 1.0:
         ctx.aviso(f"La voz dura {fin_voz:.1f} s: se ajustaron los tiempos de la receta del reel (x{factor:.2f}).")
     spec = preparar_musica(ctx, spec, proyecto, sum(b - a for a, b in tramos) / velocidad)

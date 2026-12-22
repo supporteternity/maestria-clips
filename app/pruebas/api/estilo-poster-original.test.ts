@@ -1,5 +1,5 @@
 // Front fácil (Fase 5, «la foto del gancho siempre visible»): GET /api/estilos/:id/poster da la foto de su vídeo de prueba
-// (prueba.mp4; si aún no la hay, muestra.mp4) y GET /api/estilos/:id/original y /original/foto, el reel copiado (o uno de sus
+// (prueba.mp4; si aún no la hay, muestra.mp4; con ?gancho=1, la galería, antes el gancho del reel original) y GET /api/estilos/:id/original y /original/foto, el reel copiado (o uno de sus
 // fotogramas si el reel ya no está) para compararlo lado a lado. La misma protección que /video: sesión, marca y vivo.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
@@ -47,8 +47,8 @@ function estilo(archivos: Record<string, string>, eliminado = false): string {
   db.prepare("INSERT INTO estilo (id, marca_id, persona_id, nombre, carpeta, motor, estado, creado_en, actualizado_en, eliminado_en) VALUES (?, ?, ?, ?, ?, 'reelkit', 'validado', ?, ?, ?)").run(id, m, p, `E${id}`, rel, T, T, eliminado ? T : null);
   return id;
 }
-const pedir = (ruta: { GET: typeof poster.GET }, id: string, opciones: { rango?: string; sinSesion?: boolean } = {}) => {
-  const req = peticion("GET", `/api/estilos/${id}/x`, opciones.sinSesion ? {} : { cookie });
+const pedir = (ruta: { GET: typeof poster.GET }, id: string, opciones: { rango?: string; sinSesion?: boolean; consulta?: string } = {}) => {
+  const req = peticion("GET", `/api/estilos/${id}/x${opciones.consulta ?? ""}`, opciones.sinSesion ? {} : { cookie });
   if (opciones.rango) req.headers.set("range", opciones.rango);
   return ruta.GET(req, params({ id }));
 };
@@ -65,13 +65,29 @@ describe("GET /api/estilos/:id/poster", () => {
     expect(await (await pedir(poster, estilo({ "muestra.mp4": "M" }))).text()).toBe("JPG de muestra.mp4");
   });
 
-  it("con fotogramas del reel original, la foto es el primero (su gancho), aunque haya prueba; sin ffmpeg", async () => {
+  // Auditoría 22-dic (C4): /poster es también el de «tu vídeo» (Comparar, ficha): sin ?gancho=1 nunca es el reel de otro.
+  it("con ?gancho=1 (la galería) y fotogramas del reel original, la foto es el primero (su gancho), aunque haya prueba; sin ffmpeg", async () => {
     const e = estilo({ "prueba.mp4": "P", "referencia/fotogramas/f_01_1.47s.jpg": "B", "referencia/fotogramas/f_00_0.00s.jpg": "A", "referencia/fotogramas/otro.png": "X" });
-    const r = await pedir(poster, e);
+    const r = await pedir(poster, e, { consulta: "?gancho=1" });
     expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toBe("image/jpeg");
     expect(await r.text()).toBe("A");
     expect(ffmpeg).toEqual([]);
+  });
+
+  it("sin ?gancho=1 es la foto de la prueba aunque haya fotogramas del original; con ?gancho=1 y sin ellos, también", async () => {
+    const e = estilo({ "prueba.mp4": "P", "referencia/fotogramas/f_00_0.00s.jpg": "A" });
+    expect(await (await pedir(poster, e)).text()).toBe("JPG de prueba.mp4");
+    expect(await (await pedir(poster, estilo({ "prueba.mp4": "P" }), { consulta: "?gancho=1" })).text()).toBe("JPG de prueba.mp4");
+  });
+
+  // C5: un reel que entra desde negro (look.entrada_negro_s) daría un cuadro negro: el gancho es el primero ya con imagen.
+  it("con look.entrada_negro_s, el gancho es el primer fotograma desde ese segundo; si no hay ninguno, el primero", async () => {
+    const spec = (s: number) => JSON.stringify({ look: { entrada_negro_s: s } });
+    const fotos = { "referencia/fotogramas/f_00_0.00s.jpg": "A", "referencia/fotogramas/f_01_0.47s.jpg": "B", "referencia/fotogramas/f_02_1.47s.jpg": "C" };
+    expect(await (await pedir(poster, estilo({ ...fotos, "spec.json": spec(0.5) }), { consulta: "?gancho=1" })).text()).toBe("C");
+    expect(await (await pedir(poster, estilo({ ...fotos, "spec.json": spec(0.4) }), { consulta: "?gancho=1" })).text()).toBe("B");
+    expect(await (await pedir(poster, estilo({ ...fotos, "spec.json": spec(1.5) }), { consulta: "?gancho=1" })).text()).toBe("A");
   });
 
   it("una prueba nueva (validar otra vez) da foto nueva", async () => {

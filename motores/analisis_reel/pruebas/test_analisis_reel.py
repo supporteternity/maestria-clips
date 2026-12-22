@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 
 from analisis_reel import audio, video
-from analisis_reel.ejecutar import momento, musica, ritmo, sfx_eventos
+from analisis_reel.ejecutar import imagen, momento, musica, ritmo, sfx_eventos
 from conftest import ejecutar_motor, esquema, hace_falta, preparar_trabajo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -257,6 +257,7 @@ def test_motor_resultado_valido_con_su_esquema(corrida):
     assert d["ritmo"]["cortes_al_ritmo"] is False
     assert d["audio"]["musica"] is None
     assert d["resaltado_frecuencia"] == 0.0  # testsrc2 lleva números blancos con borde: texto sin resaltar
+    assert set(d["imagen"]) == {"brillo", "contraste", "saturacion"} and all(0 <= x <= 1 for x in d["imagen"].values())
 
 
 def test_motor_golpes_en_su_momento(corrida):
@@ -306,3 +307,37 @@ def test_motor_con_un_archivo_que_no_es_video(tmp_path):
     proc, res = ejecutar_motor("analisis_reel", entrada)
     assert proc.returncode == 1
     assert res["error"]["codigo"] == "video_ilegible"
+
+
+# ------------------------------------------------------------------ P8: imagen medida con signalstats
+@pytest.mark.parametrize("color, brillo, saturado", [("gray", (0.45, 0.55), False), ("red", (0.2, 0.4), True),
+                                                     ("black", (0.0, 0.1), False)])
+def test_imagen_brillo_y_saturacion(tmp_path, color, brillo, saturado):
+    hace_falta("ffmpeg")
+    ruta = tmp_path / f"{color}.mp4"
+    s._ffmpeg("-f", "lavfi", "-i", f"color=c={color}:size=360x640:rate=10:d=2", "-pix_fmt", "yuv420p", str(ruta))
+    m = imagen(ruta)
+    assert brillo[0] <= m["brillo"] <= brillo[1] and m["contraste"] < 0.05
+    assert (m["saturacion"] > 0.3) is saturado
+
+
+def test_imagen_contraste_de_un_degradado(tmp_path):
+    hace_falta("ffmpeg")
+    ruta = tmp_path / "grad.mp4"
+    s._ffmpeg("-f", "lavfi", "-i", "gradients=size=360x640:rate=10:d=2:c0=black:c1=white:speed=0", "-pix_fmt", "yuv420p",
+              str(ruta))
+    assert imagen(ruta)["contraste"] > 0.5
+    assert imagen(tmp_path / "no_existe.mp4") is None
+
+
+def test_imagen_de_10_bits_mide_igual_que_la_de_8(tmp_path):
+    # M1: un bruto HDR del iPhone (HEVC de 10 bits) da signalstats de 0 a 1023; salía 4 veces más brillante.
+    hace_falta("ffmpeg")
+    medidas = []
+    for pix, nombre in (("yuv420p", "ocho.mkv"), ("yuv420p10le", "diez.mkv")):
+        s._ffmpeg("-f", "lavfi", "-i", "testsrc=size=360x640:rate=10:d=2", "-c:v", "ffv1", "-pix_fmt", pix,
+                  str(tmp_path / nombre))
+        medidas.append(imagen(tmp_path / nombre))
+    ocho, diez = medidas
+    assert all(abs(ocho[k] - diez[k]) < 0.03 for k in ocho), medidas
+    assert all(0 <= v <= 1 for v in diez.values())

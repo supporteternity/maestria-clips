@@ -51,7 +51,8 @@ def de_serie(slug):
 
 
 # ------------------------------------------------------------------ §3.1 colores de la marca
-@pytest.mark.parametrize("malo", ["red", "#12345", "#1F7AF5;}", "#GGGGGG", 7, None, "#1f7af5 "])
+# None no: P8 (22-dic) brand.accent null = el reel no tiene acento (test_replica_identica_p8).
+@pytest.mark.parametrize("malo", ["red", "#12345", "#1F7AF5;}", "#GGGGGG", 7, "#1f7af5 "])
 def test_un_color_que_no_es_rrggbb_usa_el_de_serie(tmp_path, malo):
     ctx = ctx_de(tmp_path, {"accent": malo, "good": malo, "bad": malo, "ink": malo, "estilo_accent": malo})
     assert (ctx.BLUE, ctx.GREEN, ctx.RED, ctx.INK) == ("#1F7AF5", "#16A34A", "#E5322D", "#111111")
@@ -284,7 +285,8 @@ def test_punch_in_en_cada_palabra_resaltada(tmp_path, slug):
     punch = {float(t): float(s) for s, t in sets}
     for t in momentos:
         assert punch.get(t, 0) >= 1.1 - 1e-6, (t, sorted(punch.items())[:8])
-        assert round(t + 0.5, 3) in punch  # vuelve al encuadre de ese momento
+        # vuelve al encuadre de ese momento, antes del paso al cierre (t_cta − 0,15; HF-3)
+        assert round(min(t + 0.5, 30.0 / 1.08 - 0.16), 3) in punch
 
 
 def test_sin_resaltadas_no_hay_punch_nuevo(tmp_path):

@@ -104,8 +104,9 @@ export function palabraDelCierre(db: Database.Database, marca_id: string, clipId
   for (const ruta of candidatas) {
     if (!fs.existsSync(ruta)) continue;
     try {
-      const k = (JSON.parse(fs.readFileSync(ruta, "utf8")) as { cta?: { keyword?: unknown } })?.cta?.keyword;
-      const palabra = typeof k === "string" ? k.trim() : "";
+      const cta = (JSON.parse(fs.readFileSync(ruta, "utf8")) as { cta?: { keyword?: unknown; activo?: unknown } })?.cta;
+      if (cta?.activo === false) return null; // P6: sin cierre no hay palabra que comentar
+      const palabra = typeof cta?.keyword === "string" ? cta.keyword.trim() : "";
       return palabra && palabra !== RELLENO_PALABRA ? palabra : null;
     } catch {
       return null;

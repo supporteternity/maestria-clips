@@ -9,7 +9,7 @@ import { llamar } from "@/lib/llamar";
 import { traducirError } from "@/lib/errores-ui";
 import type { ClaveTexto } from "@/i18n/textos";
 import { useIdioma } from "./Idioma";
-import { ADELANTOS_MS, ANIM_SUBTITULO, EFECTOS_CORTES, ESTILOS_CIERRE, GANCHOS, MUSICA_DESDE, TRAZOS, VERSUS, cuerpoDeAjustes, type EfectosCortes, type MusicaDesde, type Trazo } from "@/lib/ajustes-estilo";
+import { ADELANTOS_MS, ANIM_SUBTITULO, EFECTOS_CORTES, ESTILOS_CIERRE, GANCHOS, LIMITES, MUSICA_DESDE, TRAZOS, VERSUS, cuerpoDeAjustes, type EfectosCortes, type MusicaDesde, type Trazo } from "@/lib/ajustes-estilo";
 
 interface Ajustes {
   tam_subtitulos: number;
@@ -26,6 +26,7 @@ interface Ajustes {
   trazo: Trazo;
   anim_subtitulo: string;
   cierre: string;
+  con_cierre: boolean;
   gancho: string | null;
   versus: string;
   musica_desde: MusicaDesde;
@@ -166,7 +167,7 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0, sinMuestr
       {abierto && a && (
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_240px]">
         <div className="flex min-w-0 flex-col gap-3">
-          {numeroEn("tam_subtitulos", 40, 140, 2, "aj.tam_subtitulos")}
+          {numeroEn("tam_subtitulos", ...LIMITES.tam_subtitulos, 2, "aj.tam_subtitulos")}
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={a.graficos} onChange={(e) => setA({ ...a, graficos: e.target.checked })} />
             <span>{t("aj.graficos")}</span>
@@ -194,9 +195,14 @@ export function EAjustesEstilo({ estiloId, fijo = false, refresco = 0, sinMuestr
           <p className="sub -mt-1">{t("aj.trazo_ayuda")}</p>
           {/* A4 (21-dic): piezas de HyperFrames que se ven en la vista previa de al lado */}
           <span className={ET}>{t("aj.piezas")}</span>
+          {/* P6 (22-dic): cierre opcional (cta.activo) */}
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={a.con_cierre} onChange={(e) => setA({ ...a, con_cierre: e.target.checked })} />
+            <span>{t("aj.con_cierre")}</span>
+          </label>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {elegir("anim_subtitulo", ANIM_SUBTITULO, "aj.anim_subtitulo", "aj.anim")}
-            {elegir("cierre", ESTILOS_CIERRE, "aj.cierre", "aj.cierre")}
+            {elegir("cierre", ESTILOS_CIERRE, "aj.cierre", "aj.cierre", !a.con_cierre)}
             {a.gancho === null ? <p className="sub self-end">{t("aj.gancho_sin")}</p> : elegir("gancho", GANCHOS, "aj.gancho", "aj.gancho")}
             {elegir("versus", VERSUS, "aj.versus", "aj.versus", !a.graficos)}
           </div>

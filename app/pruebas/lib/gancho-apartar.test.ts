@@ -170,3 +170,12 @@ describe("apartarDelGancho: el tope del cierre", () => {
   });
 });
 
+
+describe("apartarDelGancho: sin cierre (revisión adversarial A5)", () => {
+  const VOZ = Array.from({ length: 20 }, (_, i) => ({ texto: `p${i}`, inicio: i, fin: i + 1 }));
+  const M = { speed: 1, segments: [[0, 20]] as [number, number][] };
+  it("con cta.activo false, cta.t no es tope: el gráfico movido se queda", () => {
+    const nota = [{ tipo: "nota", t: 2, dur: 2 }];
+    expect(apartarDelGancho({ hook: { dur: 3 }, cta: { t: 4.7, activo: false }, graficos_clip: nota }, VOZ, M).graficos_clip).toEqual([{ tipo: "nota", t: 3.35, dur: 2 }]);
+  });
+});

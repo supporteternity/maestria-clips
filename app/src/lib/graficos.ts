@@ -8,7 +8,7 @@ import path from "node:path";
 import { pedirJsonAClaude } from "./ia";
 import { carpetaDatos } from "./base";
 import { simulando } from "./conexiones";
-import { hayBlender, objeto3d as objeto3dDeBlender } from "./blender";
+import { coloresDeMarca, hayBlender, objeto3d as objeto3dDeBlender } from "./blender";
 
 import { CAMPOS, OBJETOS_3D, OBLIGATORIOS, QUE_ES, TIPOS_GRAFICO, validarGraficosEstilo, type TipoGrafico } from "./graficos-reglas";
 
@@ -182,14 +182,11 @@ export async function planificarGraficos(
   return { aviso: "No se pudieron elegir los gráficos de este clip: el reel sale sin ellos.", entradas: {} };
 }
 
-const HEX = /^#[0-9a-fA-F]{6}$/;
 
 /** Hace con Blender los objeto3d de la lista (con los colores de spec.brand) y los deja junto al spec; quita los que fallen. */
 async function hacerObjetos3d(lista: GraficoClip[], spec: Obj, rutaSpec: string, ids: { trabajo_id: string; marca_id: string }): Promise<{ lista: GraficoClip[]; entradas: Record<string, string> }> {
   if (!lista.some((x) => x.tipo === "objeto3d")) return { lista, entradas: {} };
-  const b = objeto(spec.brand) ? spec.brand : {};
-  const color = (k: string, d: string) => (typeof b[k] === "string" && HEX.test(b[k] as string) ? (b[k] as string) : d);
-  const colores = { accent: color("accent", "#1F7AF5"), good: color("good", "#16A34A"), bad: color("bad", "#E5322D") };
+  const colores = coloresDeMarca(spec);
   const dir = path.join(path.dirname(rutaSpec), "3d");
   const final: GraficoClip[] = [];
   const entradas: Record<string, string> = {};

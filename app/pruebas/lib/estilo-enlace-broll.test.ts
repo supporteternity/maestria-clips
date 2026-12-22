@@ -8,7 +8,7 @@ const datos = { url: "https://www.instagram.com/reel/X/", duracion: 10, cambios:
 describe("promptEnlace y el B-roll", () => {
   it("pide broll en el spec y ya no manda el B-roll entero a no_copiado: solo sus planos concretos", () => {
     const p = promptEnlace(datos);
-    expect(p).toContain("broll (sin teaser)");
+    expect(p).toMatch(/claves arriba:[^\n]*broll, [^\n]*\(sin teaser\)/);
     expect(p).not.toMatch(/no sabe hacer \(B-roll/);
     expect(p).toMatch(/ritmo y las fuentes del B-roll.*aproximado/);
     expect(p).toMatch(/planos concretos de B-roll del Reel.*no_copiado/);

@@ -104,3 +104,25 @@ def test_el_cierre_desde_el_final_se_coloca_al_final_de_la_voz(motor):
     assert nuevo["cta"] == {"t": 31.0, "box_at": 31.4, "type_at": 32.0, "dm_at": 32.6, "keyword": "X"}
     assert spec["cta"]["desde_el_final"] == 5.0          # no toca el original
     assert motor.cierre_al_final({"cta": {"t": 25.0}}, 36.0) == {"cta": {"t": 25.0}}   # sin la clave, igual
+
+
+def test_p6_sin_cierre_sus_tiempos_no_encogen_lo_demas(motor):
+    """Réplica idéntica P6 (22-dic): con cta.activo false los tiempos del cierre no cuentan al encajar el spec en la voz."""
+    spec = {"scenes": [], "cta": {"activo": False, "t": 25.0, "box_at": 25.4, "type_at": 26.0, "dm_at": 26.6}}
+    nuevo, factor = motor.adaptar_spec(spec, 12.0)
+    assert factor == 1.0 and nuevo == spec
+    con, f2 = motor.adaptar_spec({**spec, "cta": {**spec["cta"], "activo": True}}, 12.0)
+    assert f2 < 1.0
+
+
+def test_resto_p1_al_encoger_el_rotulo_encoge_con_lo_demas(motor, plantilla):
+    """Réplica idéntica (resto P1, 22-dic): rotulo.desde_s y un hasta en segundos encogen con el mismo factor; no cuentan
+    para el factor (hasta puede llegar a 60 s) y «final»/«cierre» no se tocan."""
+    spec = {**plantilla, "rotulo": {"desde_s": 2.0, "hasta": 20.0, "size": 64}}
+    nuevo, factor = motor.adaptar_spec(spec, 6.7)
+    assert 0 < factor < 1
+    assert nuevo["rotulo"] == {"desde_s": round(2.0 * factor, 3), "hasta": round(20.0 * factor, 3), "size": 64}
+    assert motor.adaptar_spec({**plantilla, "rotulo": {"hasta": "cierre"}}, 6.7)[0]["rotulo"] == {"hasta": "cierre"}
+    # Un rótulo largo no hace encoger un spec que ya cabe.
+    cabe = {"scenes": [], "rotulo": {"desde_s": 0, "hasta": 60}}
+    assert motor.adaptar_spec(cabe, 12.0) == (cabe, 1.0)

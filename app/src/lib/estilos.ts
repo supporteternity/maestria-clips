@@ -217,13 +217,23 @@ export function deshacerEstilo(db: Database.Database, id: string): void {
 
 /** Estilo vivo de la marca con su carpeta; null si no existe, es de otra marca o está borrado (todo da 404). */
 /** Carpeta absoluta (dentro de datos) de un estilo vivo de la marca; null si no existe, está borrado o es de otra marca. */
-/** La foto del gancho del reel original: el primer fotograma guardado (referencia/fotogramas/f_*.jpg), o null si el
- *  estilo no viene de un reel (p. ej. «Desde un vídeo mío»). La galería la prefiere a la foto de la prueba. */
+/** La foto del gancho del reel original: el primer fotograma guardado (referencia/fotogramas/f_nn_<t>s.jpg) desde
+ *  look.entrada_negro_s del spec (C5: antes es negro; si no hay ninguno, el primero), o null si el estilo no viene de un
+ *  reel (p. ej. «Desde un vídeo mío»). La galería la prefiere a la foto de la prueba. */
 export function fotoGanchoOriginal(carpeta: string | null): string | null {
   if (!carpeta) return null;
   const dir = path.join(carpeta, "referencia", "fotogramas");
+  let negro = 0;
   try {
-    const primera = fs.readdirSync(dir).filter((f) => /^f_[\w.]+\.jpg$/.test(f)).sort()[0];
+    const s = (JSON.parse(fs.readFileSync(path.join(carpeta, "spec.json"), "utf8")) as { look?: { entrada_negro_s?: unknown } }).look?.entrada_negro_s;
+    if (typeof s === "number" && Number.isFinite(s)) negro = s;
+  } catch {
+    // Sin spec (o roto): el primer fotograma.
+  }
+  try {
+    const fotos = fs.readdirSync(dir).filter((f) => /^f_[\w.]+\.jpg$/.test(f)).sort();
+    const segundo = (f: string) => Number(/_([\d.]+)s\.jpg$/.exec(f)?.[1] ?? NaN);
+    const primera = fotos.find((f) => segundo(f) >= negro) ?? fotos[0];
     return primera ? path.join(dir, primera) : null;
   } catch {
     return null;

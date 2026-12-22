@@ -145,7 +145,8 @@ def caption_scene(ctx, groups, t_cta):
             ws = max(start, w[1])
             if anim not in (None, "pop"):
                 hasta = inicios[wi + 1] if wi + 1 < len(g) else end  # PARCHE R6: cuándo deja de decirse
-                js.append(estilo.js_palabra(anim, wid, ws, wi == 0, gi + wi, hasta, len(word)))
+                js.append(estilo.js_palabra(anim, wid, ws, wi == 0, gi + wi, hasta, len(word),
+                                            (E["caption"] or {}).get("fundido_s", 0.2)))
             elif wi > 0:
                 js.append(f'tl.fromTo("#{wid}",{{opacity:0,y:14}},{{opacity:1,y:0,duration:.08,ease:"power2.out"}},{ws:.3f});')
             if "hl" in cls and anim not in estilo.CON_ESCALA:  # PARCHE T7d/R6: golpe, crece y rebote ya llevan su escala
@@ -179,7 +180,7 @@ def caption_scene(ctx, groups, t_cta):
   .cap.cta .in {{ color:#fff; font-size:96px; text-shadow:0 4px 0 #000, 0 0 24px rgba(0,0,0,.75); }}
   .cap.cta .hl {{ text-shadow:none; }}
   .cap.solo .in {{ color:#fff; text-shadow:0 4px 0 #000, 0 0 24px rgba(0,0,0,.75); }}
-  .cap.solo .hl {{ text-shadow:none; }}{estilo.css_subtitulos(E, ctx)}{estilo.css_subtitulos_en_franja(E, ctx)}
+  .cap.solo .hl {{ text-shadow:none; }}{estilo.css_subtitulos(E, ctx)}{estilo.css_subtitulos_en_franja(E, ctx)}{estilo.css_identica(E)}
   </style>
   <div id="root" data-composition-id="captions" data-width="{W}" data-height="{H}">
     {nl.join(items)}
@@ -265,7 +266,7 @@ def cta_scene(ctx, C):
          box-shadow:0 18px 40px rgba(0,0,0,.28);display:flex;align-items:center;padding:0 36px;font-size:44px;font-weight:900;opacity:0">
       <span style="color:#6B6F76">{html.escape(str(C.get("label", "Comenta:")))}&nbsp;</span>
       <span id="cta-type" style="display:inline-block;white-space:nowrap;clip-path:inset(0 100% 0 0)"><span class="chip">{html.escape(str(C["keyword"]))}</span></span>
-      <span style="margin-left:auto;color:{B};font-size:48px">➤</span>
+      <span style="margin-left:auto;color:{ctx.SOBRE_BLANCO};font-size:48px">➤</span>
     </div>
     <div id="cta-dm" style="position:absolute;left:0;top:{450 + dy}px;width:{W}px;text-align:center;font-size:46px;font-weight:900;color:#fff;opacity:0">
       <span id="dm-pill" data-layout-ignore>➤&nbsp; {html.escape(str(C.get("dm_text", "y te mando el link por DM")))}<i id="dm-shine"></i></span></div>
@@ -427,8 +428,10 @@ def build(spec_path):
         scenes[sc["id"]] = build_scene(ctx, sc)
     ctx.fulls = merge_fulls(ctx.fulls)
     C = S["cta"]
-    scenes["cta"] = cta_scene(ctx, C)
-    t_cta = ctx.m(C["t"])
+    cierre = estilo.cierre_activo(S)  # PARCHE P6 (22-dic): con cta.activo false no hay cierre y todo sigue hasta el final
+    if cierre:
+        scenes["cta"] = cta_scene(ctx, C)
+    t_cta = ctx.m(C["t"]) if cierre else ctx.DUR
     words = load_words(ctx)
     E = estilo.leer(S)  # PARCHE Maestria Clips: ritmo, transiciones, gancho y efectos (vacío = como siempre)
     groups = estilo.juntar_sueltas(E, group_words(ctx, words))
@@ -455,6 +458,7 @@ def build(spec_path):
         inv = {round(ctx.m(c[0]), 2) for c in cuts}
         dentro = False
         plano = (estilo.ritmo(S) or {}).get("plano_medio_s")
+        acelera = (estilo.ritmo(S) or {}).get("acelera_final")
         zoom_cada = (estilo.ritmo(S) or {}).get("zoom_cada_s")  # un zoom cada zoom_cada_s, vuelta a medio camino
         ultimo_zoom = 0.0
         material = cortes_del_material(ctx, S) if plano else []
@@ -466,7 +470,10 @@ def build(spec_path):
             if plano:  # PARCHE Fase 7 (20-dic): un cambio cuando el plano (del vídeo o propio) ya dura plano_medio_s
                 antes = max(c for c in cambios if c <= t)
                 despues = min([c for c in material if c > t] + [t_cta])
-                if t - antes < plano or despues - t < plano / 2:
+                p_t = plano  # PARCHE P7 (22-dic): ritmo.acelera_final acorta el plano en el último tercio (mínimo 0,4 s)
+                if acelera and t >= t_cta * 2 / 3:
+                    p_t = min(plano, max(0.4, plano * (1 - acelera)))
+                if t - antes < p_t or despues - t < p_t / 2:
                     continue
                 cambios.append(t)
                 cambios.sort()
@@ -496,16 +503,27 @@ def build(spec_path):
     # PARCHE Maestria Clips (18-dic, retención): punch-in corto (×1,10 sobre el encuadre de ese momento) en cada palabra
     # resaltada, y vuelta al encuadre a los 0,5 s. Va aparte de `cuts`: no son cortes y no llevan transición.
     resaltadas, punches, ultimo = set(S.get("captions", {}).get("highlight", [])), [], -1.0
-    zoom_en = lambda t: max([(tc, zc) for tc, zc in cuts if tc <= t] or [(0, 1.0)])[1]
+    # PARCHE P8 (22-dic): presenter.zooms, un zoom puntual en cada fracción del vídeo (como el reel, una vez); dura hasta
+    # el corte siguiente, así que cuenta como encuadre para los punches. No son cortes ni llevan transición.
+    tope_zoom = t_cta - 0.3 if cierre else ctx.DUR - 0.95
+    zooms = [(round(f * tope_zoom, 3), z) for f, z in E.get("zooms") or []]
+    zoom_en = lambda t: max([(tc, zc) for tc, zc in cuts + zooms if tc <= t] or [(0, 1.0)])[1]
     for w in (w for g in groups for w in g):
-        if clean(w[0]) in resaltadas and w[1] < t_cta - 0.3 and w[1] - ultimo >= 0.6:
+        # PARCHE P6: sin cierre, el punch (y su vuelta a los 0,5 s) acaba antes de la vuelta del bucle (últimos 0,4 s)
+        if clean(w[0]) in resaltadas and w[1] < (t_cta - 0.3 if cierre else ctx.DUR - 0.95) and w[1] - ultimo >= 0.6:
             ultimo = w[1]
-            vuelta = round(w[1] + 0.5, 3)
+            # HF-3: la vuelta acaba antes del paso al cierre (tween de #pres-move desde t_cta − 0,15)
+            vuelta = round(min(w[1] + 0.5, t_cta - 0.16) if cierre else w[1] + 0.5, 3)
             punches += [(w[1], round(zoom_en(w[1]) * 1.10, 4)), (vuelta, zoom_en(vuelta))]
     cuts = sonido.al_pulso(S, cuts, t_cta)  # PARCHE Fase 7 · R3: cortes de imagen al pulso de la música (±80 ms)
+    if not cierre:  # PARCHE P6: sin cierre, ningún cambio de plano cae en la vuelta del bucle (los últimos 0,4 s)
+        cuts = [(t, z) for t, z in cuts if t < ctx.DUR - 0.45]
+    loop = S.get("loop", True) is not False
+    t_loop = ctx.DUR - 0.4
     # PARCHE T7d: presenter.camara (yt-camera-move) mueve la cámara en cada corte en vez de saltar.
-    pres = estilo.camara(E, sorted(cuts + punches), tf_split, t_cta - 0.15) or \
-        [f'tl.set("#pres-move",{tf_split(z)}}},{t:.3f});' for t, z in sorted(cuts + punches)]
+    # M2: los zooms van aparte de `punches`, que va por parejas (palabra, vuelta) para sonido.momentos.
+    pres = estilo.camara(E, sorted(cuts + punches + zooms), tf_split, t_cta - 0.15 if cierre else t_loop) or \
+        [f'tl.set("#pres-move",{tf_split(z)}}},{t:.3f});' for t, z in sorted(cuts + punches + zooms)]
     if banda:  # P3: encuadrado en la banda desde el fotograma 0
         pres.insert(0, f'tl.set("#pres-move",{tf_split(1.0)}}},0.000);')
     if E["audio"] and E["audio"]["pop"] and not E.get("sin_subtitulos"):  # pop en las palabras clave (P5: sin subtítulos, sin pop)
@@ -521,7 +539,9 @@ def build(spec_path):
                     ctx.sfx("hlpop", w[1])
     fx_css, fx_html, fx_js = estilo.index(E, ctx, [t for t, _ in cuts], t_cta, words)
     # PARCHE Maestria Clips: gráficos animados (graficos.py), cada uno su escena; tapan el subtítulo si dicen la frase.
-    lista_g = graficos.leer(S, ctx, t_cta, estilo.fin_del_gancho(E, words, t_cta))
+    # PARCHE P6: sin cierre y con bucle, gráficos y B-roll acaban (fin - 0,2) antes de la vuelta del bucle.
+    t_piezas = t_loop + 0.2 if not cierre and loop else t_cta
+    lista_g = graficos.leer(S, ctx, t_piezas, estilo.fin_del_gancho(E, words, t_cta))
     # PARCHE Maestria Clips (14-dic): el objeto 3D del gancho, del fotograma 0 (K8, como el gancho) al fin del gancho.
     if words:
         lista_g = graficos.del_gancho(S, ctx, 0.0, estilo.fin_del_gancho(E, words, t_cta)) + lista_g
@@ -533,40 +553,41 @@ def build(spec_path):
                     f'data-track-kind="graphics" data-width="{W}" data-height="{H}" style="z-index:19"></div>')
     # PARCHE Maestria Clips: B-roll (broll.py) sobre la persona, sin pisar gráficos a pantalla completa.
     llenos = [(x["st"], x["st"] + x["dur"]) for x in lista_g if x["tipo"] in ("lista", "golpe")]
-    b_html, b_js = broll.montar(broll.leer(S, ctx, t_cta, estilo.fin_del_gancho(E, words, t_cta), llenos), ctx, E)
+    b_html, b_js = broll.montar(broll.leer(S, ctx, t_piezas, estilo.fin_del_gancho(E, words, t_cta), llenos), ctx, E)
     if b_html:
         fx_html += "\n      " + b_html
         fx_js += "\n      " + b_js
     fx_css = "\n      " + fx_css if fx_css else ""
     fx_html = "\n      " + fx_html if fx_html else ""
     fx_js = "\n      " + fx_js if fx_js else ""
-    ctx.momentos = sonido.momentos(ctx, cuts, punches, t_cta)  # PARCHE Fase 7 · R3: dónde suenan los sfx_eventos
+    ctx.momentos = sonido.momentos(ctx, cuts + zooms, punches, t_cta)  # PARCHE Fase 7 · R3: dónde suenan los sfx_eventos
     audio = build_audio(ctx)
-    teaser = S.get("teaser")
+    teaser = S.get("teaser") if cierre else None  # PARCHE P6: «Comenta PALABRA» anuncia el cierre; sin él, no sale
     for a, b in ctx.fulls:
         pres.append(f'hide({a:.3f}); show({b:.3f});')
         if teaser:
             pres.append(f'tl.to("#teaser span",{{opacity:0,duration:.12}},{a - 0.2:.3f});tl.to("#teaser span",{{opacity:1,duration:.15}},{b:.3f});')
-    c0 = t_cta - 0.15
-    punch = ctx.m(C.get("punch_at", C["type_at"]))
-    pres += [f'tl.to("#pres-clip",{{clipPath:FULL,duration:.3,ease:"power3.inOut"}},{c0:.3f});',
-             f'tl.to("#pres-move",{tf_full(1.0)},duration:.3,ease:"power3.inOut"}},{c0:.3f});',
-             f'tl.to("#pres-frame",{{opacity:0,duration:.12}},{c0:.3f});',
-             f'tl.to("#pres-move",{tf_full(1.15)},duration:.16,ease:"power4.out"}},{punch:.3f});']
+    if cierre:  # PARCHE P6: sin cierre, ni el paso a pantalla completa ni el golpe del cierre
+        c0 = t_cta - 0.15
+        punch = ctx.m(C.get("punch_at", C["type_at"]))
+        pres += [f'tl.to("#pres-clip",{{clipPath:FULL,duration:.3,ease:"power3.inOut"}},{c0:.3f});',
+                 f'tl.to("#pres-move",{tf_full(1.0)},duration:.3,ease:"power3.inOut"}},{c0:.3f});',
+                 f'tl.to("#pres-frame",{{opacity:0,duration:.12}},{c0:.3f});',
+                 f'tl.to("#pres-move",{tf_full(1.15)},duration:.16,ease:"power4.out"}},{punch:.3f});']
     # PARCHE Maestria Clips (18-dic, bucle): en los últimos 0,4 s el encuadre vuelve al de t=0 para que la repetición no
     # salte. Va lo último sobre #pres-move: el set de después del punch del cierre no puede caer dentro.
-    loop = S.get("loop", True) is not False
-    t_loop = ctx.DUR - 0.4
-    if not loop or punch + 0.9 < t_loop:
+    if cierre and (not loop or punch + 0.9 < t_loop):
         pres.append(f'tl.set("#pres-move",{tf_full(1.04)}}},{punch + 0.9:.3f});')
-    pres.append(shake("#pres-clip", punch + 0.02, 12, 5))
+    if cierre:
+        pres.append(shake("#pres-clip", punch + 0.02, 12, 5))
     if loop:
-        en0 = [z for t, z in cuts if t <= 0]
+        en0 = [z for t, z in sorted(cuts + zooms) if t <= 0]  # B1: un zoom P8 en en_frac 0 también es el encuadre de t=0
         pres.append(f'tl.to("#pres-move",{tf_split(en0[-1]) if en0 else tf_split(1.0) if banda else "{x:0.0,y:0.0,scale:1.0000"},duration:.4,'
                     f'ease:"power2.inOut"}},{t_loop:.3f});')
         # PARCHE Maestria Clips (19-dic, bucle sin salto): el último fotograma lleva lo que hay en t=0: sin cierre ni
         # subtítulo y, si hay gancho, con el gancho.
-        pres.append(f'tl.to("#cta",{{opacity:0,duration:.3}},{t_loop:.3f});tl.to("#captions",{{opacity:0,duration:.3}},{t_loop:.3f});')
+        pres.append((f'tl.to("#cta",{{opacity:0,duration:.3}},{t_loop:.3f});' if cierre else "") +
+                    f'tl.to("#captions",{{opacity:0,duration:.3}},{t_loop:.3f});')
         if estilo.fin_del_gancho(E, words, t_cta) is not None:
             # A4: el prisma empieza desenfocado, con franjas y a escala 1,12: el último fotograma vuelve a eso.
             t0 = f'"{estilo._prisma(12, 18, .45)}",scale:1.12' if E["hook"].get("anim") == "prisma" else '"none"'

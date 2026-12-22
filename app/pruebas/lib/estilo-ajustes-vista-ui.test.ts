@@ -14,7 +14,7 @@ import { traducir } from "@/i18n/textos";
 
 const AJUSTES = {
   tam_subtitulos: 86, graficos: true, graficos_cada_s: 6, tipos: [], destacar: null, broll: false, broll_cada_s: 5, limpiar_audio: false,
-  variar_transiciones: false, efectos_cortes: "todos", adelanto_ms: 0, trazo: "limpio", anim_subtitulo: "pop", cierre: "box", gancho: null, versus: "tarjetas", musica_desde: MUSICA_DESDE[0],
+  variar_transiciones: false, efectos_cortes: "todos", adelanto_ms: 0, trazo: "limpio", anim_subtitulo: "pop", cierre: "box", con_cierre: true, gancho: null, versus: "tarjetas", musica_desde: MUSICA_DESDE[0],
 };
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
 
@@ -111,6 +111,25 @@ describe("vista previa del panel de ajustes", () => {
       tam.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await esperar(() => posts === 2, "la vista previa nueva");
+  });
+
+  it("P6 (22-dic): el interruptor del cierre lo quita de la vista previa y apaga el selector del cierre", async () => {
+    const cuerpos: Record<string, unknown>[] = [];
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/estilos/E1/vista-previa" && init?.method === "POST") cuerpos.push(JSON.parse(String(init.body)));
+      return base(url, init);
+    }));
+    await pintar();
+    await esperar(() => player(), "el reproductor");
+    const caja_cierre = [...caja.querySelectorAll("label")].find((l) => l.textContent === traducir("es", "aj.con_cierre"))!.querySelector("input")!;
+    const selector = [...caja.querySelectorAll("select")].find((s) => [...s.options].some((o) => o.value === "sting"))!;
+    expect(caja_cierre.checked).toBe(true);
+    expect(selector.disabled).toBe(false);
+    await act(async () => caja_cierre.click());
+    expect(selector.disabled).toBe(true);
+    await esperar(() => cuerpos.length === 2, "la vista previa sin cierre");
+    expect(JSON.stringify(cuerpos[1])).toContain('"con_cierre":false');
   });
 
   it("navegador 21-dic (7): al cambiar un ajuste mientras compone, cancela la petición anterior (sin 409 en la consola)", async () => {

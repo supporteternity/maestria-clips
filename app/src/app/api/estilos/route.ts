@@ -62,7 +62,7 @@ function energiaDelSpec(carpeta: string | null): (typeof ENERGIAS)[number] | nul
   return ENERGIAS.find((x) => x === e) ?? null;
 }
 
-/** Front fácil · S2: si GET /api/estilos/:id/poster tendrá foto (su mismo criterio: gancho del original, prueba.mp4 o muestra.mp4), así la
+/** Front fácil · S2: si GET /api/estilos/:id/poster?gancho=1 (la galería) tendrá foto (su mismo criterio: gancho del original, prueba.mp4 o muestra.mp4), así la
  *  galería no pide una imagen que daría 404. */
 function tienePoster(carpeta: string | null): boolean {
   return !!carpeta && !!(fotoGanchoOriginal(carpeta) ?? archivoQueExiste(path.join(carpeta, "prueba.mp4")) ?? archivoQueExiste(path.join(carpeta, "muestra.mp4")));

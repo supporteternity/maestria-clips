@@ -42,7 +42,7 @@ export function aparienciaDeSpec(spec: unknown): Apariencia {
       palabras: typeof palabras === "number" && Number.isInteger(palabras) && palabras > 0 ? palabras : null,
       resaltadas: (Array.isArray(subs?.highlight) ? subs.highlight : []).filter((w): w is string => typeof w === "string" && !!w.trim()).slice(0, 3),
     },
-    cierre: cta && palabra ? { texto: texto(cta.label) ?? "", palabra: palabra === "PALABRA" ? null : palabra } : null,
+    cierre: cta && palabra && cta.activo !== false ? { texto: texto(cta.label) ?? "", palabra: palabra === "PALABRA" ? null : palabra } : null,
   };
 }
 

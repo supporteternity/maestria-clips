@@ -6,13 +6,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { carpetaDatos } from "./base";
-import { hayBlender, objeto3d } from "./blender";
+import { coloresDeMarca, hayBlender, objeto3d } from "./blender";
 import { simulando } from "./conexiones";
 import { ARCHIVO_GANCHO_3D, OBJETOS_3D } from "./graficos-reglas";
 
 export { ARCHIVO_GANCHO_3D };
 const ENTRADA = "obj3d_99";
-const HEX = /^#[0-9a-fA-F]{6}$/;
 type Obj = Record<string, unknown>;
 const objeto = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -51,10 +50,8 @@ async function preparar(rutaSpec: string, ids: { trabajo_id: string; marca_id: s
   };
   if (simulando()) return sinObjeto("en simulación no se usa Blender.");
   if (!hayBlender()) return sinObjeto("no está instalado Blender (blender.org).");
-  const b = objeto(spec.brand) ? spec.brand : {};
-  const color = (k: string, d: string) => (typeof b[k] === "string" && HEX.test(b[k] as string) ? (b[k] as string) : d);
   try {
-    const hecho = await objeto3d(String(h.objeto), { accent: color("accent", "#1F7AF5"), good: color("good", "#16A34A"), bad: color("bad", "#E5322D") }, ids);
+    const hecho = await objeto3d(String(h.objeto), coloresDeMarca(spec), ids);
     if (!hecho) return sinObjeto("Blender no pudo hacerlo.");
     const destino = path.join(path.dirname(rutaSpec), "3d", "obj3d_99.webm");
     fs.mkdirSync(path.dirname(destino), { recursive: true });

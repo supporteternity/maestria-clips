@@ -50,7 +50,7 @@ describe("Estilos · galería con foto y vídeo (S2)", () => {
     pintar([{ ...base, id: "S1", nombre: "con vídeo", tiene_poster: true, tiene_video: true }]);
     await esperar(() => caja.querySelector("[data-estilo-tarjeta=S1] img"), "la foto");
     const tarjeta = caja.querySelector<HTMLButtonElement>("[data-estilo-tarjeta=S1]")!;
-    expect(tarjeta.querySelector("img")!.getAttribute("src")).toBe("/api/estilos/S1/poster");
+    expect(tarjeta.querySelector("img")!.getAttribute("src")).toBe("/api/estilos/S1/poster?gancho=1");
     expect(tarjeta.querySelector("video")!.getAttribute("src")).toBe("/api/estilos/S1/video");
     expect(tarjeta.querySelector(".v2-play")).not.toBeNull();
     // El dibujo sigue debajo: si la foto tarda o falla, nunca se ve un hueco.

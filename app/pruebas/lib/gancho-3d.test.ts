@@ -6,6 +6,7 @@ import path from "node:path";
 import { aplicarCambios, type ContextoCambios, type EstadoEdicion } from "@/lib/edicion-cambios";
 import { validarSpecEdicion } from "@/lib/spec-edicion";
 import { prepararObjetoGancho, ARCHIVO_GANCHO_3D } from "@/lib/gancho-3d";
+import { coloresDeMarca } from "@/lib/blender";
 
 const DE_SERIE = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../motores/reelkit/estilos/maestria/spec.json"), "utf8"));
 function base(hook?: Record<string, unknown>): EstadoEdicion {
@@ -138,5 +139,13 @@ describe("revisión: prepararObjetoGancho nunca hace fallar el trabajo", () => {
       fs.chmodSync(ruta, 0o644);
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("coloresDeMarca (objetos 3D del gancho y de los gráficos)", () => {
+  it("brand.accent null (el reel no tiene acento) es blanco, como en el motor; sin color válido, los de serie (revisión A4)", () => {
+    expect(coloresDeMarca({ brand: { accent: null, good: "#22C55E", bad: "#EF4444" } })).toEqual({ accent: "#FFFFFF", good: "#22C55E", bad: "#EF4444" });
+    expect(coloresDeMarca({ brand: { accent: "#7C3AED" } })).toEqual({ accent: "#7C3AED", good: "#16A34A", bad: "#E5322D" });
+    expect(coloresDeMarca({})).toEqual({ accent: "#1F7AF5", good: "#16A34A", bad: "#E5322D" });
   });
 });

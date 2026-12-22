@@ -16,9 +16,9 @@ export const ARCHIVOS_DE_PREP = { footage: "assets/talk_tight.mp4", segments: "s
 // look, transitions y hook: vocabulario de réplica (diseño 2026-12-14 estilo-replica, lib/replica.ts).
 const ARRIBA = new Set(["_nota", "brand", "captions", "teaser", "presenter", "scenes", "cta", "audio", "look", "transitions", "hook", "graficos", "graficos_clip", "broll", "broll_clip", "loop", "modo", "ritmo", "limpiar_audio", "montaje", "trazo", "rotulo", "marco", "formato", ...Object.keys(ARCHIVOS_DE_PREP)]);
 const LISTAS_CAPTIONS = ["highlight", "green", "join_next", "no_break_after", "break_before"];
-const CAPTIONS = new Set(["max_words", "fix", "replace", "fix_after", ...LISTAS_CAPTIONS]);
+const CAPTIONS = new Set(["max_words", "fix", "replace", "fix_after", "upper_clave", ...LISTAS_CAPTIONS]); // upper_clave: P7, lo mira validarReplica
 const TIEMPOS_CTA = ["t", "box_at", "type_at", "punch_at", "dm_at"];
-const CTA = new Set(["keyword", "label", "dm_text", "desde_el_final", "style", ...TIEMPOS_CTA]);
+const CTA = new Set(["keyword", "label", "dm_text", "desde_el_final", "style", "activo", ...TIEMPOS_CTA]); // activo: P6, lo mira validarReplica
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const CIERRE_DE_SERIE = { t: 0, box_at: 0.4, type_at: 1.0, dm_at: 1.6 } as const;
 
@@ -47,7 +47,11 @@ export function validarSpecCopiado(spec: unknown): ResultadoSpec {
 
   // brand
   if (!objeto(spec.brand)) e.push("Falta «brand» con accent, good, bad e ink (#rrggbb).");
-  else for (const c of ["accent", "good", "bad", "ink"]) if (typeof spec.brand[c] !== "string" || !HEX.test(spec.brand[c] as string)) e.push(`«brand.${c}» tiene que ser un color #rrggbb.`);
+  else for (const c of ["accent", "good", "bad", "ink"]) {
+    // P8 (22-dic): accent null = el Reel no tiene color de acento (no se inventa uno de la escena).
+    if (c === "accent" && spec.brand[c] === null) continue;
+    if (typeof spec.brand[c] !== "string" || !HEX.test(spec.brand[c] as string)) e.push(`«brand.${c}» tiene que ser un color #rrggbb${c === "accent" ? " (o null si el Reel no tiene color de acento)" : ""}.`);
+  }
 
   // captions
   if (!objeto(spec.captions)) e.push("Falta «captions».");
@@ -66,7 +70,7 @@ export function validarSpecCopiado(spec: unknown): ResultadoSpec {
     if (!objeto(spec.presenter)) e.push("«presenter» tiene que ser un objeto.");
     else {
       const p = spec.presenter;
-      for (const k of Object.keys(p)) if (k !== "face" && k !== "auto" && k !== "camara") e.push(`«presenter.${k}» no se admite${k === "cuts" ? ": los cuts llevan tiempos de otro vídeo; sin cuts hay zooms automáticos" : ""}.`);
+      for (const k of Object.keys(p)) if (!["face", "auto", "camara", "zooms"].includes(k)) e.push(`«presenter.${k}» no se admite${k === "cuts" ? ": los cuts llevan tiempos de otro vídeo; sin cuts hay zooms automáticos" : ""}.`);
       const f = p.face;
       if (f !== undefined && !(Array.isArray(f) && f.length === 2 && numero(f[0]) && numero(f[1]) && f[0] >= 0 && f[0] <= 1080 && f[1] >= 0 && f[1] <= 1920)) e.push("«presenter.face» tiene que ser [x, y] dentro de 1080×1920.");
     }

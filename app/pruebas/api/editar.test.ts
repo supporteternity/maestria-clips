@@ -335,6 +335,15 @@ describe("regla 48: la palabra del cierre", () => {
     expect(JSON.parse(fs.readFileSync(path.join(datos, `estilos/${id}/spec.json`), "utf8")).cta.keyword).toBe("PALABRA");
   });
 
+  // Revisión adversarial (22-dic, A3): sin cierre (cta.activo false) no hay palabra que poner en el cierre.
+  it("con cta.activo false no pide la palabra ni la escribe en cta.keyword", async () => {
+    const { clip } = clipConBruto();
+    const id = estilo("validado");
+    fs.writeFileSync(path.join(datos, `estilos/${id}/spec.json`), JSON.stringify({ scenes: [], cta: { keyword: "PALABRA", label: "Comenta:", activo: false } }));
+    expect((await terminar(await pedirEditar(clip, { estilo_id: id, palabra: "SALVAJE" }))).estado).toBe("hecho");
+    expect(specDeLaEdicion().cta).toEqual({ keyword: "PALABRA", label: "Comenta:", activo: false });
+  });
+
   // Montaje de prueba del 12-dic (informe 32 §10): los estilos del dueño traen el aviso «Comenta <b>PALABRA</b> ↓» y la
   // app solo cambiaba cta.keyword, así que el vídeo decía PALABRA antes del cierre. El aviso es HTML: la palabra va escapada.
   const conAviso = (id: string, keyword = "PALABRA") =>

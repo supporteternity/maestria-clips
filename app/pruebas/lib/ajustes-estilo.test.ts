@@ -12,7 +12,7 @@ const SPEC = {
 
 describe("leerAjustes", () => {
   it("saca lo que se puede ajustar", () => {
-    expect(leerAjustes(SPEC)).toEqual({ tam_subtitulos: 84, graficos: true, graficos_cada_s: 8, tipos: ["objeto3d", "nota"], destacar: null, broll: true, broll_cada_s: 10, modo: "marca", limpiar_audio: false, variar_transiciones: false, efectos_cortes: "todos", adelanto_ms: 40, trazo: "limpio", anim_subtitulo: "pop", cierre: "box", gancho: null, versus: "tarjetas", musica_desde: "fuerte" });
+    expect(leerAjustes(SPEC)).toEqual({ tam_subtitulos: 84, graficos: true, graficos_cada_s: 8, tipos: ["objeto3d", "nota"], destacar: null, broll: true, broll_cada_s: 10, modo: "marca", limpiar_audio: false, variar_transiciones: false, efectos_cortes: "todos", adelanto_ms: 40, trazo: "limpio", anim_subtitulo: "pop", cierre: "box", con_cierre: true, gancho: null, versus: "tarjetas", musica_desde: "fuerte" });
   });
   it("modo: sin él, «marca» (los estilos de antes no cambian); con él, el suyo", () => {
     expect(leerAjustes({ modo: "identico" }).modo).toBe("identico");
@@ -53,6 +53,12 @@ describe("aplicarAjustes", () => {
     expect(s.ok && s.spec.broll).toEqual({ cada_s: 5, fuentes: ["stock", "bruto", "captura"] });
     const q = aplicarAjustes({ ...SPEC, graficos: { ...SPEC.graficos, destacar: "nota" } }, { destacar: null });
     expect(q.ok && (q.spec.graficos as Record<string, unknown>).destacar).toBeUndefined();
+  });
+
+  it("un estilo copiado con subtítulos de 24 (P8) se lee y se guarda sin tocar el tamaño (revisión A1)", () => {
+    const spec = { look: { caption: { size: 24 } } };
+    expect(aplicarAjustes(spec, cuerpoDeAjustes(leerAjustes(spec))).ok).toBe(true);
+    expect(aplicarAjustes(spec, { tam_subtitulos: 23 }).ok).toBe(false);
   });
 
   it("fuera de límites o campos de más: errores con su campo", () => {
@@ -121,7 +127,7 @@ describe("cuerpoDeAjustes", () => {
   it("es lo que manda Guardar; cambiar un ajuste lo cambia (y pide otra vista previa), cambiar los tipos no", () => {
     const a = leerAjustes(SPEC);
     const cuerpo = cuerpoDeAjustes(a);
-    expect(Object.keys(cuerpo).sort()).toEqual(["adelanto_ms", "anim_subtitulo", "broll", "broll_cada_s", "cierre", "destacar", "efectos_cortes", "graficos", "graficos_cada_s", "limpiar_audio", "musica_desde", "tam_subtitulos", "trazo", "variar_transiciones", "versus"]); // sin gancho en el estilo, sin «gancho»
+    expect(Object.keys(cuerpo).sort()).toEqual(["adelanto_ms", "anim_subtitulo", "broll", "broll_cada_s", "cierre", "con_cierre", "destacar", "efectos_cortes", "graficos", "graficos_cada_s", "limpiar_audio", "musica_desde", "tam_subtitulos", "trazo", "variar_transiciones", "versus"]); // sin gancho en el estilo, sin «gancho»
     expect(aplicarAjustes(SPEC, cuerpo).ok).toBe(true);
     expect(JSON.stringify(cuerpoDeAjustes({ ...a, tam_subtitulos: 100 }))).not.toBe(JSON.stringify(cuerpo));
     expect(JSON.stringify(cuerpoDeAjustes({ ...a, trazo: "mano" }))).not.toBe(JSON.stringify(cuerpo));
@@ -156,5 +162,29 @@ describe("A4: piezas del estilo", () => {
   it("valores raros, o gancho sin gancho en el estilo, no valen", () => {
     const r = aplicarAjustes(SPEC, { cierre: "burbuja", gancho: "prisma", versus: "x", anim_subtitulo: "boom" });
     expect(!r.ok && r.errores.map((e) => e.campo).sort()).toEqual(["anim_subtitulo", "cierre", "gancho", "versus"]);
+  });
+});
+
+// Auditoría 22-dic (C1): pildora y resalte pintan su propia palabra; con la mezcla «diferencia» saldrían invertidos.
+describe("aplicarAjustes con la mezcla", () => {
+  it("al pasar a pildora o resalte quita look.caption.mezcla", () => {
+    for (const anim of ["pildora", "resalte"]) {
+      const r = aplicarAjustes({ ...SPEC, look: { caption: { anim: "pop", mezcla: "diferencia" } } }, { anim_subtitulo: anim });
+      expect(r.ok && (r.spec.look as { caption: Record<string, unknown> }).caption).toEqual({ anim });
+    }
+  });
+  it("con otra anim la mezcla se queda", () => {
+    const r = aplicarAjustes({ ...SPEC, look: { caption: { anim: "pop", mezcla: "diferencia" } } }, { anim_subtitulo: "fundido" });
+    expect(r.ok && (r.spec.look as { caption: Record<string, unknown> }).caption).toEqual({ anim: "fundido", mezcla: "diferencia" });
+  });
+});
+
+// Auditoría 22-dic (C6): cada opción de los desplegables del panel tiene su texto en es y en en (si no, sale la clave).
+describe("textos de los desplegables", () => {
+  it("anim, cierre, gancho y versus, en los dos idiomas", async () => {
+    const { TEXTOS } = await import("@/i18n/textos");
+    const { ANIM_SUBTITULO, ESTILOS_CIERRE, GANCHOS, VERSUS } = await import("@/lib/ajustes-estilo");
+    const claves = [...ANIM_SUBTITULO.map((x) => `aj.anim.${x}`), ...ESTILOS_CIERRE.map((x) => `aj.cierre.${x}`), ...GANCHOS.map((x) => `aj.gancho.${x}`), ...VERSUS.map((x) => `aj.versus.${x}`)];
+    for (const idioma of ["es", "en"] as const) expect(claves.filter((k) => !(k in TEXTOS[idioma])), idioma).toEqual([]);
   });
 });

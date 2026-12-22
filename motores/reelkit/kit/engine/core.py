@@ -118,9 +118,13 @@ class Ctx:
         b = self.spec.get("brand")
         b = b if isinstance(b, dict) else {}
         self.BLUE = _color(b, "accent", "#1F7AF5")
+        if "accent" in b and b["accent"] is None:  # PARCHE P8 (22-dic): brand.accent null = el reel no tiene acento
+            self.BLUE = "#FFFFFF"
         self.GREEN = _color(b, "good", "#16A34A")
         self.RED = _color(b, "bad", "#E5322D")
         self.INK = _color(b, "ink", "#111111")
+        # Sobre la caja del cierre y las tarjetas blancas, sin acento (BLUE blanco) va la tinta: el blanco no se vería.
+        self.SOBRE_BLANCO = self.INK if self.BLUE == "#FFFFFF" else self.BLUE
         # Texto encima del acento: blanco si el blanco da ≥ 3:1 (luminancia ≤ 0,30); si no, oscuro (amarillo, cian).
         self.ON = "#fff" if luminancia(self.BLUE) <= 0.30 else "#111"
         self.ON_G = "#fff" if luminancia(self.GREEN) <= 0.30 else "#111"  # lo mismo encima del verde (K3)
@@ -164,7 +168,8 @@ class Ctx:
 
     # ---------------------------------------------------------------- shared look
     def card_css(self):
-        B, G, INK = self.BLUE, self.GREEN, self.INK
+        B, G, INK = self.SOBRE_BLANCO, self.GREEN, self.INK
+        ON = "#fff" if luminancia(B) <= 0.30 else "#111"
         return f"""
   #root {{ position:absolute; inset:0; font-family:Inter, sans-serif; color:{INK}; }}
   .layer {{ position:absolute; inset:0; opacity:0; }}
@@ -177,7 +182,7 @@ class Ctx:
   .h.bl {{ left:-10px; bottom:-10px; }} .h.br {{ right:-10px; bottom:-10px; }}
   .kicker {{ font-size:34px; font-weight:700; color:#6B6F76; }}
   .title {{ font-size:74px; font-weight:900; letter-spacing:-.02em; margin-top:8px; line-height:1.05; }}
-  .chip {{ display:inline-block; background:{B}; color:{self.ON}; font-weight:900; border-radius:10px; padding:4px 16px; }}
+  .chip {{ display:inline-block; background:{B}; color:{ON}; font-weight:900; border-radius:10px; padding:4px 16px; }}
   .chip.g {{ background:{G}; color:{self.ON_G}; }}
   .chip.dark {{ background:#111; }}
   .chip.line {{ background:#fff; color:#111; border:3px solid #111; }}
@@ -187,7 +192,7 @@ class Ctx:
   .hl2 i, .hl i {{ position:absolute; width:14px; height:14px; background:#fff; border:3px solid {B}; border-radius:3px; }}
   .hdr {{ position:absolute; left:0; top:296px; width:{W}px; text-align:center; font-size:50px; font-weight:900;
           letter-spacing:-.02em; color:{INK}; }}
-  .hdr .k {{ display:inline-block; background:{B}; color:{self.ON}; border-radius:10px; padding:0 14px 4px; }}
+  .hdr .k {{ display:inline-block; background:{B}; color:{ON}; border-radius:10px; padding:0 14px 4px; }}
   .hdr .k.g {{ background:{G}; color:{self.ON_G}; }}
   .hdr img {{ height:64px; vertical-align:middle; border-radius:12px; margin-top:-8px; }}
   .win {{ position:absolute; left:40px; top:370px; width:1000px; background:#fff; border-radius:18px; overflow:hidden;

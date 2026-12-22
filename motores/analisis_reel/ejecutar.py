@@ -9,14 +9,17 @@ R1 · cortes clasificados (duro, zoom, barrido, fundido; los flashes aparte), zo
 R2 · golpes de sonido en todo el audio (whoosh, pop, click, impact, riser) y en qué momento caen.
 R7 · pulso (bpm) y energía de la música, y si los cortes caen al pulso.
 Subtítulos: resaltado_frecuencia (0–1 o null), qué fracción del texto sale en el color de resaltado.
-Lo que la app pasa al spec: datos.ritmo, datos.audio.sfx_eventos, datos.audio.musica y datos.resaltado_frecuencia
-(→ caption.resaltado_frecuencia).
+P8 (22-dic) · imagen: brillo, contraste y saturación medios de los fotogramas con ffmpeg signalstats (0–1).
+Lo que la app pasa al spec: datos.ritmo, datos.audio.sfx_eventos, datos.audio.musica, datos.resaltado_frecuencia
+(→ caption.resaltado_frecuencia) y datos.imagen (→ look.video brightness, contrast y saturation).
 Solo numpy, opencv, pillow y ffmpeg; no abre red.
 """
 from __future__ import annotations
 
 import json
+import re
 import statistics
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -106,6 +109,22 @@ def musica(pulso: dict | None) -> dict | None:
     return {"bpm": pulso["bpm"], "energia": audio.energia(pulso), "claridad": pulso["claridad"], "fase_s": pulso["fase_s"]}
 
 
+def imagen(ruta: Path) -> dict | None:
+    """P8: mediana de brillo (YAVG), contraste (YHIGH − YLOW, el 90 % de la luz) y saturación (SATAVG) de 2 fotogramas
+    por segundo con ffmpeg signalstats, de 0 a 1 (la saturación, sobre 128). None si ffmpeg no da nada. Se mide en 8 bits:
+    con 10 bits (HDR del iPhone) signalstats da de 0 a 1023."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(ruta), "-vf",
+                        "fps=2,scale=96:-2,format=yuv420p,signalstats,metadata=print:file=-", "-an", "-f", "null", "-"],
+                       capture_output=True, text=True, timeout=600)
+    v = {k: [float(x) for x in re.findall(rf"lavfi\.signalstats\.{k}=([\d.]+)", r.stdout)]
+         for k in ("YAVG", "YLOW", "YHIGH", "SATAVG")}
+    if not v["YAVG"] or len({len(x) for x in v.values()}) != 1:
+        return None
+    return {"brillo": round(statistics.median(v["YAVG"]) / 255, 3),
+            "contraste": round(statistics.median([h - lo for h, lo in zip(v["YHIGH"], v["YLOW"])]) / 255, 3),
+            "saturacion": round(min(1.0, statistics.median(v["SATAVG"]) / 128), 3)}
+
+
 def trabajo(ctx: motor.Contexto) -> None:
     ruta = ctx.ruta_entrada("video")
     duracion = motor.duracion_imagen_s(ruta)  # video_ilegible / sin_imagen con el mensaje de siempre
@@ -128,6 +147,10 @@ def trabajo(ctx: motor.Contexto) -> None:
         raise motor.ErrorMotor("video_ilegible", "No se pudo leer el vídeo. Prueba con otro archivo o expórtalo de nuevo.",
                                str(e))
     ctx.medir("video", inicio)
+
+    inicio = time.monotonic()
+    color = imagen(ruta)
+    ctx.medir("imagen", inicio)
 
     ctx.progreso(0.4, "midiendo los subtítulos")
     inicio = time.monotonic()
@@ -177,6 +200,7 @@ def trabajo(ctx: motor.Contexto) -> None:
         "flashes": rv.flashes,
         "ritmo": ritmo(duracion, rv.cortes, rv.zooms, pulso),
         "resaltado_frecuencia": resaltado,
+        "imagen": color,
         "audio": datos_audio,
         "rafagas": rafagas,
     })

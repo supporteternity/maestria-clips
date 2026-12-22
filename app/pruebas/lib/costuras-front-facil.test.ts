@@ -7,7 +7,7 @@ const leer = (f: string) => fs.readFileSync(path.join(__dirname, "../../src/comp
 
 describe("costuras front fácil", () => {
   it("Editar solo pide la foto del estilo si la API dice tiene_poster (sin 404)", () => {
-    expect(leer("BVersiones.tsx")).toMatch(/poster=\{e\.tiene_poster \? `\/api\/estilos\/\$\{encodeURIComponent\(e\.id\)\}\/poster` : null\}/);
+    expect(leer("BVersiones.tsx")).toMatch(/poster=\{e\.tiene_poster \? `\/api\/estilos\/\$\{encodeURIComponent\(e\.id\)\}\/poster\?gancho=1` : null\}/);
   });
 
   it("la ficha del estilo pasa la energía del original a la música (R7)", () => {

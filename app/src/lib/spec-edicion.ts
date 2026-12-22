@@ -73,7 +73,9 @@ export function validarSpecEdicion(spec: unknown, opciones: OpcionesSpecEdicion)
 
   // Reglas propias.
   const cta = objeto(spec.cta) ? spec.cta : null;
-  const conCierre = cta !== null || spec.cta !== undefined || objeto(opciones.specBase?.cta);
+  const ctaBase = objeto(opciones.specBase?.cta) ? opciones.specBase.cta : null;
+  // Con cta.activo false (P6) no hay cierre: ni palabra que exigir ni «PALABRA» que quitar del teaser.
+  const conCierre = (cta !== null || spec.cta !== undefined || ctaBase !== null) && (cta ?? ctaBase)?.activo !== false;
   const kw = cta?.keyword;
   if (!conCierre) {
     // Estilo sin cierre: no hay palabra que exigir.
@@ -83,7 +85,7 @@ export function validarSpecEdicion(spec: unknown, opciones: OpcionesSpecEdicion)
   if (objeto(spec.teaser) && typeof spec.teaser.html === "string") {
     const html = spec.teaser.html;
     if (/[<>]/.test(html.replace(/<\/?b>/g, "")) || ENTIDADES.test(html)) mal("«teaser.html» no es el que arma la app: solo texto escapado y <b>…</b>.", '"teaser.html" is not the one the app builds: only escaped text and <b>…</b>.');
-    if (/(?<![\p{L}\p{N}_])PALABRA(?![\p{L}\p{N}_])/u.test(html)) mal("«teaser.html» todavía lleva el relleno «PALABRA».", '"teaser.html" still has the placeholder "PALABRA".');
+    if (conCierre && /(?<![\p{L}\p{N}_])PALABRA(?![\p{L}\p{N}_])/u.test(html)) mal("«teaser.html» todavía lleva el relleno «PALABRA».", '"teaser.html" still has the placeholder "PALABRA".');
   }
 
   for (const [k, v] of Object.entries(ARCHIVOS_DE_PREP)) if (spec[k] !== undefined && spec[k] !== v) mal(`«${k}» solo puede ser «${v}» (lo pone reelkit prep).`, `"${k}" can only be "${v}" (reelkit prep sets it).`);

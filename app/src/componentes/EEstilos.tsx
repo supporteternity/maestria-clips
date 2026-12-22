@@ -1,7 +1,7 @@
 "use client";
 // Pantalla Estilos (front fácil, Fase 5; maqueta v3 V.estilos). Responde a dos preguntas: «¿cómo copio un estilo?» (arriba,
-// EEstiloEnlace en 3 pasos) y «¿qué estilos tengo?» (galería «Tus estilos»: cada tarjeta con la foto de su vídeo de prueba,
-// GET /api/estilos/:id/poster, y su estado en una palabra). Al tocar una se abre su ficha (EDetalleEstilo) con lo sencillo y,
+// EEstiloEnlace en 3 pasos) y «¿qué estilos tengo?» (galería «Tus estilos»: cada tarjeta con la foto del gancho del reel
+// original o, sin él, la de su vídeo de prueba, GET /api/estilos/:id/poster?gancho=1, y su estado en una palabra). Al tocar una se abre su ficha (EDetalleEstilo) con lo sencillo y,
 // plegado en «Avanzado», validar, transcribir, cambiar la muestra y borrar. Subir archivos de estilo (EAnadirEstilo) y, en
 // modo central, carpetas, publicar y motores (EEstilosCarpetas, F7/C5) van en «Más opciones», al final.
 // T10: /estilos?estilo=<id> (Competencia → «Usarlo en mis vídeos») abre la ficha de ese estilo.
@@ -29,7 +29,7 @@ function FotoEstilo({ e, vivo }: { e: EstiloLista; vivo: boolean }) {
   return (
     <div className="foto" aria-hidden="true">
       <EFichaEstilo apariencia={e.apariencia} soloMovil className="!mb-0 !aspect-auto !h-full !max-h-none !rounded-none !border-0" />
-      {e.tiene_poster && <VMarco poster={`/api/estilos/${id}/poster`} video={e.tiene_video ? `/api/estilos/${id}/video` : null} vivo={vivo} play={!!e.tiene_video} />}
+      {e.tiene_poster && <VMarco poster={`/api/estilos/${id}/poster?gancho=1`} video={e.tiene_video ? `/api/estilos/${id}/video` : null} vivo={vivo} play={!!e.tiene_video} />}
     </div>
   );
 }

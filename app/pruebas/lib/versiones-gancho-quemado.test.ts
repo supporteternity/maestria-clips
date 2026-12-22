@@ -96,3 +96,14 @@ describe("opcionesDeVersiones · gancho quemado (EV-1)", () => {
     expect(opcionesDeVersiones(db, "M", d, null)).not.toHaveProperty("gancho_hasta_s");
   });
 });
+
+describe("opcionesDeVersiones · sin cierre (revisión adversarial A4)", () => {
+  it("con cta.activo false no lleva cierre_desde_s aunque el spec traiga cta.t", () => {
+    const { db, clip, edicion, reel } = base();
+    clip("C0");
+    const c = clip("C1");
+    edicion("C1");
+    reel("C1", { hook: { dur: 2 }, cta: { t: 18.5, activo: false } });
+    expect(opcionesDeVersiones(db, "M", c, null)).not.toHaveProperty("cierre_desde_s");
+  });
+});

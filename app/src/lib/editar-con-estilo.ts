@@ -44,6 +44,7 @@ function ponerPalabra(spec: Record<string, unknown>, palabra: unknown): Record<s
   }
   const dada = typeof palabra === "string" ? palabra.trim() : "";
   const cta = spec.cta && typeof spec.cta === "object" && !Array.isArray(spec.cta) ? (spec.cta as Record<string, unknown>) : null;
+  if (cta?.activo === false) return spec; // P6: sin cierre no hay palabra que poner
   if (!dada) {
     if (cta?.keyword === "PALABRA") throw invalido("Escribe la palabra que la gente comentará (sale en el cierre del reel).", "Type the word people will comment (it shows in the reel's ending).");
     return ponerPalabraEnAviso(spec, typeof cta?.keyword === "string" ? cta.keyword.trim() : "");

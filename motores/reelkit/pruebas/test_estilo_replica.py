@@ -66,7 +66,7 @@ def test_leer_sin_claves_no_activa_nada():
 
 
 def test_leer_acota_numeros_y_cierra_listas():
-    E = estilo.leer({"look": {"font": "Comic Sans", "caption": {"size": 999, "weight": 500, "upper": "sí", "color": "red",
+    E = estilo.leer({"look": {"font": "Comic Sans", "caption": {"size": 999, "weight": 550, "upper": "sí", "color": "red",
                                                                  "hl": "x", "stroke": -3, "shadow": "</style>",
                                                                  "y": 10, "lines": 7, "anim": "boom"},
                               "video": {"contrast": 9, "saturation": "1", "grain": 2}},
@@ -79,7 +79,7 @@ def test_leer_acota_numeros_y_cierra_listas():
     c = E["caption"]
     assert (c["size"], c["weight"], c["upper"], c["color"], c["hl"], c["stroke"], c["shadow"], c["y"], c["lines"],
             c["anim"]) == (140, 900, False, "ink", "box", 0, "none", 300, 1, "pop")
-    assert E["video"]["contrast"] == 1.4 and E["video"]["saturation"] == 1.0 and E["video"]["grain"] == 1
+    assert E["video"]["contrast"] == 1.6 and E["video"]["saturation"] == 1.0 and E["video"]["grain"] == 1
     assert E["auto"] == {"every": 1, "zoom": 1.35}
     assert E["trans"] == {"kinds": ["flash", "glitch", "whip", "shake"], "intro": None, "every": 6}
     assert E["hook"] == {"words": 8, "dur": 0.8, "style": "box", "y": 900}
@@ -103,8 +103,8 @@ def test_subtitulo_con_su_aspecto(tmp_path):
     _, caps = construir(tmp_path, {"look": LOOK, "brand": {"accent": "#F2E21B", "good": "#22C55E", "bad": "#EF4444",
                                                            "ink": "#FFFFFF"}})
     assert "font-family:'Montserrat'" in caps
-    # 800 sale en 900 (diseño 2026-12-18 §3.2: HyperFrames no trae el 800 y el render no abre red).
-    assert "font-size:72px" in caps and "font-weight:900" in caps and "text-transform:uppercase" in caps
+    # P8 (22-dic): 800 sale en 800 (comun/letras trae ya los grosores 400–900; antes salía en 900).
+    assert "font-size:72px; font-weight:800;" in caps and "text-transform:uppercase" in caps
     assert "-webkit-text-stroke:6px #000" in caps
     assert f"bottom:{1920 - 900 - estilo.alto_subtitulo(72, 2)}px" in caps  # y=900, anclado por abajo (K4)
     assert ".cap .hl, .cap.solo .hl { background:none; color:#F2E21B;" in caps
@@ -356,7 +356,7 @@ def test_ec1_luminancia_acepta_tres_cifras():
 
 
 def test_r5_letras_nuevas_y_parecidas():
-    assert estilo.FUENTES[:13][-1] == "EB Garamond" and len(estilo.FUENTES) == 36
+    assert estilo.FUENTES[:13][-1] == "EB Garamond" and len(estilo.FUENTES) == 39  # P8: + Tinos, Crimson Pro, Inter Tight
     assert estilo.leer({"look": {"font": "Bebas Neue"}})["font"] == "Bebas Neue"
     assert all(v in estilo.FUENTES and k == k.lower() and k.title() not in estilo.FUENTES for k, v in estilo.PARECIDAS.items())
     assert estilo.letra_parecida("Proxima Nova") == "Montserrat" and estilo.letra_parecida(" bebas neue ") == "Bebas Neue"

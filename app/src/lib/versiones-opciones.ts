@@ -129,7 +129,7 @@ export function transcripcionDelClip(db: Database.Database, marca_id: string, cl
     const segmentos: Segmentos = { speed: seg.speed, segments: (seg.segments as unknown[]).filter((s): s is [number, number] => Array.isArray(s) && s.length === 2 && numero(s[0]) && numero(s[1])) };
     if (!segmentos.segments.length) return null;
     const spec = leerJson(proyecto("spec.json"));
-    const cta = objeto(spec) && objeto(spec.cta) ? spec.cta : {};
+    const cta = objeto(spec) && objeto(spec.cta) && spec.cta.activo !== false ? spec.cta : {}; // activo false: sin cierre
     const tiempos = ["t", "box_at", "type_at", "punch_at", "dm_at"].map((k) => cta[k]).filter(numero);
     return {
       palabras: palabrasEnReloj(segmentos, palabras).map((w) => ({ texto: w.w, inicio: w.t, fin: w.fin })),

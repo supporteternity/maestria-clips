@@ -27,7 +27,7 @@ def test_familias_iguales_a_estilo_y_replica():
 def test_cada_familia_tiene_sus_archivos_y_licencia(familia):
     datos = TODAS[familia]
     carpeta = letras.CARPETA / datos["slug"]
-    assert datos["pesos"] and set(datos["pesos"]) <= {400, 700, 900}
+    assert datos["pesos"] and set(datos["pesos"]) <= {400, 500, 600, 700, 800, 900}  # P8: 400–900 en pasos de 100
     assert datos["subsets"] == ["latin", "latin-ext"]
     for peso in datos["pesos"]:
         for subset in datos["subsets"]:
@@ -59,21 +59,24 @@ def test_latin_ext_tiene_las_letras_de_europa_central():
 def test_source_sans_3_en_lugar_de_lato():
     """El dueño (19-dic): Lato no trae ő, ş, č en su latin-ext; Source Sans 3 ocupa su sitio en la lista."""
     assert list(FAMILIAS)[10] == "Source Sans 3" and "Lato" not in TODAS
-    assert FAMILIAS["Source Sans 3"]["pesos"] == [400, 700, 900]
+    assert FAMILIAS["Source Sans 3"]["pesos"] == [400, 500, 600, 700, 800, 900]
 
 
 def test_pesos_esperados():
     assert FAMILIAS["League Gothic"]["pesos"] == [400]
     assert FAMILIAS["Archivo Black"]["pesos"] == [400]
-    assert FAMILIAS["Oswald"]["pesos"] == [400, 700]
-    assert FAMILIAS["Open Sans"]["pesos"] == [400, 700]
-    assert FAMILIAS["EB Garamond"]["pesos"] == [400, 700]
-    assert FAMILIAS["Inter"]["pesos"] == [400, 700, 900]
+    assert FAMILIAS["Oswald"]["pesos"] == [400, 500, 600, 700]
+    assert FAMILIAS["Open Sans"]["pesos"] == [400, 500, 600, 700, 800]
+    assert FAMILIAS["EB Garamond"]["pesos"] == [400, 500, 600, 700, 800]
+    assert FAMILIAS["Inter"]["pesos"] == [400, 500, 600, 700, 800, 900]
+    # P8 (22-dic): las libres más parecidas a Times, Crimson y Helvetica Neue/SF Pro Display, con todos sus grosores.
+    assert FAMILIAS["Tinos"]["pesos"] == [400, 700]
+    assert FAMILIAS["Crimson Pro"]["pesos"] == FAMILIAS["Inter Tight"]["pesos"] == [400, 500, 600, 700, 800, 900]
 
 
 @pytest.mark.parametrize("familia, peso, sale", [
-    ("League Gothic", 900, 400), ("Oswald", 900, 700), ("Inter", 900, 900), ("Open Sans", 900, 700),
-    ("Inter", 550, 700), ("Inter", 800, 900), ("Oswald", 100, 400),
+    ("League Gothic", 900, 400), ("Oswald", 900, 700), ("Inter", 900, 900),
+    ("Inter", 550, 600), ("Inter", 800, 800), ("Oswald", 100, 400), ("Open Sans", 900, 800), ("Tinos", 600, 700),
 ])
 def test_peso_cercano(familia, peso, sale):
     assert letras.peso_cercano(familia, peso) == sale

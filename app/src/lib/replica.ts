@@ -7,18 +7,20 @@ import { validarGraficosEstilo } from "./graficos-reglas";
 import { validarBrollEstilo } from "./broll-reglas";
 /** Letras OFL guardadas en el repo (motores/comun/letras, letras.json): el render no abre red. Mismo orden que
  * estilo.FUENTES y letras.json (test_letras); las de R5 (Fase 7, 20-dic) van detrás de las 13 de antes. */
-export const FUENTES = ["Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins", "Roboto", "Open Sans", "Source Sans 3", "Playfair Display", "EB Garamond", "Bebas Neue", "Anton", "Archivo", "Barlow", "Barlow Condensed", "Kanit", "Bangers", "Titan One", "Rubik", "Space Grotesk", "DM Sans", "Manrope", "Sora", "Work Sans", "Raleway", "Fjalla One", "Teko", "Jost", "Plus Jakarta Sans", "Figtree", "TikTok Sans", "Bricolage Grotesque", "Lexend"] as const;
+export const FUENTES = ["Inter", "Montserrat", "Outfit", "Nunito", "Oswald", "League Gothic", "Archivo Black", "Poppins", "Roboto", "Open Sans", "Source Sans 3", "Playfair Display", "EB Garamond", "Bebas Neue", "Anton", "Archivo", "Barlow", "Barlow Condensed", "Kanit", "Bangers", "Titan One", "Rubik", "Space Grotesk", "DM Sans", "Manrope", "Sora", "Work Sans", "Raleway", "Fjalla One", "Teko", "Jost", "Plus Jakarta Sans", "Figtree", "TikTok Sans", "Bricolage Grotesque", "Lexend", "Tinos", "Crimson Pro", "Inter Tight"] as const; // P8 (22-dic): Times, Crimson, SF Pro Display
 /** R5: letra de pago (o de sistema) que sale en reels → la libre de FUENTES más parecida. Claves en minúsculas. Espejo de
  * estilo.PARECIDAS (test_estilo_replica lo comprueba). La usa el análisis (estilo-enlace) para elegir y avisar. */
 export const LETRAS_PARECIDAS: Readonly<Record<string, (typeof FUENTES)[number]>> = {
-  "proxima nova": "Montserrat", gotham: "Montserrat", mont: "Montserrat", "helvetica": "Inter", "helvetica neue": "Inter",
-  "neue haas grotesk": "Inter", arial: "Inter", "sf pro": "Inter", "sf pro display": "Inter", "san francisco": "Inter", graphik: "Inter",
-  coolvetica: "Inter", "instagram sans": "Figtree", avenir: "Figtree", "avenir next": "Figtree", gilroy: "Plus Jakarta Sans",
+  "proxima nova": "Montserrat", gotham: "Montserrat", mont: "Montserrat", "helvetica": "Inter",
+  "neue haas grotesk": "Inter", arial: "Inter", "sf pro": "Inter", "sf pro display": "Inter Tight", "san francisco": "Inter", graphik: "Inter",
+  coolvetica: "Inter Tight", "instagram sans": "Figtree", avenir: "Figtree", "avenir next": "Figtree", gilroy: "Plus Jakarta Sans",
   circular: "DM Sans", "product sans": "DM Sans", "google sans": "DM Sans", futura: "Jost", impact: "Anton", "the bold font": "Anton",
   druk: "Anton", "druk wide": "Archivo Black", "akira expanded": "Archivo Black", "arial black": "Archivo Black", bebas: "Bebas Neue",
   "komika axis": "Bangers", komika: "Bangers", "luckiest guy": "Bangers", "cooper black": "Titan One", "franklin gothic": "Archivo",
   din: "Barlow", "din condensed": "Barlow Condensed", "trade gothic": "Fjalla One", knockout: "Oswald", eurostile: "Teko",
-  lato: "Source Sans 3", garamond: "EB Garamond", "times new roman": "EB Garamond", georgia: "Playfair Display",
+  lato: "Source Sans 3", garamond: "EB Garamond", "times new roman": "Tinos", georgia: "Playfair Display",
+  // P8 (22-dic): Times y Crimson tienen libre propia; Helvetica Neue y SF Pro Display, la apretada de Inter.
+  times: "Tinos", crimson: "Crimson Pro", "crimson text": "Crimson Pro", "helvetica neue": "Inter Tight",
 };
 /** R5: la letra de la lista tal cual (sin mirar mayúsculas), o la libre más parecida, o null si no se conoce. */
 export function letraParecida(nombre: string): (typeof FUENTES)[number] | null {
@@ -28,8 +30,14 @@ export function letraParecida(nombre: string): (typeof FUENTES)[number] | null {
 // T7d (18-dic) y R6 (20-dic): wipe, whip_pan, zoom_through, zoom_punch, flash_blanco, desenfoque_mov, las anim de
 // subtítulo de barrido en adelante, hook.anim y presenter.camara son piezas de hyperframes-registry copiadas en
 // motores/reelkit/kit/assets/hyperframes/ (estilo.PIEZAS dice cuál; el render no abre red).
-export const TRANSICIONES = ["zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through", "zoom_punch", "flash_blanco", "desenfoque_mov"] as const;
-export const ANIM_SUBTITULO = ["pop", "rise", "type", "none", "barrido", "golpe", "pildora", "resalte", "maquina", "crece", "rebote", "enfoque"] as const;
+export const TRANSICIONES = ["zoom_blur", "flash", "whip", "glitch", "shake", "wipe", "whip_pan", "zoom_through", "zoom_punch", "flash_blanco", "desenfoque_mov", "fundido_negro"] as const;
+export const ANIM_SUBTITULO = ["pop", "rise", "type", "none", "barrido", "golpe", "pildora", "resalte", "maquina", "crece", "rebote", "enfoque", "fundido"] as const;
+/** Las que pintan su propia palabra dicha (color o caja): con la mezcla «diferencia» salen invertidas. Espejo de
+ * estilo.KARAOKE_PROPIO (revisión H1). */
+export const KARAOKE_PROPIO = ["pildora", "resalte"] as const;
+const mezclaConKaraoke = (c: unknown): boolean => objeto(c) && c.mezcla !== undefined && (KARAOKE_PROPIO as readonly unknown[]).includes(c.anim);
+/** P8 (22-dic): grosores de 400 a 900 (comun/letras trae los que tiene cada letra; el motor usa el más cercano). */
+export const PESOS = [400, 500, 600, 700, 800, 900] as const;
 export const CAMARAS = ["punch_in", "paneo", "inclinacion"] as const;
 /** hook.anim: blur-out-up y (A4, 21-dic) yt-prism-title. Espejo de estilo.ANIM_GANCHO. */
 export const ANIM_GANCHO = ["desenfoque", "prisma"] as const;
@@ -64,15 +72,33 @@ const uno = (...de: unknown[]): Regla => ({ tipo: "uno", de });
 const BOOL: Regla = { tipo: "bool" };
 
 const CAPTION: Record<string, Regla> = {
-  size: num(40, 140, true), weight: uno(700, 800, 900), upper: BOOL, color: hex("ink", "white"), resaltado_color: hex(), resaltado_frecuencia: num(0, 1), hl: uno("box", "text"),
+  size: num(24, 140, true), weight: uno(...PESOS), upper: BOOL, color: hex("ink", "white"), resaltado_color: hex(), resaltado_frecuencia: num(0, 1), hl: uno("box", "text"),
   stroke: num(0, 12, true), shadow: uno("none", "soft", "hard"), y: num(300, 1650, true), lines: uno(1, 2), anim: uno(...ANIM_SUBTITULO),
   activa: BOOL, // palabra activa por estilo (reelkit): encendida por defecto, false la apaga
+  italic: BOOL, // P7 (22-dic): subtítulo en cursiva
+  // P8 (22-dic): la palabra clave en otro grosor, texto que invierte lo de detrás (caption-blend-difference) y lo que
+  // tarda el fundido de anim "fundido" (per-word-crossfade).
+  weight_clave: uno(...PESOS), mezcla: uno("diferencia"), fundido_s: num(0.05, 0.4),
 };
-const VIDEO: Record<string, Regla> = { contrast: num(0.8, 1.4), saturation: num(0, 1.6), brightness: num(0.8, 1.2), gradient: num(0, 1), vignette: num(0, 1), grain: num(0, 1) };
+/** P8: rangos de la imagen medida (estilo.VIDEO). */
+const VIDEO: Record<string, Regla> = { contrast: num(0.6, 1.6), saturation: num(0, 1.8), brightness: num(0.5, 1.3), gradient: num(0, 1), vignette: num(0, 1), grain: num(0, 1) };
 const AUTO: Record<string, Regla> = { every: num(1, 6, true), zoom: num(1, 1.35) };
-const HOOK: Record<string, Regla> = { words: num(2, 8, true), dur: num(0.8, 4), style: uno("caption", "box", "plain"), y: num(250, 900, true), anim: uno(...ANIM_GANCHO) };
+/** P8: caja, contorno y sombra del texto de rótulo y gancho (estilo._texto_p8). */
+const TEXTO_P8: Record<string, Regla> = { fondo_color: hex(), contorno: num(0, 12, true), contorno_color: hex() };
+const SOMBRA_TEXTO = uno("ninguna", "suave", "dura");
+const HOOK: Record<string, Regla> = { words: num(2, 8, true), dur: num(0.8, 4), style: uno("caption", "box", "plain"), y: num(250, 900, true), anim: uno(...ANIM_GANCHO), ...TEXTO_P8, sombra: SOMBRA_TEXTO };
 const CAMARA = uno(...CAMARAS);
-const RITMO: Record<string, Regla> = { plano_medio_s: num(0.2, 30), zoom_cada_s: num(0.5, 60), cortes_al_ritmo: BOOL };
+const RITMO: Record<string, Regla> = { plano_medio_s: num(0.2, 30), zoom_cada_s: num(0.5, 60), cortes_al_ritmo: BOOL, acelera_final: num(0, 1) };
+// ── Réplica idéntica (diseño 2026-12-22, P2/P4/P6/P7): espejo de estilo.leer_identica y estilo.cierre_activo. ──
+/** look: fundidos de entrada y salida a negro (P2) y color por plano (P4). */
+const LOOK_IDENTICA: Record<string, Regla> = { entrada_negro_s: num(0, 1.5), salida_negro_s: num(0, 2), planos_bn: num(0, 1), oscurecer_antes_corte: BOOL };
+/** captions.upper_clave (P7) y cta.activo (P6): el resto de captions y cta lo mira spec-reelkit. */
+const SUELTAS_IDENTICA: [string, string, Regla][] = [["captions", "upper_clave", BOOL], ["cta", "activo", BOOL]];
+const LOOK_CLAVES = ["font", "font_titulo", "caption", "video", "progress", ...Object.keys(LOOK_IDENTICA)];
+/** P8: presenter.zooms, zooms puntuales (una vez, donde los hace el reel): en_frac del vídeo y zoom 1–1,5. */
+const ZOOM: Record<string, Regla> = { en_frac: num(0, 1), zoom: num(1, 1.5) };
+const MAX_ZOOMS = 8;
+const zoomsValidos = (v: unknown): boolean => Array.isArray(v) && v.length >= 1 && v.length <= MAX_ZOOMS && v.every((z) => objeto(z) && Object.keys(z).length === 2 && Object.entries(z).every(([k, x]) => !!ZOOM[k] && cumple(x, ZOOM[k])));
 // fase_s y claridad (0–1) las mide el análisis con el pulso (motores/analisis_reel); opcionales.
 const MUSICA: Record<string, Regla> = { bpm: num(40, 240), energia: uno(...ENERGIAS), claridad: num(0, 1), fase_s: num(0, 10) };
 const EVENTO: Record<string, Regla> = { tipo: uno(...TIPOS_SFX), en: uno(...MOMENTOS_SFX), frecuencia: num(0, 1), ganancia_db: num(-40, 6) };
@@ -85,8 +111,8 @@ export const FORMATOS = ["texto_musica"] as const;
 export const VOCES = ["silenciar", "mantener"] as const;
 const ROTULO: Record<string, Regla> = {
   texto: uno(...TEXTOS_ROTULO), desde_s: num(0, 30), hasta: { tipo: "num", min: 0.5, max: 60, o: ["final", "cierre"] }, y: num(120, 1650, true),
-  size: num(36, 120, true), lineas: num(1, 4, true), color: hex(), fondo: uno("ninguno", "caja", "franja"), sombra: uno("ninguna", "suave", "dura"),
-  upper: BOOL, italic: BOOL, salida_s: num(0, 2),
+  size: num(24, 120, true), lineas: num(1, 4, true), color: hex(), fondo: uno("ninguno", "caja", "franja"), sombra: SOMBRA_TEXTO,
+  upper: BOOL, italic: BOOL, salida_s: num(0, 2), ...TEXTO_P8,
 };
 const MARCO: Record<string, Regla> = { tipo: uno("franjas"), alto: num(0.4, 0.9), color: hex() };
 const TEXTO_EVENTO = `una lista de hasta ${MAX_EVENTOS} { tipo: ${TIPOS_SFX.join("|")}, en: ${MOMENTOS_SFX.join("|")}, frecuencia de 0 a 1, ganancia_db de -40 a 6 (opcional) }`;
@@ -131,15 +157,18 @@ export function validarReplica(spec: Obj, e: string[]): void {
     if (!objeto(spec.look)) e.push("«look» tiene que ser un objeto.");
     else {
       const l = spec.look;
-      for (const k of Object.keys(l)) if (!["font", "caption", "video", "progress"].includes(k)) e.push(`«look.${k}» no existe (se admiten: font, caption, video, progress).`);
+      for (const k of Object.keys(l)) if (!LOOK_CLAVES.includes(k)) e.push(`«look.${k}» no existe (se admiten: ${LOOK_CLAVES.join(", ")}).`);
+      for (const [k, r] of Object.entries(LOOK_IDENTICA)) if (l[k] !== undefined && !cumple(l[k], r)) e.push(`«look.${k}» tiene que ser ${texto(r)}.`);
       if (l.progress !== undefined && typeof l.progress !== "boolean") e.push("«look.progress» tiene que ser true o false.");
-      if (l.font !== undefined && !(FUENTES as readonly unknown[]).includes(l.font)) e.push(`«look.font» tiene que ser una de: ${FUENTES.join(", ")}. Si el Reel usa otra, pon la más parecida y apúntalo en aproximado.`);
+      for (const k of ["font", "font_titulo"]) if (l[k] !== undefined && !(FUENTES as readonly unknown[]).includes(l[k])) e.push(`«look.${k}» tiene que ser una de: ${FUENTES.join(", ")}. Si el Reel usa otra, pon la más parecida y apúntalo en aproximado.`);
       if (l.caption !== undefined) grupo(l.caption, "look.caption", CAPTION, e);
+      if (mezclaConKaraoke(l.caption)) e.push(`«look.caption.mezcla» no va con anim ${KARAOKE_PROPIO.join(" ni ")}: pintan su propia palabra y saldría invertida.`);
       if (l.video !== undefined) grupo(l.video, "look.video", VIDEO, e);
     }
   }
   if (objeto(spec.presenter) && spec.presenter.auto !== undefined) grupo(spec.presenter.auto, "presenter.auto", AUTO, e);
   if (objeto(spec.presenter) && spec.presenter.camara !== undefined && !cumple(spec.presenter.camara, CAMARA)) e.push(`«presenter.camara» tiene que ser ${texto(CAMARA)}.`);
+  if (objeto(spec.presenter) && spec.presenter.zooms !== undefined && !zoomsValidos(spec.presenter.zooms)) e.push(`«presenter.zooms» tiene que ser una lista de 1 a ${MAX_ZOOMS} de { en_frac: ${texto(ZOOM.en_frac)}, zoom: ${texto(ZOOM.zoom)} }.`);
   if (spec.transitions !== undefined) {
     const t = spec.transitions;
     if (!objeto(t)) e.push("«transitions» tiene que ser un objeto.");
@@ -167,6 +196,10 @@ export function validarReplica(spec: Obj, e: string[]): void {
     if (objeto(spec.marco) && spec.marco.tipo === undefined) e.push('«marco.tipo» hace falta ("franjas").');
   }
   if (spec.formato !== undefined && !(FORMATOS as readonly unknown[]).includes(spec.formato)) e.push('«formato» tiene que ser "texto_musica" (o no ponerlo).');
+  for (const [g, k, r] of SUELTAS_IDENTICA) {
+    const o = spec[g];
+    if (objeto(o) && o[k] !== undefined && !cumple(o[k], r)) e.push(`«${g}.${k}» tiene que ser ${texto(r)}.`);
+  }
 }
 
 /** Las claves de audio que admite un estilo copiado, con su comprobación. */
@@ -187,7 +220,7 @@ export function validarAudioReplica(a: Obj, e: string[], basicas = true): void {
 }
 
 /** Las claves de réplica: un error que empieza por una de ellas se puede arreglar quitando esa clave. */
-const PREFIJOS_REPLICA = ["look", "transitions", "hook", "graficos", "broll", "ritmo", "rotulo", "marco", "formato", "presenter.auto", "presenter.camara", ...AUDIO_REPLICA.map((k) => `audio.${k}`)];
+const PREFIJOS_REPLICA = ["look", "transitions", "hook", "graficos", "broll", "ritmo", "rotulo", "marco", "formato", "presenter.auto", "presenter.camara", "presenter.zooms", ...AUDIO_REPLICA.map((k) => `audio.${k}`), ...SUELTAS_IDENTICA.map(([g, k]) => `${g}.${k}`)];
 
 export function esErrorDeReplica(error: string): boolean {
   const m = /^«([^»]+)»/.exec(error);
@@ -218,13 +251,17 @@ export function sanearReplica(entrada: Obj): { spec: Obj; quitado: string[] } {
       delete spec.look;
     } else {
       const l = spec.look;
-      for (const k of Object.keys(l)) if (!["font", "caption", "video", "progress"].includes(k) || (k === "progress" && typeof l[k] !== "boolean")) {
+      for (const k of Object.keys(l)) if (!LOOK_CLAVES.includes(k) || (k === "progress" && typeof l[k] !== "boolean") || (LOOK_IDENTICA[k] && !cumple(l[k], LOOK_IDENTICA[k]))) {
         quitado.push(`look.${k}`);
         delete l[k];
       }
-      if (l.font !== undefined && !(FUENTES as readonly unknown[]).includes(l.font)) {
-        quitado.push("look.font");
-        delete l.font;
+      for (const k of ["font", "font_titulo"]) if (l[k] !== undefined && !(FUENTES as readonly unknown[]).includes(l[k])) {
+        quitado.push(`look.${k}`);
+        delete l[k];
+      }
+      if (mezclaConKaraoke(l.caption)) {
+        quitado.push("look.caption.mezcla");
+        delete (l.caption as Obj).mezcla;
       }
       for (const [k, reglas] of [["caption", CAPTION], ["video", VIDEO]] as const) {
         if (l[k] === undefined) continue;
@@ -242,6 +279,10 @@ export function sanearReplica(entrada: Obj): { spec: Obj; quitado: string[] } {
   if (objeto(spec.presenter) && spec.presenter.camara !== undefined && !cumple(spec.presenter.camara, CAMARA)) {
     quitado.push("presenter.camara");
     delete spec.presenter.camara;
+  }
+  if (objeto(spec.presenter) && spec.presenter.zooms !== undefined && !zoomsValidos(spec.presenter.zooms)) {
+    quitado.push("presenter.zooms"); // a medias no dice dónde hace zoom el reel: fuera entera
+    delete spec.presenter.zooms;
   }
   if (spec.transitions !== undefined) {
     const t = spec.transitions;
@@ -354,7 +395,27 @@ export function sanearReplica(entrada: Obj): { spec: Obj; quitado: string[] } {
     quitado.push("formato");
     delete spec.formato;
   }
+  for (const [g, k, r] of SUELTAS_IDENTICA) {
+    const o = spec[g];
+    if (objeto(o) && o[k] !== undefined && !cumple(o[k], r)) {
+      quitado.push(`${g}.${k}`);
+      delete o[k];
+    }
+  }
   return { spec, quitado };
+}
+
+/** P8: la imagen medida de un reel (motor analisis_reel, signalstats 0–1) a su altura en un reel «normal»: la mediana de
+ * los 23 reels copiados el 22-dic. Ahí look.video queda en 1. */
+export const IMAGEN_NEUTRA = { brillo: 0.33, contraste: 0.45, saturacion: 0.055 } as const;
+// shortcut: proporción lineal sobre la mediana de 23 reels; si un reel sale muy lejos de cómo se ve, calibrar con más.
+/** brightness, contrast y saturation de look.video con lo medido, dentro de los rangos de VIDEO. */
+export function videoMedido(m: { brillo: number; contraste: number; saturacion: number }): { brightness: number; contrast: number; saturation: number } {
+  const r = (k: "brightness" | "contrast" | "saturation", medido: number, neutro: number) => {
+    const g = VIDEO[k] as { min: number; max: number };
+    return acotar(medido / neutro, g.min, g.max);
+  };
+  return { brightness: r("brightness", m.brillo, IMAGEN_NEUTRA.brillo), contrast: r("contrast", m.contraste, IMAGEN_NEUTRA.contraste), saturation: r("saturation", m.saturacion, IMAGEN_NEUTRA.saturacion) };
 }
 
 /** Ejemplo que va en el prompt: los nombres y valores exactos (Claude se inventaba claves sin él, prueba real 14-dic). */
@@ -362,19 +423,24 @@ export const EJEMPLO_REPLICA = {
   look: {
     progress: false,
     font: "Montserrat",
-    caption: { size: 80, weight: 900, upper: true, color: "#FFFFFF", resaltado_color: "#FFD400", hl: "text", stroke: 6, shadow: "hard", y: 1000, lines: 1, anim: "pop" },
+    font_titulo: "Crimson Pro", // P8
+    caption: { size: 80, weight: 500, weight_clave: 900, upper: true, color: "#FFFFFF", resaltado_color: "#FFD400", hl: "text", stroke: 6, shadow: "hard", y: 1000, lines: 1, anim: "fundido", fundido_s: 0.15, italic: false, mezcla: "diferencia" },
     video: { contrast: 1.1, saturation: 1.1, brightness: 1, gradient: 0.5, vignette: 0.2, grain: 0 },
+    // P2 y P4 (22-dic)
+    entrada_negro_s: 0.5, salida_negro_s: 1, planos_bn: 0, oscurecer_antes_corte: false,
   },
-  presenter: { auto: { every: 2, zoom: 1.15 } },
-  transitions: { kinds: ["whip", "flash"], intro: "zoom_blur", every: 2 },
-  hook: { words: 5, dur: 2, style: "caption", y: 300 },
+  presenter: { auto: { every: 2, zoom: 1.15 }, zooms: [{ en_frac: 0.6, zoom: 1.25 }] },
+  transitions: { kinds: ["whip", "flash", "fundido_negro"], intro: "zoom_blur", every: 2 },
+  hook: { words: 5, dur: 2, style: "box", y: 300, fondo_color: "#FF0055", contorno: 0, contorno_color: "#000000", sombra: "ninguna" },
   audio: { sfx_gain: 0.7, sfx: "propios", whoosh: true, pop: true, impact: true, riser: false, voz: "silenciar" },
   graficos: { cada_s: 6, tipos: ["icono", "nota", "versus"] },
   broll: { cada_s: 5, fuentes: ["stock", "bruto", "captura"] },
-  rotulo: { texto: "gancho", desde_s: 0, hasta: "final", y: 300, size: 64, lineas: 2, color: "#FFFFFF", fondo: "ninguno", sombra: "suave", upper: false, italic: false, salida_s: 0 },
+  rotulo: { texto: "gancho", desde_s: 0, hasta: "final", y: 300, size: 64, lineas: 2, color: "#FFFFFF", fondo: "caja", fondo_color: "#111111", contorno: 2, contorno_color: "#000000", sombra: "suave", upper: false, italic: false, salida_s: 0 },
   marco: { tipo: "franjas", alto: 0.5625, color: "#000000" },
   formato: "texto_musica",
 } as const;
+/** P6/P7 (22-dic): van en captions y cta, que el ejemplo no lleva (se mezclaría con los de serie); el prompt las enseña así. */
+export const EJEMPLO_REPLICA_SUELTAS = { captions: { upper_clave: true }, cta: { activo: false }, ritmo: { acelera_final: 0.4 } } as const;
 
 // ── B2 · CLIP-17 (21-dic): estilo desde un vídeo mío, sin créditos ──
 

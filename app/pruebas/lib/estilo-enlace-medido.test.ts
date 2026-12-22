@@ -73,6 +73,23 @@ describe("fusionarMedido: claridad y fase_s de la música", () => {
   });
 });
 
+describe("fusionarMedido: imagen medida sin contar dos veces el marco ni los planos en blanco y negro (revisión A3)", () => {
+  const imagen = { brillo: 0.165, contraste: 0.45, saturacion: 0.0275 };
+  const video = (spec: Record<string, unknown>) => ((fusionarMedido(spec, { ...MEDIDO, imagen }).look as Record<string, unknown>).video);
+  it("sin marco ni planos en b/n, el ratio con la imagen neutra", () => {
+    expect(video({})).toEqual({ brightness: 0.5, contrast: 1, saturation: 0.5 });
+  });
+  it("con franjas negras, brillo y saturación son los de la zona del vídeo (el motor ya dibuja las franjas)", () => {
+    expect(video({ marco: { tipo: "franjas", alto: 0.5, color: "#000000" } })).toEqual({ brightness: 1, contrast: 1, saturation: 1 });
+    // Franjas blancas: su luz no cuenta como luz del vídeo.
+    const blancas = { brillo: 0.33 * 0.5 + 0.5, contraste: 0.45, saturacion: 0.0275 };
+    expect((fusionarMedido({ marco: { tipo: "franjas", alto: 0.5, color: "#FFFFFF" } }, { ...MEDIDO, imagen: blancas }).look as Record<string, Record<string, number>>).video.brightness).toBe(1);
+  });
+  it("con planos en blanco y negro, la saturación medida no manda (se queda la de Claude)", () => {
+    expect(video({ look: { planos_bn: 0.5, video: { saturation: 1.2 } } })).toEqual({ brightness: 0.5, contrast: 1, saturation: 1.2 });
+  });
+});
+
 describe("letraLibre (R5: letra de pago → la libre de la tabla)", () => {
   const resp = (font: unknown) => ({ spec: { look: { font } }, analisis: { copiado: [], aproximado: [], no_copiado: [] } });
 
@@ -80,6 +97,13 @@ describe("letraLibre (R5: letra de pago → la libre de la tabla)", () => {
     const r = letraLibre(resp("Proxima Nova"));
     expect(r.spec).toEqual({ look: { font: "Montserrat" } });
     expect((r.analisis as Analisis).aproximado).toEqual([{ que: "Letra Proxima Nova → Montserrat", como: "la del Reel es de pago o de sistema; se usa la libre más parecida", tiempo_s: null }]);
+  });
+
+  it("la letra de titulares (font_titulo, P8) también se cambia y se avisa (revisión A2)", () => {
+    const r = letraLibre({ spec: { look: { font: "Proxima Nova", font_titulo: "Times New Roman" } }, analisis: { copiado: [], aproximado: [], no_copiado: [] } });
+    expect(r.spec).toEqual({ look: { font: "Montserrat", font_titulo: "Tinos" } });
+    expect((r.analisis as Analisis).aproximado.map((x) => x.que)).toEqual(["Letra Proxima Nova → Montserrat", "Letra Times New Roman → Tinos"]);
+    expect(letraLibre({ spec: { look: { font_titulo: "Times New Roman" } } }).spec).toEqual({ look: { font_titulo: "Tinos" } });
   });
 
   it("una de la lista, una desconocida o sin letra: igual que llegó", () => {
@@ -165,6 +189,13 @@ describe("promptEnlace con lo medido", () => {
     expect(p).toContain("Ritmo: un plano cada 3 s, un zoom cada 12 s, tipos de corte: barrido 33 %, duro 33 %, zoom 33 %;");
     expect(p).toMatch(/ritmo, audio\.sfx_eventos y audio\.musica los pone la app/);
     expect(p).not.toContain("posibles whooshes");
+  });
+
+  it("no se contradice con look.video: lo medido lo pone la app y Claude, solo sin imagen medida (revisión A5)", () => {
+    expect(promptEnlace({ ...datos, medido: { ...MEDIDO, imagen: { brillo: 0.33, contraste: 0.45, saturacion: 0.055 } } })).toContain("la app pone look.video brightness, contrast y saturation");
+    const p = promptEnlace(datos);
+    expect(p).toContain("video (degradado, viñeta, grano; contraste, saturación y brillo solo si no hay imagen medida)");
+    expect(p).not.toContain("video (contraste, saturación, degradado, viñeta, grano)");
   });
 
   it("lleva la tabla de letras parecidas y pide apuntar «letra X → Y» en aproximado", () => {

@@ -16,7 +16,7 @@ import { MUESTRA_MAXIMA_S, NOMBRE_MAXIMO, encolarValidacion, faltanParaValidar, 
 import { ErrorMotorApp, carpetaTrabajo, ejecutarMotor, raizProyecto } from "./motores";
 import { pedirJsonAClaude } from "./ia";
 import { validarSpecCopiado } from "./spec-reelkit";
-import { EJEMPLO_REPLICA, LETRAS_PARECIDAS, esErrorDeReplica, fichaAEstilo, letraParecida, sanearReplica, validarReplica, type FichaLocal } from "./replica";
+import { EJEMPLO_REPLICA, EJEMPLO_REPLICA_SUELTAS, FUENTES, LETRAS_PARECIDAS, esErrorDeReplica, fichaAEstilo, letraParecida, sanearReplica, validarReplica, videoMedido, type FichaLocal } from "./replica";
 import { leerSecreto, simulando } from "./conexiones";
 import { apuntarGastoScrapeCreators, conIntegracion } from "./integraciones";
 import { mesDe } from "./competencia";
@@ -218,6 +218,8 @@ export interface Medido {
   rafagas: Rafaga[];
   /** Parte (0–1) de las palabras del subtítulo que salen resaltadas; null si no se pudo medir. */
   resaltado_frecuencia?: number | null;
+  /** P8 (22-dic): brillo, contraste y saturación medios de los fotogramas (ffmpeg signalstats, 0–1); null si no se pudo. */
+  imagen?: { brillo: number; contraste: number; saturacion: number } | null;
 }
 
 /** Cuántas tiras de ráfaga pide la app: cada una es una imagen más para Claude y sale del tope de fotogramas. */
@@ -236,7 +238,9 @@ const objetoPlano = (v: unknown): v is Record<string, unknown> => !!v && typeof 
 export function fusionarMedido(spec: Record<string, unknown>, m: Medido | null): Record<string, unknown> {
   if (!m) return spec;
   const { cortes_en_pulso: _, ...ritmo } = m.ritmo;
-  const r: Record<string, unknown> = { ...spec, ritmo };
+  // P7 (22-dic): ritmo.acelera_final lo ve Claude en los cambios de plano medidos; lo demás de ritmo, lo medido.
+  const acelera = objetoPlano(spec.ritmo) ? spec.ritmo.acelera_final : undefined;
+  const r: Record<string, unknown> = { ...spec, ritmo: acelera === undefined ? ritmo : { ...ritmo, acelera_final: acelera } };
   const audio: Record<string, unknown> = objetoPlano(spec.audio) ? { ...spec.audio } : {};
   const eventos = m.audio?.sfx_eventos ?? [];
   if (eventos.length) {
@@ -254,7 +258,31 @@ export function fusionarMedido(spec: Record<string, unknown>, m: Medido | null):
     const look = objetoPlano(spec.look) ? spec.look : {};
     r.look = { ...look, caption: { ...(objetoPlano(look.caption) ? look.caption : {}), resaltado_frecuencia: m.resaltado_frecuencia } };
   }
+  // P8: brillo, contraste y saturación de look.video, medidos (no a ojo); degradado, viñeta y grano siguen siendo de Claude.
+  if (m.imagen) {
+    const look = objetoPlano(r.look) ? r.look : {};
+    r.look = { ...look, video: { ...(objetoPlano(look.video) ? look.video : {}), ...videoDelReel(spec, m.imagen) } };
+  }
   return r;
+}
+
+/** Revisión A3: lo medido es el fotograma entero, con lo que el motor vuelve a dibujar aparte. Con marco «franjas», el
+ * brillo y la saturación son los de la zona del vídeo (se quita la luz de las franjas); con planos en blanco y negro, la
+ * saturación medida no manda. shortcut: la viñeta y el degradado aún cuentan en el brillo; calibrar con brutos reales. */
+function videoDelReel(spec: Record<string, unknown>, imagen: NonNullable<Medido["imagen"]>): Partial<ReturnType<typeof videoMedido>> {
+  let { brillo, saturacion } = imagen;
+  const marco = spec.marco;
+  if (objetoPlano(marco) && marco.tipo === "franjas" && typeof marco.alto === "number" && marco.alto > 0 && marco.alto <= 1) {
+    const hex = typeof marco.color === "string" && /^#[0-9a-f]{6}$/i.test(marco.color) ? marco.color : "#000000";
+    const [rr, gg, bb] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const lumaFranjas = 0.299 * rr + 0.587 * gg + 0.114 * bb; // signalstats YAVG es luma BT.601
+    brillo = Math.max(0, (brillo - (1 - marco.alto) * lumaFranjas) / marco.alto);
+    saturacion /= marco.alto; // shortcut: supone franjas sin color (las del reel casi siempre son negras o blancas)
+  }
+  const v: Partial<ReturnType<typeof videoMedido>> = videoMedido({ ...imagen, brillo, saturacion });
+  const look = objetoPlano(spec.look) ? spec.look : {};
+  if (typeof look.planos_bn === "number" && look.planos_bn > 0) delete v.saturation;
+  return v;
 }
 
 /** fusionarMedido y, si lo medido no cumple el contrato (un motor viejo o un reel raro), se quita lo que no vale:
@@ -273,22 +301,27 @@ const contar = (xs: string[]) => Object.entries(xs.reduce<Record<string, number>
  * analisis.aproximado. Trabaja sobre la respuesta cruda de Claude (antes de validar); lo demás, igual que llegó. */
 export function letraLibre(j: Record<string, unknown>): Record<string, unknown> {
   const look = objetoPlano(j.spec) && objetoPlano(j.spec.look) ? j.spec.look : null;
-  const font = look?.font;
-  if (typeof font !== "string") return j;
-  const libre = letraParecida(font);
-  if (!libre || libre === font) return j;
-  const spec = { ...(j.spec as Record<string, unknown>), look: { ...look, font: libre } };
-  // Solo cambia mayúsculas (anton → Anton): no hace falta avisar.
-  if (libre.toLowerCase() === font.trim().toLowerCase()) return { ...j, spec };
+  if (!look) return j;
+  let nuevo = look;
+  const avisos: { que: string; como: string; tiempo_s: null }[] = [];
+  for (const clave of ["font", "font_titulo"] as const) { // P8: también la letra de titulares (revisión A2)
+    const font = look[clave];
+    if (typeof font !== "string") continue;
+    const libre = letraParecida(font);
+    if (!libre || libre === font) continue;
+    nuevo = { ...nuevo, [clave]: libre };
+    // Solo cambia mayúsculas (anton → Anton): no hace falta avisar.
+    if (libre.toLowerCase() !== font.trim().toLowerCase()) avisos.push({ que: `Letra ${font} → ${libre}`.slice(0, TEXTO_MAXIMO), como: "la del Reel es de pago o de sistema; se usa la libre más parecida", tiempo_s: null });
+  }
+  if (nuevo === look) return j;
+  const spec = { ...(j.spec as Record<string, unknown>), look: nuevo };
   const a = objetoPlano(j.analisis) ? j.analisis : null;
-  const analisis = a && Array.isArray(a.aproximado)
-    ? { ...a, aproximado: [...a.aproximado, { que: `Letra ${font} → ${libre}`.slice(0, TEXTO_MAXIMO), como: "la del Reel es de pago o de sistema; se usa la libre más parecida", tiempo_s: null }] }
-    : j.analisis;
+  const analisis = a && Array.isArray(a.aproximado) && avisos.length ? { ...a, aproximado: [...a.aproximado, ...avisos] } : j.analisis;
   return { ...j, spec, analisis };
 }
 
 /** Lo medido en analisis.json: lo que se midió va a copiado; lo que no se pudo medir, a aproximado con cómo se suple. */
-export function medidoEnAnalisis(m: Medido | null, motivo: string | null, analisis: Analisis): Analisis {
+export function medidoEnAnalisis(m: Medido | null, motivo: string | null, analisis: Analisis, spec: Record<string, unknown> = {}): Analisis {
   const copiado = [...analisis.copiado];
   const aproximado = [...analisis.aproximado];
   if (!m) {
@@ -296,6 +329,10 @@ export function medidoEnAnalisis(m: Medido | null, motivo: string | null, analis
   } else {
     const tipos = m.cortes.length ? ` (${contar(m.cortes.map((c) => c.tipo))})` : "";
     copiado.push({ que: `Ritmo medido: un plano cada ${m.ritmo.plano_medio_s} s${tipos}${m.ritmo.zoom_cada_s ? `, un zoom cada ${m.ritmo.zoom_cada_s} s` : ""}`.slice(0, TEXTO_MAXIMO), tiempo_s: null });
+    if (m.imagen) {
+      const v = videoDelReel(spec, m.imagen);
+      copiado.push({ que: `Imagen medida: brillo ${v.brightness}, contraste ${v.contrast}${v.saturation === undefined ? "" : ` y saturación ${v.saturation}`} (look.video)`, tiempo_s: null });
+    }
     if (!m.audio) aproximado.push({ que: "Sonidos y música: el reel no tiene audio", como: "sin efectos medidos; la música la eliges tú", tiempo_s: null });
     else {
       const golpes = m.audio.golpes.filter((g) => g.en);
@@ -318,6 +355,9 @@ export function lineasMedido(m: Medido, carpetaRafagas: string): string[] {
     `  - Zooms dentro del mismo plano: ${lista(m.zooms.map((z) => `${f2(z.t)} (×${z.escala})`), "ninguno")}`,
     `  - Ritmo: un plano cada ${m.ritmo.plano_medio_s} s${m.ritmo.zoom_cada_s ? `, un zoom cada ${m.ritmo.zoom_cada_s} s` : ""}${m.ritmo.tipos_corte ? `, tipos de corte: ${Object.entries(m.ritmo.tipos_corte).map(([k, v]) => `${k} ${Math.round(v * 100)} %`).join(", ")}` : ""}; cortes al pulso de la música: ${m.ritmo.cortes_al_ritmo ? "sí" : "no"}`,
   ];
+  if (m.imagen) {
+    lineas.push(`  - Imagen (media de los fotogramas, ffmpeg signalstats): brillo ${m.imagen.brillo}, contraste ${m.imagen.contraste}, saturación ${m.imagen.saturacion} → la app pone look.video brightness, contrast y saturation desde esto (sin la luz de las franjas del marco; con look.planos_bn, la saturación es tuya); tú, gradient, vignette y grain`);
+  }
   if (!m.audio) lineas.push("  - Audio: el Reel no tiene sonido");
   else {
     lineas.push(`  - Golpes de sonido (segundo, tipo y momento): ${lista(m.audio.golpes.map((g) => `${f2(g.t)} ${g.tipo}${g.forma ? ` ${g.forma}` : ""}${g.en ? ` (${g.en})` : ""}`), "ninguno")}`);
@@ -466,14 +506,30 @@ export function promptEnlace(d: DatosReel): string {
     "",
     "Reglas:",
     '1. Devuelve SOLO un JSON: {"spec": {…}, "analisis": {"copiado": […], "aproximado": […], "no_copiado": […]}}.',
-    "2. spec, con el vocabulario de spec.md y solo estas claves arriba: _nota, brand, captions, presenter, scenes, cta, audio, look, transitions, hook, graficos, rotulo, marco, formato, broll (sin teaser).",
+    "2. spec, con el vocabulario de spec.md y solo estas claves arriba: _nota, brand, captions, presenter, scenes, cta, audio, look, transitions, hook, graficos, rotulo, marco, formato, broll, ritmo (solo acelera_final) (sin teaser).",
     "   - El objetivo es REPLICAR la edición lo más fiel posible con «Replicating a copied style» de spec.md: mira bien los fotogramas.",
     "   - brand: accent, good, bad, ink (#rrggbb) con los colores que se ven en el Reel (la marca de cada persona los cambia al editar).",
     "   - captions: max_words (1–6) = cuántas palabras salen a la vez; highlight y green solo con palabras genéricas; sin force_times.",
+    // P8 (22-dic): la lista entera aquí (spec.md traía solo las 13 primeras: «TikTok Sans → Inter» del Estilo 10).
+    `   - look.font y look.font_titulo: una de ${FUENTES.join(", ")}.`,
     `   - look: font (la de la lista más parecida a la del Reel; si la del Reel es de pago o de sistema, pon la libre de esta tabla y apúntalo en aproximado como «letra X → Y»: ${Object.entries(LETRAS_PARECIDAS).map(([pago, libre]) => `${pago} → ${libre}`).join(", ")}), ` +
-    "caption (tamaño, grosor, mayúsculas, color (white, ink o el #RRGGBB exacto del Reel), resaltado_color (#RRGGBB de las palabras clave, si van de otro color), cómo se marcan las palabras clave, contorno, sombra, altura y, si el subtítulo va en dos líneas de distinto tamaño, lines 2; anim según cómo entran las palabras: pop, rise, type, none, barrido = cada palabra se descubre con un barrido de izquierda a derecha, golpe = cada palabra entra de golpe desde un lado distinto, pildora = el grupo en una píldora clara y la palabra dicha se oscurece, resalte = una caja de color barre detrás de la palabra dicha, maquina = letra a letra con cursor, crece = la palabra dicha crece y las clave van más grandes, rebote = cada palabra entra con un rebote elástico desde abajo, enfoque = cada palabra pasa de borrosa a nítida) y video (contraste, saturación, degradado, viñeta, grano).",
-    "   - presenter: solo auto { every, zoom } con el ritmo de los cortes y zooms del Reel y, si la cámara se mueve hasta el zoom en vez de saltar, camara: punch_in (movimiento rápido) o paneo (lento) en presenter.camara. Sin cuts ni face (son de otro vídeo).",
-    "   - transitions: las que se ven entre planos (zoom_blur = desenfoque con zoom, flash = fogonazo de luz, whip = barrido, glitch, shake, wipe = franja de color que barre el corte, whip_pan = paneo rápido muy desenfocado, zoom_through = zoom que atraviesa el plano, zoom_punch = golpe de zoom hacia dentro con desenfoque radial, flash_blanco = sube a blanco y baja al plano nuevo, desenfoque_mov = el plano sale de lado torcido y borroso y entra el otro), intro si el Reel empieza con una, y every.",
+    "caption (tamaño, grosor, mayúsculas, color (white, ink o el #RRGGBB exacto del Reel), resaltado_color (#RRGGBB de las palabras clave, si van de otro color), cómo se marcan las palabras clave, contorno, sombra, altura y, si el subtítulo va en dos líneas de distinto tamaño, lines 2; anim según cómo entran las palabras: pop, rise, type, none, barrido = cada palabra se descubre con un barrido de izquierda a derecha, golpe = cada palabra entra de golpe desde un lado distinto, pildora = el grupo en una píldora clara y la palabra dicha se oscurece, resalte = una caja de color barre detrás de la palabra dicha, maquina = letra a letra con cursor, crece = la palabra dicha crece y las clave van más grandes, rebote = cada palabra entra con un rebote elástico desde abajo, enfoque = cada palabra pasa de borrosa a nítida) y video (degradado, viñeta, grano; contraste, saturación y brillo solo si no hay imagen medida).",
+    "   - presenter: auto { every, zoom } con el ritmo de los cortes y zooms del Reel (y presenter.zooms, ver abajo) y, si la cámara se mueve hasta el zoom en vez de saltar, camara: punch_in (movimiento rápido), paneo (lento) o inclinacion (acercar con un giro leve) en presenter.camara. Sin cuts ni face (son de otro vídeo).",
+    "   - transitions: las que se ven entre planos (zoom_blur = desenfoque con zoom, flash = fogonazo de luz, whip = barrido, glitch, shake, wipe = franja de color que barre el corte, whip_pan = paneo rápido muy desenfocado, zoom_through = zoom que atraviesa el plano, zoom_punch = golpe de zoom hacia dentro con desenfoque radial, flash_blanco = sube a blanco y baja al plano nuevo, desenfoque_mov = el plano sale de lado torcido y borroso y entra el otro, fundido_negro = el plano baja a negro y el siguiente sube desde negro: fotogramas casi negros justo en el corte), intro si el Reel empieza con una, y every.",
+    // Réplica idéntica (22-dic): P2, P4, P6 y P7. Cada clave solo si los fotogramas la enseñan; si no, no la pongas.
+    "   - look.entrada_negro_s (0–1,5 s) si el primer fotograma es negro y la imagen aparece poco a poco; look.salida_negro_s (0–2 s) si el Reel acaba bajando a negro. Los textos siguen por encima del negro.",
+    "   - look.planos_bn (0–1): la fracción de planos en blanco y negro si el Reel alterna planos en color y en blanco y negro; look.oscurecer_antes_corte: true si cada plano se oscurece justo antes de cortar. Si todo el Reel va en blanco y negro, mejor look.video.saturation 0.",
+    "   - look.caption.italic: true si el subtítulo va en cursiva; captions.upper_clave: true si solo la palabra resaltada va en MAYÚSCULAS (si va todo en mayúsculas, look.caption.upper).",
+    // P8 (22-dic, fidelidad visual): cada clave solo si los fotogramas la enseñan.
+    "   - look.font_titulo: la letra del rótulo, el gancho y el cierre si no es la del subtítulo (si es la misma, no la pongas).",
+    "   - look.caption.weight: el grosor del subtítulo (400 fino, 500, 600, 700, 800 o 900 muy grueso); look.caption.weight_clave: el de la palabra clave si va más gruesa (o más fina) que el resto. size desde 24 px.",
+    '   - look.caption.mezcla: "diferencia" si el texto blanco se invierte con lo que tiene detrás (negro sobre zonas claras, el color contrario sobre colores). Si no, no la pongas.',
+    '   - look.caption.anim "fundido": cada palabra aparece fundiéndose (sin moverse); con look.caption.fundido_s (0,05–0,4 s), lo que tarda en verse entera.',
+    "   - rotulo y hook: fondo_color (#RRGGBB de la caja, si va en caja), contorno (px de 0 a 12, si las letras llevan borde) y contorno_color (#RRGGBB del borde); hook.sombra (ninguna, suave o dura) y rotulo.sombra ninguna si las letras no llevan sombra.",
+    "   - presenter.zooms: [{ en_frac (0–1, en qué parte del vídeo), zoom (1–1,5) }] si el Reel hace un zoom puntual una o pocas veces (no repetido): uno por zoom que se vea (míralo en los zooms medidos). Si hace zoom cada pocos segundos, eso es presenter.auto.",
+    "   - brand.accent: null si el Reel no tiene ningún color de acento (todo el texto de un color, sin cajas ni palabras de otro color). No te inventes uno con los colores de la escena.",
+    "   - ritmo.acelera_final (0–1): si en el último tercio los planos duran bastante menos que antes (mira los cambios de plano medidos), cuánto más cortos: 0,5 = la mitad. Si no se acelera, no lo pongas.",
+    '   - cta.activo: false si el Reel no enseña ninguna llamada a la acción (ni «comenta», ni caja, ni texto final que pida algo): así el vídeo no lleva cierre. Si la enseña, no pongas la clave.',
     '   - hook: si el Reel abre con un título grande con sus primeras palabras, words, dur, style e y (style "caption" si el título tiene el mismo aspecto que el subtítulo de dos líneas; anim "desenfoque" si el título se va hacia arriba desenfocándose; anim "prisma" si entra enfocándose con franjas roja y azul a los lados). Si no, no pongas la clave hook.',
     "   - look.progress: false salvo que el Reel tenga una barra de progreso arriba.",
     "   - graficos: si el Reel pone gráficos animados sobre la persona, { cada_s (cada cuántos segundos sale uno, 4–15), tipos } con los tipos más parecidos: nota (tarjeta con la frase clave), dato (número que cuenta), lista (puntos con check a pantalla completa), golpe (una palabra a pantalla completa), icono (icono o emoji que salta), versus (✗ una cosa / ✓ otra), objeto3d (objeto 3D que salta: carpeta, monedas, trofeo, cohete, bombilla, check, cruz, regalo, corazón, rayo, reloj, maletín, estrella, flecha, candado, megáfono, diana o casa; úsalo si el Reel tiene iconos u objetos en 3D). Sus textos NO van en el spec: al editar cada clip se escriben con lo que dice esa persona.",
@@ -485,7 +541,7 @@ export function promptEnlace(d: DatosReel): string {
     '   - audio.voz: solo con formato "texto_musica": "silenciar" (por defecto, sin la voz del clip) o "mantener" (la voz baja al 30 % debajo de la música).',
     '   - cta.style: "texto" si el Reel no enseña una caja de comentario en pantalla; "box" si la enseña; "sting" si es texto y la palabra cae a su tamaño con un destello.',
     "   - Nada del Reel que sea contenido (frases, títulos con su texto, gráficos, planos de B-roll) entra en el spec: el spec se usará con clips de otras personas.",
-    `   - Ejemplo de las claves de réplica (cambia los valores según el Reel; usa SOLO estos nombres y valores permitidos, sin inventar otros): ${JSON.stringify(EJEMPLO_REPLICA)}`,
+    `   - Ejemplo de las claves de réplica (cambia los valores según el Reel; usa SOLO estos nombres y valores permitidos, sin inventar otros): ${JSON.stringify(EJEMPLO_REPLICA)}; y estas, dentro de captions, cta y ritmo: ${JSON.stringify(EJEMPLO_REPLICA_SUELTAS)}`,
     "   - scenes: [] siempre (las escenas llevan tiempos y textos del vídeo original).",
     '   - cta: keyword "PALABRA" (la pone la persona al editar), label, desde_el_final (1–15 s), box_at, type_at, punch_at, dm_at (0–15 s), dm_text, style.',
     '   - audio: sfx_gain (0–1,5) y, si hay golpes de sonido en los cortes o el Reel suena editado, sfx: "propios" con whoosh, pop, impact y riser (true/false). Sin music ni audio.extra.',
@@ -496,7 +552,7 @@ export function promptEnlace(d: DatosReel): string {
     "4. No inventes: si los fotogramas no lo muestran, no lo afirmes. Como mucho 30 puntos por lista.",
     ...(d.medido
       ? [
-          "5. ritmo, audio.sfx_eventos y audio.musica los pone la app con lo medido: no los escribas. Usa lo medido para decidir transitions (zoom → zoom_blur o zoom_through, barrido → whip o whip_pan, con flash → flash), presenter.auto (every parecido a cada cuánto hay un zoom), audio (sfx_gain) y, con las ráfagas, look.caption.anim y hook.",
+          "5. ritmo, audio.sfx_eventos y audio.musica los pone la app con lo medido: no los escribas (salvo ritmo.acelera_final). Usa lo medido para decidir transitions (zoom → zoom_blur o zoom_through, barrido → whip o whip_pan, con flash → flash), presenter.auto (every parecido a cada cuánto hay un zoom), audio (sfx_gain) y, con las ráfagas, look.caption.anim y hook.",
         ]
       : []),
   ].join("\n");
@@ -549,7 +605,7 @@ const sinReel = () =>
   });
 
 /** Al volver a analizar, lo que la persona puso en el panel de ajustes y el interruptor de modo pasan al spec nuevo. */
-function conAjustesGuardados(dir: string, spec: Record<string, unknown>): Record<string, unknown> {
+export function conAjustesGuardados(dir: string, spec: Record<string, unknown>): Record<string, unknown> {
   let viejo: Record<string, unknown>;
   try {
     viejo = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8")) as Record<string, unknown>;
@@ -561,6 +617,12 @@ function conAjustesGuardados(dir: string, spec: Record<string, unknown>): Record
   // Sin tamaño guardado, leerAjustes da el de por defecto: manda el del análisis nuevo.
   const caption = (viejo.look as { caption?: { size?: unknown } } | undefined)?.caption;
   if (typeof caption?.size !== "number") delete pedido.tam_subtitulos;
+  // Igual con el cierre: solo un cta.activo false guardado (la persona lo apagó) pisa al que detecta el análisis nuevo.
+  if ((viejo.cta as { activo?: unknown } | undefined)?.activo !== false) delete pedido.con_cierre;
+  // C2 (auditoría 22-dic): lo mismo con anim, cierre y gancho; sin la clave en el viejo, leerAjustes da el de por defecto.
+  if ((caption as { anim?: unknown } | undefined)?.anim === undefined) delete pedido.anim_subtitulo;
+  if ((viejo.cta as { style?: unknown } | undefined)?.style === undefined) delete pedido.cierre;
+  if ((viejo.hook as { anim?: unknown } | undefined)?.anim === undefined) delete pedido.gancho;
   // «destacar» puede no estar entre los gráficos del spec nuevo: entonces se pasa lo demás.
   const r = aplicarAjustes(spec, pedido);
   if (r.ok) return r.spec;
@@ -735,7 +797,7 @@ export async function analizarReel(db: Database.Database, ids: { marca_id: strin
     const spec = existente ? conAjustesGuardados(dir, fusion.spec) : fusion.spec;
     if (quitado.length) r.analisis.aproximado.push({ que: `Medidas fuera de lo que acepta el editor: ${quitado.join(", ")}`.slice(0, TEXTO_MAXIMO), como: "se usa el valor por defecto del editor", tiempo_s: null });
     fs.writeFileSync(path.join(dir, "spec.json"), JSON.stringify(spec, null, 2));
-    fs.writeFileSync(path.join(dir, "analisis.json"), JSON.stringify({ version: 1, url: e.url, creado_en: ahoraIso(), duracion_s: +duracion.toFixed(2), ...medidoEnAnalisis(medido, motivo, brollEnAnalisis(spec, r.analisis)) }, null, 2));
+    fs.writeFileSync(path.join(dir, "analisis.json"), JSON.stringify({ version: 1, url: e.url, creado_en: ahoraIso(), duracion_s: +duracion.toFixed(2), ...medidoEnAnalisis(medido, motivo, brollEnAnalisis(spec, r.analisis), r.spec as Record<string, unknown>) }, null, 2));
     if (existente) {
       db.prepare("UPDATE estilo SET actualizado_en = ? WHERE id = ?").run(ahoraIso(), e.estilo_id);
       // Con muestra, se prueba otra vez con el spec nuevo (recalcula el parecido).

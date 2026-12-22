@@ -737,7 +737,7 @@ export function BVersiones() {
                                   />
                                   {/* La foto de su prueba (o muestra) y, al pasar el ratón, su vídeo de prueba; si la foto falla, su
                                       nombre sobre color. */}
-                                  <VMarco poster={e.tiene_poster ? `/api/estilos/${encodeURIComponent(e.id)}/poster` : null} video={e.tiene_poster ? `/api/estilos/${encodeURIComponent(e.id)}/video` : null} vivo={estiloVivo === e.id} play={false} respaldo={e.nombre} />
+                                  <VMarco poster={e.tiene_poster ? `/api/estilos/${encodeURIComponent(e.id)}/poster?gancho=1` : null} video={e.tiene_poster ? `/api/estilos/${encodeURIComponent(e.id)}/video` : null} vivo={estiloVivo === e.id} play={false} respaldo={e.nombre} />
                                   <span className="edi3-pie">
                                     <b>{e.nombre}</b>
                                     <small>{t("edi3.estilo_listo")}</small>

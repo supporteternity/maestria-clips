@@ -13,6 +13,10 @@ import * as enlace from "@/app/api/estilos/enlace/route";
 import { fijarEjecutorIA } from "@/lib/ia";
 import { leerTrabajo, colaDeLaApp } from "@/lib/trabajos";
 import { elegirTiempos, urlReelInstagram } from "@/lib/estilo-enlace";
+import { validarSpecCopiado } from "@/lib/spec-reelkit";
+import { validarReplica } from "@/lib/replica";
+import { aplicarBranding } from "@/lib/branding";
+import { aplicarAjustes } from "@/lib/ajustes-estilo";
 import { olvidarTokens } from "@/lib/confirmacion";
 import type { Ejecutor } from "@/integraciones/comun/ejecutor";
 import type Database from "better-sqlite3";
@@ -73,6 +77,8 @@ beforeAll(() => {
     Image.new("RGB", (40, 20)).save(t)
     ctx.anadir_archivo(t, "imagen")
     ctx.datos.update(json.loads(${JSON.stringify(JSON.stringify(MEDIDO))}))
+    if os.environ.get("MEDIR_IMAGEN"):
+        ctx.datos["imagen"] = {"brillo": 0.25, "contraste": 0.6, "saturacion": 0.02}
     j = ctx.salida / "analisis_reel.json"
     j.write_text(json.dumps(ctx.datos))
     ctx.anadir_archivo(j, "json")`,
@@ -90,6 +96,7 @@ beforeEach(async () => {
 afterEach(() => {
   delete process.env.MCLIPS_RAIZ;
   delete process.env.MEDIR_FALLA;
+  delete process.env.MEDIR_IMAGEN;
   fijarEjecutorIA(null);
 });
 
@@ -345,5 +352,61 @@ describe("T1 · carpeta del estilo copiado (V2-FR-060)", () => {
     const mal = await pedirPrevia({ url: URL_REEL, nombre: "Otro", carpeta: "../fuera" });
     expect(mal.status).toBe(400);
     expect((await mal.json()).error).toMatchObject({ codigo: "datos_invalidos", campo: "carpeta" });
+  });
+});
+
+// Diseño 2026-12-22-replica-identica, «Regla: todo vive en el flujo de la app» §6: un análisis con TODAS las claves P1–P8
+// llega por estilo_enlace (simulado) al spec copiado sin que se quite nada, pasa la validación y, sin marca y con la
+// marca puesta, es la entrada de test_replica_identica_p8.py::test_punta_a_punta (build + hyperframes check sin errores).
+const FIXTURA_P8 = path.join(RAIZ_REAL, "motores/reelkit/pruebas/p8_punta_a_punta.json");
+const TODAS_P1_P8 = {
+  look: {
+    progress: false, font: "Inter", font_titulo: "Crimson Pro",
+    caption: { size: 56, weight: 500, weight_clave: 900, upper: false, color: "#FFFFFF", resaltado_color: "#FFD400", hl: "text", stroke: 2, shadow: "soft", y: 1000, lines: 1, anim: "fundido", fundido_s: 0.12, italic: true, mezcla: "diferencia" },
+    video: { gradient: 0.3, vignette: 0.2, grain: 0.1 },
+    entrada_negro_s: 0.5, salida_negro_s: 1, planos_bn: 0.5, oscurecer_antes_corte: true,
+  },
+  presenter: { auto: { every: 2, zoom: 1.15 }, camara: "punch_in", zooms: [{ en_frac: 0.4, zoom: 1.3 }] },
+  transitions: { kinds: ["whip", "fundido_negro"], intro: "zoom_blur", every: 2 },
+  hook: { words: 4, dur: 2, style: "box", y: 300, fondo_color: "#FF0055", contorno: 2, contorno_color: "#000000", sombra: "ninguna" },
+  rotulo: { texto: "gancho", desde_s: 3, hasta: "final", y: 260, size: 30, lineas: 2, color: "#111111", fondo: "caja", fondo_color: "#FFD400", contorno: 1, contorno_color: "#FFFFFF", sombra: "ninguna", upper: true, italic: false, salida_s: 0.4 },
+  marco: { tipo: "franjas", alto: 0.5625, color: "#000000" },
+  formato: "texto_musica",
+  ritmo: { acelera_final: 0.4 },
+};
+
+describe("punta a punta P1–P8 (réplica idéntica)", () => {
+  it("un análisis con todas las claves llega entero al spec copiado y, con la marca puesta, manda la marca", async () => {
+    process.env.MEDIR_IMAGEN = "1";
+    const spec = {
+      ...SERIE, ...TODAS_P1_P8,
+      brand: { accent: null, good: "#16A34A", bad: "#E5322D", ink: "#111111" },
+      captions: { ...SERIE.captions, max_words: 3, upper_clave: true },
+      audio: { ...SERIE.audio, sfx: "propios", whoosh: true, pop: true, impact: true, riser: false, voz: "silenciar" },
+      cta: { ...SERIE.cta, style: "texto", activo: false },
+    };
+    claude({ spec, analisis: ANALISIS });
+    const { estilo_id, trabajo } = await crear("Todas P8");
+    expect(trabajo.estado, JSON.stringify(trabajo.resultado)).toBe("hecho");
+    const dir = path.join(datos, "estilos", estilo_id);
+    const guardado = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8"));
+    const analisis = JSON.parse(fs.readFileSync(path.join(dir, "analisis.json"), "utf8"));
+    // Nada se quitó por no valer, y cada clave llegó como la escribió Claude (más lo medido). El brillo medido es el de la
+    // zona del vídeo (sin las franjas) y, con planos en b/n, la saturación medida no entra (revisión A3).
+    expect(JSON.stringify(analisis.aproximado)).not.toMatch(/el editor no acepta|lo que acepta el editor/);
+    expect(guardado).toMatchObject({ ...TODAS_P1_P8, look: { ...TODAS_P1_P8.look, video: { ...TODAS_P1_P8.look.video, brightness: 1.3, contrast: 1.33 } }, ritmo: { ...MEDIDO.ritmo, acelera_final: 0.4 }, brand: { accent: null }, captions: { upper_clave: true }, cta: { activo: false }, modo: "identico" });
+    expect(analisis.copiado.map((x: { que: string }) => x.que)).toContain("Imagen medida: brillo 1.3, contraste 1.33 (look.video)");
+    const e: string[] = [];
+    validarReplica(guardado, e);
+    expect(e).toEqual([]);
+    expect(validarSpecCopiado(guardado).ok).toBe(true);
+    // Con la marca: modo «marca» (Ajustes) y Mi marca encima, como al editar.
+    const enMarca = aplicarAjustes(guardado, { modo: "marca" });
+    expect(enMarca.ok).toBe(true);
+    const conMarca = aplicarBranding(enMarca.ok ? enMarca.spec : {}, { accent: "#7C3AED", good: "#22C55E", bad: "#EF4444", ink: "#0F172A", letra: "Poppins" });
+    expect(conMarca.brand).toMatchObject({ accent: "#7C3AED", font: "Poppins" });
+    const fixtura = { sin_marca: guardado, con_marca: conMarca };
+    if (process.env.MCLIPS_ESCRIBIR_FIXTURA) fs.writeFileSync(FIXTURA_P8, `${JSON.stringify(fixtura, null, 1)}\n`);
+    expect(JSON.parse(fs.readFileSync(FIXTURA_P8, "utf8"))).toEqual(fixtura);
   });
 });

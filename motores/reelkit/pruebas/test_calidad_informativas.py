@@ -182,3 +182,17 @@ def test_audio_en_silencio_no_da_numeros_no_finitos(tmp_path):
     pico = {m["id"]: m for m in res["informativas"]}["pico"]
     assert pico["valor"] is None and pico["estado"] == "verde"
     assert pico["texto_es"] == "Sin sonido: no hay pico." and "inf" not in pico["texto_en"]
+
+
+def test_sin_cierre_no_se_mide_el_cierre_y_el_gancho_va_hasta_el_final(tmp_path):
+    """T5 · P6 (22-dic): con cta.activo false no hay cierre que medir (avisaba en falso con la palabra de la plantilla) y
+    cta_inicio es None: el gancho se ve hasta su fin, no hasta un cierre que no sale."""
+    reel = _video(tmp_path / "reel.mp4")
+    _proyecto(tmp_path, {"loop": False, "hook": {"dur": 4.0, "words": 3},
+                         "cta": {"t": 1.2, "keyword": "PALABRA", "activo": False}})
+    _transcripcion(tmp_path, 0.2, 6)
+    res = q.calcular(reel, tmp_path)
+    assert "cierre" not in {m["id"] for m in res["medidas"]}
+    assert {m["id"]: m for m in res["informativas"]}["gancho_legible"]["estado"] == "verde"  # con cierre, «ambar»
+    _proyecto(tmp_path, {"loop": False, "hook": {"dur": 4.0, "words": 3}, "cta": {"t": 1.2, "keyword": "PALABRA"}})
+    assert "cierre" in {m["id"] for m in q.calcular(reel, tmp_path)["medidas"]}

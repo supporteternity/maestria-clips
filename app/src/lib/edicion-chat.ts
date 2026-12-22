@@ -45,7 +45,7 @@ export const CAPACIDADES: readonly string[] = [
   // F11 (diseño 2026-12-14 f11-chat-y-musica, parte A): claves de réplica del motor. Un grupo que no existe se crea con lo que pongas; el motor pone el resto.
   "Gancho al principio: las primeras palabras de la persona en grande (hook.words, entero 2–8; hook.dur, 0,8–4 s; hook.style, caption (como el subtítulo de dos líneas) / box (en caja del color de la marca) / plain (blanco con sombra)). Quitarlo: hook null.",
   "Transiciones en los cortes de la persona (transitions.kinds, lista de 1 a 4 de zoom_blur, flash, whip, glitch, shake; transitions.every, entero 1–6: una cada tantos cortes, 1 si no hay; transitions.intro, una de esas en el primer fotograma o null). transitions.intro sin kinds pone kinds = [la misma]. Quitarlas: transitions null.",
-  "Tamaño del subtítulo (look.caption.size, entero 40–140 px; el motor usa 86 si no hay), altura (look.caption.y, entero 300–1650 px desde arriba; 1012 si no hay) y animación (look.caption.anim, pop / rise / type / none).",
+  "Tamaño del subtítulo (look.caption.size, entero 24–140 px; el motor usa 86 si no hay), altura (look.caption.y, entero 300–1650 px desde arriba; 1012 si no hay) y animación (look.caption.anim, pop / rise / type / none).",
   "Encuadre: altura de la cara en pantalla (presenter.face_y, entero 300–1500; más bajo = la persona sube; editable trae la actual). No se puede alejar el vídeo: siempre llena la pantalla.",
   "Zoom automático con saltos de plano (presenter.auto.zoom, 1–1,35; presenter.auto.every, entero 1–6: un salto cada tantos subtítulos, 3 si no hay).",
   // Objeto 3D de Blender en el gancho (diseño 2026-12-14 gancho-3d).

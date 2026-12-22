@@ -102,7 +102,7 @@ def momentos(ctx, cuts, punches, t_cta) -> dict:
     modo = estilo.leer(ctx.spec)["montaje"]["efectos_cortes"]
     cortes = [t for _, t, _ in estilo.filtrar_efectos_cortes([("cut", t, {}) for t in dentro(cortes)], modo)]
     return {"corte": cortes, "zoom": dentro(zoom), "palabra_resaltada": dentro(t for t, _ in punches[::2]),
-            "gancho": [0.0], "cierre": [round(t_cta, 3)]}
+            "gancho": [0.0], "cierre": [round(t_cta, 3)] if estilo.cierre_activo(ctx.spec) else []}  # P6: sin cierre, sin su sonido
 
 
 def al_pulso(spec: dict, cuts: list, t_cta: float) -> list:
