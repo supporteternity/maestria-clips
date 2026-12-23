@@ -1040,7 +1040,7 @@ export const HERRAMIENTAS: Herramienta[] = [
     uso: "mclips cambiar-edicion <edicion> --cambios '<json>'",
     descripcion:
       'Aplica cambios directos a una edición, sin Claude: una lista JSON de 1 a 20 operaciones (poner, anadir, quitar, poner_par, quitar_par, ' +
-      'quitar_tramo, recuperar_tramo, recorte), todo o nada. Crea una edición nueva y la renderiza (devuelve edicion_id y trabajo_id); ' +
+      'quitar_tramo, recuperar_tramo, recorte, cambiar_apoyo, quitar_apoyo), todo o nada. Crea una edición nueva y la renderiza (devuelve edicion_id y trabajo_id); ' +
       'sin cambios reales, sin_cambios. Si un cambio no vale, 422 cambio_invalido con sus motivos.',
     confirmacion: 'no',
     esquema: esquema(

@@ -15,6 +15,7 @@ import { leerSecreto, simulando } from "./conexiones";
 import { crearClientePexels } from "@/integraciones/pexels/cliente";
 import { crearClientePixabay } from "@/integraciones/pixabay/cliente";
 import { limpiarBrollClip, validarBrollEstilo, type PlanoBroll } from "./broll-reglas";
+import { DUR_APOYO } from "./edicion-cambios";
 import { finDelGanchoEnClip } from "./graficos";
 import { leerPaginas, rutaCapturaPagina } from "./paginas";
 
@@ -102,12 +103,22 @@ async function miniaturas(id: string, video: string, duracion: number): Promise<
   return out;
 }
 
-/** Otros brutos propios de la persona con vídeo (los más recientes), sin el del clip. Derechos: un bruto `url`/`youtube`
- * puede ser de otro creador (p. ej. un reel de la competencia), así que no entra en un render (igual que la muestra). */
+export interface BrutoPropio {
+  id: string;
+  ruta: string;
+  duracion_s: number | null;
+}
+/** Brutos propios de la persona, los más recientes primero. Derechos: un bruto `url`/`youtube` puede ser de otro creador
+ * (p. ej. un reel de la competencia), así que no entra en un render (igual que la muestra). */
+export function brutosPropios(db: Database.Database, ids: { marca_id: string; persona_id: string }): BrutoPropio[] {
+  return db
+    .prepare("SELECT id, ruta, duracion_s FROM bruto WHERE marca_id = ? AND persona_id = ? AND eliminado_en IS NULL AND ruta IS NOT NULL AND origen IN ('archivo','grabacion') ORDER BY creado_en DESC")
+    .all(ids.marca_id, ids.persona_id) as BrutoPropio[];
+}
+
+/** Otros brutos propios de la persona con vídeo (los más recientes), sin el del clip. */
 async function brutosCandidatos(db: Database.Database, ids: { marca_id: string; persona_id: string }, excluir: string | null): Promise<(BrutoCandidato & { video: string })[]> {
-  const filas = db
-    .prepare("SELECT id, ruta, duracion_s FROM bruto WHERE marca_id = ? AND persona_id = ? AND eliminado_en IS NULL AND ruta IS NOT NULL AND origen IN ('archivo','grabacion') ORDER BY creado_en DESC LIMIT ?")
-    .all(ids.marca_id, ids.persona_id, MAX_BRUTOS + 1) as { id: string; ruta: string; duracion_s: number | null }[];
+  const filas = brutosPropios(db, ids).slice(0, MAX_BRUTOS + 1);
   const out: (BrutoCandidato & { video: string })[] = [];
   for (const f of filas) {
     if (f.id === excluir || out.length >= MAX_BRUTOS) continue;
@@ -190,6 +201,37 @@ function entradasYaHechas(planos: unknown[]): Record<string, string> {
   return out;
 }
 
+/**
+ * Planos cambiados desde el chat (22-dic, `cambiar_apoyo`): llevan `bruto_id` y `desde` pero aún no `origen`. Se cortan del
+ * bruto y se guardan en la carpeta de la edición; el spec queda con su `origen` para las ediciones que salgan de esta.
+ */
+async function cortarCambiados(db: Database.Database, marca_id: string, rutaSpec: string, spec: Obj, planos: unknown[]): Promise<{ planos: unknown[]; aviso: string | null }> {
+  let fallos = 0;
+  let hechos = 0;
+  const out: unknown[] = [];
+  for (const p of planos) {
+    const m = objeto(p) && typeof p.archivo === "string" ? /^assets\/broll\/(broll_\d{1,2}\.mp4)$/.exec(p.archivo) : null;
+    if (!objeto(p) || !m || p.origen !== undefined || typeof p.bruto_id !== "string" || !numero(p.desde)) {
+      out.push(p);
+      continue;
+    }
+    const b = db.prepare("SELECT ruta FROM bruto WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL AND ruta IS NOT NULL AND origen IN ('archivo','grabacion')").get(p.bruto_id, marca_id) as { ruta: string } | undefined;
+    const destino = path.join(path.dirname(rutaSpec), "broll", m[1]);
+    try {
+      if (!b) throw new Error("el vídeo ya no está");
+      fs.mkdirSync(path.dirname(destino), { recursive: true });
+      await vertical(path.join(carpetaDatos(), b.ruta), p.desde, numero(p.dur) ? p.dur : DUR_APOYO, destino);
+      out.push({ ...p, origen: destino });
+      hechos++;
+    } catch {
+      fallos++;
+      out.push(p);
+    }
+  }
+  if (hechos) fs.writeFileSync(rutaSpec, JSON.stringify({ ...spec, broll_clip: out }, null, 2));
+  return { planos: out, aviso: fallos ? "No se pudo cortar el vídeo de apoyo nuevo (¿se borró el vídeo del que salía?): en ese momento se ve a la persona." : null };
+}
+
 function leerPalabras(ruta: string): Palabra[] {
   try {
     const p = (JSON.parse(fs.readFileSync(ruta, "utf8")) as { palabras?: unknown }).palabras;
@@ -220,7 +262,10 @@ export async function planificarBroll(
   } catch {
     return nada;
   }
-  if (Array.isArray(spec.broll_clip)) return { entradas: entradasYaHechas(spec.broll_clip), aviso: null };
+  if (Array.isArray(spec.broll_clip)) {
+    const r = await cortarCambiados(db, ids.marca_id, rutaSpec, spec, spec.broll_clip);
+    return { entradas: entradasYaHechas(r.planos), aviso: r.aviso };
+  }
   if (!objeto(spec.broll)) return nada;
   const e: string[] = [];
   validarBrollEstilo(spec.broll, e);

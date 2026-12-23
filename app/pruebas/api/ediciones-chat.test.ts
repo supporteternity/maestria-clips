@@ -450,6 +450,76 @@ function claudeFalsoEnVivo(respuestas: ({ json: object; esperar?: Promise<void> 
   return { llamadas };
 }
 
+describe("chat: cambiar un vídeo de apoyo (22-dic)", () => {
+  /** La edición base con un plano de stock ya cortado y, si se pide, con el vídeo del bruto en disco (6 s). */
+  function conApoyo(o: { bruto?: boolean } = {}) {
+    const e = edicionBase();
+    const origen = path.join(datos, ponerArchivo(`ediciones/${e.base}/broll/broll_0.mp4`, muestra));
+    const plano = { t: 8, dur: 1.5, archivo: "assets/broll/broll_0.mp4", mov: "in", origen };
+    escribirJson(`ediciones/${e.base}/spec.json`, { ...specBase(), broll_clip: [plano] });
+    const bruto = db.prepare("SELECT id, ruta FROM bruto").get() as { id: string; ruta: string };
+    if (o.bruto !== false) ponerArchivo(bruto.ruta, muestra);
+    db.prepare("UPDATE bruto SET duracion_s = 6").run();
+    return { ...e, bruto: bruto.id, plano };
+  }
+  const BUSCA = respuestaBuena([{ op: "poner", clave: "cta.keyword", valor: "YA" }, { op: "buscar_apoyo", pide: "el pueblo en vez del lago" }], "Busco en tus vídeos.");
+
+  it("segunda llamada con Read que mira los vídeos; el trozo se corta en el render y la base no se toca", async () => {
+    const { base, bruto, plano } = conApoyo();
+    const c = claudeFalso([BUSCA, respuestaBuena([{ op: "cambiar_apoyo", id: "b0", bruto_id: bruto, desde_s: 2 }], "En el segundo 7 sale el pueblo."), { inicios: { b0: 2.5 } }]);
+    const r = await chatear(base, { texto: "Cambia el lago por el pueblo y pon YA" });
+    expect(r.status).toBe(200);
+    expect(r.cuerpo.respuesta).toBe("Busco en tus vídeos. En el segundo 7 sale el pueblo.");
+    expect(c.llamadas).toHaveLength(3); // el chat, elegir el trozo y afinar dónde empieza
+    expect(c.prompt(2)).toContain("ahora empieza en 2 ·");
+    expect(c.llamadas[0][c.llamadas[0].indexOf("--tools") + 1]).toBe("");
+    expect(c.llamadas[1][c.llamadas[1].indexOf("--tools") + 1]).toBe("Read");
+    for (const [foto] of c.prompt(1).matchAll(/\/\S+\.jpg/g)) expect(fs.existsSync(foto), foto).toBe(true);
+    expect(c.prompt(1)).toContain("hoja_0.jpg");
+    await colaDeLaApp(db).esperarVacia();
+    const hija = leerJsonDatos(`ediciones/${r.cuerpo.edicion_id}/spec.json`);
+    expect(hija.cta.keyword).toBe("YA");
+    expect(hija.broll_clip).toHaveLength(1);
+    const nuevo = hija.broll_clip[0];
+    expect(nuevo).toMatchObject({ t: 8, dur: 1.5, bruto_id: bruto, desde: 2.5, origen: path.join(datos, `ediciones/${r.cuerpo.edicion_id}/broll/broll_0.mp4`) });
+    const medidas = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", nuevo.origen]).toString().trim();
+    expect(medidas).toBe("1080,1920");
+    expect(leerJsonDatos(`ediciones/${base}/spec.json`).broll_clip).toEqual([plano]);
+    expect(JSON.parse(ediciones().at(-1)!.cambios_json as string).map((x: { op: string }) => x.op)).toEqual(["poner", "cambiar_apoyo"]);
+  });
+
+  it("si el segundo vistazo falla, se queda el trozo elegido", async () => {
+    const { base, bruto } = conApoyo();
+    claudeFalso([BUSCA, respuestaBuena([{ op: "cambiar_apoyo", id: "b0", bruto_id: bruto, desde_s: 2 }]), "no es json"]);
+    const r = await chatear(base, { texto: "Cambia el lago por el pueblo y pon YA" });
+    expect(r.status).toBe(200);
+    expect(leerJsonDatos(`ediciones/${r.cuerpo.edicion_id}/spec.json`).broll_clip[0].desde).toBe(2);
+  });
+
+  it("si ningún vídeo lo enseña, se hace lo demás y se dice lo que no", async () => {
+    const { base, plano } = conApoyo();
+    claudeFalso([BUSCA, respuestaBuena([], "No he visto el pueblo en tus vídeos.", [{ que: "El pueblo", por_que: "No sale en tus vídeos." }])]);
+    const r = await chatear(base, { texto: "Cambia el lago por el pueblo y pon YA" });
+    expect(r.cuerpo.no_se_puede).toEqual([{ que: "El pueblo", por_que: "No sale en tus vídeos." }]);
+    const hija = leerJsonDatos(`ediciones/${r.cuerpo.edicion_id}/spec.json`);
+    expect(hija.cta.keyword).toBe("YA");
+    expect(hija.broll_clip).toEqual([plano]);
+  });
+
+  it("un vídeo de otro creador (origen url) no se ofrece ni vale aunque Claude lo devuelva", async () => {
+    const { base, bruto } = conApoyo();
+    db.prepare("UPDATE bruto SET origen = 'url'").run();
+    const malo = respuestaBuena([{ op: "cambiar_apoyo", id: "b0", bruto_id: bruto, desde_s: 2 }]);
+    const c = claudeFalso([respuestaBuena([{ op: "buscar_apoyo", pide: "el pueblo" }]), malo, malo]);
+    const r = await chatear(base, { texto: "Cambia el lago por el pueblo" });
+    expect(c.prompt(1)).toContain("- ninguno");
+    expect(r.status).toBe(200);
+    expect(r.cuerpo.edicion_id).toBeUndefined();
+    expect(r.cuerpo.no_se_puede).toHaveLength(1);
+    expect(c.llamadas).toHaveLength(3);
+  });
+});
+
 describe("POST /api/ediciones/:id/chat en vivo (text/event-stream)", () => {
   it("fases en orden: leyendo → texto de Claude según llega → aplicando → fin (el mismo cuerpo de siempre) → render N % → lista", async () => {
     const { clip, base } = edicionBase();

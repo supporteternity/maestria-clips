@@ -1841,6 +1841,8 @@ const es = {
   "v2.cambio.quitar.captions.break_before": "Salto antes (−)",
   "v2.cambio.quitar_tramo": "Trozo quitado",
   "v2.cambio.recuperar_tramo": "Trozo recuperado",
+  "v2.cambio.cambiar_apoyo": "Vídeo de apoyo cambiado por uno tuyo",
+  "v2.cambio.quitar_apoyo": "Vídeo de apoyo quitado",
   "v2.cambio.recorte": "Inicio y fin",
   "v2.cambio.otro": "Otro cambio",
   // F11: claves de réplica del motor (gancho, transiciones, subtítulo, encuadre y efectos de sonido).
@@ -3984,6 +3986,8 @@ const en: Record<Claves, string> = {
   "v2.cambio.quitar.captions.break_before": "Break before (−)",
   "v2.cambio.quitar_tramo": "Part removed",
   "v2.cambio.recuperar_tramo": "Part brought back",
+  "v2.cambio.cambiar_apoyo": "Support shot swapped for one of yours",
+  "v2.cambio.quitar_apoyo": "Support shot removed",
   "v2.cambio.recorte": "Start and end",
   "v2.cambio.otro": "Other change",
   "v2.cambio.hook": "Hook",

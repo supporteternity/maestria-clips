@@ -32,12 +32,13 @@ import { carpetaDatos } from "./base";
 import { medirDuracionImagen, rutaEnDatos } from "./brutos";
 import { colaDeLaApp, edicionEnCurso } from "./trabajos";
 import { crearEdicion, estadoReal, obtenerEdicion, palabrasDelClip, type Edicion, type EstadoEdicion, type OrigenEdicion, type PalabraBruto } from "./ediciones";
-import { aplicarCambios, type Corte, type EstadoEdicion as EstadoCambios, type ErrorCambio, type Recorte } from "./edicion-cambios";
+import { aplicarCambios, idDeApoyo, DUR_APOYO, type Corte, type EstadoEdicion as EstadoCambios, type ErrorCambio, type Recorte } from "./edicion-cambios";
 import { duracionReel, palabrasEnReloj, relojClipAReelPegado, relojReelAClip, type PalabraReel, type Segmentos } from "./reloj-edicion";
 import { validarSpecEdicion } from "./spec-edicion";
 import { aplicarBranding, brandingDeLaMarca } from "./branding";
 import { listarPistas, obtenerPista } from "./musica";
 import { finDelGanchoEnClip } from "./graficos";
+import { brutosPropios } from "./broll";
 import { nuevoId } from "./ulid";
 import { rutaLogoDeLaMarca } from "./marca";
 import { registrarActividad } from "./registro";
@@ -107,6 +108,8 @@ export interface EdicionCargada {
   specPropio: boolean;
   /** Pistas de música de la marca (no borradas): el chat elige entre ellas (musica.pista). */
   pistas: { id: string; nombre: string; duracion_s: number }[];
+  /** Vídeos propios de la persona del clip, de los que puede salir un plano de apoyo (cambiar_apoyo). */
+  brutosPropios: { id: string; ruta: string; duracion: number }[];
 }
 
 const textos = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -171,8 +174,8 @@ export function cargarEdicion(db: Database.Database, marca_id: string, id: strin
   // El clip original se lee aunque esté borrado (una pasada nueva de «recortar» puede haberlo borrado): su vídeo sigue.
   const clipOrigen = db.prepare("SELECT id, bruto_id, inicio_s, fin_s, ruta FROM clip WHERE id = ? AND marca_id = ?").get(edicion.clip_origen_id, marca_id) as ClipOrigen | undefined;
   if (!clipOrigen) return null;
-  const bruto = db.prepare("SELECT duracion_s, ruta, transcripcion_ruta FROM bruto WHERE id = ? AND marca_id = ?").get(clipOrigen.bruto_id, marca_id) as
-    | { duracion_s: number | null; ruta: string | null; transcripcion_ruta: string | null }
+  const bruto = db.prepare("SELECT duracion_s, ruta, transcripcion_ruta, persona_id FROM bruto WHERE id = ? AND marca_id = ?").get(clipOrigen.bruto_id, marca_id) as
+    | { duracion_s: number | null; ruta: string | null; transcripcion_ruta: string | null; persona_id: string }
     | undefined;
   const trabajo = edicion.trabajo_id
     ? (db.prepare("SELECT estado, entrada_json, resultado_json FROM trabajo WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL").get(edicion.trabajo_id, marca_id) as
@@ -224,6 +227,7 @@ export function cargarEdicion(db: Database.Database, marca_id: string, id: strin
     sinEnfasis: g.sin_enfasis === true,
     specPropio: g.spec_propio === true,
     pistas: listarPistas(db, marca_id).map(({ id, nombre, duracion_s }) => ({ id, nombre, duracion_s })),
+    brutosPropios: bruto ? brutosPropios(db, { marca_id, persona_id: bruto.persona_id }).flatMap((b) => (b.duracion_s ? [{ id: b.id, ruta: b.ruta, duracion: b.duracion_s }] : [])) : [],
   };
 }
 
@@ -346,6 +350,28 @@ export function cortesVistos(e: EdicionCargada): CorteVisto[] {
     desde_reel: e.segmentos ? relojClipAReelPegado(e.segmentos, c.desde_clip).t : null,
     hasta_reel: e.segmentos ? relojClipAReelPegado(e.segmentos, c.hasta_clip).t : null,
   }));
+}
+
+export interface ApoyoVisto {
+  id: string;
+  desde_reel: number;
+  hasta_reel: number;
+  /** Lo que dice la persona mientras se ve. */
+  dice: string;
+}
+
+/** Los planos de apoyo (`broll_clip`) en el reloj del Reel, con lo que se dice encima. */
+export function apoyosVistos(e: EdicionCargada): ApoyoVisto[] {
+  const { segmentos: s, spec } = e;
+  if (!s || !Array.isArray(spec?.broll_clip)) return [];
+  const palabras = palabrasDelReel(e);
+  return (spec.broll_clip as unknown[]).flatMap((p) => {
+    const id = idDeApoyo(p);
+    if (!id || !objeto(p) || !numero(p.t)) return [];
+    const desde = r3(relojClipAReelPegado(s, p.t).t);
+    const hasta = r3(desde + (numero(p.dur) ? p.dur : DUR_APOYO));
+    return [{ id, desde_reel: desde, hasta_reel: hasta, dice: palabras.filter((w) => w.fin > desde && w.t < hasta).map((w) => w.w).join(" ") }];
+  });
 }
 
 export function palabrasDelReel(e: EdicionCargada): PalabraReel[] {
@@ -571,6 +597,7 @@ export function aplicarALaEdicion(db: Database.Database, marca_id: string, e: Ed
       duracion_reel_s: duracionReel(segmentos),
       inicio_reloj_s: e.clipBase.inicio_s,
       pistas: e.pistas,
+      brutos: e.brutosPropios,
     },
   );
   if (!r.ok) return { ok: false, motivos: r.errores };
@@ -744,6 +771,7 @@ const PISTAS_DEL_PEDIDO: [RegExp, string[]][] = [
   [/^audio/, ["sonido", "efecto", "sound", "sfx", "whoosh", "pop", "impact", "riser"]],
   [/^musica/, ["music", "cancion", "pista", "volumen", "song", "track", "volume"]],
   [/^(quitar_tramo|recuperar_tramo)$/, ["quit", "cort", "pausa", "lent", "sobra", "tramo", "trozo", "recupera", "vuelve", "segundo", "cut", "remove", "pause", "slow", "restore", "back"]],
+  [/_apoyo$/, ["apoyo", "plano", "broll", "b-roll", "video", "imagen", "toma", "sale", "shot", "footage", "image"]],
   [/^recorte$/, ["principio", "final", "empiez", "empiec", "termin", "recort", "alarg", "acort", "engancha", "trim", "start", "end", "longer", "shorter"]],
 ];
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

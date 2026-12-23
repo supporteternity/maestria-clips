@@ -51,7 +51,7 @@ function datos(extra: Partial<DatosPromptChat> = {}): DatosPromptChat {
   };
 }
 
-const ORDEN = ["pedido", "editable", "palabras", "cortes", "recorte", "estilo", "branding", "calidad", "historial", "capacidades"];
+const ORDEN = ["pedido", "editable", "palabras", "cortes", "apoyos", "recorte", "estilo", "branding", "calidad", "historial", "capacidades"];
 
 /** El JSON del bloque <nombre> … </nombre> (una línea sola entre las dos etiquetas). */
 function bloque(prompt: string, nombre: string): unknown {
@@ -564,5 +564,20 @@ describe("respuestaParcial", () => {
     expect(respuestaParcial('{"respuesta": "Corte a medias \\')).toBe("Corte a medias ");
     expect(respuestaParcial('{"respuesta": "acento \\u00e')).toBe("acento ");
     expect(respuestaParcial('```json\n{"cambios": [], "respuesta": "Hecho.", "no_se_puede": []}')).toBe("Hecho.");
+  });
+});
+
+describe("chat: vídeos de apoyo (22-dic)", () => {
+  const APOYOS = [{ id: "b1", desde_reel: 7, hasta_reel: 8.6, dice: "el lago" }];
+  it("el prompt lleva los planos y la operación buscar_apoyo; añadir B-roll nuevo sigue sin poderse", () => {
+    const p = construirPromptChat(datos({ apoyos: APOYOS }));
+    expect(bloque(p, "apoyos")).toEqual(APOYOS);
+    expect(p).toContain('{"op": "buscar_apoyo", "pide": "…"}');
+    expect(bloque(construirPromptChat(datos()), "apoyos")).toEqual([]);
+  });
+  it("simulación: con planos pide buscarlo; sin planos, lo dice", () => {
+    const pide = (apoyos: typeof APOYOS) => leerRespuestaChat(respuestaSimuladaChat(construirPromptChat(datos({ pedido: "Cambia el vídeo de apoyo del lago", apoyos }))));
+    expect(pide(APOYOS)).toMatchObject({ ok: true, respuesta: { cambios: [{ op: "buscar_apoyo", pide: "Cambia el vídeo de apoyo del lago" }] } });
+    expect(pide([])).toMatchObject({ ok: true, respuesta: { cambios: [] } });
   });
 });

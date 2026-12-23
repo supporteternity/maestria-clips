@@ -1,6 +1,7 @@
 // POST /api/ediciones/:id/chat { texto } (Versiones v2, diseño 2026-12-13 §3–§5, §7, §8 y §10): la persona pide un cambio con
 // sus palabras; Claude (sin herramientas) lo traduce a la lista cerrada de cambios del §4; la app la valida y, si cambia algo,
 // crea la edición hija (origen chat) y encola su render, como POST /api/ediciones/:id/cambios.
+// Para cambiar un vídeo de apoyo, otra llamada (sitio edicion.apoyo, solo Read) mira los vídeos propios y elige el trozo.
 // 200 { mensaje_id, respuesta, edicion_id?, trabajo_id?, no_se_puede } · 400 · 404 · 409 chat_en_curso / edicion_en_curso /
 // sin_segmentos / claude_no_conectado · 422 cambio_invalido { motivos } · 429 tope_chat { tope, reinicia_en } ·
 // 502 respuesta_invalida · 503 sin_conexion.
@@ -25,7 +26,8 @@ import {
   type EdicionCargada,
 } from "@/lib/cambiar-edicion";
 import { construirPromptChat, construirPromptReintento, inicioDelDiaLocal, respuestaParcial, SITIO_CHAT, TOPE_PEDIDO, topeDiario } from "@/lib/edicion-chat";
-import { leerRespuestaChat } from "@/lib/edicion-cambios";
+import { leerRespuestaChat, MAX_RESPUESTA, type RespuestaChat } from "@/lib/edicion-cambios";
+import { buscarApoyo } from "@/lib/apoyo-chat";
 import { chatEnVuelo, datosDelPrompt, guardarMensaje, historialReciente, mensajesDeHoy, reiniciaEn } from "@/lib/chat-edicion";
 
 export const runtime = "nodejs";
@@ -56,6 +58,10 @@ async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string, av
 
   // Los errores de Claude (sin conexión, sin sesión, cuota, tiempo, salida que no es JSON) se propagan tal cual; el chat
   // guarda que hubo un error para que el historial no quede con una pregunta sin respuesta.
+  const anotarError = (e: unknown) => {
+    guardarMensaje(db, { ...comun, rol: "claude", texto: (e as Error)?.message || "Error al hablar con Claude.", resultado: "error" });
+    anotar(db, ctx, `error: ${(e as { codigo?: string })?.codigo ?? "desconocido"}`);
+  };
   const pedir = async (p: string) => {
     avisar({ fase: "leyendo" });
     let visto = "";
@@ -66,8 +72,7 @@ async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string, av
     try {
       return await pedirJsonAClaude(db, ids, SITIO_CHAT, p, { timeoutMs: TIEMPO_CLAUDE_MS, ...(conTexto ? { alTexto } : {}) });
     } catch (e) {
-      guardarMensaje(db, { ...comun, rol: "claude", texto: (e as Error)?.message || "Error al hablar con Claude.", resultado: "error" });
-      anotar(db, ctx, `error: ${(e as { codigo?: string })?.codigo ?? "desconocido"}`);
+      anotarError(e);
       throw e;
     }
   };
@@ -86,14 +91,36 @@ async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string, av
     return fallo("respuesta_invalida", NO_VALIDO, 502, {}, { mensaje_en: NO_VALIDO_EN });
   }
 
-  let { respuesta, cambios, no_se_puede } = leida.respuesta;
-  if (cambios.length) avisar({ fase: "aplicando" });
+  // 22-dic: `buscar_apoyo` se cambia por lo que elige una segunda llamada que sí mira los vídeos (lib/apoyo-chat.ts). Va al
+  // final de la lista (los índices de los motivos no se mueven) y solo se busca una vez por mensaje.
+  let apoyo: RespuestaChat | null = null;
+  const conApoyo = async (r: RespuestaChat): Promise<RespuestaChat> => {
+    const pide = r.cambios.flatMap((c) => (c.op === "buscar_apoyo" ? [c.pide] : [])).join(" · ");
+    if (!pide) return r;
+    try {
+      apoyo ??= await buscarApoyo(db, ids, base, pide, pedido, (cs) => {
+        const v = aplicarALaEdicion(db, ctx.marca_id, base, cs);
+        return v.ok ? [] : v.motivos.map((m) => m.motivo);
+      });
+    } catch (e) {
+      anotarError(e);
+      throw e;
+    }
+    return {
+      respuesta: `${r.respuesta.slice(0, Math.max(0, MAX_RESPUESTA - apoyo.respuesta.length - 1))} ${apoyo.respuesta}`.trim().slice(0, MAX_RESPUESTA),
+      cambios: [...r.cambios.filter((c) => c.op !== "buscar_apoyo"), ...apoyo.cambios],
+      no_se_puede: [...r.no_se_puede, ...apoyo.no_se_puede],
+    };
+  };
+
+  if (leida.respuesta.cambios.length) avisar({ fase: "aplicando" });
+  let { respuesta, cambios, no_se_puede } = await conApoyo(leida.respuesta);
   let r = aplicarALaEdicion(db, ctx.marca_id, base, cambios);
   if (!r.ok && llamadas < 2) {
     const motivos = r.motivos.map((m) => (m.indice >= 0 ? `cambio ${m.indice + 1}: ${m.motivo}` : m.motivo));
     const otra = leerRespuestaChat(await pedir(construirPromptReintento(prompt, motivos)));
     if (otra.ok) {
-      ({ respuesta, cambios, no_se_puede } = otra.respuesta);
+      ({ respuesta, cambios, no_se_puede } = await conApoyo(otra.respuesta));
       r = aplicarALaEdicion(db, ctx.marca_id, base, cambios);
     }
   }

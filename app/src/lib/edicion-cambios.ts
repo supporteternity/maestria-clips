@@ -72,7 +72,11 @@ export type Cambio =
   | { op: "quitar_par"; clave: string; de: string }
   | { op: "quitar_tramo"; desde_s: number; hasta_s: number }
   | { op: "recuperar_tramo"; id: string }
-  | { op: "recorte"; inicio_s: number; fin_s: number };
+  | { op: "recorte"; inicio_s: number; fin_s: number }
+  // 22-dic: planos de apoyo (B-roll). `buscar_apoyo` solo lo manda el chat: la app lo sustituye por los otros dos.
+  | { op: "cambiar_apoyo"; id: string; bruto_id: string; desde_s: number }
+  | { op: "quitar_apoyo"; id: string }
+  | { op: "buscar_apoyo"; pide: string };
 
 /** Valor de «poner»: texto o número; en las claves de F11 también null (quitar), true/false o una lista de textos. */
 export type ValorPoner = string | number | boolean | null | string[];
@@ -115,6 +119,8 @@ export interface ContextoCambios {
   inicio_reloj_s?: number;
   /** Pistas de música de la marca (no borradas). Sin ellas, `musica.pista` no se puede poner. */
   pistas?: readonly { id: string; nombre: string }[];
+  /** Brutos propios de la persona: los únicos de los que puede salir un plano de apoyo. */
+  brutos?: readonly { id: string; duracion: number }[];
 }
 /** Un motivo en los dos idiomas de la app: `motivo` (español) y `motivo_en` (inglés). La pantalla enseña el del idioma activo. */
 export interface Motivo {
@@ -145,7 +151,18 @@ const CAMPOS: Record<Cambio["op"], Record<string, (v: unknown) => boolean>> = {
   quitar_tramo: { desde_s: numero, hasta_s: numero },
   recuperar_tramo: { id: texto },
   recorte: { inicio_s: numero, fin_s: numero },
+  cambiar_apoyo: { id: texto, bruto_id: texto, desde_s: numero },
+  quitar_apoyo: { id: texto },
+  buscar_apoyo: { pide: (v) => texto(v) && v.trim() !== "" && v.length <= 300 },
 };
+
+/** Id de un plano de `broll_clip` para el chat: «b<n>», el número de su archivo (no cambia al quitar otros). */
+export function idDeApoyo(plano: unknown): string | null {
+  const m = objeto(plano) && texto(plano.archivo) ? /^assets\/broll\/broll_(\d{1,2})\.\w+$/.exec(plano.archivo) : null;
+  return m ? `b${m[1]}` : null;
+}
+/** Lo que dura un plano sin `dur`, como el motor (broll.py). */
+export const DUR_APOYO = 1.5;
 
 /** null si el cambio tiene la forma de una operación del §4; si no, el motivo en palabras. */
 function revisarForma(c: unknown): Motivo | null {
@@ -555,6 +572,27 @@ export function aplicarCambios(base: EstadoEdicion, cambios: readonly unknown[],
         const largo = fin_s - inicio_s;
         if (largo < 8 - EPS || largo > 90 + EPS) return mot("El clip tiene que durar entre 8 y 90 s.", "The clip must last between 8 and 90 s.");
         recorte = { inicio_s, fin_s };
+        return null;
+      }
+      case "buscar_apoyo":
+        return mot("«buscar_apoyo» solo vale en el chat: aquí usa cambiar_apoyo o quitar_apoyo.", '"buscar_apoyo" only works in the chat: use cambiar_apoyo or quitar_apoyo here.');
+      case "cambiar_apoyo":
+      case "quitar_apoyo": {
+        const planos = Array.isArray(spec.broll_clip) ? (spec.broll_clip as unknown[]) : [];
+        const i = planos.findIndex((p) => idDeApoyo(p) === c.id);
+        if (i < 0) return mot(`No hay ningún vídeo de apoyo con el id «${c.id}».`, `There is no support shot with the id "${c.id}".`);
+        if (c.op === "quitar_apoyo") {
+          spec.broll_clip = planos.filter((_, j) => j !== i);
+          return null;
+        }
+        const bruto = contexto.brutos?.find((b) => b.id === c.bruto_id);
+        if (!bruto) return mot(`«bruto_id» tiene que ser uno de los vídeos propios de la persona (no vale «${c.bruto_id}»).`, `"bruto_id" must be one of the person's own videos ("${c.bruto_id}" is not).`);
+        const { origen: _origen, ...plano } = planos[i] as Obj;
+        const tope = r3(bruto.duracion - (numero(plano.dur) ? plano.dur : DUR_APOYO));
+        if (c.desde_s < 0 || c.desde_s > tope) return mot(`«desde_s» tiene que ser un segundo de ese vídeo (0 a ${tope}).`, `"desde_s" must be a second of that video (0 to ${tope}).`);
+        if (plano.bruto_id === c.bruto_id && plano.desde === c.desde_s) return null;
+        // Sin `origen`: el corte lo hace el trabajo de render (lib/broll.ts).
+        spec.broll_clip = planos.map((p, j) => (j === i ? { ...plano, archivo: `assets/broll/broll_${c.id.slice(1)}.mp4`, bruto_id: c.bruto_id, desde: c.desde_s } : p));
         return null;
       }
     }

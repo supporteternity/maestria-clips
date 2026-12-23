@@ -631,3 +631,42 @@ describe("aplicarCambios: rotulo.texto y cta.logo", () => {
     for (const valor of ["no", null, 0]) mal([{ op: "poner", clave: "cta.logo", valor }]);
   });
 });
+
+describe("aplicarCambios: vídeos de apoyo (22-dic)", () => {
+  const conPlanos = () => {
+    const b = base();
+    b.spec.broll_clip = [
+      { t: 3, dur: 1.6, archivo: "assets/broll/broll_0.mp4", mov: "in", origen: "/x/broll_0.mp4" },
+      { t: 8, dur: 2, archivo: "assets/broll/broll_1.jpg", mov: "out", origen: "/x/broll_1.jpg" },
+    ];
+    return b;
+  };
+  const ctx = { ...CTX, brutos: [{ id: "B1", duracion: 30 }] };
+  const planos = (r: ReturnType<typeof bien>) => r.resultado.spec.broll_clip as Record<string, unknown>[];
+
+  it("cambiar_apoyo cambia de dónde sale el plano y conserva su momento, su duración y los demás", () => {
+    const r = bien([{ op: "cambiar_apoyo", id: "b1", bruto_id: "B1", desde_s: 12.5 }], congelar(conPlanos()), ctx);
+    expect(planos(r)).toEqual([(conPlanos().spec.broll_clip as unknown[])[0], { t: 8, dur: 2, archivo: "assets/broll/broll_1.mp4", mov: "out", bruto_id: "B1", desde: 12.5 }]);
+  });
+  it("el mismo trozo que ya tenía no cambia nada (no se vuelve a cortar)", () => {
+    const b = conPlanos();
+    (b.spec.broll_clip as Record<string, unknown>[])[0] = { t: 3, dur: 1.6, archivo: "assets/broll/broll_0.mp4", bruto_id: "B1", desde: 4, origen: "/x/n.mp4" };
+    expect(bien([{ op: "cambiar_apoyo", id: "b0", bruto_id: "B1", desde_s: 4 }], b, ctx).cambiado).toBe(false);
+  });
+  it("quitar_apoyo quita solo ese y los ids de los demás no se mueven", () => {
+    const r = bien([{ op: "quitar_apoyo", id: "b0" }, { op: "cambiar_apoyo", id: "b1", bruto_id: "B1", desde_s: 0 }], conPlanos(), ctx);
+    expect(planos(r)).toHaveLength(1);
+    expect(planos(r)[0]).toMatchObject({ t: 8, desde: 0 });
+  });
+  it("no vale: un plano o un vídeo que no están, un segundo fuera del vídeo, ni buscar_apoyo fuera del chat", () => {
+    for (const c of [
+      { op: "cambiar_apoyo", id: "b7", bruto_id: "B1", desde_s: 1 },
+      { op: "cambiar_apoyo", id: "b0", bruto_id: "AJENO", desde_s: 1 },
+      { op: "cambiar_apoyo", id: "b0", bruto_id: "B1", desde_s: 28.5 },
+      { op: "cambiar_apoyo", id: "b0", bruto_id: "B1", desde_s: -1 },
+      { op: "quitar_apoyo", id: "b7" },
+      { op: "buscar_apoyo", pide: "el lago" },
+    ]) expect(mal([c], conPlanos(), ctx)).toHaveLength(1);
+    expect(mal([{ op: "quitar_apoyo", id: "b0" }])).toHaveLength(1); // sin planos
+  });
+});

@@ -520,6 +520,9 @@ export function describirCambio(c: Cambio, idioma: IdiomaInterfaz, pistas: reado
       return { clave: "v2.cambio.quitar_tramo", valor: `${n(c.desde_s)} s → ${n(c.hasta_s)} s` };
     case "recuperar_tramo":
       return { clave: "v2.cambio.recuperar_tramo", valor: "" };
+    case "cambiar_apoyo":
+    case "quitar_apoyo":
+      return { clave: `v2.cambio.${c.op}`, valor: "" };
     case "recorte":
       return { clave: "v2.cambio.recorte", valor: `${minutosSegundos(c.inicio_s)} → ${minutosSegundos(c.fin_s)}` };
     case "poner_par":

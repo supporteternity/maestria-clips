@@ -6,7 +6,7 @@ import { registrarError } from "./registro";
 import { comprobarClaude } from "@/integraciones/claude/cliente";
 import { simulandoPorEntorno } from "@/integraciones/comun/http";
 import { ejecutorReal, type Ejecutor } from "@/integraciones/comun/ejecutor";
-import { SITIO_CHAT, respuestaSimuladaChat } from "./edicion-chat";
+import { SITIO_APOYO, SITIO_CHAT, respuestaSimuladaApoyo, respuestaSimuladaChat } from "./edicion-chat";
 import { tipoSimulado } from "./ganchos-calculos";
 
 const TIEMPO_MAXIMO_MS = 180_000;
@@ -251,6 +251,7 @@ const RESPUESTAS_SIMULADAS: Record<string, (prompt: string) => Record<string, un
   "ganchos.etiquetar": tipoSimulado,
   // Chat de edición (Versiones v2, diseño 2026-12-13 §8): respuestas grabadas por palabras clave del pedido.
   [SITIO_CHAT]: respuestaSimuladaChat,
+  [SITIO_APOYO]: respuestaSimuladaApoyo,
 };
 
 /** Solo para pruebas: cambia el ejecutor de `claude`. `null` lo devuelve al real. */
