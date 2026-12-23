@@ -1,0 +1,94 @@
+{
+  "_nota": "Un solo plano sin cortes ni zooms, con un texto fijo pequeño en serif blanca (4 líneas centradas, arriba) de principio a fin. Sin acento, sin cierre y sin efectos de sonido.",
+  "brand": {
+    "accent": null,
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 5,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [],
+    "break_before": []
+  },
+  "look": {
+    "progress": false,
+    "font": "Crimson Pro",
+    "caption": {
+      "size": 46,
+      "weight": 400,
+      "upper": false,
+      "italic": false,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "none",
+      "y": 1200,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "resaltado_frecuencia": 0.09
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 0.5,
+      "contrast": 0.6,
+      "saturation": 1.73
+    }
+  },
+  "presenter": {
+    "auto": {
+      "every": 6,
+      "zoom": 1
+    }
+  },
+  "rotulo": {
+    "texto": "primera_frase",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 395,
+    "size": 42,
+    "lineas": 4,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 0,
+    "sombra": "ninguna",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "scenes": [],
+  "cta": {
+    "activo": false,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "desde_el_final": 3,
+    "box_at": 0.4,
+    "type_at": 1,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 9.8,
+    "cortes_al_ritmo": false
+  },
+  "montaje": {
+    "variar": false,
+    "efectos_cortes": "todos",
+    "adelanto_ms": 40
+  }
+}

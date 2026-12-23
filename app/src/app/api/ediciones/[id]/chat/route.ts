@@ -1,7 +1,8 @@
 // POST /api/ediciones/:id/chat { texto } (Versiones v2, diseño 2026-12-13 §3–§5, §7, §8 y §10): la persona pide un cambio con
 // sus palabras; Claude (sin herramientas) lo traduce a la lista cerrada de cambios del §4; la app la valida y, si cambia algo,
 // crea la edición hija (origen chat) y encola su render, como POST /api/ediciones/:id/cambios.
-// Para cambiar un vídeo de apoyo, otra llamada (sitio edicion.apoyo, solo Read) mira los vídeos propios y elige el trozo.
+// Para cambiar o añadir un vídeo de apoyo, otra llamada (sitio edicion.apoyo, solo Read) mira los vídeos propios, y los de
+// stock si hacen falta, y elige el trozo.
 // 200 { mensaje_id, respuesta, edicion_id?, trabajo_id?, no_se_puede } · 400 · 404 · 409 chat_en_curso / edicion_en_curso /
 // sin_segmentos / claude_no_conectado · 422 cambio_invalido { motivos } · 429 tope_chat { tope, reinicia_en } ·
 // 502 respuesta_invalida · 503 sin_conexion.
@@ -97,9 +98,12 @@ async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string, av
   const conApoyo = async (r: RespuestaChat): Promise<RespuestaChat> => {
     const pide = r.cambios.flatMap((c) => (c.op === "buscar_apoyo" ? [c.pide] : [])).join(" · ");
     if (!pide) return r;
+    // El hueco de un plano nuevo depende de los demás cambios del mensaje (cortes, velocidad, gancho), si valen por sí solos.
+    const otros = r.cambios.filter((c) => c.op !== "buscar_apoyo");
+    const delante = aplicarALaEdicion(db, ctx.marca_id, base, otros).ok ? otros : [];
     try {
       apoyo ??= await buscarApoyo(db, ids, base, pide, pedido, (cs) => {
-        const v = aplicarALaEdicion(db, ctx.marca_id, base, cs);
+        const v = aplicarALaEdicion(db, ctx.marca_id, base, [...delante, ...cs]);
         return v.ok ? [] : v.motivos.map((m) => m.motivo);
       });
     } catch (e) {
@@ -108,7 +112,7 @@ async function conversar(ctx: Contexto, base: EdicionCargada, pedido: string, av
     }
     return {
       respuesta: `${r.respuesta.slice(0, Math.max(0, MAX_RESPUESTA - apoyo.respuesta.length - 1))} ${apoyo.respuesta}`.trim().slice(0, MAX_RESPUESTA),
-      cambios: [...r.cambios.filter((c) => c.op !== "buscar_apoyo"), ...apoyo.cambios],
+      cambios: [...otros, ...apoyo.cambios],
       no_se_puede: [...r.no_se_puede, ...apoyo.no_se_puede],
     };
   };

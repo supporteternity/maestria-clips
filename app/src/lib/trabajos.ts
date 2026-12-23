@@ -1,6 +1,7 @@
 // Trabajos: la cola de la app con los motores ya registrados, y lectura de trabajos para la API.
 import { planificarGraficos } from "./graficos";
 import { prepararObjetoGancho } from "./gancho-3d";
+import { prepararImagenes } from "./imagenes-edicion";
 import { planificarBroll } from "./broll";
 import type Database from "better-sqlite3";
 import type { Trabajo } from "@/contratos/tipos";
@@ -139,6 +140,10 @@ export function colaDeLaApp(db: Database.Database): Cola {
               const g3 = await prepararObjetoGancho(entradas.spec, { trabajo_id: ctx.trabajo_id, marca_id: ctx.marca_id });
               entradas = { ...entradas, ...g3.entradas };
               if (g3.aviso) avisoGraficos = avisoGraficos ? `${avisoGraficos} ${g3.aviso}` : g3.aviso;
+              // Diseño 2026-12-23: las imágenes que añadió la persona desde el chat (Mi marca, logo o páginas del clip).
+              const im = prepararImagenes(db, entradas.spec, { marca_id: ctx.marca_id, clip_id: (e.dominio?.clip_id as string | undefined) ?? null });
+              entradas = { ...entradas, ...im.entradas };
+              if (im.aviso) avisoGraficos = avisoGraficos ? `${avisoGraficos} ${im.aviso}` : im.aviso;
             }
           }
           // Decisión 3.6 (Ganchos que aprenden): con el interruptor de la marca, Claude escribe los 5 ganchos antes del motor.

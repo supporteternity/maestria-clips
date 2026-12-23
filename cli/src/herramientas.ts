@@ -1009,7 +1009,7 @@ export const HERRAMIENTAS: Herramienta[] = [
     uso: 'mclips edicion <id>',
     descripcion:
       'Una edición: estado, lo que se puede cambiar (editable), cortes, recorte (con su margen de ±10 s), duración del Reel, palabras con ' +
-      'sus tiempos, calidad, vídeo y póster. Sirve para preparar cambiar_edicion o editar_con_chat. Solo lee.',
+      'sus tiempos, gráficos e imágenes que se pueden poner (con sus ids), calidad, vídeo y póster. Sirve para preparar cambiar_edicion o editar_con_chat. Solo lee.',
     confirmacion: 'no',
     esquema: esquema({ edicion_id: s('Id de la edición (de listar_ediciones o ver_galeria).') }, ['edicion_id']),
     cli: { posicionales: ['edicion_id'] },
@@ -1040,7 +1040,8 @@ export const HERRAMIENTAS: Herramienta[] = [
     uso: "mclips cambiar-edicion <edicion> --cambios '<json>'",
     descripcion:
       'Aplica cambios directos a una edición, sin Claude: una lista JSON de 1 a 20 operaciones (poner, anadir, quitar, poner_par, quitar_par, ' +
-      'quitar_tramo, recuperar_tramo, recorte, cambiar_apoyo, quitar_apoyo), todo o nada. Crea una edición nueva y la renderiza (devuelve edicion_id y trabajo_id); ' +
+      'quitar_tramo, recuperar_tramo, recorte, cambiar_apoyo, anadir_apoyo, quitar_apoyo, anadir_objeto, anadir_imagen, quitar_grafico), todo o nada. «poner» admite también captions.color y captions.color_resaltado (#RRGGBB), captions.letra y rotulo.letra (una letra del editor) ' +
+      'y presenter.alejar (0.5–0.95); null los quita. Los ids de gráficos e imágenes salen de ver_edicion. Crea una edición nueva y la renderiza (devuelve edicion_id y trabajo_id); ' +
       'sin cambios reales, sin_cambios. Si un cambio no vale, 422 cambio_invalido con sus motivos.',
     confirmacion: 'no',
     esquema: esquema(

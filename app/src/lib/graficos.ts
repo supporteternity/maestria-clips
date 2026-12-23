@@ -13,6 +13,7 @@ import { coloresDeMarca, hayBlender, objeto3d as objeto3dDeBlender } from "./ble
 import { CAMPOS, OBJETOS_3D, OBLIGATORIOS, QUE_ES, TIPOS_GRAFICO, validarGraficosEstilo, type TipoGrafico } from "./graficos-reglas";
 
 import { graficosPorReglas } from "./graficos-por-reglas";
+import { MAX_GRAFICOS } from "./graficos-edicion";
 
 export { TIPOS_GRAFICO, validarGraficosEstilo, graficosPorReglas, type TipoGrafico };
 
@@ -113,8 +114,8 @@ export function leerPalabras(ruta: string): Palabra[] {
 }
 
 /**
- * Antes del render (trabajo reelkit): si el spec trae `graficos` y aún no `graficos_clip`, Claude elige los del clip y
- * se escriben en el mismo spec. Devuelve un aviso si no se pudo (el reel sale sin gráficos; la edición no falla).
+ * Lo que hay que hacer con los gráficos antes del render: los de la edición (objetos 3D sin hacer) y, si aún no se han
+ * elegido los que pide el estilo, elegirlos.
  */
 export async function planificarGraficos(
   db: Database.Database,
@@ -122,6 +123,22 @@ export async function planificarGraficos(
   rutaSpec: string | undefined,
   rutaTranscripcion: string | undefined,
   trabajo_id = "graficos",
+): Promise<{ aviso: string | null; entradas: Record<string, string> }> {
+  const propios = rutaSpec ? await completarObjetos3d(rutaSpec, { trabajo_id, marca_id: ids.marca_id }) : { aviso: null, entradas: {} };
+  const elegidos = await elegirGraficos(db, ids, rutaSpec, rutaTranscripcion, trabajo_id);
+  return { aviso: [propios.aviso, elegidos.aviso].filter(Boolean).join(" ") || null, entradas: { ...propios.entradas, ...elegidos.entradas } };
+}
+
+/**
+ * Antes del render (trabajo reelkit): si el spec trae `graficos` y aún no `graficos_clip`, Claude elige los del clip y
+ * se escriben en el mismo spec. Devuelve un aviso si no se pudo (el reel sale sin gráficos; la edición no falla).
+ */
+async function elegirGraficos(
+  db: Database.Database,
+  ids: { marca_id: string; persona_id: string },
+  rutaSpec: string | undefined,
+  rutaTranscripcion: string | undefined,
+  trabajo_id: string,
 ): Promise<{ aviso: string | null; entradas: Record<string, string> }> {
   const nada = { aviso: null, entradas: {} };
   if (!rutaSpec || !rutaTranscripcion) return nada;
@@ -131,8 +148,8 @@ export async function planificarGraficos(
   } catch {
     return nada;
   }
-  // Una edición que parte de otra (chat) ya trae los gráficos: se vuelven a pasar los vídeos de sus objetos 3D.
-  if (Array.isArray(spec.graficos_clip)) return { aviso: null, entradas: objetosYaHechos(spec.graficos_clip) };
+  // Una edición que parte de otra (chat) ya trae los gráficos. Con `graficos_por_elegir` solo trae los que añadió la persona.
+  if (Array.isArray(spec.graficos_clip) && !spec.graficos_por_elegir) return nada;
   if (!objeto(spec.graficos)) return nada;
   const e: string[] = [];
   validarGraficosEstilo(spec.graficos, e);
@@ -169,57 +186,101 @@ export async function planificarGraficos(
   if (mejor.length) {
     const { lista: final, entradas } = await hacerObjetos3d(mejor, spec, rutaSpec, { trabajo_id, marca_id: ids.marca_id });
     if (!final.length) return { aviso: "No se pudieron hacer los gráficos de este clip: el reel sale sin ellos.", entradas: {} };
-    fs.writeFileSync(rutaSpec, JSON.stringify({ ...spec, graficos_clip: final }, null, 2));
+    fs.writeFileSync(rutaSpec, JSON.stringify(conElegidos(spec, final), null, 2));
     return { aviso: null, entradas };
   }
   // Diseño 2026-12-18 §1: sin gráficos de Claude, los de las reglas (nunca objeto3d: no hace falta Blender).
   const cta = objeto(spec.cta) && typeof spec.cta.keyword === "string" && spec.cta.keyword !== "PALABRA" ? spec.cta.keyword : undefined;
   const porReglas = limpiarGraficosClip(graficosPorReglas(palabras, tipos, g.cada_s, desde, duracion, cta), tipos, duracion).lista;
   if (porReglas.length) {
-    fs.writeFileSync(rutaSpec, JSON.stringify({ ...spec, graficos_clip: porReglas }, null, 2));
+    fs.writeFileSync(rutaSpec, JSON.stringify(conElegidos(spec, porReglas), null, 2));
     return { aviso: "Los gráficos de este clip los puso Maestria sin Claude.", entradas: {} };
   }
   return { aviso: "No se pudieron elegir los gráficos de este clip: el reel sale sin ellos.", entradas: {} };
 }
 
 
-/** Hace con Blender los objeto3d de la lista (con los colores de spec.brand) y los deja junto al spec; quita los que fallen. */
+/**
+ * El spec con los gráficos elegidos para el clip y los que ya había añadido la persona, que mandan: el elegido que quedaría
+ * pegado a uno suyo se quita (si no, el motor podría quitar el de la persona).
+ * shortcut: margen a ojo en el reloj del clip (aún no hay montaje); si quitara de más con clips muy cortados, medirlo con la voz.
+ */
+function conElegidos(spec: Obj, elegidos: GraficoClip[]): Obj {
+  const { graficos_por_elegir: _, ...resto } = spec;
+  const propios = (Array.isArray(spec.graficos_clip) ? spec.graficos_clip : []).filter((g): g is Obj => objeto(g) && numero(g.t));
+  const fin = (g: Obj) => (g.t as number) + (numero(g.dur) ? g.dur : 3) * 1.25 + 1;
+  const caben = elegidos.filter((x) => propios.every((p) => fin(x) <= (p.t as number) || fin(p) <= x.t));
+  return { ...resto, graficos_clip: [...propios, ...caben].slice(0, MAX_GRAFICOS) };
+}
+
+const ARCHIVO_3D = /^assets\/3d\/(obj3d_\d{1,2})\.webm$/;
+
+/** El vídeo ya hecho de un objeto 3D (el de la edición base), si sigue en la carpeta de datos. */
+function objetoYaHecho(x: Obj): { clave: string; origen: string } | null {
+  const clave = typeof x.archivo === "string" ? ARCHIVO_3D.exec(x.archivo)?.[1] : undefined;
+  if (!clave || typeof x.origen !== "string") return null;
+  const origen = path.resolve(x.origen);
+  return origen.startsWith(path.resolve(carpetaDatos()) + path.sep) && fs.existsSync(origen) ? { clave, origen } : null;
+}
+
+/** Los objeto3d de `graficos_clip` que aún no tienen vídeo (los añade el chat) se hacen ahora; los hechos se reutilizan. */
+async function completarObjetos3d(rutaSpec: string, ids: { trabajo_id: string; marca_id: string }): Promise<{ aviso: string | null; entradas: Record<string, string> }> {
+  let spec: Obj;
+  try {
+    spec = JSON.parse(fs.readFileSync(rutaSpec, "utf8")) as Obj;
+  } catch {
+    return { aviso: null, entradas: {} };
+  }
+  if (!Array.isArray(spec.graficos_clip)) return { aviso: null, entradas: {} };
+  const antes = spec.graficos_clip as GraficoClip[];
+  const { lista, entradas } = await hacerObjetos3d(antes, spec, rutaSpec, ids);
+  if (lista.length !== antes.length || lista.some((x, i) => x !== antes[i])) fs.writeFileSync(rutaSpec, JSON.stringify({ ...spec, graficos_clip: lista }, null, 2));
+  if (lista.length === antes.length) return { aviso: null, entradas };
+  const n = antes.length - lista.length;
+  const motivo = simulando() ? "en simulación no se usa Blender." : hayBlender() ? "Blender no pudo hacerlo." : "no está instalado Blender (blender.org).";
+  return { aviso: `El Reel sale sin ${n === 1 ? "un objeto 3D" : `${n} objetos 3D`}: ${motivo}`, entradas };
+}
+
+/** Hace con Blender los objeto3d de la lista que no tienen vídeo (con los colores de spec.brand) y los deja junto al spec;
+ *  quita los que fallen. Los números no repiten los de otro objeto del spec. */
 async function hacerObjetos3d(lista: GraficoClip[], spec: Obj, rutaSpec: string, ids: { trabajo_id: string; marca_id: string }): Promise<{ lista: GraficoClip[]; entradas: Record<string, string> }> {
-  if (!lista.some((x) => x.tipo === "objeto3d")) return { lista, entradas: {} };
+  const entradas: Record<string, string> = {};
+  if (!lista.some((x) => x?.tipo === "objeto3d")) return { lista, entradas };
   const colores = coloresDeMarca(spec);
   const dir = path.join(path.dirname(rutaSpec), "3d");
+  const usados = new Set<string>();
+  for (const x of [...(Array.isArray(spec.graficos_clip) ? spec.graficos_clip : []), ...lista]) {
+    const hecho = objeto(x) && x.tipo === "objeto3d" ? objetoYaHecho(x) : null;
+    if (hecho) usados.add(hecho.clave);
+  }
   const final: GraficoClip[] = [];
-  const entradas: Record<string, string> = {};
-  let n = 0;
   for (const x of lista) {
-    if (x.tipo !== "objeto3d") {
+    if (x?.tipo !== "objeto3d") {
       final.push(x);
       continue;
     }
+    const ya = objetoYaHecho(x);
+    if (ya) {
+      entradas[ya.clave] = ya.origen;
+      final.push(x);
+      continue;
+    }
+    if (simulando() || !hayBlender()) continue;
     try {
       const hecho = await objeto3dDeBlender(String(x.objeto), colores, ids);
       if (!hecho) continue;
+      let n = 0;
+      while (usados.has(`obj3d_${n}`)) n++;
+      const clave = `obj3d_${n}`;
       fs.mkdirSync(dir, { recursive: true });
-      const destino = path.join(dir, `obj3d_${n}.webm`);
+      const destino = path.join(dir, `${clave}.webm`);
       fs.copyFileSync(hecho, destino);
-      entradas[`obj3d_${n}`] = destino;
-      final.push({ ...x, archivo: `assets/3d/obj3d_${n}.webm`, origen: destino });
-      n++;
+      usados.add(clave);
+      entradas[clave] = destino;
+      final.push({ ...x, archivo: `assets/3d/${clave}.webm`, origen: destino });
     } catch {
       // Blender falló con este objeto: se quita y los demás gráficos siguen
     }
   }
   return { lista: final, entradas };
-}
-
-function objetosYaHechos(lista: unknown[]): Record<string, string> {
-  const raiz = path.resolve(carpetaDatos()) + path.sep;
-  const out: Record<string, string> = {};
-  for (const x of lista) {
-    if (!objeto(x) || x.tipo !== "objeto3d" || typeof x.archivo !== "string" || typeof x.origen !== "string") continue;
-    const m = /^assets\/3d\/(obj3d_\d{1,2})\.webm$/.exec(x.archivo);
-    const origen = path.resolve(x.origen);
-    if (m && origen.startsWith(raiz) && fs.existsSync(origen)) out[m[1]] = origen;
-  }
-  return out;
 }

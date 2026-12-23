@@ -1,0 +1,166 @@
+{
+  "duracion_s": 18.167,
+  "fps": 30.0,
+  "cortes": [
+    {
+      "t": 0.35,
+      "tipo": "duro",
+      "dur_s": 0.533,
+      "flash": false
+    },
+    {
+      "t": 6.1,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 11.433,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 14.9,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 17.467,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    }
+  ],
+  "zooms": [],
+  "flashes": [],
+  "ritmo": {
+    "plano_medio_s": 3.03,
+    "cortes_al_ritmo": true,
+    "tipos_corte": {
+      "duro": 1.0
+    },
+    "cortes_en_pulso": 0.6
+  },
+  "resaltado_frecuencia": 0.0,
+  "imagen": {
+    "brillo": 0.184,
+    "contraste": 0.382,
+    "saturacion": 0.015
+  },
+  "audio": {
+    "referencia_db": -20.4,
+    "golpes": [
+      {
+        "t": 15.456,
+        "tipo": "impact",
+        "dur_s": 0.006,
+        "nivel_db": -8.0,
+        "en": "cierre"
+      },
+      {
+        "t": 16.122,
+        "tipo": "impact",
+        "dur_s": 0.004,
+        "nivel_db": -9.3,
+        "en": "cierre"
+      },
+      {
+        "t": 16.789,
+        "tipo": "impact",
+        "dur_s": 0.004,
+        "nivel_db": -10.3,
+        "en": "cierre"
+      }
+    ],
+    "sfx_eventos": [
+      {
+        "tipo": "impact",
+        "en": "cierre",
+        "frecuencia": 1.0,
+        "ganancia_db": 6
+      }
+    ],
+    "musica": {
+      "bpm": 90.2,
+      "energia": "baja",
+      "claridad": 0.52,
+      "fase_s": 0.116
+    }
+  },
+  "rafagas": [
+    {
+      "archivo": "tira_00_0.35s_corte.jpg",
+      "t": 0.35,
+      "motivo": "corte",
+      "tiempos": [
+        0.183,
+        0.267,
+        0.35,
+        0.433,
+        0.517
+      ]
+    },
+    {
+      "archivo": "tira_01_6.10s_corte.jpg",
+      "t": 6.1,
+      "motivo": "corte",
+      "tiempos": [
+        5.933,
+        6.017,
+        6.1,
+        6.183,
+        6.267
+      ]
+    },
+    {
+      "archivo": "tira_02_8.99s_subtitulo.jpg",
+      "t": 8.99,
+      "motivo": "subtitulo",
+      "tiempos": [
+        8.823,
+        8.907,
+        8.99,
+        9.073,
+        9.157
+      ]
+    },
+    {
+      "archivo": "tira_03_11.43s_corte.jpg",
+      "t": 11.433,
+      "motivo": "corte",
+      "tiempos": [
+        11.266,
+        11.35,
+        11.433,
+        11.516,
+        11.6
+      ]
+    },
+    {
+      "archivo": "tira_04_14.90s_corte.jpg",
+      "t": 14.9,
+      "motivo": "corte",
+      "tiempos": [
+        14.733,
+        14.817,
+        14.9,
+        14.983,
+        15.067
+      ]
+    },
+    {
+      "archivo": "tira_05_17.47s_corte.jpg",
+      "t": 17.467,
+      "motivo": "corte",
+      "tiempos": [
+        17.3,
+        17.384,
+        17.467,
+        17.55,
+        17.634
+      ]
+    }
+  ]
+}

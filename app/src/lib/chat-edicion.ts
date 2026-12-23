@@ -9,7 +9,7 @@ import { nuevoId } from "./ulid";
 import { rutaEnDatos } from "./brutos";
 import { leerBranding } from "./branding";
 import { TOPE_HISTORIAL_MENSAJES, type DatosPromptChat, type MensajeChat, type PalabraMargen } from "./edicion-chat";
-import { apoyosVistos, cortesVistos, editableDe, limitesRecorte, palabrasDelReel, specConEnfasis, type EdicionCargada } from "./cambiar-edicion";
+import { apoyosVistos, cortesVistos, editableDe, graficosVistos, limitesRecorte, palabrasDelReel, specConEnfasis, type EdicionCargada } from "./cambiar-edicion";
 import { duracionReel } from "./reloj-edicion";
 import type { NoSePuede } from "./edicion-cambios";
 
@@ -138,6 +138,8 @@ export function datosDelPrompt(db: Database.Database, marca_id: string, e: Edici
     palabras: palabrasDelReel(e),
     cortes: cortesVistos(e),
     apoyos: apoyosVistos(e),
+    graficos: graficosVistos(e),
+    imagenes: e.imagenes,
     recorte: { ...e.recorte, ...limitesRecorte(e) },
     palabras_margen: palabrasMargen(db, marca_id, e),
     estilo: estiloDelPrompt(db, marca_id, e.edicion.estilo_id),

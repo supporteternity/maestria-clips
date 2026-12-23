@@ -1,0 +1,436 @@
+{
+  "duracion_s": 81.867,
+  "fps": 30.0,
+  "cortes": [
+    {
+      "t": 5.2,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 32.133,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    }
+  ],
+  "zooms": [],
+  "flashes": [],
+  "ritmo": {
+    "plano_medio_s": 27.29,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 1.0
+    }
+  },
+  "resaltado_frecuencia": 0.07,
+  "imagen": {
+    "brillo": 0.484,
+    "contraste": 0.557,
+    "saturacion": 0.055
+  },
+  "audio": {
+    "referencia_db": -21.4,
+    "golpes": [
+      {
+        "t": 3.036,
+        "tipo": "pop",
+        "dur_s": 0.035,
+        "nivel_db": -15.2,
+        "en": null
+      },
+      {
+        "t": 3.91,
+        "tipo": "impact",
+        "dur_s": 0.44,
+        "nivel_db": -14.2,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 4.11,
+        "tipo": "whoosh",
+        "dur_s": 0.232,
+        "nivel_db": -14.5,
+        "en": null,
+        "forma": "descendente"
+      },
+      {
+        "t": 9.69,
+        "tipo": "pop",
+        "dur_s": 0.051,
+        "nivel_db": -21.4,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 18.054,
+        "tipo": "whoosh",
+        "dur_s": 0.255,
+        "nivel_db": -7.7,
+        "en": "palabra_resaltada",
+        "forma": "ascendente"
+      },
+      {
+        "t": 19.255,
+        "tipo": "impact",
+        "dur_s": 0.003,
+        "nivel_db": -47.0,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 24.21,
+        "tipo": "impact",
+        "dur_s": 0.003,
+        "nivel_db": -40.8,
+        "en": null
+      },
+      {
+        "t": 24.764,
+        "tipo": "pop",
+        "dur_s": 0.042,
+        "nivel_db": -12.4,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 26.941,
+        "tipo": "impact",
+        "dur_s": 0.001,
+        "nivel_db": -48.9,
+        "en": null
+      },
+      {
+        "t": 34.157,
+        "tipo": "pop",
+        "dur_s": 0.01,
+        "nivel_db": -21.8,
+        "en": null
+      },
+      {
+        "t": 34.992,
+        "tipo": "whoosh",
+        "dur_s": 0.279,
+        "nivel_db": -8.1,
+        "en": "palabra_resaltada",
+        "forma": "ascendente"
+      },
+      {
+        "t": 40.094,
+        "tipo": "pop",
+        "dur_s": 0.012,
+        "nivel_db": -19.8,
+        "en": null
+      },
+      {
+        "t": 42.526,
+        "tipo": "impact",
+        "dur_s": 0.009,
+        "nivel_db": -43.3,
+        "en": null
+      },
+      {
+        "t": 42.733,
+        "tipo": "impact",
+        "dur_s": 0.001,
+        "nivel_db": -48.5,
+        "en": null
+      },
+      {
+        "t": 48.506,
+        "tipo": "whoosh",
+        "dur_s": 0.325,
+        "nivel_db": -16.5,
+        "en": null,
+        "forma": "descendente"
+      },
+      {
+        "t": 49.586,
+        "tipo": "whoosh",
+        "dur_s": 0.395,
+        "nivel_db": -11.4,
+        "en": "palabra_resaltada",
+        "forma": "descendente"
+      },
+      {
+        "t": 59.106,
+        "tipo": "whoosh",
+        "dur_s": 0.255,
+        "nivel_db": -15.1,
+        "en": null,
+        "forma": "descendente"
+      },
+      {
+        "t": 59.324,
+        "tipo": "pop",
+        "dur_s": 0.064,
+        "nivel_db": -18.8,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 61.405,
+        "tipo": "whoosh",
+        "dur_s": 0.209,
+        "nivel_db": -14.4,
+        "en": null,
+        "forma": "descendente"
+      },
+      {
+        "t": 61.722,
+        "tipo": "impact",
+        "dur_s": 0.001,
+        "nivel_db": -47.0,
+        "en": null
+      },
+      {
+        "t": 62.742,
+        "tipo": "impact",
+        "dur_s": 0.004,
+        "nivel_db": -29.0,
+        "en": null
+      },
+      {
+        "t": 63.116,
+        "tipo": "pop",
+        "dur_s": 0.042,
+        "nivel_db": -19.9,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 64.633,
+        "tipo": "whoosh",
+        "dur_s": 0.209,
+        "nivel_db": -22.7,
+        "en": "palabra_resaltada",
+        "forma": "descendente"
+      },
+      {
+        "t": 66.306,
+        "tipo": "impact",
+        "dur_s": 0.003,
+        "nivel_db": -23.6,
+        "en": null
+      },
+      {
+        "t": 69.359,
+        "tipo": "pop",
+        "dur_s": 0.062,
+        "nivel_db": -24.8,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 69.492,
+        "tipo": "impact",
+        "dur_s": 0.003,
+        "nivel_db": -19.4,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 69.759,
+        "tipo": "impact",
+        "dur_s": 0.003,
+        "nivel_db": -22.9,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 71.571,
+        "tipo": "impact",
+        "dur_s": 0.004,
+        "nivel_db": -22.2,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 80.216,
+        "tipo": "impact",
+        "dur_s": 0.003,
+        "nivel_db": -39.2,
+        "en": "cierre"
+      },
+      {
+        "t": 81.505,
+        "tipo": "impact",
+        "dur_s": 0.003,
+        "nivel_db": -17.8,
+        "en": "palabra_resaltada"
+      },
+      {
+        "t": 81.736,
+        "tipo": "impact",
+        "dur_s": 0.003,
+        "nivel_db": -36.5,
+        "en": "cierre"
+      }
+    ],
+    "sfx_eventos": [
+      {
+        "tipo": "impact",
+        "en": "cierre",
+        "frecuencia": 1.0,
+        "ganancia_db": -16
+      },
+      {
+        "tipo": "impact",
+        "en": "palabra_resaltada",
+        "frecuencia": 0.3,
+        "ganancia_db": 1
+      },
+      {
+        "tipo": "pop",
+        "en": "palabra_resaltada",
+        "frecuencia": 0.25,
+        "ganancia_db": 2
+      },
+      {
+        "tipo": "whoosh",
+        "en": "palabra_resaltada",
+        "frecuencia": 0.2,
+        "ganancia_db": 6
+      }
+    ],
+    "musica": null
+  },
+  "rafagas": [
+    {
+      "archivo": "tira_00_0.13s_subtitulo.jpg",
+      "t": 0.13,
+      "motivo": "subtitulo",
+      "tiempos": [
+        -0.037,
+        0.047,
+        0.13,
+        0.213,
+        0.297
+      ]
+    },
+    {
+      "archivo": "tira_01_5.20s_corte.jpg",
+      "t": 5.2,
+      "motivo": "corte",
+      "tiempos": [
+        5.033,
+        5.117,
+        5.2,
+        5.283,
+        5.367
+      ]
+    },
+    {
+      "archivo": "tira_02_8.88s_subtitulo.jpg",
+      "t": 8.88,
+      "motivo": "subtitulo",
+      "tiempos": [
+        8.713,
+        8.797,
+        8.88,
+        8.963,
+        9.047
+      ]
+    },
+    {
+      "archivo": "tira_03_17.90s_subtitulo.jpg",
+      "t": 17.9,
+      "motivo": "subtitulo",
+      "tiempos": [
+        17.733,
+        17.817,
+        17.9,
+        17.983,
+        18.067
+      ]
+    },
+    {
+      "archivo": "tira_04_26.37s_subtitulo.jpg",
+      "t": 26.37,
+      "motivo": "subtitulo",
+      "tiempos": [
+        26.203,
+        26.287,
+        26.37,
+        26.453,
+        26.537
+      ]
+    },
+    {
+      "archivo": "tira_05_32.13s_corte.jpg",
+      "t": 32.133,
+      "motivo": "corte",
+      "tiempos": [
+        31.966,
+        32.05,
+        32.133,
+        32.216,
+        32.3
+      ]
+    },
+    {
+      "archivo": "tira_06_36.41s_subtitulo.jpg",
+      "t": 36.41,
+      "motivo": "subtitulo",
+      "tiempos": [
+        36.243,
+        36.327,
+        36.41,
+        36.493,
+        36.577
+      ]
+    },
+    {
+      "archivo": "tira_07_46.12s_subtitulo.jpg",
+      "t": 46.12,
+      "motivo": "subtitulo",
+      "tiempos": [
+        45.953,
+        46.037,
+        46.12,
+        46.203,
+        46.287
+      ]
+    },
+    {
+      "archivo": "tira_08_56.40s_subtitulo.jpg",
+      "t": 56.4,
+      "motivo": "subtitulo",
+      "tiempos": [
+        56.233,
+        56.317,
+        56.4,
+        56.483,
+        56.567
+      ]
+    },
+    {
+      "archivo": "tira_09_66.76s_subtitulo.jpg",
+      "t": 66.76,
+      "motivo": "subtitulo",
+      "tiempos": [
+        66.593,
+        66.677,
+        66.76,
+        66.843,
+        66.927
+      ]
+    },
+    {
+      "archivo": "tira_10_73.50s_subtitulo.jpg",
+      "t": 73.5,
+      "motivo": "subtitulo",
+      "tiempos": [
+        73.333,
+        73.417,
+        73.5,
+        73.583,
+        73.667
+      ]
+    },
+    {
+      "archivo": "tira_11_81.43s_subtitulo.jpg",
+      "t": 81.43,
+      "motivo": "subtitulo",
+      "tiempos": [
+        81.263,
+        81.347,
+        81.43,
+        81.513,
+        81.597
+      ]
+    }
+  ]
+}

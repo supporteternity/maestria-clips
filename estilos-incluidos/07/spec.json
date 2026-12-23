@@ -1,0 +1,94 @@
+{
+  "_nota": "Un solo plano fijo y oscurecido, sin voz, que aparece desde negro con un texto blanco quieto en pantalla de principio a fin. Sin cortes, zooms, subtítulos ni cierre.",
+  "brand": {
+    "accent": null,
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 3,
+    "highlight": [],
+    "green": []
+  },
+  "presenter": {
+    "auto": {
+      "every": 6,
+      "zoom": 1
+    }
+  },
+  "scenes": [],
+  "cta": {
+    "activo": false,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "desde_el_final": 5,
+    "box_at": 0.4,
+    "type_at": 1,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0,
+    "voz": "silenciar"
+  },
+  "look": {
+    "progress": false,
+    "font": "TikTok Sans",
+    "caption": {
+      "size": 54,
+      "weight": 600,
+      "upper": false,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "soft",
+      "y": 585,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "italic": false,
+      "resaltado_frecuencia": 0
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 0.55,
+      "contrast": 0.64,
+      "saturation": 0.75
+    },
+    "entrada_negro_s": 1.2
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 585,
+    "size": 52,
+    "lineas": 4,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 0,
+    "sombra": "suave",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "formato": "texto_musica",
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 8.88,
+    "cortes_al_ritmo": false
+  },
+  "montaje": {
+    "variar": false,
+    "efectos_cortes": "todos",
+    "adelanto_ms": 40
+  }
+}

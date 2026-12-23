@@ -1,0 +1,136 @@
+{
+  "_nota": "Montaje sin voz: vídeo 1:1 entre franjas negras, un rótulo blanco fijo de dos líneas arriba, música, fundidos a negro entre planos y algún plano casi sin color.",
+  "brand": {
+    "accent": null,
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 3,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [],
+    "break_before": []
+  },
+  "presenter": {
+    "auto": {
+      "every": 2,
+      "zoom": 1
+    }
+  },
+  "scenes": [],
+  "cta": {
+    "activo": false,
+    "desde_el_final": 3,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "box_at": 0.4,
+    "type_at": 1,
+    "punch_at": 1.4,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0.4,
+    "sfx": "propios",
+    "whoosh": false,
+    "pop": true,
+    "impact": true,
+    "riser": false,
+    "voz": "silenciar",
+    "sfx_eventos": [
+      {
+        "tipo": "impact",
+        "en": "corte",
+        "frecuencia": 0.12,
+        "ganancia_db": -2
+      },
+      {
+        "tipo": "pop",
+        "en": "palabra_resaltada",
+        "frecuencia": 0.25,
+        "ganancia_db": 6
+      }
+    ]
+  },
+  "look": {
+    "progress": false,
+    "font": "TikTok Sans",
+    "caption": {
+      "size": 48,
+      "weight": 600,
+      "upper": false,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "none",
+      "y": 1000,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "italic": false,
+      "resaltado_frecuencia": 0.16
+    },
+    "video": {
+      "saturation": 1,
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 0.82,
+      "contrast": 0.6
+    },
+    "planos_bn": 0.25,
+    "oscurecer_antes_corte": false
+  },
+  "transitions": {
+    "kinds": [
+      "fundido_negro"
+    ],
+    "intro": null,
+    "every": 1
+  },
+  "broll": {
+    "cada_s": 3,
+    "fuentes": [
+      "bruto",
+      "stock"
+    ]
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 296,
+    "size": 48,
+    "lineas": 2,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 0,
+    "sombra": "ninguna",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "marco": {
+    "tipo": "franjas",
+    "alto": 0.5625,
+    "color": "#000000"
+  },
+  "formato": "texto_musica",
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 1.46,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 0.88,
+      "fundido": 0.12
+    }
+  }
+}

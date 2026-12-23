@@ -1,0 +1,133 @@
+{
+  "_nota": "Reel sin voz: música y un rótulo pequeño, blanco y centrado, quieto sobre planos cinematográficos cortos. Cortes duros, un fundido a negro como bisagra, sin zooms, sin color de acento y sin llamada a la acción.",
+  "brand": {
+    "accent": null,
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 5,
+    "highlight": [],
+    "green": []
+  },
+  "presenter": {
+    "auto": {
+      "every": 1,
+      "zoom": 1
+    }
+  },
+  "scenes": [],
+  "cta": {
+    "activo": false,
+    "desde_el_final": 3,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "box_at": 0.4,
+    "type_at": 1,
+    "punch_at": 1.4,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0.5,
+    "sfx": "propios",
+    "whoosh": false,
+    "pop": false,
+    "impact": true,
+    "riser": false,
+    "voz": "silenciar",
+    "sfx_eventos": [
+      {
+        "tipo": "impact",
+        "en": "corte",
+        "frecuencia": 0.14,
+        "ganancia_db": -6
+      }
+    ],
+    "musica": {
+      "bpm": 199.3,
+      "energia": "baja",
+      "claridad": 0.23,
+      "fase_s": 0.267
+    }
+  },
+  "look": {
+    "progress": false,
+    "font": "Inter",
+    "caption": {
+      "size": 44,
+      "weight": 500,
+      "upper": false,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "soft",
+      "y": 920,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "italic": false,
+      "resaltado_frecuencia": 0
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 1.13,
+      "contrast": 1.07,
+      "saturation": 1
+    },
+    "planos_bn": 0,
+    "oscurecer_antes_corte": false
+  },
+  "transitions": {
+    "kinds": [
+      "fundido_negro"
+    ],
+    "intro": null,
+    "every": 6
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 920,
+    "size": 36,
+    "lineas": 2,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 0,
+    "sombra": "suave",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "broll": {
+    "cada_s": 3,
+    "fuentes": [
+      "bruto",
+      "stock"
+    ]
+  },
+  "formato": "texto_musica",
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 1.13,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 0.86,
+      "fundido": 0.14
+    }
+  },
+  "montaje": {
+    "variar": false,
+    "efectos_cortes": "todos",
+    "adelanto_ms": 40
+  }
+}

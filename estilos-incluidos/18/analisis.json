@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DgFRyRGT3ap/",
+  "creado_en": "2026-12-22T09:18:23Z",
+  "duracion_s": 9.59,
+  "copiado": [
+    {
+      "que": "Formato sin voz: solo música y un texto en pantalla, sin subtítulos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Texto fijo visible desde el primer fotograma, sin animación de entrada",
+      "tiempo_s": 0
+    },
+    {
+      "que": "El texto no cambia ni se mueve mientras avanza el plano",
+      "tiempo_s": null
+    },
+    {
+      "que": "Texto blanco pequeño, centrado, en minúsculas y mayúsculas normales, con borde negro fino y sin caja",
+      "tiempo_s": null
+    },
+    {
+      "que": "Bloque de texto por encima del centro de la pantalla (empieza hacia y = 584 px)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Vídeo a pantalla completa, sin franjas ni marco",
+      "tiempo_s": null
+    },
+    {
+      "que": "Un solo plano continuo, sin cortes, transiciones ni zooms de edición",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin color de acento: todo el texto es blanco",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin golpes de sonido ni efectos añadidos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción en pantalla",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 9.5 s",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1.3, contraste 1.12 y saturación 1.55 (look.video)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra del texto en pantalla",
+      "tiempo_s": null,
+      "como": "Letra parecida a la de los textos de TikTok → TikTok Sans, elegida a ojo por los fotogramas"
+    },
+    {
+      "que": "Bloque de seis líneas cortas en forma de lista",
+      "tiempo_s": null,
+      "como": "Rótulo con el gancho de cada clip en un máximo de 4 líneas; no se fuerza un salto de línea por idea"
+    },
+    {
+      "que": "Tamaño, grosor y borde de las letras",
+      "tiempo_s": null,
+      "como": "Rótulo de 48 px con contorno negro de 4 px, estimado sobre los fotogramas; el grosor 600 se indica en look.caption"
+    },
+    {
+      "que": "Imagen natural con poca saturación",
+      "tiempo_s": null,
+      "como": "La app ajusta brillo, contraste y saturación con lo medido; sin degradado, viñeta ni grano"
+    },
+    {
+      "que": "Música tranquila de fondo (67,5 bpm, energía baja)",
+      "tiempo_s": null,
+      "como": "La app elige una pista de la marca con el pulso y la energía medidos"
+    },
+    {
+      "que": "Efectos de sonido: no se oyó ninguno claro",
+      "como": "el estilo va sin efectos medidos; Claude decide por los fotogramas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: 67.5 bpm, energía baja",
+      "como": "se elige una pista propia o libre de ritmo parecido; la del reel no se copia",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "El texto original del Reel",
+      "tiempo_s": null,
+      "por_que": "Es contenido del Reel; cada clip pone su propio gancho"
+    },
+    {
+      "que": "La canción exacta",
+      "tiempo_s": null,
+      "por_que": "El estilo no incluye la música del Reel; se usa una pista de la marca"
+    },
+    {
+      "que": "Movimiento de cámara en mano: empieza sobre la taza, sube hacia la ventana y se abre hasta mostrar toda la oficina",
+      "tiempo_s": 0,
+      "por_que": "Es parte de la grabación, no de la edición; depende del clip de cada persona"
+    },
+    {
+      "que": "La escena: taza de café, escritorio con pantallas y micrófono, y vistas a la ciudad",
+      "tiempo_s": null,
+      "por_que": "Es contenido del vídeo original"
+    }
+  ],
+  "parecido": {
+    "nota": 40,
+    "por_aspecto": {
+      "ritmo": 9,
+      "subtitulos": 40,
+      "color": 21,
+      "sonidos": 31,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "subtitulos",
+      "color",
+      "sonidos"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 9.6,
+        "ritmo": {
+          "cortes": 0,
+          "plano_medio_s": 9.6,
+          "variacion": 0
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.46,
+          "y": 0.562,
+          "alto": 0.029,
+          "palabras": 2,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.525,
+          "saturacion": 0.239
+        },
+        "sonidos": {
+          "golpes_min": 0,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 8,
+          "plano_medio_s": 1.29,
+          "variacion": 0.77
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.69,
+          "y": 0.328,
+          "alto": 0.06,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.505,
+          "saturacion": 0.503
+        },
+        "sonidos": {
+          "golpes_min": 20.6,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T10:09:58Z"
+  }
+}

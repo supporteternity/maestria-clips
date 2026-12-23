@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DgIb3mbolhE/",
+  "creado_en": "2026-12-22T09:22:33Z",
+  "duracion_s": 9.17,
+  "copiado": [
+    {
+      "que": "Formato sin voz: solo música y texto en pantalla",
+      "tiempo_s": null
+    },
+    {
+      "que": "Rótulo blanco pequeño, en dos líneas y centrado en el medio de la imagen",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto quieto, visible desde el primer fotograma y hasta el final, sin animación de entrada",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto sin caja ni contorno, en minúsculas normales y con sombra suave",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin color de acento: todo el texto es blanco",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin zooms dentro de los planos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 1.13 s (6 duro, 1 fundido)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1.13, contraste 1.07 y saturación 1 (look.video)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido medidos: 1 impact, en los mismos tipos de momento (con sonidos propios de licencia libre)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra Helvetica o muy parecida → Inter",
+      "tiempo_s": null,
+      "como": "look.font Inter, la letra libre equivalente de la tabla"
+    },
+    {
+      "que": "Tamaño del texto en un vídeo horizontal",
+      "tiempo_s": null,
+      "como": "rotulo.size 36: ocupa más o menos la misma parte del ancho en el lienzo vertical"
+    },
+    {
+      "que": "El plano baja a negro con el texto encima y separa las dos mitades del Reel",
+      "tiempo_s": 3.97,
+      "como": "transitions fundido_negro, solo en uno de cada 6 cortes; el momento exacto depende del clip"
+    },
+    {
+      "que": "Casi todos los cambios de plano son cortes duros, uno cada 1,13 s",
+      "tiempo_s": null,
+      "como": "presenter.auto en cada corte con zoom 1.0 y transición solo de vez en cuando; la app pone el ritmo medido"
+    },
+    {
+      "que": "Cambio constante de lugar: escritorio, salón, coche y detalles",
+      "tiempo_s": 2.4,
+      "como": "broll cada 3 s (el mínimo permitido) con brutos de la persona y stock"
+    },
+    {
+      "que": "Golpe de sonido junto al fundido a negro",
+      "tiempo_s": 3.95,
+      "como": "audio.sfx propios con impact activado, sin whoosh ni pop; puede no caer justo en el fundido"
+    },
+    {
+      "que": "Imagen de contraste marcado y colores apagados",
+      "tiempo_s": null,
+      "como": "la app ajusta brillo, contraste y saturación con lo medido; sin viñeta ni grano añadidos"
+    },
+    {
+      "que": "B-roll cada 3 s (bruto, stock)",
+      "como": "los planos se eligen al editar cada clip con lo que dice esa persona; los del Reel no se copian",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: 199.3 bpm, energía baja",
+      "como": "se elige una pista propia o libre de ritmo parecido; la del reel no se copia",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "El texto cambia dos veces: una frase por bloque de planos",
+      "tiempo_s": 2.4,
+      "por_que": "El rótulo de reelkit muestra un solo texto fijo durante todo el vídeo"
+    },
+    {
+      "que": "Vídeo horizontal 16:9",
+      "tiempo_s": null,
+      "por_que": "reelkit trabaja en 1080×1920; los fotogramas no llevan franjas y el marco más bajo (0,4) no llega a 16:9"
+    },
+    {
+      "que": "Flash medido en el corte",
+      "tiempo_s": 5.98,
+      "por_que": "En la ráfaga solo se ve un corte duro a un plano de día, sin fogonazo; añadir la transición flash metería un efecto que no se aprecia"
+    },
+    {
+      "que": "Las frases del Reel",
+      "tiempo_s": null,
+      "por_que": "Son contenido del original; el texto sale del clip de cada persona"
+    },
+    {
+      "que": "Los planos concretos del coche, el conductor y la joya",
+      "tiempo_s": 4.57,
+      "por_que": "Son material de otro vídeo; se eligen planos propios o de stock"
+    },
+    {
+      "que": "El contraste narrativo entre trabajo de día y recompensa de noche",
+      "tiempo_s": 4.57,
+      "por_que": "Depende del contenido de los planos, no del estilo de edición"
+    },
+    {
+      "que": "La canción y el sonido exacto del golpe",
+      "tiempo_s": null,
+      "por_que": "Son audio del original; la app usa la música de la marca y efectos propios"
+    }
+  ],
+  "parecido": {
+    "nota": 72,
+    "por_aspecto": {
+      "ritmo": 90,
+      "subtitulos": 52,
+      "color": 49,
+      "sonidos": 69,
+      "zooms": 100
+    },
+    "afinable": [
+      "subtitulos",
+      "color",
+      "sonidos"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 9,
+        "ritmo": {
+          "cortes": 7,
+          "plano_medio_s": 1.12,
+          "variacion": 0.39
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.16,
+          "y": 0.692,
+          "alto": 0.035,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.314,
+          "saturacion": 0.436
+        },
+        "sonidos": {
+          "golpes_min": 6.6,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 10,
+          "plano_medio_s": 1.05,
+          "variacion": 0.5
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.57,
+          "y": 0.434,
+          "alto": 0.042,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.456,
+          "saturacion": 0.371
+        },
+        "sonidos": {
+          "golpes_min": 10.3,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T10:17:53Z"
+  }
+}

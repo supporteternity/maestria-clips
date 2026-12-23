@@ -111,6 +111,12 @@ def luminancia(color):
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 
 
+def contraste(a, b):
+    """Contraste WCAG entre dos colores (1 a 21)."""
+    a, b = sorted((luminancia(a), luminancia(b)))
+    return (b + 0.05) / (a + 0.05)
+
+
 def es_claro(color):
     """Por encima de 0,179 el negro contrasta más que el blanco (punto medio WCAG)."""
     return luminancia(color) > 0.179
@@ -118,7 +124,7 @@ def es_claro(color):
 
 def leer(spec):
     spec = _dic(spec)
-    look = _dic(spec.get("look"))
+    look, propios = separar_propios(_dic(spec.get("look")))
     E = dict(VACIO)
     # D4 (el dueño, 18-dic): la letra de la marca, si es válida, manda en subtítulos y titulares (gancho, cierre y gráficos),
     # como decidió estilo-replica el 14-dic; si no, la del estilo.
@@ -189,7 +195,73 @@ def leer(spec):
         E["sin_barra"] = True  # la barra de la plantilla de serie quedaba encima del rótulo y de la franja de arriba
     E.update(nuevas)
     leer_identica(spec, look, E)  # P2/P4/P7 (22-dic)
+    leer_propios(spec, propios, E)
     return E
+
+
+# ------------------------------------------------------------------ campos propios (23-dic, chat-lo-que-faltaba)
+# Color y letra que pide la persona en el chat: solo los pone una edición y mandan sobre la marca, el modo y el estilo.
+def separar_propios(look):
+    """(look sin los campos propios, los que vienen bien). Se apartan antes de leer: un `look` o un `look.caption` que solo
+    lleva campos propios cuenta como si no estuviera (si no, cambiarían el tamaño, la altura o la barra de progreso)."""
+    c = _dic(look.get("caption"))
+    propios = {k: look[f"{k}_propia"] for k in ("font", "titular") if look.get(f"{k}_propia") in FUENTES}
+    propios.update({k: c[f"{k}_propio"] for k in ("color", "resaltado") if _hex(c.get(f"{k}_propio"))})
+    look = {k: v for k, v in look.items() if k not in ("font_propia", "titular_propia")}
+    if "color_propio" in c or "resaltado_propio" in c:
+        look["caption"] = {k: v for k, v in c.items() if k not in ("color_propio", "resaltado_propio")}
+        if not look["caption"]:
+            del look["caption"]
+    return look, propios
+
+
+def leer_propios(spec, propios, E):
+    if "font" in propios:
+        E["font"] = propios["font"]
+    if "titular" in propios:
+        E["titular"] = E["titular_propia"] = propios["titular"]
+    color, resaltado = propios.get("color"), propios.get("resaltado")
+    if not color and not resaltado:
+        return
+    E["activa"] = activa(E, spec)  # la palabra activa sigue encendida o apagada como la tenía el estilo
+    c = E["caption"] or {}
+    if c.pop("mezcla", None):  # con «diferencia» el color saldría invertido; sus resaltadas iban sin caja, como el resto
+        color = color or "#FFFFFF"
+        c.update(hl="text", resaltado=resaltado or color, verde=resaltado or color)
+    elif resaltado and "verde" in c:  # idéntico: el reel tiene un solo color de resaltado
+        c["verde"] = resaltado
+    if resaltado:
+        c.pop("sin_acento", None)
+        E["resaltado_propio"] = resaltado
+    if color:
+        E["color_propio"] = color
+
+
+def css_propios(E, ctx):
+    """Lo que css_subtitulos no cubre: el estilo sin look.caption, los subtítulos del cierre (van en blanco), la línea
+    doble, la píldora y la caja de las resaltadas. «» sin campos propios."""
+    color, resaltado, c = E.get("color_propio"), E.get("resaltado_propio"), E["caption"] or {}
+    if not color and not resaltado:
+        return ""
+    out = []
+    if color:
+        out.append(f".cap .in, .cap.solo .in, .cap.cta .in {{ color:{color}; }}")
+        if not c and not es_claro(color):  # R4: el mismo contraste mínimo que con look.caption
+            out.append(".cap .in { -webkit-text-stroke:4px #fff; paint-order:stroke fill; }")
+        elif not c and not getattr(ctx, "solo", False):
+            out.append(f".cap:not(.cta) .in {{ text-shadow:{SOMBRAS['soft']}; }}")
+        if c.get("anim") == "pildora" and es_claro(color):  # la píldora es clara: con letra clara, oscura
+            out.append(".cap .in, .cap.solo .in { background:#1C1E1D; }")
+        if c.get("anim") == "resalte" and contraste(color, acento_subtitulo(E, ctx)) < 1.5:  # la caja taparía la palabra
+            caja = texto_sobre(color)
+            out.append(f".cap .w {{ background-image:linear-gradient({caja},{caja}); }}")
+    if c.get("lines") == 2:
+        if color:
+            out.append(f".cap .l1 {{ color:{color}; }}")
+        out.append(f".cap .l2 .w:not(.hl) {{ color:{resaltado or color}; }}")
+    if resaltado and c.get("hl") != "text" and c.get("anim") not in KARAOKE_PROPIO:
+        out.append(f".cap .hl:not(.g), .cap.solo .hl:not(.g) {{ background:{resaltado}; color:{texto_sobre(resaltado)}; }}")
+    return "".join("\n  " + x for x in out)
 
 
 # ------------------------------------------------------------------ réplica idéntica (22-dic): P2, P4, P6, P7 y P8
@@ -459,6 +531,8 @@ def abajo(top, size, lineas=1):
 def activa(E, spec):
     """Palabra activa (karaoke), por estilo: encendida salvo con el subtítulo de dos líneas, que ya pinta su línea grande en
     el acento. `look.caption.activa: false` la apaga (diseño 18-dic §3.2)."""
+    if "activa" in E:  # con color propio: lo que valía antes de ponerlo (leer_propios)
+        return E["activa"]
     if _dic(_dic(_dic(spec).get("look")).get("caption")).get("activa") is False:
         return False
     if _dic(spec).get("modo") == "identico" and not (E["caption"] or {}).get("resaltado"):
@@ -490,8 +564,8 @@ def css_subtitulos(E, ctx):
     if c:
         color, acento = color_texto(E, ctx), acento_subtitulo(E, ctx)
         trazo_px, sombra, contorno = c["stroke"], SOMBRAS[c["shadow"]], "#000"
-        if _hex(c["color"]):  # R4: contraste mínimo de un color libre sobre el vídeo
-            if es_claro(c["color"]):
+        if libre := E.get("color_propio") or _hex(c["color"]):  # R4: contraste mínimo de un color libre sobre el vídeo
+            if es_claro(libre):
                 sombra = SOMBRAS["soft"] if not trazo_px and c["shadow"] == "none" else sombra
             else:
                 trazo_px, contorno = max(trazo_px, 4), "#fff"
@@ -519,8 +593,10 @@ def css_subtitulos(E, ctx):
     return "\n  " + "\n  ".join(out)
 
 
-def color_texto(E, ctx):
-    """Color de la letra del subtítulo: blanco, la tinta de la marca o el #RRGGBB del estilo (R4)."""
+def color_texto(E, ctx, propio=True):
+    """Color de la letra del subtítulo: el propio de la edición, blanco, la tinta de la marca o el #RRGGBB del estilo (R4)."""
+    if propio and E.get("color_propio"):
+        return E["color_propio"]
     c = E["caption"] or {}
     return "#fff" if c.get("color") == "white" else c["color"] if _hex(c.get("color")) else ctx.INK
 
@@ -529,7 +605,7 @@ def acento_subtitulo(E, ctx):
     """Color de la palabra resaltada y de la activa: resaltado_color del estilo (R4), el del texto en idéntico sin él, o el
     acento de la marca."""
     c = E["caption"] or {}
-    return c.get("resaltado") or (color_texto(E, ctx) if c.get("sin_acento") else ctx.BLUE)
+    return E.get("resaltado_propio") or c.get("resaltado") or (color_texto(E, ctx) if c.get("sin_acento") else ctx.BLUE)
 
 
 def texto_sobre(fondo):
@@ -668,14 +744,14 @@ def js_grupo(anim, gid, start):
     return f'tl.set("#{gid} .in",{{opacity:1}},{start:.3f});'
 
 
-def js_palabra(anim, wid, ws, primera, n=0, hasta=None, letras=1, fundido_s=0.2):
+def js_palabra(anim, wid, ws, primera, n=0, hasta=None, letras=1, fundido_s=0.2, dicha="#1C1E1D"):
     """Entrada de una palabra. `hasta`: cuándo deja de decirse (la siguiente o el final del grupo); `letras`: su largo."""
     hasta = ws + 0.3 if hasta is None else max(hasta, ws + 0.13)
     if anim == "fundido":  # P8, per-word-crossfade: solo su fundido (opacidad, power3.out) en look.caption.fundido_s
         return f'tl.fromTo("#{wid}",{{opacity:0}},{{opacity:1,duration:{fundido_s:.3f},ease:"power3.out"}},{ws:.3f});'
 
     if anim == "pildora":  # caption-pill-karaoke: gris claro hasta que se dice, luego oscura (las resaltadas, del acento)
-        return f'tl.fromTo("#{wid}:not(.hl)",{{color:"#A6A6A6"}},{{color:"#1C1E1D",duration:.1,ease:"none"}},{max(0, ws - 0.05):.3f});'
+        return f'tl.fromTo("#{wid}:not(.hl)",{{color:"#A6A6A6"}},{{color:"{dicha}",duration:.1,ease:"none"}},{max(0, ws - 0.05):.3f});'
     if anim == "resalte":  # caption-highlight: la caja entra en 0,12 s y se va al acabar la palabra
         return (f'tl.to("#{wid}",{{backgroundSize:"100% 100%",duration:.12,ease:"power2.out"}},{ws:.3f});'
                 f'tl.to("#{wid}",{{backgroundSize:"0% 100%",duration:.1,ease:"power2.in"}},{hasta - 0.1:.3f});')
@@ -975,7 +1051,7 @@ def index(E, ctx, cortes, t_cta, words):
     if fin is not None:
         if True:
             mano = E.get("trazo") == "mano"  # D6: el gancho con la letra a mano y un subrayado que se dibuja
-            familia = LETRA_MANO if mano else familia_titular(E)
+            familia = LETRA_MANO if mano and not E.get("titular_propia") else familia_titular(E)
             if H["style"] == "caption":
                 # Como el subtítulo de dos líneas: las primeras palabras pequeñas y blancas, el resto grande en el acento.
                 n = min(H["words"], len(words))

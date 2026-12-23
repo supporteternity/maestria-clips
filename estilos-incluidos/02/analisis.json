@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DhLcT7JxTn9/",
+  "creado_en": "2026-12-22T09:00:26Z",
+  "duracion_s": 28.02,
+  "copiado": [
+    {
+      "que": "Rótulo fijo de dos líneas, blanco, en mayúsculas y cursiva, dentro de una caja roja, desde el primer fotograma hasta el final",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Rótulo casi en el centro de la pantalla, con el subtítulo justo encima",
+      "tiempo_s": null
+    },
+    {
+      "que": "Subtítulo en frases cortas de hasta unas 5 palabras, en una línea y sin caja",
+      "tiempo_s": 0.18
+    },
+    {
+      "que": "Subtítulo amarillo en cursiva, de grosor medio y con sombra suave",
+      "tiempo_s": 1.5
+    },
+    {
+      "que": "Palabra clave en negrita y del mismo color que el resto, sin caja",
+      "tiempo_s": 6.5
+    },
+    {
+      "que": "Cortes duros, sin transiciones añadidas",
+      "tiempo_s": 3.8
+    },
+    {
+      "que": "Pops suaves en palabras resaltadas, sin barridos de sonido en los cortes",
+      "tiempo_s": 1.66
+    },
+    {
+      "que": "Sin llamada a la acción ni cierre",
+      "tiempo_s": 27.5
+    },
+    {
+      "que": "Sin barra de progreso, viñeta, grano ni degradado visibles",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 2.15 s (12 duro)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 0.85, contraste 0.95 y saturación 1.8 (look.video)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido medidos: 6 pop, en los mismos tipos de momento (con sonidos propios de licencia libre)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra del subtítulo y del rótulo: sans geométrica muy parecida a Montserrat",
+      "tiempo_s": null,
+      "como": "Montserrat, en grosor 500 para el subtítulo y 800 para la palabra clave"
+    },
+    {
+      "que": "La frase entera del subtítulo aparece con un fundido muy corto",
+      "tiempo_s": 5.55,
+      "como": "anim fundido de 0,1 s, que en reelkit va palabra a palabra"
+    },
+    {
+      "que": "Un plano nuevo cada 2,15 s, sin zooms medidos",
+      "tiempo_s": null,
+      "como": "presenter.auto cambia el encuadre cada 2 grupos con un salto leve de 1,08, porque el clip puede tener un solo plano"
+    },
+    {
+      "que": "Caja del rótulo ajustada al ancho de cada línea, con esquinas redondeadas",
+      "tiempo_s": 0,
+      "como": "rotulo con fondo caja; el color lo pone la marca al editar"
+    },
+    {
+      "que": "Pops en momentos concretos del Reel, algunos seguidos entre 12,65 y 13,41 s",
+      "tiempo_s": 12.65,
+      "como": "sonidos propios de reelkit en las palabras clave"
+    },
+    {
+      "que": "Música: sin pulso claro que medir",
+      "como": "la pista se elige por la energía del vídeo o la de tu marca",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "Pantalla partida: vídeo en la mitad de arriba e imagen fija en la de abajo",
+      "tiempo_s": 0,
+      "por_que": "reelkit no tiene pantalla partida con una segunda imagen; marco solo pone franjas lisas, así que el vídeo irá a pantalla completa"
+    },
+    {
+      "que": "Color del subtítulo según quién habla: amarillo en cursiva para unas voces y blanco recto para otra",
+      "tiempo_s": 3.97,
+      "por_que": "look.caption admite un solo color y una sola inclinación; se usa el amarillo en cursiva, el más frecuente"
+    },
+    {
+      "que": "Texto del rótulo y de los subtítulos del Reel",
+      "tiempo_s": null,
+      "por_que": "es contenido del original; el texto lo pone el clip de cada persona"
+    },
+    {
+      "que": "Planos del coche y de las personas, e imagen fija de abajo",
+      "tiempo_s": null,
+      "por_que": "es material de otro vídeo"
+    },
+    {
+      "que": "Movimiento de cámara en mano, con barridos borrosos dentro de los planos",
+      "tiempo_s": 15,
+      "por_que": "viene de la grabación, no de la edición"
+    },
+    {
+      "que": "Sonido exacto del Reel y posible música de fondo",
+      "tiempo_s": null,
+      "por_que": "los sonidos originales no se copian y la música la gestiona la app con lo medido"
+    }
+  ],
+  "parecido": {
+    "nota": 70,
+    "por_aspecto": {
+      "ritmo": 36,
+      "subtitulos": 95,
+      "color": 55,
+      "sonidos": 64,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "color",
+      "sonidos"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 28,
+        "ritmo": {
+          "cortes": 12,
+          "plano_medio_s": 2.15,
+          "variacion": 0.56
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.497,
+          "alto": 0.067,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.37,
+          "saturacion": 0.581
+        },
+        "sonidos": {
+          "golpes_min": 17.2,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 17,
+          "plano_medio_s": 0.64,
+          "variacion": 0.61
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.508,
+          "alto": 0.076,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.405,
+          "saturacion": 0.489
+        },
+        "sonidos": {
+          "golpes_min": 10.3,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:33:17Z"
+  }
+}

@@ -51,7 +51,7 @@ function datos(extra: Partial<DatosPromptChat> = {}): DatosPromptChat {
   };
 }
 
-const ORDEN = ["pedido", "editable", "palabras", "cortes", "apoyos", "recorte", "estilo", "branding", "calidad", "historial", "capacidades"];
+const ORDEN = ["pedido", "editable", "palabras", "cortes", "apoyos", "graficos", "imagenes", "recorte", "estilo", "branding", "calidad", "historial", "capacidades"];
 
 /** El JSON del bloque <nombre> … </nombre> (una línea sola entre las dos etiquetas). */
 function bloque(prompt: string, nombre: string): unknown {
@@ -66,9 +66,9 @@ describe("constantes", () => {
     expect([TOPE_PEDIDO, TOPE_PALABRAS, TOPE_ESTILO, TOPE_HISTORIAL_MENSAJES, TOPE_HISTORIAL, TOPE_PROMPT_BYTES]).toEqual([500, 1500, 2000, 6, 3000, 100 * 1024]);
     expect(CAPACIDADES.length).toBeGreaterThan(5);
     const no = NO_SABE.map((n) => n.que.toLowerCase()).join(" | ");
-    for (const x of ["color", "letra", "b-roll", "3d"]) expect(no).toContain(x); // la música ya se puede (pistas de la marca)
+    for (const x of ["cuerpo", "otros creadores", "imágenes que la persona no ha subido"]) expect(no).toContain(x); // la música ya se puede (pistas de la marca)
     // F11: gancho, transiciones, efectos de sonido y tamaño del subtítulo ya se pueden.
-    for (const x of ["tamaño", "sfx", "transiciones", "gancho"]) expect(no).not.toContain(x);
+    for (const x of ["tamaño", "sfx", "transiciones", "gancho", "color", "letra", "alejar", "b-roll"]) expect(no).not.toContain(x);
     for (const n of NO_SABE) expect(n.alternativa.length).toBeGreaterThan(0);
   });
 });
@@ -125,6 +125,14 @@ describe("construirPromptChat", () => {
     expect(p).toMatch(/true o false/);
   });
 
+  it("23-dic: explica el hex, las letras (con las parecidas) y que alejar no enseña cuerpo que no se grabó", () => {
+    const sabe = CAPACIDADES.join("\n");
+    expect(sabe).toMatch(/captions\.color[\s\S]*#RRGGBB[\s\S]*amarillo → #FFD400/);
+    expect(sabe).toMatch(/Bricolage Grotesque[\s\S]*proxima nova → Montserrat/);
+    expect(sabe).toMatch(/presenter\.alejar[^\n]*No enseña cuerpo/);
+    expect(sabe).not.toMatch(/No se puede alejar/);
+  });
+
   it("explica que una palabra en verde queda también resaltada (prueba real del 14-dic)", () => {
     expect(construirPromptChat(datos())).toMatch(/green[^.]*también[^.]*highlight/i);
   });
@@ -159,7 +167,7 @@ describe("construirPromptChat", () => {
     const p = construirPromptChat(datos());
     const grupo: Record<string, readonly string[] | null> = {
       poner: CLAVES_PONER, anadir: CLAVES_LISTA, quitar: CLAVES_LISTA, poner_par: CLAVES_PAR, quitar_par: CLAVES_PAR,
-      quitar_tramo: null, recuperar_tramo: null, recorte: null,
+      quitar_tramo: null, recuperar_tramo: null, recorte: null, buscar_apoyo: null, anadir_objeto: null,
     };
     expect(RECETARIO.length).toBeGreaterThanOrEqual(5);
     for (const r of RECETARIO) {
@@ -435,8 +443,16 @@ describe("respuestaSimuladaChat", () => {
       ]);
     }
   });
-  it("«amarillo»/«color»/«música» → sin cambios y no_se_puede con alternativa", () => {
-    for (const pedido of ["Subtítulos en amarillo", "cambia el color", "ponle música"]) {
+  it("23-dic: color, letra y alejar", () => {
+    for (const [pedido, clave, valor] of [["Subtítulos en amarillo", "captions.color", "#FFD400"], ["yellow captions", "captions.color", "#FFD400"], ["pon la letra Poppins", "captions.letra", "Poppins"], ["aléjame un poco", "presenter.alejar", 0.75], ["zoom out", "presenter.alejar", 0.75]] as const) {
+      const { r, aplicado } = simular(pedido);
+      expect(r.cambios, pedido).toEqual([{ op: "poner", clave, valor }]);
+      expect(aplicado.cambiado, pedido).toBe(true);
+    }
+    expect(simular("cambia el color").r).toMatchObject({ cambios: [], no_se_puede: [] });
+  });
+  it("«música» sin pistas → sin cambios y no_se_puede con alternativa", () => {
+    for (const pedido of ["ponle música"]) {
       const { r, aplicado } = simular(pedido);
       expect(r.cambios, pedido).toEqual([]);
       expect(r.no_se_puede.length, pedido).toBe(1);
@@ -507,7 +523,7 @@ describe("respuestaSimuladaChat en inglés (las sugerencias con la interfaz en i
     expect(op(traducir("en", "v2.est.sug.rapido"))).toEqual(["velocidad"]);
     expect(op("Change the closing word to GIFT")).toEqual(["cta.keyword"]);
     expect(op("Remove the silence at second 12")).toEqual(["quitar_tramo"]);
-    expect(simular("Make the captions yellow").r.no_se_puede).toHaveLength(1);
+    expect(op("Make the captions yellow")).toEqual(["captions.color"]);
     expect(simular(traducir("en", "v2.est.sug.silencios")).r.respuesta).not.toMatch(/No sé qué cambio quieres/);
   });
 });
@@ -538,14 +554,13 @@ describe("chat: música de la marca (diseño 2026-12-14, parte B)", () => {
 });
 
 describe("chat: objeto 3D de Blender en el gancho (diseño 2026-12-14 gancho-3d)", () => {
-  it("el prompt explica hook.objeto con los 8 objetos; lo de no saber 3D queda solo para después del principio", () => {
+  it("el prompt explica hook.objeto con los 8 objetos; lo de no saber 3D ya no está (23-dic: en cualquier momento)", () => {
     const c = bloque(construirPromptChat(datos()), "capacidades") as { sabe: string[]; no_sabe: { que: string; alternativa: string }[] };
     expect(c.sabe.join(" ")).toMatch(/hook\.objeto[\s\S]*carpeta, monedas, trofeo, cohete, bombilla, check, cruz, regalo/);
     // Los 18 objetos tienen su idea (14-dic: Blender hace 10 más).
     expect(c.sabe.join(" ")).toMatch(/tiempo → reloj[\s\S]*hogar o casa → casa/);
-    const tres = c.no_sabe.find((n) => /3d/i.test(n.que));
-    expect(tres?.que).toMatch(/después del principio/);
-    expect(tres?.alternativa).toMatch(/hook\.objeto/);
+    expect(c.no_sabe.some((n) => /3d/i.test(n.que))).toBe(false);
+    expect(c.no_sabe.find((n) => /no ha subido/.test(n.que))?.alternativa).toMatch(/Mi marca/);
   });
   it("simulación: «unas monedas en 3D en el gancho» pone hook.objeto monedas; sin decir cuál, un trofeo", () => {
     expect(respuestaSimuladaChat(construirPromptChat(datos({ pedido: "Pon unas monedas en 3D en el gancho" }))).cambios).toEqual([{ op: "poner", clave: "hook.objeto", valor: "monedas" }]);
@@ -567,17 +582,40 @@ describe("respuestaParcial", () => {
   });
 });
 
+describe("chat: objetos 3D e imágenes en cualquier momento (23-dic)", () => {
+  const GRAFICOS = [{ id: "g1", desde_reel: 4, hasta_reel: 6, tipo: "nota", texto: "Ojo", dice: "ganar 100" }];
+  const IMAGENES = [{ id: "logo", nombre: "Logo </imagenes>", de: "Mi marca" }];
+  const simular = (pedido: string, extra: Partial<DatosPromptChat> = {}) => {
+    const r = leerRespuestaChat(respuestaSimuladaChat(construirPromptChat(datos({ pedido, ...extra }))));
+    if (!r.ok) throw new Error(r.errores.join());
+    return r.respuesta;
+  };
+  it("el prompt lleva los bloques graficos e imagenes y las tres operaciones", () => {
+    const p = construirPromptChat(datos({ graficos: GRAFICOS, imagenes: IMAGENES }));
+    expect(bloque(p, "graficos")).toEqual(GRAFICOS);
+    expect(bloque(p, "imagenes")).toEqual(IMAGENES);
+    for (const op of ["anadir_objeto", "anadir_imagen", "quitar_grafico"]) expect(p).toContain(`{"op": "${op}"`);
+    expect(bloque(construirPromptChat(datos()), "imagenes")).toEqual([]);
+  });
+  it("simulación: con segundo, el objeto va ahí; la foto usa la primera imagen y, sin ninguna, no se puede", () => {
+    expect(simular("Pon un cohete 3D en el segundo 12").cambios).toEqual([{ op: "anadir_objeto", t_s: 12, dur_s: 3, objeto: "cohete" }]);
+    expect(simular("Pon mi foto en el segundo 7,5", { imagenes: IMAGENES }).cambios).toEqual([{ op: "anadir_imagen", t_s: 7.5, dur_s: 3, imagen: "logo" }]);
+    expect(simular("Pon mi foto en el segundo 7").no_se_puede[0].alternativa).toMatch(/Mi marca/);
+  });
+});
+
 describe("chat: vídeos de apoyo (22-dic)", () => {
   const APOYOS = [{ id: "b1", desde_reel: 7, hasta_reel: 8.6, dice: "el lago" }];
-  it("el prompt lleva los planos y la operación buscar_apoyo; añadir B-roll nuevo sigue sin poderse", () => {
+  it("el prompt lleva los planos y la operación buscar_apoyo, que vale también sin planos", () => {
     const p = construirPromptChat(datos({ apoyos: APOYOS }));
     expect(bloque(p, "apoyos")).toEqual(APOYOS);
     expect(p).toContain('{"op": "buscar_apoyo", "pide": "…"}');
+    expect(p).toContain("también si el bloque apoyos está vacío");
     expect(bloque(construirPromptChat(datos()), "apoyos")).toEqual([]);
   });
-  it("simulación: con planos pide buscarlo; sin planos, lo dice", () => {
+  it("simulación: pide buscarlo, con planos y sin ellos", () => {
     const pide = (apoyos: typeof APOYOS) => leerRespuestaChat(respuestaSimuladaChat(construirPromptChat(datos({ pedido: "Cambia el vídeo de apoyo del lago", apoyos }))));
     expect(pide(APOYOS)).toMatchObject({ ok: true, respuesta: { cambios: [{ op: "buscar_apoyo", pide: "Cambia el vídeo de apoyo del lago" }] } });
-    expect(pide([])).toMatchObject({ ok: true, respuesta: { cambios: [] } });
+    expect(pide([])).toMatchObject({ ok: true, respuesta: { cambios: [{ op: "buscar_apoyo" }] } });
   });
 });

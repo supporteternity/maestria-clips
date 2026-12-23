@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DgTsqf2hl3q/",
+  "creado_en": "2026-12-22T09:04:40Z",
+  "duracion_s": 9.24,
+  "copiado": [
+    {
+      "que": "Formato sin voz: solo música y texto en pantalla, sin subtítulos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Rótulo fijo desde el primer fotograma, sin animación de entrada",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto blanco pequeño de tres líneas, centrado y casi a media altura",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Contorno negro fino en las letras, sin caja ni sombra",
+      "tiempo_s": 0
+    },
+    {
+      "que": "El rótulo desaparece de golpe con el cambio de plano",
+      "tiempo_s": 3.83
+    },
+    {
+      "que": "Sin color de acento: todo el texto añadido es blanco",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin zooms de edición dentro de los planos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 4.58 s (1 duro)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1.22, contraste 1.06 (look.video)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido medidos: 1 impact, en los mismos tipos de momento (con sonidos propios de licencia libre)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra Proxima Nova (o muy parecida) → Montserrat",
+      "tiempo_s": 0,
+      "como": "Montserrat 600 a 42 px, algo menor porque es una letra más ancha"
+    },
+    {
+      "que": "Corte seco a negro y subida lenta del plano nuevo, que a los 5 s aún se ve oscuro",
+      "tiempo_s": 3.83,
+      "como": "Transición fundido_negro, que también baja el plano saliente a negro y es más corta"
+    },
+    {
+      "que": "Primer plano en color cálido y segundo en blanco y negro",
+      "tiempo_s": 3.83,
+      "como": "look.planos_bn 0,5: la mitad de los planos va en blanco y negro"
+    },
+    {
+      "que": "Ritmo lento: solo dos planos, uno cada 4,58 s de media",
+      "tiempo_s": null,
+      "como": "presenter.auto con cortes espaciados y sin zoom, más el ritmo medido por la app"
+    },
+    {
+      "que": "Golpes de sonido graves en la segunda mitad",
+      "tiempo_s": 5.11,
+      "como": "Efectos propios con impact activado; no suenan igual que los del Reel"
+    },
+    {
+      "que": "B-roll cada 5 s (stock, bruto, captura)",
+      "como": "los planos se eligen al editar cada clip con lo que dice esa persona; los del Reel no se copian",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: 94.2 bpm, energía baja",
+      "como": "se elige una pista propia o libre de ritmo parecido; la del reel no se copia",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "Texto del rótulo",
+      "tiempo_s": 0,
+      "por_que": "Es contenido del Reel; se usa el gancho del clip de cada persona"
+    },
+    {
+      "que": "Plano de la página impresa que completa la frase del rótulo",
+      "tiempo_s": 3.83,
+      "por_que": "Es un plano concreto con texto del original; no se puede llevar a otros clips"
+    },
+    {
+      "que": "Franjas negras arriba y abajo solo en el segundo plano",
+      "tiempo_s": 4,
+      "por_que": "El marco de reelkit se aplica a todo el vídeo y el primer plano llena la pantalla"
+    },
+    {
+      "que": "Plano de la persona de espaldas ante el atardecer en el desierto",
+      "tiempo_s": 0,
+      "por_que": "Es material del vídeo original; cada persona usa sus propios clips"
+    },
+    {
+      "que": "Música exacta del Reel",
+      "tiempo_s": null,
+      "por_que": "Es del original; la app elige una pista con lo medido"
+    }
+  ],
+  "parecido": {
+    "nota": 63,
+    "por_aspecto": {
+      "ritmo": 23,
+      "subtitulos": 75,
+      "color": 32,
+      "sonidos": 86,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "color"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 9.2,
+        "ritmo": {
+          "cortes": 1,
+          "plano_medio_s": 4.6,
+          "variacion": 0.17
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.39,
+          "y": 0.426,
+          "alto": 0.135,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.369,
+          "saturacion": 0.21
+        },
+        "sonidos": {
+          "golpes_min": 13.2,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 11,
+          "plano_medio_s": 0.97,
+          "variacion": 0.54
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.48,
+          "y": 0.473,
+          "alto": 0.04,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.497,
+          "saturacion": 0.333
+        },
+        "sonidos": {
+          "golpes_min": 15.5,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:38:59Z"
+  }
+}

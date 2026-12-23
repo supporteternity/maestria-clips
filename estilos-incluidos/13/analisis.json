@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/De_6Q-PpXix/",
+  "creado_en": "2026-12-22T09:13:49Z",
+  "duracion_s": 9.94,
+  "copiado": [
+    {
+      "que": "Texto fijo en pantalla desde el primer fotograma hasta el final, sin animación de entrada ni de salida",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto pequeño, blanco, centrado, en cuatro líneas y en el tercio superior, por encima de la persona",
+      "tiempo_s": null
+    },
+    {
+      "que": "Texto sin caja, sin contorno y sin sombra visible, en minúsculas normales y sin cursiva",
+      "tiempo_s": null
+    },
+    {
+      "que": "El texto fijo escribe la frase que dice la voz: el rótulo usa la primera frase de cada clip",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Un único plano continuo: sin cortes, transiciones ni zooms de edición",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin color de acento: todo el texto es blanco y no hay palabras destacadas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Vídeo vertical a pantalla completa, sin franjas ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin cierre aparte: el Reel acaba con el mismo plano y el mismo texto",
+      "tiempo_s": 9.5
+    },
+    {
+      "que": "Sin efectos de sonido añadidos: no se midió ningún golpe",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 9.8 s",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 0.5, contraste 0.6 y saturación 1.73 (look.video)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra serif fina de estilo libro",
+      "tiempo_s": null,
+      "como": "Letra Crimson Text → Crimson Pro, la más parecida de la lista; la original se ha identificado a ojo"
+    },
+    {
+      "que": "El Reel no lleva subtítulos palabra a palabra, solo el texto fijo",
+      "tiempo_s": null,
+      "como": "Con voz, reelkit mantiene los subtítulos: van con la misma letra, pequeños, blancos, abajo y sin animación para que no compitan con el rótulo"
+    },
+    {
+      "que": "Imagen nocturna muy oscura, con el azul de la piscina como única zona viva",
+      "tiempo_s": null,
+      "como": "La app ajusta brillo, contraste y saturación con lo medido; sin degradado, viñeta ni grano añadidos"
+    },
+    {
+      "que": "Efectos de sonido: no se oyó ninguno claro",
+      "como": "el estilo va sin efectos medidos; Claude decide por los fotogramas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: sin pulso claro que medir",
+      "como": "la pista se elige por la energía del vídeo o la de tu marca",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "El texto concreto del Reel, con su cifra de dinero",
+      "tiempo_s": 0,
+      "por_que": "Es contenido del original: el rótulo lo pone el clip de cada persona"
+    },
+    {
+      "que": "La petición «Mándalo a ti mismo» como última línea del texto fijo",
+      "tiempo_s": 0,
+      "por_que": "El rótulo solo lleva la frase del clip y no admite una línea de petición añadida; se desactiva el cierre porque el Reel no tiene uno separado"
+    },
+    {
+      "que": "La escena: una persona de espaldas con los brazos abiertos ante una piscina de noche",
+      "tiempo_s": null,
+      "por_que": "Es contenido grabado del original"
+    },
+    {
+      "que": "El movimiento de la cámara al grabar, que recoloca el encuadre al principio",
+      "tiempo_s": 1,
+      "por_que": "Es de la grabación, no de la edición; no se midió ningún zoom"
+    },
+    {
+      "que": "La voz y el sonido de fondo exactos del Reel",
+      "tiempo_s": null,
+      "por_que": "Son del original; cada clip usa su propio audio"
+    }
+  ],
+  "parecido": {
+    "nota": 52,
+    "por_aspecto": {
+      "ritmo": 38,
+      "subtitulos": 70,
+      "color": 23,
+      "sonidos": 31,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "color",
+      "sonidos"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 9.8,
+        "ritmo": {
+          "cortes": 0,
+          "plano_medio_s": 9.8,
+          "variacion": 0
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.22,
+          "alto": 0.023,
+          "palabras": 12,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.159,
+          "saturacion": 0.649
+        },
+        "sonidos": {
+          "golpes_min": 0,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 1,
+          "plano_medio_s": 5.8,
+          "variacion": 0.83
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.233,
+          "alto": 0.05,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.233,
+          "saturacion": 0.259
+        },
+        "sonidos": {
+          "golpes_min": 20.6,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T10:00:19Z"
+  }
+}

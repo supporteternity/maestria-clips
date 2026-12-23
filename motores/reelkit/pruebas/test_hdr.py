@@ -26,10 +26,11 @@ def hlg(tmp_path):
     return ruta
 
 
-def test_el_clip_hdr_entra_en_color_normal(tmp_path, hlg):
+@pytest.mark.parametrize("alejar", [None, 0.7])
+def test_el_clip_hdr_entra_en_color_normal(tmp_path, hlg, alejar):
     (tmp_path / "assets").mkdir()
     rk = SimpleNamespace(detect_speech=lambda *a, **k: [[0.2, 1.2], [1.5, 2.6]])
-    assert ejecutar.preparar_video(rk, hlg, tmp_path, 1.08) == 2
+    assert ejecutar.preparar_video(rk, hlg, tmp_path, 1.08, alejar=alejar) == 2
     assert color.transferencia(tmp_path / "assets" / "talk_tight.mp4") == "bt709"
 
 

@@ -175,6 +175,48 @@ describe("una edición que parte de otra con B-roll (chat de Versiones)", () => 
   });
 });
 
+describe("planos añadidos en el chat (23-dic)", () => {
+  function edicion(spec: Record<string, unknown>) {
+    const dir = path.join(datos, "ediciones", nuevoId());
+    fs.mkdirSync(dir, { recursive: true });
+    const rutaSpec = path.join(dir, "spec.json"), transcripcion = path.join(dir, "transcripcion.json");
+    fs.writeFileSync(rutaSpec, JSON.stringify(spec));
+    fs.writeFileSync(transcripcion, JSON.stringify({ palabras: Array.from({ length: 20 }, (_, i) => ({ texto: `p${i}`, inicio: i, fin: i + 0.6 })) }));
+    return { dir, rutaSpec, transcripcion, leer: () => JSON.parse(fs.readFileSync(rutaSpec, "utf8")) };
+  }
+  const nuevo = (b: string, resto = {}) => ({ t: 6, dur: 1.5, archivo: "assets/broll/broll_0.mp4", mov: "in", bruto_id: b, desde: 1, ...resto });
+
+  it("si los del estilo aún no se habían elegido, se eligen ahora alrededor del añadido y sin repetir su archivo", async () => {
+    const { planificarBroll } = await import("@/lib/broll");
+    const propio = bruto(true);
+    const e = edicion({ broll: { cada_s: 5, fuentes: ["bruto"] }, broll_clip: [nuevo(propio, { antes_del_estilo: true })] });
+    claude({ broll: [{ t: 7, dur: 1, fuente: "bruto", bruto_id: propio, desde: 2 }, { t: 12, dur: 1, fuente: "bruto", bruto_id: propio, desde: 3 }] });
+    const r = await planificarBroll(db, ids, e.rutaSpec, e.transcripcion, null);
+    expect(Object.keys(r.entradas).sort()).toEqual(["broll_0", "broll_1"]);
+    expect(e.leer().broll_clip.map((p: Record<string, unknown>) => [p.t, p.archivo, p.antes_del_estilo])).toEqual([[6, "assets/broll/broll_0.mp4", undefined], [12, "assets/broll/broll_1.mp4", undefined]]);
+  }, 60_000);
+
+  it("si no se pueden elegir los del estilo, el añadido sale igual y se vuelve a intentar en la siguiente edición", async () => {
+    const { planificarBroll } = await import("@/lib/broll");
+    const e = edicion({ broll: { cada_s: 5, fuentes: ["bruto"] }, broll_clip: [nuevo(bruto(true), { antes_del_estilo: true })] });
+    claude({ broll: [] });
+    const r = await planificarBroll(db, ids, e.rutaSpec, e.transcripcion, null);
+    expect(Object.keys(r.entradas)).toEqual(["broll_0"]);
+    expect(r.aviso).toContain("B-roll");
+    expect(e.leer().broll_clip[0]).toMatchObject({ antes_del_estilo: true, origen: path.join(e.dir, "broll", "broll_0.mp4") });
+  }, 60_000);
+
+  it("al cortar se vuelve a comprobar: ni un bruto que ya no es propio ni un stock fuera de la caché", async () => {
+    const { planificarBroll } = await import("@/lib/broll");
+    const ajeno = bruto(true, "url");
+    for (const p of [nuevo(ajeno), { ...nuevo(""), bruto_id: undefined, stock: "pexels:5" }, { ...nuevo(""), bruto_id: undefined, stock: "../../etc/passwd" }]) {
+      const r = await planificarBroll(db, ids, edicion({ broll_clip: [p] }).rutaSpec, undefined, null);
+      expect(r.entradas).toEqual({});
+      expect(r.aviso).toContain("No se pudo cortar");
+    }
+  }, 60_000);
+});
+
 describe("editar sin espacio en el disco (regla 38)", () => {
   it("507 sin_espacio y no deja una carpeta suelta en ediciones/", async () => {
     const { clip, estilo } = preparar({ cada_s: 3, fuentes: ["stock"] });

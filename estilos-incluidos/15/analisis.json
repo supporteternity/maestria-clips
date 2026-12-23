@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DgTKs6bh_KC/",
+  "creado_en": "2026-12-22T09:16:13Z",
+  "duracion_s": 12.54,
+  "copiado": [
+    {
+      "que": "Formato sin voz: solo música y texto en pantalla, sin subtítulos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Frase fija centrada a media altura, visible desde el primer fotograma y sin animación de entrada",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto blanco pequeño, en minúsculas normales, sin caja y con sombra oscura difuminada",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin color de acento: todo el texto es blanco",
+      "tiempo_s": null
+    },
+    {
+      "que": "Cortes secos, sin transiciones ni flashes",
+      "tiempo_s": null
+    },
+    {
+      "que": "El vídeo llena toda la pantalla, sin marco ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Los planos se acortan en la segunda mitad: de unos 2 s a alrededor de 1 s",
+      "tiempo_s": 6.7
+    },
+    {
+      "que": "Termina sin llamada a la acción ni fundido a negro",
+      "tiempo_s": 12
+    },
+    {
+      "que": "Ritmo medido: un plano cada 1.24 s (9 duro)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1.22, contraste 1.22 y saturación 1.58 (look.video)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido medidos: 3 pop, en los mismos tipos de momento (con sonidos propios de licencia libre)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra del texto, que cambia durante el Reel: tipo Helvetica al principio, tipo Inter después y tipo Rubik desde 6,70 s",
+      "tiempo_s": null,
+      "como": "Una sola letra para todo el vídeo: Rubik, la que más tiempo se ve"
+    },
+    {
+      "que": "La frase cambia una vez, a la vez que el cambio de escena: primero un planteamiento y luego su respuesta",
+      "tiempo_s": 4.67,
+      "como": "Un único rótulo con el gancho del clip hasta el final"
+    },
+    {
+      "que": "Sombra del texto, más fina en la primera frase y con un halo negro más denso en la segunda",
+      "tiempo_s": 4.67,
+      "como": "Rótulo con sombra suave en todo el vídeo"
+    },
+    {
+      "que": "Montaje de planos distintos, cada uno en un lugar o con una acción diferente",
+      "tiempo_s": null,
+      "como": "B-roll cada 3 s (el mínimo) con brutos de la persona y stock"
+    },
+    {
+      "que": "Cambio de encuadre en cada corte",
+      "tiempo_s": null,
+      "como": "Salto de encuadre en cada corte con zoom 1,1, para que se note el cambio cuando el plano es el mismo; el Reel no hace zoom"
+    },
+    {
+      "que": "Ritmo de cortes: algunos cortes medidos (6,05 y 11,50 s) no se ven en las ráfagas, donde el plano continúa",
+      "tiempo_s": 6.05,
+      "como": "El ritmo lo pone la app con lo medido, y se aceleran los planos del final"
+    },
+    {
+      "que": "B-roll cada 3 s (bruto, stock)",
+      "como": "los planos se eligen al editar cada clip con lo que dice esa persona; los del Reel no se copian",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: 77.9 bpm, energía baja",
+      "como": "se elige una pista propia o libre de ritmo parecido; la del reel no se copia",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "El texto de las dos frases",
+      "tiempo_s": null,
+      "por_que": "Es contenido del Reel; el rótulo usa el gancho de cada clip"
+    },
+    {
+      "que": "Segunda frase en pantalla que responde a la primera",
+      "tiempo_s": 4.67,
+      "por_que": "El rótulo solo admite un texto fijo"
+    },
+    {
+      "que": "Los planos concretos: coche, aparcamiento y gimnasio",
+      "tiempo_s": null,
+      "por_que": "Son de otro vídeo y de otras personas"
+    },
+    {
+      "que": "La canción original",
+      "tiempo_s": null,
+      "por_que": "Se usa la música de la marca; la elige la app con lo medido"
+    },
+    {
+      "que": "Los golpes de sonido medidos",
+      "tiempo_s": 7.12,
+      "por_que": "Van a intervalos regulares de unos 1,54 s, así que parecen parte de la música y no efectos añadidos; no se activan efectos propios"
+    },
+    {
+      "que": "Movimiento de cámara que se acerca al coche en el primer plano",
+      "tiempo_s": 0.5,
+      "por_que": "Parece parte de la grabación original, no un zoom de edición"
+    }
+  ],
+  "parecido": {
+    "nota": 52,
+    "por_aspecto": {
+      "ritmo": 90,
+      "subtitulos": 57,
+      "color": 40,
+      "sonidos": 67,
+      "zooms": 6
+    },
+    "afinable": [
+      "subtitulos",
+      "color",
+      "sonidos",
+      "zooms"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 12.4,
+        "ritmo": {
+          "cortes": 9,
+          "plano_medio_s": 1.24,
+          "variacion": 0.51
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.79,
+          "y": 0.623,
+          "alto": 0.077,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.449,
+          "saturacion": 0.294
+        },
+        "sonidos": {
+          "golpes_min": 24.1,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 9,
+          "plano_medio_s": 1.16,
+          "variacion": 0.63
+        },
+        "zooms": {
+          "zooms": 1,
+          "zooms_min": 5.2
+        },
+        "subtitulos": {
+          "presencia": 0.52,
+          "y": 0.459,
+          "alto": 0.03,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.456,
+          "saturacion": 0.547
+        },
+        "sonidos": {
+          "golpes_min": 15.5,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T10:06:54Z"
+  }
+}

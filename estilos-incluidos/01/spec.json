@@ -1,0 +1,150 @@
+{
+  "_nota": "Vídeo casi cuadrado entre franjas negras, rótulo fijo blanco arriba, subtítulos blancos de 1 a 4 palabras sin resaltar, cortes secos y B-roll propio frecuente. El rótulo y la palabra del cierre los pone cada clip.",
+  "brand": {
+    "accent": "#F9E81E",
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 3,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [
+      "comenta"
+    ],
+    "break_before": []
+  },
+  "presenter": {
+    "auto": {
+      "every": 2,
+      "zoom": 1.08
+    }
+  },
+  "scenes": [],
+  "cta": {
+    "desde_el_final": 5,
+    "keyword": "PALABRA",
+    "label": "Comenta",
+    "box_at": 0.2,
+    "type_at": 0.4,
+    "punch_at": 0.8,
+    "dm_at": 1.2,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0.5,
+    "sfx": "propios",
+    "whoosh": false,
+    "pop": true,
+    "impact": true,
+    "riser": false,
+    "sfx_eventos": [
+      {
+        "tipo": "impact",
+        "en": "cierre",
+        "frecuencia": 1,
+        "ganancia_db": 5
+      },
+      {
+        "tipo": "impact",
+        "en": "palabra_resaltada",
+        "frecuencia": 0.01,
+        "ganancia_db": -1
+      },
+      {
+        "tipo": "pop",
+        "en": "corte",
+        "frecuencia": 0.15,
+        "ganancia_db": 4
+      },
+      {
+        "tipo": "pop",
+        "en": "palabra_resaltada",
+        "frecuencia": 0.01,
+        "ganancia_db": -1
+      },
+      {
+        "tipo": "pop",
+        "en": "zoom",
+        "frecuencia": 1,
+        "ganancia_db": 3
+      }
+    ]
+  },
+  "look": {
+    "progress": false,
+    "font": "Inter Tight",
+    "caption": {
+      "size": 68,
+      "weight": 700,
+      "upper": false,
+      "italic": false,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "soft",
+      "y": 1120,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "resaltado_frecuencia": 1
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 1.12,
+      "contrast": 1.18,
+      "saturation": 1.23
+    }
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "cierre",
+    "y": 255,
+    "size": 62,
+    "lineas": 2,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 0,
+    "sombra": "ninguna",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "marco": {
+    "tipo": "franjas",
+    "alto": 0.574,
+    "color": "#000000"
+  },
+  "broll": {
+    "cada_s": 6,
+    "fuentes": [
+      "bruto",
+      "stock"
+    ]
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 1.74,
+    "zoom_cada_s": 59.23,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 0.97,
+      "fundido": 0.03
+    }
+  },
+  "montaje": {
+    "variar": false,
+    "efectos_cortes": "todos",
+    "adelanto_ms": 40
+  }
+}

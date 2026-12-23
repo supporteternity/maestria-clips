@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/Dfz8xiyTXkE/",
+  "creado_en": "2026-12-22T09:06:57Z",
+  "duracion_s": 8.4,
+  "copiado": [
+    {
+      "que": "Rótulo fijo que está desde el primer fotograma hasta el final, sin animación de entrada ni de salida",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Rótulo centrado en dos líneas, en el tercio superior, sobre la zona vacía de la pared",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto blanco sin caja, en mayúsculas y minúsculas normales, con borde negro fino",
+      "tiempo_s": null
+    },
+    {
+      "que": "Un solo plano, sin cortes, zooms ni transiciones",
+      "tiempo_s": null
+    },
+    {
+      "que": "Vídeo a pantalla completa, sin franjas ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin voz ni subtítulos: todo el mensaje va en el rótulo",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin color de acento: todo el texto es blanco",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción ni cierre",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 8.4 s",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1, contraste 1.18 y saturación 0.78 (look.video)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra del rótulo: sans condensada de tipo DIN",
+      "tiempo_s": 0,
+      "como": "letra DIN Condensed (identificada a ojo) → Barlow Condensed, grosor 500"
+    },
+    {
+      "que": "Tamaño, altura y borde exactos del rótulo",
+      "tiempo_s": 0,
+      "como": "Estimados sobre los fotogramas: 60 px, y 632 y contorno de 3 px con sombra suave"
+    },
+    {
+      "que": "Imagen oscura y poco saturada, con luz de habitación en penumbra",
+      "tiempo_s": null,
+      "como": "La app ajusta brillo, contraste y saturación con lo medido; sin degradado, viñeta ni grano añadidos"
+    },
+    {
+      "que": "El Reel no tiene sonido",
+      "tiempo_s": null,
+      "como": "Formato texto_musica: se silencia la voz del clip y no hay efectos, pero reelkit pone la música de la marca porque este formato la exige"
+    },
+    {
+      "que": "Sonidos y música: el reel no tiene audio",
+      "como": "sin efectos medidos; la música la eliges tú",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "La frase concreta del rótulo",
+      "tiempo_s": 0,
+      "por_que": "Es contenido del Reel original; en cada clip se escribe su propio gancho"
+    },
+    {
+      "que": "La escena: persona de espaldas con auriculares ante dos monitores en un escritorio",
+      "tiempo_s": null,
+      "por_que": "Es el material grabado del original; el estilo se usa con otros clips"
+    },
+    {
+      "que": "El silencio total del Reel",
+      "tiempo_s": null,
+      "por_que": "El formato de texto sin voz de reelkit necesita una pista de música"
+    }
+  ],
+  "parecido": {
+    "nota": 51,
+    "por_aspecto": {
+      "ritmo": 16,
+      "subtitulos": 40,
+      "color": 48,
+      "sonidos": null,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "subtitulos",
+      "color"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 8.4,
+        "ritmo": {
+          "cortes": 0,
+          "plano_medio_s": 8.4,
+          "variacion": 0
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.351,
+          "alto": 0.035,
+          "palabras": 2,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.319,
+          "saturacion": 0.254
+        },
+        "sonidos": null
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 10,
+          "plano_medio_s": 1.05,
+          "variacion": 0.49
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.34,
+          "y": 0.524,
+          "alto": 0.072,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.367,
+          "saturacion": 0.361
+        },
+        "sonidos": {
+          "golpes_min": 20.6,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:42:32Z"
+  }
+}

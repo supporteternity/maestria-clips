@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DdwhbgcR719/",
+  "creado_en": "2026-12-22T09:05:45Z",
+  "duracion_s": 9.01,
+  "copiado": [
+    {
+      "que": "Reel sin voz: solo música y texto en pantalla",
+      "tiempo_s": null
+    },
+    {
+      "que": "Texto pequeño, blanco y centrado, casi a media altura, en una o dos líneas",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto limpio: sin caja, contorno, sombra visible, cursiva ni mayúsculas forzadas",
+      "tiempo_s": null
+    },
+    {
+      "que": "El texto está desde el primer fotograma, sin animación de entrada",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Un solo color de texto, sin acento ni palabras resaltadas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Cortes duros, sin transiciones ni destellos",
+      "tiempo_s": 2.67
+    },
+    {
+      "que": "Sin zooms de edición dentro de los planos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Vídeo a pantalla completa, sin franjas ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin efectos de sonido en los cortes",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción al final",
+      "tiempo_s": 8.5
+    },
+    {
+      "que": "Ritmo medido: un plano cada 1.27 s (6 duro)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1.03, contraste 0.88 y saturación 0.71 (look.video)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra serif tipo Times New Roman → Tinos",
+      "tiempo_s": 0,
+      "como": "look.font Tinos, grosor 400, a unos 44 px"
+    },
+    {
+      "que": "Imagen oscura y apagada",
+      "tiempo_s": null,
+      "como": "La app ajusta brillo, contraste y saturación con lo medido en el Reel; sin degradado, viñeta ni grano"
+    },
+    {
+      "que": "Montaje de planos distintos, uno cada 1,27 s de media",
+      "tiempo_s": 2.67,
+      "como": "broll.cada_s 3 (el mínimo permitido) con stock y brutos propios: el cambio de planos de recurso será más lento"
+    },
+    {
+      "que": "El texto cambia con los cortes: tres frases seguidas, en 0, 2,67 y 5,42 s",
+      "tiempo_s": 2.67,
+      "como": "Un solo rótulo fijo con el gancho del clip, de principio a fin"
+    },
+    {
+      "que": "Música tranquila, de energía baja y unos 85 bpm",
+      "tiempo_s": null,
+      "como": "formato texto_musica: la app elige una pista de la marca con lo medido"
+    },
+    {
+      "que": "B-roll cada 3 s (stock, bruto)",
+      "como": "los planos se eligen al editar cada clip con lo que dice esa persona; los del Reel no se copian",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido: no se oyó ninguno claro",
+      "como": "el estilo va sin efectos medidos; Claude decide por los fotogramas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: 84.8 bpm, energía baja",
+      "como": "se elige una pista propia o libre de ritmo parecido; la del reel no se copia",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "Las frases del Reel",
+      "tiempo_s": 0,
+      "por_que": "Son contenido del original; el texto sale del clip de cada persona"
+    },
+    {
+      "que": "La secuencia de pregunta, problema y respuesta en tres rótulos",
+      "tiempo_s": 2.67,
+      "por_que": "El rótulo solo admite un texto por vídeo"
+    },
+    {
+      "que": "Los planos concretos: entrenamiento, fruta con moho, corredores y grupo trabajando",
+      "tiempo_s": null,
+      "por_que": "Son de otro vídeo; los planos se eligen para cada clip"
+    },
+    {
+      "que": "La metáfora visual de la fruta estropeada junto a la frase",
+      "tiempo_s": 3,
+      "por_que": "Es una idea del contenido original, no una regla de edición"
+    },
+    {
+      "que": "La pista de música exacta",
+      "tiempo_s": null,
+      "por_que": "Es el audio del original; se usa la música de la marca"
+    }
+  ],
+  "parecido": {
+    "nota": 50,
+    "por_aspecto": {
+      "ritmo": 97,
+      "subtitulos": 73,
+      "color": 43,
+      "sonidos": 31,
+      "zooms": 6
+    },
+    "afinable": [
+      "color",
+      "sonidos",
+      "zooms"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 8.8,
+        "ritmo": {
+          "cortes": 6,
+          "plano_medio_s": 1.26,
+          "variacion": 0.47
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.7,
+          "y": 0.483,
+          "alto": 0.04,
+          "palabras": 4,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.34,
+          "saturacion": 0.309
+        },
+        "sonidos": {
+          "golpes_min": 0,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 8,
+          "plano_medio_s": 1.29,
+          "variacion": 0.47
+        },
+        "zooms": {
+          "zooms": 1,
+          "zooms_min": 5.2
+        },
+        "subtitulos": {
+          "presencia": 0.66,
+          "y": 0.435,
+          "alto": 0.051,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.447,
+          "saturacion": 0.251
+        },
+        "sonidos": {
+          "golpes_min": 20.6,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:41:26Z"
+  }
+}

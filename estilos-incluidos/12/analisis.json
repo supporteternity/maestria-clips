@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DZnhbbtPThL/",
+  "creado_en": "2026-12-22T09:13:06Z",
+  "duracion_s": 23.5,
+  "copiado": [
+    {
+      "que": "Título fijo de dos líneas en la parte alta, blanco, sin caja y con sombra marcada, visible de principio a fin",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Subtítulos de una palabra cada vez, centrados en mitad de la pantalla",
+      "tiempo_s": 1.5
+    },
+    {
+      "que": "Subtítulo en mayúsculas, muy grueso, sin contorno ni sombra",
+      "tiempo_s": 3
+    },
+    {
+      "que": "Texto blanco en modo diferencia: se oscurece o cambia de color sobre las zonas claras",
+      "tiempo_s": 17.5
+    },
+    {
+      "que": "Las palabras cambian en seco, sin animación de entrada",
+      "tiempo_s": 1.98
+    },
+    {
+      "que": "Todo el texto va sin color de acento ni palabras destacadas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Cortes secos entre planos, sin efectos de transición",
+      "tiempo_s": null
+    },
+    {
+      "que": "Zoom puntual suave (×1,06) dentro de un plano",
+      "tiempo_s": 20.13
+    },
+    {
+      "que": "Los planos se acortan en el último tercio, en torno a un 40 %",
+      "tiempo_s": 15.93
+    },
+    {
+      "que": "Vídeo a pantalla completa, sin marco ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Acaba sin llamada a la acción",
+      "tiempo_s": 23
+    },
+    {
+      "que": "Ritmo medido: un plano cada 1.46 s (14 duro, 1 fundido), un zoom cada 23.3 s",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1.05, contraste 0.99 y saturación 1.18 (look.video)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra del subtítulo, una sans geométrica muy gruesa",
+      "tiempo_s": 1.5,
+      "como": "Letra sans geométrica sin identificar → Outfit 800"
+    },
+    {
+      "que": "Letra del título, con aspecto de letra de sistema",
+      "tiempo_s": 0,
+      "como": "Letra SF Pro (por su aspecto) → Inter; el grosor lo pone el rótulo de reelkit"
+    },
+    {
+      "que": "Un plano distinto cada 1,46 s de media",
+      "tiempo_s": null,
+      "como": "broll.cada_s 3 (el mínimo) con brutos propios y stock, más un cambio de encuadre suave cada 4 grupos de subtítulo"
+    },
+    {
+      "que": "El subtítulo sigue la letra de la canción",
+      "tiempo_s": 1.5,
+      "como": "Sigue la voz del clip de cada persona. No se usa formato «texto_musica» porque quitaría los subtítulos, que son parte central del estilo"
+    },
+    {
+      "que": "Alguna vez salen dos palabras cortas juntas",
+      "tiempo_s": 10.5,
+      "como": "max_words 1: siempre una palabra por grupo"
+    },
+    {
+      "que": "Corte medido como fundido, aunque en la ráfaga se ve casi seco",
+      "tiempo_s": 15.93,
+      "como": "Corte seco, como el resto"
+    },
+    {
+      "que": "B-roll cada 3 s (bruto, stock)",
+      "como": "los planos se eligen al editar cada clip con lo que dice esa persona; los del Reel no se copian",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido: no se oyó ninguno claro",
+      "como": "el estilo va sin efectos medidos; Claude decide por los fotogramas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: sin pulso claro que medir",
+      "como": "la pista se elige por la energía del vídeo o la de tu marca",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "La canción del Reel y su letra",
+      "tiempo_s": null,
+      "por_que": "Es contenido del original; la música se elige para cada vídeo"
+    },
+    {
+      "que": "El texto del título",
+      "tiempo_s": 0,
+      "por_que": "Es contenido del original; se pone el gancho de cada clip"
+    },
+    {
+      "que": "Los planos concretos de coches, avión, joyas, restaurante y calle",
+      "tiempo_s": null,
+      "por_que": "Son de otro vídeo; el B-roll se elige para cada clip"
+    },
+    {
+      "que": "La hora «4:47» sobreimpresa en el plano del espejo",
+      "tiempo_s": 5.05,
+      "por_que": "Es un texto propio de ese plano del original"
+    },
+    {
+      "que": "El sonido exacto del golpe tipo pop",
+      "tiempo_s": 12.94,
+      "por_que": "No se copia el audio del Reel; sus golpes de sonido los pone la app con lo medido"
+    }
+  ],
+  "parecido": {
+    "nota": 72,
+    "por_aspecto": {
+      "ritmo": 69,
+      "subtitulos": 87,
+      "color": 70,
+      "sonidos": 35,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "sonidos"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 23.4,
+        "ritmo": {
+          "cortes": 15,
+          "plano_medio_s": 1.46,
+          "variacion": 0.58
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.85,
+          "y": 0.224,
+          "alto": 0.069,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.352,
+          "saturacion": 0.344
+        },
+        "sonidos": {
+          "golpes_min": 2.6,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 10,
+          "plano_medio_s": 1.05,
+          "variacion": 0.63
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.97,
+          "y": 0.193,
+          "alto": 0.09,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.411,
+          "saturacion": 0.387
+        },
+        "sonidos": {
+          "golpes_min": 20.6,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:59:33Z"
+  }
+}

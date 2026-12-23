@@ -26,6 +26,7 @@
 // - Las capturas (captura_*) del trabajo de la edición base pasan a la hija: el spec es el mismo y las necesita.
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import type Database from "better-sqlite3";
 import { ErrorApiLocal, ok } from "./api";
 import { carpetaDatos } from "./base";
@@ -35,10 +36,14 @@ import { crearEdicion, estadoReal, obtenerEdicion, palabrasDelClip, type Edicion
 import { aplicarCambios, idDeApoyo, DUR_APOYO, type Corte, type EstadoEdicion as EstadoCambios, type ErrorCambio, type Recorte } from "./edicion-cambios";
 import { duracionReel, palabrasEnReloj, relojClipAReelPegado, relojReelAClip, type PalabraReel, type Segmentos } from "./reloj-edicion";
 import { validarSpecEdicion } from "./spec-edicion";
+import { CLAVES_PROPIAS, leerPropio } from "./replica";
 import { aplicarBranding, brandingDeLaMarca } from "./branding";
 import { listarPistas, obtenerPista } from "./musica";
 import { finDelGanchoEnClip } from "./graficos";
-import { brutosPropios } from "./broll";
+import { brutosPropios, rutaDeStock } from "./broll";
+import { huecosDeApoyo, sinSitio, sitioDelReel } from "./apoyo-sitio";
+import { choquesDeGraficos, conIdsDeGraficos, graficosEnReel, textoDeGrafico, type LimitesGraficos } from "./graficos-edicion";
+import { imagenesDisponibles, type ImagenDisponible } from "./imagenes-edicion";
 import { nuevoId } from "./ulid";
 import { rutaLogoDeLaMarca } from "./marca";
 import { registrarActividad } from "./registro";
@@ -110,6 +115,10 @@ export interface EdicionCargada {
   pistas: { id: string; nombre: string; duracion_s: number }[];
   /** Vídeos propios de la persona del clip, de los que puede salir un plano de apoyo (cambiar_apoyo). */
   brutosPropios: { id: string; ruta: string; duracion: number }[];
+  /** Imágenes que se pueden poner encima (anadir_imagen): fotos y logo de la marca y capturas de las páginas del clip. */
+  imagenes: ImagenDisponible[];
+  /** Segundo del clip en que el motor puso el cierre de esta edición (cta.t del spec con el que renderizó), o null. */
+  cierreMotor: number | null;
 }
 
 const textos = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -204,6 +213,7 @@ export function cargarEdicion(db: Database.Database, marca_id: string, id: strin
   const capturas = Object.fromEntries(Object.entries(entradas).filter(([k, v]) => k.startsWith("captura_") && typeof v === "string")) as Record<string, string>;
   const segmentos = edicion.trabajo_id ? leerSegmentos(leerJsonSeguro(rutaEnDatos(`trabajos/${edicion.trabajo_id}/salida/proyecto/segments.json`))) : null;
   const specMotor = edicion.trabajo_id ? leerJsonSeguro(rutaEnDatos(`trabajos/${edicion.trabajo_id}/salida/proyecto/spec.json`)) : undefined;
+  const ctaMotor = objeto(specMotor) && objeto(specMotor.cta) ? specMotor.cta : null;
   const capMotor = objeto(specMotor) && objeto(specMotor.captions) ? specMotor.captions : null;
 
   return {
@@ -215,7 +225,7 @@ export function cargarEdicion(db: Database.Database, marca_id: string, id: strin
     brutoRuta: bruto?.ruta ?? null,
     brutoTranscripcion: bruto?.transcripcion_ruta ?? null,
     carpeta,
-    spec: objeto(specLeido) ? specLeido : null,
+    spec: conIdsDeGraficos(objeto(specLeido) ? specLeido : null),
     palabrasClip,
     cortes: leerCortes(g.cortes) ?? [],
     recorte: recorteGuardado ?? { inicio_s: clipOrigen.inicio_s, fin_s: clipOrigen.fin_s },
@@ -228,6 +238,8 @@ export function cargarEdicion(db: Database.Database, marca_id: string, id: strin
     specPropio: g.spec_propio === true,
     pistas: listarPistas(db, marca_id).map(({ id, nombre, duracion_s }) => ({ id, nombre, duracion_s })),
     brutosPropios: bruto ? brutosPropios(db, { marca_id, persona_id: bruto.persona_id }).flatMap((b) => (b.duracion_s ? [{ id: b.id, ruta: b.ruta, duracion: b.duracion_s }] : [])) : [],
+    imagenes: imagenesDisponibles(db, marca_id, clipOrigen.id),
+    cierreMotor: numero(ctaMotor?.t) ? ctaMotor.t : null,
   };
 }
 
@@ -318,6 +330,8 @@ export function editableDe(spec: Record<string, unknown> | null, velocidad: numb
     // 22-dic: título fijo que escribió la persona (null = el gancho de la voz) y logo del cierre.
     "rotulo.texto": valor(grupo(spec?.rotulo).propio),
     "cta.logo": cta.logo !== false,
+    // 23-dic: color, letra y alejar propios de la edición (null = los del estilo o la marca, a pantalla completa).
+    ...Object.fromEntries(CLAVES_PROPIAS.map((k) => [k, valor(leerPropio(spec ?? {}, k))])),
     // Música de la marca: la pista (id) y el volumen en % (bed × 100).
     "musica.pista": objeto(spec?.music) && typeof spec.music.pista === "string" ? spec.music.pista : null,
     "musica.volumen": objeto(spec?.music) && numero(spec.music.bed) ? Math.round(spec.music.bed * 100) : null,
@@ -374,6 +388,70 @@ export function apoyosVistos(e: EdicionCargada): ApoyoVisto[] {
   });
 }
 
+/** Dónde cabe un vídeo de apoyo nuevo en la edición, en segundos del Reel. */
+export function huecosLibres(e: EdicionCargada): [number, number][] {
+  return e.spec && e.segmentos ? huecosDeApoyo(e.spec, sitioDelReel(e.spec, e.palabrasClip, e.segmentos)) : [];
+}
+
+export interface GraficoVisto {
+  id: string;
+  desde_reel: number;
+  hasta_reel: number;
+  tipo: string;
+  texto: string;
+  /** Lo que dice la persona mientras se ve. */
+  dice: string;
+}
+
+/** Los gráficos (`graficos_clip`) que se ven, en el reloj del Reel, con lo que se dice a la vez. */
+export function graficosVistos(e: EdicionCargada): GraficoVisto[] {
+  const { segmentos: s, spec } = e;
+  if (!s || !spec) return [];
+  const palabras = palabrasDelReel(e);
+  return graficosEnReel(spec.graficos_clip, (t) => relojClipAReelPegado(s, t).t, limitesDeGraficos(spec, e.palabrasClip, s, e.cierreMotor)).map((x) => ({
+    id: x.id,
+    desde_reel: r3(x.a),
+    hasta_reel: r3(x.z),
+    tipo: String(x.g.tipo),
+    texto: textoDeGrafico(x.g),
+    dice: palabras.filter((w) => w.fin > x.a && w.t < x.z).map((w) => w.w).join(" "),
+  }));
+}
+
+/**
+ * Entre qué segundos del Reel puede ir un gráfico, contando como el motor (build.py y estilo.fin_del_gancho). `cierreMotor`:
+ * el segundo del clip en que ya puso el cierre, si nada lo ha movido; si no, se calcula.
+ */
+function limitesDeGraficos(spec: Record<string, unknown>, palabras: readonly PalabraBruto[], montaje: Segmentos, cierreMotor: number | null): LimitesGraficos {
+  const total = duracionReel(montaje);
+  const cta = objeto(spec.cta) && spec.cta.activo !== false ? spec.cta : null;
+  const suenan = palabrasEnReloj(montaje, palabras);
+  const cierre = cta ? relojClipAReelPegado(montaje, cierreMotor ?? cierreDelMotor(cta, suenan.map((p) => palabras[p.i]), montaje.segments.at(-1)?.[1] ?? 0)).t : total - (spec.loop === false ? 0 : 0.2);
+  const hook = objeto(spec.hook) ? spec.hook : null;
+  let gancho: number | null = null;
+  if (hook && suenan.length) {
+    const t0 = Math.max(0.05, suenan[0].t);
+    const fin = Math.min(t0 + (numero(hook.dur) ? Math.min(4, Math.max(0.8, hook.dur)) : 2), cierre - 0.3);
+    // Con el rótulo a la vista no sale el gancho (es el mismo texto).
+    const rotulo = objeto(spec.rotulo) ? (numero(spec.rotulo.desde_s) ? spec.rotulo.desde_s : 0) : spec.formato === "texto_musica" ? 0 : Infinity;
+    if (rotulo >= fin && fin > t0 + 0.3) gancho = r3(fin);
+  }
+  return { gancho, cierre, hayCierre: cta !== null };
+}
+
+const COMENTA = /^(comenta|comentad|comenten|comentá|coméntame|comentame|comentadme|coméntanos|comentanos)$/;
+
+/** Segundo del clip en que el motor pondrá el cierre (cierre_sincronizado y cierre_al_final de reelkit/ejecutar.py). */
+function cierreDelMotor(cta: Record<string, unknown>, suenan: readonly PalabraBruto[], finVoz: number): number {
+  const t0 = numero(cta.t) ? cta.t : 0;
+  const resto = Math.max(0, ...(["box_at", "type_at", "punch_at", "dm_at"] as const).map((k) => cta[k]).filter(numero).map((v) => v - t0));
+  const tope = finVoz - MARGEN_FINAL_MOTOR - resto;
+  if (!numero(cta.desde_el_final)) return Math.min(t0, tope);
+  const dicha = suenan.filter((p) => p.inicio >= 0.6 * finVoz && COMENTA.test(p.texto.toLowerCase().replace(/[^\p{L}]/gu, ""))).at(-1);
+  const alDecirlo = dicha ? Math.min(dicha.inicio - 0.3, tope) : -1;
+  return alDecirlo >= 0.5 * finVoz && alDecirlo > 0 ? alDecirlo : Math.max(0.5, finVoz - cta.desde_el_final);
+}
+
 export function palabrasDelReel(e: EdicionCargada): PalabraReel[] {
   return e.segmentos ? palabrasEnReloj(e.segmentos, e.palabrasClip) : [];
 }
@@ -395,6 +473,8 @@ export function vistaDeEdicion(e: EdicionCargada): Record<string, unknown> {
     estado: e.estado,
     editable: editableDe(specConEnfasis(e.spec, e.enfasisMotor), e.velocidad),
     pistas: e.pistas,
+    graficos: graficosVistos(e),
+    imagenes: e.imagenes,
     cortes: cortesVistos(e),
     recorte: { ...e.recorte, ...limitesRecorte(e) },
     duracion_reel_s: e.segmentos ? r3(duracionReel(e.segmentos)) : null,
@@ -575,6 +655,42 @@ export function exigirMontaje(e: EdicionCargada): { spec: Record<string, unknown
   return { spec: e.spec, segmentos: e.segmentos };
 }
 
+/** Los vídeos de stock que nombra el lote y ya están en la caché, con lo que duran de verdad. */
+function stockBajado(cambios: readonly unknown[]): { id: string; duracion: number }[] {
+  const refs = new Set(cambios.flatMap((c) => (objeto(c) && typeof c.stock === "string" ? [c.stock] : [])));
+  return [...refs].flatMap((id) => {
+    const archivo = rutaDeStock(id);
+    if (!archivo) return [];
+    const duracion = Number(spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", archivo], { encoding: "utf8", timeout: 30_000 }).stdout);
+    return duracion > 0 ? [{ id, duracion }] : [];
+  });
+}
+
+/**
+ * Los planos recién añadidos que el motor descartaría en silencio (o que echarían a otro), con el motivo. Se mira sobre el
+ * Reel que va a salir: con los cortes, la velocidad y el recorte del lote. Al ampliar el clip (F10) aún no hay montaje
+ * del trozo nuevo: se cuenta entero.
+ */
+function apoyosSinSitio(e: EdicionCargada, segmentos: Segmentos, res: EstadoCambios, nuevos: readonly { id: string; t: unknown; indice: number }[]): ErrorCambio[] {
+  const montaje = montajeDeLaHija(segmentos, cortesDelRender(res, e.clipBase), res.velocidad);
+  const ini = r3(res.recorte.inicio_s - e.clipBase.inicio_s);
+  const fin = r3(res.recorte.fin_s - e.clipBase.inicio_s);
+  const largo = r3(e.clipBase.fin_s - e.clipBase.inicio_s);
+  if (ini < -EPS) montaje.segments.unshift([ini, 0]);
+  if (fin > largo + EPS) montaje.segments.push([largo, fin]);
+  const palabras = fueraDeLaBase(res.recorte, e.clipBase) ? palabrasDelTramo(e, res.recorte) : e.palabrasClip;
+  const sitio = sitioDelReel(res.spec, palabras, montaje);
+  const aBase = (t: number) => relojClipAReelPegado(segmentos, relojReelAClip(montaje, Math.min(t, duracionReel(montaje))) ?? 0).t;
+  const planos = Array.isArray(res.spec.broll_clip) ? (res.spec.broll_clip as unknown[]) : [];
+  return nuevos.flatMap(({ id, t, indice }) => {
+    // Si apartarDelGancho lo movió, ya no está donde se pidió: cuenta como tapado.
+    const movido = planos.some((p) => idDeApoyo(p) === id && objeto(p) && p.t !== t);
+    const spec = movido ? { ...res.spec, broll_clip: planos.filter((p) => idDeApoyo(p) !== id) } : res.spec;
+    const m = sinSitio(spec, sitio, id, aBase);
+    return m ? [{ indice, ...m }] : [];
+  });
+}
+
 export type ResultadoAplicar = { ok: true; cambiado: false } | { ok: true; cambiado: true; nuevo: EstadoCambios } | { ok: false; motivos: ErrorCambio[] };
 
 /**
@@ -598,6 +714,8 @@ export function aplicarALaEdicion(db: Database.Database, marca_id: string, e: Ed
       inicio_reloj_s: e.clipBase.inicio_s,
       pistas: e.pistas,
       brutos: e.brutosPropios,
+      stock: stockBajado(cambios),
+      imagenes: e.imagenes,
     },
   );
   if (!r.ok) return { ok: false, motivos: r.errores };
@@ -605,6 +723,12 @@ export function aplicarALaEdicion(db: Database.Database, marca_id: string, e: Ed
   // tapado (gráficos y B-roll) se aparta. Con F10 no hay montaje del tramo nuevo: estimación sin él, a su velocidad.
   const mismo = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const res = r.resultado;
+  const deAntes = new Set((Array.isArray(spec.broll_clip) ? spec.broll_clip : []).map(idDeApoyo));
+  const anadidos = cambios.flatMap((c, i) => (objeto(c) && c.op === "anadir_apoyo" ? [i] : []));
+  const nuevos = (anadidos.length ? (res.spec.broll_clip as Record<string, unknown>[]) ?? [] : []).flatMap((p) => {
+    const id = idDeApoyo(p);
+    return id && !deAntes.has(id) ? [{ id, t: p.t, indice: anadidos.shift() ?? -1 }] : [];
+  });
   if (!mismo(res.spec.hook, spec.hook) || res.velocidad !== e.velocidad || !mismo(res.cortes, e.cortes) || !mismo(res.recorte, e.recorte)) {
     const f10 = fueraDeLaBase(res.recorte, e.clipBase);
     const montaje = f10 ? null : montajeDeLaHija(segmentos, cortesDelRender(res, e.clipBase), res.velocidad);
@@ -612,6 +736,11 @@ export function aplicarALaEdicion(db: Database.Database, marca_id: string, e: Ed
     const palabras = f10 ? palabrasDelTramo(e, res.recorte) : e.palabrasClip;
     r.resultado = { ...res, spec: apartarDelGancho(res.spec, palabras, montaje, res.velocidad) };
   }
+  const sinHueco = nuevos.length ? apoyosSinSitio(e, segmentos, r.resultado, nuevos) : [];
+  if (sinHueco.length) return { ok: false, motivos: sinHueco };
+  // 23-dic: un gráfico nuevo que choca con algo no se pone a medias: el motor lo recortaría o lo quitaría sin decirlo.
+  const choques = choquesDeLosNuevos(e, segmentos, r.resultado, r.graficos_nuevos);
+  if (choques.length) return { ok: false, motivos: choques };
   // F10: salirse del clip base pide cortar el tramo del bruto; sin su vídeo no se puede.
   const videoBruto = rutaEnDatos(e.brutoRuta);
   if (fueraDeLaBase(r.resultado.recorte, e.clipBase) && (!videoBruto || !fs.existsSync(videoBruto))) {
@@ -637,6 +766,33 @@ export function aplicarALaEdicion(db: Database.Database, marca_id: string, e: Ed
   }
   if (!r.cambiado) return { ok: true, cambiado: false };
   return { ok: true, cambiado: true, nuevo: r.resultado };
+}
+
+/** Los gráficos que añade el lote y no caben (choquesDeGraficos), sobre el montaje que tendrá la hija. */
+function choquesDeLosNuevos(e: EdicionCargada, base: Segmentos, res: EstadoCambios, nuevos: ReadonlyMap<string, number>): ErrorCambio[] {
+  if (!nuevos.size) return [];
+  const f10 = fueraDeLaBase(res.recorte, e.clipBase);
+  let previo = base;
+  if (f10) {
+    // Lo que se recupera del bruto aún no tiene montaje: se cuenta entero (las pausas que quite el motor solo lo acortan).
+    const ini = r3(res.recorte.inicio_s - e.clipBase.inicio_s);
+    const fin = r3(res.recorte.fin_s - e.clipBase.inicio_s);
+    const [a, z] = [base.segments[0][0], base.segments.at(-1)![1]];
+    previo = { ...base, segments: [...(ini < a ? [[ini, a] as [number, number]] : []), ...base.segments, ...(fin > z ? [[z, fin] as [number, number]] : [])] };
+  }
+  const montaje = montajeDeLaHija(previo, cortesDelRender(res, e.clipBase), res.velocidad);
+  if (!montaje.segments.length) return [];
+  const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const quieto = igual(res.spec.cta, e.spec?.cta) && igual(res.cortes, e.cortes) && igual(res.recorte, e.recorte);
+  const m = (t: number) => relojClipAReelPegado(montaje, t).t;
+  const total = duracionReel(montaje);
+  const apoyos = (Array.isArray(res.spec.broll_clip) ? res.spec.broll_clip : []).flatMap((p) =>
+    objeto(p) && numero(p.t) ? [{ id: idDeApoyo(p), a: m(p.t), z: m(p.t) + (numero(p.dur) ? Math.min(4, Math.max(0.8, p.dur)) : DUR_APOYO) }] : [],
+  );
+  const limites = limitesDeGraficos(res.spec, f10 ? palabrasDelTramo(e, res.recorte) : e.palabrasClip, montaje, quieto ? e.cierreMotor : null);
+  // Los segundos del motivo, en el Reel que la persona está viendo.
+  const aBase = (t: number) => relojClipAReelPegado(base, relojReelAClip(montaje, Math.min(Math.max(0, t), total), "fin") ?? 0).t;
+  return choquesDeGraficos(res.spec.graficos_clip, new Set(nuevos.keys()), apoyos, m, limites, aBase).map(({ id, motivo, motivo_en }) => ({ indice: nuevos.get(id)!, motivo, motivo_en }));
 }
 
 /** ¿El recorte se sale del clip base? Entonces hay que cortar el tramo del bruto (F10). */
@@ -771,7 +927,8 @@ const PISTAS_DEL_PEDIDO: [RegExp, string[]][] = [
   [/^audio/, ["sonido", "efecto", "sound", "sfx", "whoosh", "pop", "impact", "riser"]],
   [/^musica/, ["music", "cancion", "pista", "volumen", "song", "track", "volume"]],
   [/^(quitar_tramo|recuperar_tramo)$/, ["quit", "cort", "pausa", "lent", "sobra", "tramo", "trozo", "recupera", "vuelve", "segundo", "cut", "remove", "pause", "slow", "restore", "back"]],
-  [/_apoyo$/, ["apoyo", "plano", "broll", "b-roll", "video", "imagen", "toma", "sale", "shot", "footage", "image"]],
+  [/_apoyo$/, ["apoyo", "plano", "broll", "b-roll", "video", "imagen", "toma", "sale", "stock", "internet", "shot", "footage", "image"]],
+  [/^(anadir_objeto|anadir_imagen|quitar_grafico)$/, ["objeto", "3d", "imagen", "foto", "logo", "captura", "grafic", "icono", "emoji", "tarjeta", "nota", "numero", "lista", "sale", "object", "image", "photo", "picture", "screenshot", "graphic", "icon", "card"]],
   [/^recorte$/, ["principio", "final", "empiez", "empiec", "termin", "recort", "alarg", "acort", "engancha", "trim", "start", "end", "longer", "shorter"]],
 ];
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

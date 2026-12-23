@@ -10,19 +10,22 @@ import { carpetaDatos } from "./base";
 import { rutaEnDatos } from "./brutos";
 import { obtenerEdicion } from "./ediciones";
 import { NOMBRE_MAXIMO, type EstiloPublico } from "./estilos";
+import { propiosAEstilo } from "./replica";
 import { nuevoId } from "./ulid";
 import { ahoraIso } from "./fechas";
 
 const SUFIJO = " (copia de edición)";
 const objeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** Lo que el render planificó para ESE clip (gráficos, B-roll, vídeo del objeto 3D) fuera: el estilo nuevo lo planifica en cada clip. */
+/** Lo que el render planificó para ESE clip (gráficos, B-roll, vídeo del objeto 3D) fuera: el estilo nuevo lo planifica en
+ * cada clip. El color y la letra que se pidieron en el chat pasan a ser los del estilo (propiosAEstilo). */
 export function specParaEstilo(spec: Record<string, unknown>): Record<string, unknown> {
-  const { graficos_clip: _g, broll_clip: _b, ...resto } = spec;
+  const { graficos_clip: _g, graficos_por_elegir: _p, broll_clip: _b, ...resto } = structuredClone(spec);
   if (objeto(resto.hook)) {
     const { archivo: _a, origen: _o, ...hook } = resto.hook;
     resto.hook = hook;
   }
+  propiosAEstilo(resto);
   return resto;
 }
 

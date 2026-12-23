@@ -1,0 +1,117 @@
+{
+  "_nota": "Clip de conversación con rótulo fijo en caja de color durante todo el vídeo, subtítulos finos en cursiva con la palabra clave en negrita, cortes duros y sin cierre.",
+  "brand": {
+    "accent": "#E8000B",
+    "good": "#16A34A",
+    "bad": "#E8000B",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 5,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [],
+    "break_before": [],
+    "upper_clave": false
+  },
+  "presenter": {
+    "auto": {
+      "every": 2,
+      "zoom": 1.08
+    }
+  },
+  "scenes": [],
+  "cta": {
+    "activo": false,
+    "desde_el_final": 3,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "box_at": 0.4,
+    "type_at": 1,
+    "punch_at": 1.4,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0.5,
+    "sfx": "propios",
+    "whoosh": false,
+    "pop": true,
+    "impact": false,
+    "riser": false,
+    "sfx_eventos": [
+      {
+        "tipo": "pop",
+        "en": "corte",
+        "frecuencia": 0.17,
+        "ganancia_db": 6
+      },
+      {
+        "tipo": "pop",
+        "en": "palabra_resaltada",
+        "frecuencia": 0.04,
+        "ganancia_db": 6
+      }
+    ]
+  },
+  "look": {
+    "progress": false,
+    "font": "Montserrat",
+    "caption": {
+      "size": 60,
+      "weight": 500,
+      "weight_clave": 800,
+      "upper": false,
+      "italic": true,
+      "color": "#F5E042",
+      "resaltado_color": "#F5E042",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "soft",
+      "y": 725,
+      "lines": 1,
+      "anim": "fundido",
+      "fundido_s": 0.1,
+      "activa": false,
+      "resaltado_frecuencia": 1
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 0.85,
+      "contrast": 0.95,
+      "saturation": 1.8
+    }
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 886,
+    "size": 56,
+    "lineas": 2,
+    "color": "#FFFFFF",
+    "fondo": "caja",
+    "fondo_color": "#E8000B",
+    "contorno": 0,
+    "sombra": "ninguna",
+    "upper": true,
+    "italic": true,
+    "salida_s": 0
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 2.15,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 1
+    }
+  }
+}

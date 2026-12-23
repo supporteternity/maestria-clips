@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DgDs8gfs0Yg/",
+  "creado_en": "2026-12-22T09:19:24Z",
+  "duracion_s": 13.16,
+  "copiado": [
+    {
+      "que": "Formato de texto y música: nadie habla y no hay subtítulos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Un único texto fijo en pantalla, de principio a fin, sin cambiar con los planos",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto en dos líneas, centrado a media altura (arranca hacia y 896 de 1920)",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Letras blancas y pequeñas, en minúsculas normales, sin caja ni contorno y con sombra suave",
+      "tiempo_s": 0
+    },
+    {
+      "que": "El texto ya está puesto en el primer fotograma, sin animación de entrada",
+      "tiempo_s": 0
+    },
+    {
+      "que": "El texto sigue en pantalla al final, sin desvanecerse",
+      "tiempo_s": 13
+    },
+    {
+      "que": "Cortes secos, sin efectos de transición",
+      "tiempo_s": 3.5
+    },
+    {
+      "que": "Sin color de acento ni palabras destacadas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Vídeo a pantalla completa, sin franjas, barra de progreso ni degradado visible",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin efectos de sonido en los cortes",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción ni cierre",
+      "tiempo_s": 13
+    },
+    {
+      "que": "Ritmo medido: un plano cada 0.72 s (16 duro, 1 fundido)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1.04, contraste 1.12 y saturación 1.45 (look.video)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra gruesa de formas redondeadas, con una «t» y una «y» peculiares; no he identificado la fuente",
+      "tiempo_s": 0,
+      "como": "Letra sin identificar → Rubik en grosor 700, elegida por parecido visual"
+    },
+    {
+      "que": "Montaje de lugares y momentos distintos, con planos de alrededor de un segundo",
+      "tiempo_s": null,
+      "como": "broll.cada_s 3, el mínimo permitido, con brutos de la propia persona: el cambio de plano será más lento que en el Reel"
+    },
+    {
+      "que": "Cambio de encuadre en cada plano",
+      "tiempo_s": null,
+      "como": "presenter.auto alterna el encuadre entre 1.0 y 1.12 en cada corte; el Reel no hace zoom, cambia de toma"
+    },
+    {
+      "que": "Cambios medidos en 0.40, 1.97, 4.15, 7.35, 10.50 y 12.58 s que en las ráfagas son movimiento dentro del mismo plano",
+      "tiempo_s": 4.15,
+      "como": "No se tratan como transiciones: el «fundido» de 4.15 s no se ve en la ráfaga y por eso no se añade ninguno"
+    },
+    {
+      "que": "B-roll cada 3 s (bruto)",
+      "como": "los planos se eligen al editar cada clip con lo que dice esa persona; los del Reel no se copian",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido: no se oyó ninguno claro",
+      "como": "el estilo va sin efectos medidos; Claude decide por los fotogramas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: 93.9 bpm, energía baja",
+      "como": "se elige una pista propia o libre de ritmo parecido; la del reel no se copia",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "La frase escrita en pantalla",
+      "tiempo_s": 0,
+      "por_que": "Es contenido del Reel; el rótulo usa el gancho del clip de cada persona"
+    },
+    {
+      "que": "Los planos concretos: coches, relojes, avión privado, ciudad de noche y rodaje",
+      "tiempo_s": null,
+      "por_que": "Son material de otro vídeo; se eligen planos propios de cada persona"
+    },
+    {
+      "que": "La canción original",
+      "tiempo_s": null,
+      "por_que": "La música la elige la app en la biblioteca de la marca a partir de lo medido"
+    },
+    {
+      "que": "Tratamiento de color propio de algunos planos, como el de las escaleras, con el entorno casi gris y el naranja vivo",
+      "tiempo_s": 10.5,
+      "por_que": "El vocabulario ajusta la imagen de todo el vídeo, no aísla un color en un plano"
+    }
+  ],
+  "parecido": {
+    "nota": 68,
+    "por_aspecto": {
+      "ritmo": 76,
+      "subtitulos": 74,
+      "color": 57,
+      "sonidos": 31,
+      "zooms": 100
+    },
+    "afinable": [
+      "color",
+      "sonidos"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 13,
+        "ritmo": {
+          "cortes": 17,
+          "plano_medio_s": 0.72,
+          "variacion": 0.43
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.68,
+          "y": 0.5,
+          "alto": 0.072,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.359,
+          "saturacion": 0.386
+        },
+        "sonidos": {
+          "golpes_min": 0,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 12,
+          "plano_medio_s": 0.89,
+          "variacion": 0.59
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.34,
+          "y": 0.432,
+          "alto": 0.045,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.406,
+          "saturacion": 0.49
+        },
+        "sonidos": {
+          "golpes_min": 20.6,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T10:11:31Z"
+  }
+}

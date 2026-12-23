@@ -1,0 +1,126 @@
+{
+  "_nota": "Plano general casi sin cortes, rótulo fijo en caja negra durante todo el vídeo y subtítulos blancos pequeños por frases, sin palabras resaltadas, zooms ni cierre.",
+  "brand": {
+    "accent": null,
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 6,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [],
+    "break_before": []
+  },
+  "presenter": {
+    "auto": {
+      "every": 6,
+      "zoom": 1
+    }
+  },
+  "scenes": [],
+  "look": {
+    "progress": false,
+    "font": "Montserrat",
+    "font_titulo": "Figtree",
+    "caption": {
+      "size": 54,
+      "weight": 500,
+      "upper": false,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 4,
+      "shadow": "none",
+      "y": 1215,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "italic": false,
+      "resaltado_frecuencia": 0.07
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 1.3,
+      "contrast": 1.24,
+      "saturation": 1
+    }
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 406,
+    "size": 58,
+    "lineas": 2,
+    "color": "#FFFFFF",
+    "fondo": "caja",
+    "fondo_color": "#000000",
+    "contorno": 0,
+    "sombra": "ninguna",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "cta": {
+    "activo": false,
+    "desde_el_final": 5,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "box_at": 0.4,
+    "type_at": 1,
+    "punch_at": 1.4,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0.3,
+    "sfx": "propios",
+    "whoosh": true,
+    "pop": true,
+    "impact": true,
+    "riser": false,
+    "sfx_eventos": [
+      {
+        "tipo": "impact",
+        "en": "cierre",
+        "frecuencia": 1,
+        "ganancia_db": -16
+      },
+      {
+        "tipo": "impact",
+        "en": "palabra_resaltada",
+        "frecuencia": 0.3,
+        "ganancia_db": 1
+      },
+      {
+        "tipo": "pop",
+        "en": "palabra_resaltada",
+        "frecuencia": 0.25,
+        "ganancia_db": 2
+      },
+      {
+        "tipo": "whoosh",
+        "en": "palabra_resaltada",
+        "frecuencia": 0.2,
+        "ganancia_db": 6
+      }
+    ]
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 27.29,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 1
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "duracion_s": 8.4,
+  "fps": 30.0,
+  "cortes": [],
+  "zooms": [],
+  "flashes": [],
+  "ritmo": {
+    "plano_medio_s": 8.4,
+    "cortes_al_ritmo": false
+  },
+  "resaltado_frecuencia": 0.0,
+  "imagen": {
+    "brillo": 0.329,
+    "contraste": 0.533,
+    "saturacion": 0.043
+  },
+  "audio": null,
+  "rafagas": []
+}

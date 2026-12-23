@@ -9,6 +9,7 @@ Origen (npx hyperframes add …, hyperframes@0.10.10), recortadas y pasadas a 10
   icono  <- spring-pop        (salta con back.out(1.7): pasa una vez de su tamaño y se asienta)
   versus <- success-check     (✗ y ✓ que aparecen con giro y desenfoque, el bueno se queda)
   objeto3d: vídeo de Blender (motores/objeto3d, fondo transparente) que salta sobre la cabeza, como el icono
+  imagen <- spring-pop: tarjeta con una foto, una captura o el logo (solo la pone una edición, desde el chat; 23-dic)
 
 D6 (20-dic), spec.trazo = "mano" (estilo.TRAZOS): adaptadas de las hw-* del catálogo (Apache-2.0) con trazos de
 estilo.trazo_*: el dato va rodeado con un círculo (hw-callout-circle), el versus tacha y subraya (hw-underline), la nota y
@@ -29,7 +30,7 @@ try:  # dentro del paquete reelkit (ejecutar.py) o con kit/engine en sys.path (b
 except ImportError:
     import estilo
 
-TIPOS = ("nota", "dato", "lista", "golpe", "icono", "versus", "objeto3d")
+TIPOS = ("nota", "dato", "lista", "golpe", "icono", "versus", "objeto3d", "imagen")
 GANCHO_3D = 380  # alto del objeto 3D del gancho encima del texto (px)
 GANCHO_3D_ABAJO = 560  # abajo hay más sitio: más grande (el dueño lo pidió, 14-dic)
 _ARCHIVO_3D = re.compile(r"^assets/3d/obj3d_\d{1,2}\.webm$")
@@ -37,9 +38,14 @@ _ARCHIVO_3D = re.compile(r"^assets/3d/obj3d_\d{1,2}\.webm$")
 TAPAN_SUBTITULO = ("nota", "lista", "golpe")
 CAMPOS = {"nota": {"titulo": 40, "texto": 90, "resalta": 30}, "dato": {"sufijo": 4, "etiqueta": 40},
           "lista": {"titulo": 40}, "golpe": {"palabra": 16}, "icono": {"emoji": 8, "texto": 24},
-          "versus": {"malo": 24, "bueno": 24}, "objeto3d": {"texto": 24}}
+          "versus": {"malo": 24, "bueno": 24}, "objeto3d": {"texto": 24}, "imagen": {"texto": 40}}
 SONIDO = {"nota": "window", "lista": "window", "golpe": "impact", "icono": "hlpop", "versus": "hlpop", "dato": "hlpop",
-          "objeto3d": "hlpop"}
+          "objeto3d": "hlpop", "imagen": "hlpop"}
+
+_ARCHIVO_IMAGEN = re.compile(r"^assets/imagenes/imagen_\d{1,2}\.png$")
+MARCO_IMAGEN = 12
+ANCHO_IMAGEN, ALTO_IMAGEN = 900, 600  # lo más que ocupa la foto (px)
+ALTO_TEXTO_IMAGEN = 146  # el texto de debajo, con dos renglones y su separación
 
 
 MONEDAS = "€$£"
@@ -73,6 +79,43 @@ def _num(v, lo, hi, defecto):
     return min(hi, max(lo, v))
 
 
+def _medidas_png(ruta):
+    """(ancho, alto) de la cabecera de un PNG; None si no lo es."""
+    try:
+        with open(ruta, "rb") as f:
+            b = f.read(24)
+    except OSError:
+        return None
+    if len(b) < 24 or b[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    w, h = int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big")
+    return (w, h) if w and h else None
+
+
+def sitio_de_la_imagen(x, ctx, E):
+    """(top, ancho, alto) de la foto: en el hueco de más arriba en el que cabe bien, entre la barra de Instagram y la zona
+    segura, sin pisar el subtítulo, el rótulo ni el aviso del cierre. Encoge sin deformarse si el hueco es bajo."""
+    ocupadas = [estilo.zona_subtitulos(E, ctx)]
+    if E.get("rotulo"):
+        R, top = estilo.sitio_del_rotulo(E, ctx, E["rotulo"])
+        ocupadas.append((top, top + estilo.alto_rotulo(R)))
+    if isinstance(ctx.spec.get("teaser"), dict) and estilo.cierre_activo(ctx.spec):
+        top = estilo.sitio_del_aviso(E, ctx, 1162)  # el sitio de #teaser en build.py (BT + 22)
+        ocupadas.append((top, top + estilo.ALTO_AVISO))
+    if not E["sin_barra"]:
+        ocupadas.append((262, 270))  # #prog en build.py: la barra de progreso cruzaba la foto
+    huecos, y = [], 140
+    for a, b in sorted(o for o in ocupadas if o):
+        huecos.append((y, a - 20))
+        y = max(y, b + 20)
+    huecos.append((y, estilo.ZONA_SEGURA))
+    resto = 2 * MARCO_IMAGEN + (ALTO_TEXTO_IMAGEN if x["texto"] else 0)
+    a, b = next((h for h in huecos if h[1] - h[0] - resto >= 360), None) or max(huecos, key=lambda h: h[1] - h[0])
+    w, h = x["medidas"]
+    escala = min(ANCHO_IMAGEN / w, min(ALTO_IMAGEN, max(80, b - a - resto)) / h)
+    return int(a), max(1, round(w * escala)), max(1, round(h * escala))
+
+
 def leer(spec, ctx, t_cta, fin_gancho):
     """Lista saneada de gráficos con `st` (segundo del reel) y `dur`. [] si el spec no trae `graficos_clip`."""
     crudos = spec.get("graficos_clip") if isinstance(spec, dict) else None
@@ -98,6 +141,14 @@ def leer(spec, ctx, t_cta, fin_gancho):
         if tipo == "objeto3d":  # solo el vídeo que la app hizo con Blender y copió a assets/3d
             archivo = g.get("archivo")
             if not isinstance(archivo, str) or not _ARCHIVO_3D.match(archivo) or not os.path.isfile(ctx.path(archivo)):
+                continue
+            x["archivo"] = archivo
+        if tipo == "imagen":  # solo el PNG que prepara ejecutar.py (copiar_imagenes)
+            archivo = g.get("archivo")
+            if not isinstance(archivo, str) or not _ARCHIVO_IMAGEN.match(archivo):
+                continue
+            x["medidas"] = _medidas_png(ctx.path(archivo))
+            if not x["medidas"]:
                 continue
             x["archivo"] = archivo
         out.append(x)
@@ -323,6 +374,21 @@ def escena(x, cid, ctx, E):
               + ('tl.fromTo("#vw",{scale:.3},{scale:1,duration:.35,ease:"back.out(2.2)"},0);' if x.get("gancho") else "")
               + ('tl.fromTo("#ot",{scale:.6,opacity:0},{scale:1,opacity:1,duration:.35,ease:"back.out(1.7)"},.35);' if texto else "")
               + f'tl.to("#ob",{{opacity:0,scale:.85,duration:.3,ease:"power2.in"}},{fin:.3f});')
+    elif t == "imagen":  # spring-pop
+        top, w, h = sitio_de_la_imagen(x, ctx, E)
+        css = f"""
+  #im {{ position:absolute; left:0; right:0; top:{top}px; text-align:center; font-family:{F}; }}
+  #ta {{ display:inline-block; padding:{MARCO_IMAGEN}px; background:#fff; border-radius:28px;
+         box-shadow:0 18px 50px rgba(0,0,0,.5); }}
+  #ft {{ display:block; width:{w}px; height:{h}px; border-radius:18px; }}
+  #it {{ display:inline-block; max-width:900px; margin-top:14px; font-size:44px; line-height:1.15; font-weight:900;
+         color:{ctx.ON}; background:{ctx.BLUE}; padding:8px 26px; border-radius:16px; }}"""
+        texto = f'<br><div id="it">{x["texto"]}</div>' if x["texto"] else ""
+        body = f'<div id="im"><div id="ta"><img id="ft" src="{x["archivo"]}" alt=""></div>{texto}</div>'
+        js = ('tl.fromTo("#im",{opacity:0},{opacity:1,duration:.2,ease:"power2.out"},.05);'
+              'tl.fromTo("#ta",{scale:.4},{scale:1,duration:.45,ease:"back.out(1.7)"},.05);'
+              + ('tl.fromTo("#it",{scale:.6,opacity:0},{scale:1,opacity:1,duration:.35,ease:"back.out(1.7)"},.3);' if texto else "")
+              + f'tl.to("#im",{{opacity:0,scale:.85,duration:.3,ease:"power2.in"}},{fin:.3f});')
     elif E and E.get("versus") == "partida":  # versus <- comparison-split (A4, graficos.versus "partida")
         css, body, js = _partida(x, ctx, F, fin, cid if mano else None)
     else:  # versus <- success-check

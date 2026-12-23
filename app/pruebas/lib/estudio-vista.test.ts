@@ -270,6 +270,9 @@ describe("describir un cambio (lista de cambios de cada edición)", () => {
     expect(describirCambio({ op: "quitar_tramo", desde_s: 11.8, hasta_s: 12.4 }, "en")).toEqual({ clave: "v2.cambio.quitar_tramo", valor: "11.8 s → 12.4 s" });
     expect(describirCambio({ op: "recuperar_tramo", id: "c1" }, "es")).toEqual({ clave: "v2.cambio.recuperar_tramo", valor: "" });
     expect(describirCambio({ op: "recorte", inicio_s: 12, fin_s: 55 }, "es")).toEqual({ clave: "v2.cambio.recorte", valor: "0:12 → 0:55" });
+    expect(describirCambio({ op: "anadir_apoyo", t_s: 8.5, dur_s: 2, stock: "pixabay:7" }, "es")).toEqual({ clave: "v2.cambio.anadir_apoyo_stock", valor: "8,5 s" });
+    expect(describirCambio({ op: "anadir_apoyo", t_s: 8, dur_s: 2, bruto_id: "B", desde_s: 0 }, "en")).toEqual({ clave: "v2.cambio.anadir_apoyo", valor: "8 s" });
+    expect(describirCambio({ op: "cambiar_apoyo", id: "b0", stock: "pixabay:7" }, "es")).toEqual({ clave: "v2.cambio.cambiar_apoyo_stock", valor: "" });
     expect(describirCambio({ op: "poner", clave: "rara", valor: "x" }, "es")).toEqual({ clave: "v2.cambio.otro", valor: "rara: x" });
     expect(describirCambio({ op: "poner_par", clave: "captions.fix", de: "aki", a: "aquí" }, "es")).toEqual({ clave: "v2.cambio.otro", valor: "captions.fix: aki → aquí" });
   });

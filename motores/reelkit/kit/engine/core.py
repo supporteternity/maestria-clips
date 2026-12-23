@@ -48,6 +48,20 @@ def luminancia(hexa):
     return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
 
 
+def alejar(spec):
+    """23-dic: `presenter.alejar` (0,5–0,95), lo que ocupa el vídeo sobre él mismo difuminado (lo monta preparar_video en
+    ejecutar.py). None sin él o si viene mal."""
+    p = spec.get("presenter")
+    f = p.get("alejar") if isinstance(p, dict) else None
+    return f if isinstance(f, (int, float)) and not isinstance(f, bool) and 0.5 <= f <= 0.95 else None
+
+
+def en_lo_alejado(spec, x, y):
+    """Un punto del vídeo original en el vídeo alejado. El spec guarda siempre los del original (la app lo reenvía)."""
+    f = alejar(spec)
+    return [540 + (x - 540) * f, 960 + (y - 960) * f] if f else [x, y]
+
+
 def cara_en_pantalla(spec):
     """PARCHE Maestria Clips (19-dic, cierre sin tapar la cara): `cta.cara` ([x0, y0, x1, y1] en el vídeo 1080×1920) pasada
     a la pantalla del cierre: la unión con el zoom 1,0 y el del punch (1,15) alrededor de `presenter.face`. Mala o sin
@@ -55,7 +69,8 @@ def cara_en_pantalla(spec):
     c = (spec.get("cta") or {}).get("cara")
     if not (isinstance(c, list) and len(c) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in c)):
         return None
-    f = (spec.get("presenter") or {}).get("face") or [540, 560]
+    f = en_lo_alejado(spec, *((spec.get("presenter") or {}).get("face") or [540, 560]))
+    c = en_lo_alejado(spec, *c[:2]) + en_lo_alejado(spec, *c[2:])
     ys = []
     for z in (1.0, 1.15):
         dy = min(0.0, max(H - z * H, 560 - z * f[1]))  # el mismo encuadre que tf_full en build.py

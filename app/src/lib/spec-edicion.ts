@@ -18,7 +18,7 @@
 // en la base. Con escenas, la copia normalizada conserva face y auto (antes solo face) y, en audio, sfx_gain y las de réplica.
 // Reglas propias: palabra real del cierre (las reglas de ponerPalabra y distinta de «PALABRA»), `teaser.html` con la
 // forma que arma la app (texto escapado y solo <b>…</b>, sin el relleno), `footage`/`segments`/`transcript` los de prep.
-import { AUDIO_REPLICA } from "./replica";
+import { AUDIO_REPLICA, CLAVES_PROPIAS, leerPropio, ponerPropio, PROPIOS, valePropio } from "./replica";
 import { ARCHIVO_GANCHO_3D, OBJETOS_3D } from "./graficos-reglas";
 import { ARCHIVOS_DE_PREP, validarSpecCopiado } from "./spec-reelkit";
 
@@ -38,7 +38,7 @@ function musicaValida(m: unknown): boolean {
   return Object.keys(m).every((k) => CLAVES_MUSIC.includes(k)) && typeof m.pista === "string" && m.pista.length > 0 && m.src === "assets/music.m4a" && vol(m.bed) && vol(m.intro) && m.media_start === 0;
 }
 /** De estos grupos, el chat solo toca unas claves (F11); el resto tiene que seguir como en la base. */
-const TOCABLES_EN: Record<"presenter" | "audio", readonly string[]> = { presenter: ["face", "auto", "camara"], audio: AUDIO_REPLICA };
+const TOCABLES_EN: Record<"presenter" | "audio", readonly string[]> = { presenter: ["face", "auto", "camara", "alejar"], audio: AUDIO_REPLICA };
 const TIEMPOS_CTA = ["t", "box_at", "type_at", "punch_at", "dm_at"];
 const ENTIDADES = /&(?!(amp|lt|gt|quot|#39);)/;
 
@@ -144,6 +144,27 @@ export function validarSpecEdicion(spec: unknown, opciones: OpcionesSpecEdicion)
     if (copia.cta.logo !== undefined && copia.cta.logo !== false) mal("«cta.logo» solo puede ser false (sin logo en el cierre).", '"cta.logo" can only be false (no logo in the ending).');
     delete copia.cta.logo;
   }
+  // 23-dic: color, letra y alejar propios de la edición; tampoco los puede traer un estilo copiado.
+  for (const k of CLAVES_PROPIAS) {
+    const v = leerPropio(copia, k);
+    if (v === undefined) continue;
+    const campo = PROPIOS[k].ruta.join(".");
+    if (!valePropio(k, v)) mal(`«${campo}» tiene que ser ${PROPIOS[k].es}.`, `"${campo}" must be ${PROPIOS[k].en}.`);
+    ponerPropio(copia, k, null);
+  }
+  // 23-dic: los gráficos que añade el chat (objetos 3D e imágenes); un estilo copiado no los puede traer (se validan aquí).
+  if (Array.isArray(copia.graficos_clip)) {
+    for (const g of copia.graficos_clip as unknown[]) {
+      if (!objeto(g)) continue;
+      if (g.tipo === "objeto3d" && !(OBJETOS_3D as readonly unknown[]).includes(g.objeto)) mal(`El objeto 3D de «graficos_clip» tiene que ser uno de: ${OBJETOS_3D.join(", ")}.`, `The 3D object in "graficos_clip" must be one of: ${OBJETOS_3D.join(", ")}.`);
+      if (g.tipo !== "imagen") continue;
+      const conCopia = g.archivo !== undefined || g.origen !== undefined;
+      if (typeof g.imagen !== "string" || !/^[A-Za-z0-9_]{1,40}$/.test(g.imagen) || (conCopia && (typeof g.origen !== "string" || !/^assets\/imagenes\/imagen_\d{1,2}\.png$/.test(String(g.archivo))))) {
+        mal("La imagen de «graficos_clip» tiene que ser una de la lista de la app (nunca una ruta ni un enlace).", 'The image in "graficos_clip" must be one from the app\'s list (never a path or a link).');
+      }
+    }
+  }
+  delete copia.graficos_por_elegir;
   const r = validarSpecCopiado(copia);
   // El validador de los estilos copiados solo habla español: en inglés, un motivo general con la clave que falla.
   if (!r.ok) for (const x of r.errores) mal(x, `The engine would not accept the resulting spec (${(/«([^»]+)»/.exec(x)?.[1] ?? "spec")}).`);

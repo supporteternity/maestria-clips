@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DhKHHHbsCX8/",
+  "creado_en": "2026-12-22T08:58:43Z",
+  "duracion_s": 59.35,
+  "copiado": [
+    {
+      "que": "Vídeo casi cuadrado en una banda centrada (57 % de la altura) con franjas negras lisas arriba y abajo",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Rótulo fijo blanco de dos líneas en la franja de arriba, sin caja, contorno ni sombra",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Subtítulos blancos en una línea, en la parte baja de la imagen, sin mayúsculas forzadas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Los grupos de subtítulo aparecen enteros y de golpe, sin animación",
+      "tiempo_s": 25.08
+    },
+    {
+      "que": "Ninguna palabra del subtítulo se resalta ni cambia de color al decirse",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sombra suave detrás del subtítulo, sin contorno",
+      "tiempo_s": null
+    },
+    {
+      "que": "Cortes secos, sin efectos de transición (97 % de los medidos)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin barra de progreso, degradado ni viñeta",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 1.74 s (32 duro, 1 fundido), un zoom cada 59.23 s",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1.3, contraste 1.36 y saturación 1.46 (look.video)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido medidos: 3 impact, 8 pop, en los mismos tipos de momento (con sonidos propios de licencia libre)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra redondeada del rótulo y los subtítulos, parecida a Coolvetica",
+      "tiempo_s": null,
+      "como": "letra Coolvetica → Inter Tight, en grosor 700"
+    },
+    {
+      "que": "Grupos de subtítulo de 1 a 4 palabras, casi siempre 2 o 3",
+      "tiempo_s": null,
+      "como": "captions.max_words 3"
+    },
+    {
+      "que": "Un plano cada 1,74 s, con cambios de encuadre entre tomas distintas de la persona",
+      "tiempo_s": null,
+      "como": "presenter.auto: un corte cada 2 grupos de subtítulo con un acercamiento ligero de 1,08"
+    },
+    {
+      "que": "B-roll frecuente mientras habla: bloques que empiezan en 1,47, 9,73, 17,58 y 33,63 s",
+      "tiempo_s": 1.47,
+      "como": "broll cada 9 s, primero con brutos de la propia persona y después con stock libre"
+    },
+    {
+      "que": "Llamada a comentar escrita sin caja, con la palabra clave en amarillo y el resto en blanco",
+      "tiempo_s": 0,
+      "como": "cta.style texto: sale en los últimos 5 s, no fija desde el principio, con la palabra en el color de acento"
+    },
+    {
+      "que": "El rótulo desaparece en 47,2 s, antes de los últimos 12 s",
+      "tiempo_s": 47.2,
+      "como": "rotulo.hasta cierre: se quita cuando entra la llamada a la acción"
+    },
+    {
+      "que": "Golpes de sonido medidos en algunos cortes y palabras, y uno en el cierre",
+      "tiempo_s": 3.78,
+      "como": "efectos propios de reelkit: pop e impact activos, whoosh y riser apagados"
+    },
+    {
+      "que": "Un corte medido como fundido",
+      "tiempo_s": 33.63,
+      "como": "se deja como corte seco: es uno solo entre 33"
+    },
+    {
+      "que": "Música: sin pulso claro que medir",
+      "como": "la pista se elige por la energía del vídeo o la de tu marca",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "Texto fijo de la llamada a comentar en la franja de abajo durante 47 s",
+      "tiempo_s": 0,
+      "por_que": "reelkit solo tiene un rótulo fijo y el cierre sale al final"
+    },
+    {
+      "que": "Tramo final de unos 12 s con B-roll a pantalla completa, sin franjas, rótulo ni subtítulos",
+      "tiempo_s": 47.2,
+      "por_que": "el marco vale para todo el vídeo y no hay un tramo final solo de B-roll"
+    },
+    {
+      "que": "Zoom hacia fuera muy leve (×0,94) dentro de un plano",
+      "tiempo_s": 40.58,
+      "por_que": "presenter.zooms solo admite acercamientos, de 1 a 1,5"
+    },
+    {
+      "que": "Emojis de banderas y de dinero en los textos fijos",
+      "tiempo_s": 0,
+      "por_que": "son contenido del Reel; los textos los pone cada clip"
+    },
+    {
+      "que": "Frases del rótulo y de la llamada a la acción",
+      "tiempo_s": 0,
+      "por_que": "son contenido del vídeo original"
+    },
+    {
+      "que": "Planos concretos de B-roll: camioneta con lazo, almacén, cajas y paquetes",
+      "tiempo_s": null,
+      "por_que": "son de otro vídeo; en cada clip se eligen según lo que dice la persona"
+    },
+    {
+      "que": "Sonido exacto del Reel, incluida la posible música de fondo",
+      "tiempo_s": null,
+      "por_que": "no se copia audio ajeno; la música la elige la app"
+    }
+  ],
+  "parecido": {
+    "nota": 69,
+    "por_aspecto": {
+      "ritmo": 45,
+      "subtitulos": 50,
+      "color": 57,
+      "sonidos": 93,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "subtitulos",
+      "color"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 59.2,
+        "ritmo": {
+          "cortes": 33,
+          "plano_medio_s": 1.74,
+          "variacion": 0.6
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.93,
+          "y": 0.849,
+          "alto": 0.081,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.31,
+          "saturacion": 0.179
+        },
+        "sonidos": {
+          "golpes_min": 11.1,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 14,
+          "plano_medio_s": 0.77,
+          "variacion": 0.51
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.98,
+          "y": 0.158,
+          "alto": 0.037,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.36,
+          "saturacion": 0.287
+        },
+        "sonidos": {
+          "golpes_min": 10.3,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:28:11Z"
+  }
+}

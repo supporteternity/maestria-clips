@@ -13,6 +13,7 @@ import * as cambiosRuta from "@/app/api/ediciones/[id]/cambios/route";
 import { colaDeLaApp } from "@/lib/trabajos";
 import { crearEdicion } from "@/lib/ediciones";
 import { fijarEjecutorIA } from "@/lib/ia";
+import { guardarClave } from "@/lib/conexiones";
 import { chatEnVuelo } from "@/lib/chat-edicion";
 import { nuevoId } from "@/lib/ulid";
 import type { Ejecutor } from "@/integraciones/comun/ejecutor";
@@ -359,7 +360,7 @@ describe("POST /api/ediciones/:id/chat", () => {
   it("simulación (MCLIPS_SIMULAR=1, sin ejecutor): respuestas grabadas del sitio edicion.chat", async () => {
     const { base } = edicionBase();
     process.env.MCLIPS_SIMULAR = "1";
-    const a = await chatear(base, { texto: "Pon los subtítulos en amarillo" });
+    const a = await chatear(base, { texto: "Ponle música" });
     expect(a.status).toBe(200);
     expect(a.cuerpo.no_se_puede).toHaveLength(1);
     expect(a.cuerpo.edicion_id).toBeUndefined();
@@ -517,6 +518,111 @@ describe("chat: cambiar un vídeo de apoyo (22-dic)", () => {
     expect(r.cuerpo.edicion_id).toBeUndefined();
     expect(r.cuerpo.no_se_puede).toHaveLength(1);
     expect(c.llamadas).toHaveLength(3);
+  });
+});
+
+describe("chat: vídeos de apoyo nuevos y de stock (23-dic)", () => {
+  const PLANO = (t: number) => ({ t, dur: 1.5, archivo: "assets/broll/broll_0.mp4", mov: "in" });
+  function sinApoyos() {
+    const e = edicionBase();
+    const bruto = db.prepare("SELECT id, ruta FROM bruto").get() as { id: string; ruta: string };
+    ponerArchivo(bruto.ruta, muestra);
+    db.prepare("UPDATE bruto SET duracion_s = 6").run();
+    return { ...e, bruto: bruto.id };
+  }
+  const BUSCA = respuestaBuena([{ op: "poner", clave: "cta.keyword", valor: "YA" }, { op: "buscar_apoyo", pide: "añadir un pueblo" }], "Lo busco.");
+  const specHija = (r: { cuerpo: { edicion_id?: string } }) => leerJsonDatos(`ediciones/${r.cuerpo.edicion_id}/spec.json`);
+
+  it("un Reel sin vídeos de apoyo admite uno nuevo de los suyos: se afina y se corta en el render", async () => {
+    const { base, bruto } = sinApoyos();
+    const c = claudeFalso([BUSCA, respuestaBuena([{ op: "anadir_apoyo", t_s: 5, dur_s: 1.5, bruto_id: bruto, desde_s: 2 }], "En el segundo 5 sale el pueblo."), { inicios: { n0: 2.5 } }]);
+    const r = await chatear(base, { texto: "Pon el pueblo en el segundo 5 y YA de palabra" });
+    expect(r.status, JSON.stringify(r.cuerpo)).toBe(200);
+    expect(c.prompt(1)).toContain("Huecos libres");
+    expect(c.prompt(2)).toContain("- n0 · dura 1.5 s · ahora empieza en 2 ·");
+    await colaDeLaApp(db).esperarVacia();
+    const [nuevo] = specHija(r).broll_clip;
+    expect(nuevo).toMatchObject({ t: 6, dur: 1.5, mov: "in", archivo: "assets/broll/broll_0.mp4", bruto_id: bruto, desde: 2.5, origen: path.join(datos, `ediciones/${r.cuerpo.edicion_id}/broll/broll_0.mp4`) });
+    expect(fs.existsSync(nuevo.origen)).toBe(true);
+  });
+
+  it("donde pisa otro plano se rechaza con los huecos libres, y el reintento lo recoloca", async () => {
+    const { base, bruto } = sinApoyos();
+    escribirJson(`ediciones/${base}/spec.json`, { ...specBase(), broll_clip: [PLANO(8)] });
+    const en = (t_s: number) => respuestaBuena([{ op: "anadir_apoyo", t_s, dur_s: 1.5, bruto_id: bruto, desde_s: 2 }]);
+    const c = claudeFalso([BUSCA, en(7.5), en(4), { inicios: {} }]);
+    const r = await chatear(base, { texto: "Pon el pueblo" });
+    expect(c.prompt(2)).toContain("pisa otro vídeo de apoyo. Huecos libres: de ");
+    expect(specHija(r).broll_clip.map((p: { t: number; archivo: string }) => [p.t, p.archivo])).toEqual([[8, "assets/broll/broll_0.mp4"], [4, "assets/broll/broll_1.mp4"]]);
+  });
+
+  it("stock: Claude pide la búsqueda, ve los candidatos, elige, y el render lo corta de la caché", async () => {
+    process.env.MCLIPS_SIMULAR = "1"; // el banco, simulado (grabadas); Claude, el falso
+    const { base } = sinApoyos();
+    const elige = (stock: string) => respuestaBuena([{ op: "anadir_apoyo", t_s: 5, dur_s: 1.5, stock }], "En el segundo 5, una ciudad (stock).");
+    const c = claudeFalso([BUSCA, { ...respuestaBuena([], "Busco."), buscar_stock: ["city night"] }, elige("pexels:999"), elige("pexels:1000001"), { inicios: { n0: 1 } }]);
+    const r = await chatear(base, { texto: "Pon una ciudad de noche de internet" });
+    expect(r.status, JSON.stringify(r.cuerpo)).toBe(200);
+    expect(c.prompt(1)).toContain('"buscar_stock"');
+    expect(c.prompt(2)).toContain("- stock pexels:1000001 (");
+    for (const [foto] of c.prompt(2).matchAll(/\/\S+\.jpg/g)) expect(fs.existsSync(foto), foto).toBe(true);
+    expect(c.prompt(3)).toContain("no está en la lista"); // un id que no se le enseñó
+    await colaDeLaApp(db).esperarVacia();
+    const [nuevo] = specHija(r).broll_clip;
+    expect(nuevo).toMatchObject({ t: 6, stock: "pexels:1000001", desde: 1 });
+    expect(fs.existsSync(nuevo.origen)).toBe(true);
+    expect(fs.existsSync(path.join(datos, "broll/pexels/1000001.mp4"))).toBe(true);
+  });
+
+  it("sin banco conectado, o si el banco falla, lo dice con alternativa y hace lo demás", async () => {
+    const { base } = sinApoyos();
+    const pideStock = { ...respuestaBuena([], "Busco."), buscar_stock: ["city night"] };
+    claudeFalso([BUSCA, pideStock]);
+    const r = await chatear(base, { texto: "Pon una ciudad de internet" });
+    expect(r.cuerpo.no_se_puede).toEqual([{ que: "Vídeos de stock", por_que: "No hay ningún banco de vídeos conectado.", alternativa: "Conecta Pixabay (gratis) en Ajustes → Conexiones." }]);
+    expect(specHija(r)).toMatchObject({ cta: { keyword: "YA" } });
+    expect(specHija(r).broll_clip).toBeUndefined();
+    await colaDeLaApp(db).esperarVacia();
+
+    guardarClave(db, ids, "pixabay", "clave-de-prueba");
+    const red = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("sin red"));
+    try {
+      const c = claudeFalso([BUSCA, pideStock]);
+      const f = await chatear(base, { texto: "Pon una ciudad de internet" });
+      expect(red).toHaveBeenCalledTimes(1);
+      expect(c.llamadas).toHaveLength(2);
+      expect(f.cuerpo.no_se_puede[0].por_que).toBe("No he podido buscar en Pixabay.");
+      expect(specHija(f).cta.keyword).toBe("YA");
+    } finally {
+      red.mockRestore();
+    }
+  });
+
+  it("banco real (con fetch falso): si no deja leer el vídeo a trozos, se baja para enseñarlo", async () => {
+    const { base } = sinApoyos();
+    guardarClave(db, ids, "pixabay", "clave-de-prueba");
+    const enlace = "https://banco.invalid/77.mp4";
+    const red = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url) === enlace ? new Response(fs.readFileSync(muestra)) : Response.json({ hits: [{ id: 77, duration: 6, videos: { medium: { url: enlace, width: 1080, height: 1920 } } }] }),
+    );
+    try {
+      const c = claudeFalso([BUSCA, { ...respuestaBuena([], "Busco."), buscar_stock: ["old town"] }, respuestaBuena([{ op: "anadir_apoyo", t_s: 5, dur_s: 1.5, stock: "pixabay:77", desde_s: 1 }]), { inicios: {} }]);
+      const r = await chatear(base, { texto: "Pon un pueblo de internet" });
+      expect(c.prompt(2)).toContain("- stock pixabay:77 (6.0 s):");
+      expect(specHija(r).broll_clip[0]).toMatchObject({ stock: "pixabay:77", desde: 1 });
+      expect(red).toHaveBeenCalledTimes(2); // la búsqueda y una sola bajada
+      expect(JSON.stringify(c.llamadas)).not.toContain("banco.invalid"); // Claude no ve enlaces
+    } finally {
+      red.mockRestore();
+    }
+  });
+
+  it("todo simulado (sin Claude ni banco): añadir uno de internet", async () => {
+    process.env.MCLIPS_SIMULAR = "1";
+    const { base } = sinApoyos();
+    const r = await chatear(base, { texto: "Pon un vídeo de apoyo de internet" });
+    expect(r.status, JSON.stringify(r.cuerpo)).toBe(200);
+    expect(specHija(r).broll_clip[0]).toMatchObject({ stock: "pexels:1000001" });
   });
 });
 

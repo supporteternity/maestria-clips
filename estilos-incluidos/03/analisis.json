@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DgsU9ecCcW5/",
+  "creado_en": "2026-12-22T09:03:42Z",
+  "duracion_s": 81.99,
+  "copiado": [
+    {
+      "que": "Rótulo fijo de dos líneas en el tercio superior, desde el primer fotograma hasta el final",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Rótulo en blanco y negrita dentro de una caja negra, sin contorno ni sombra",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Subtítulos blancos pequeños, de grosor medio y con contorno negro fino",
+      "tiempo_s": null
+    },
+    {
+      "que": "Subtítulos centrados por debajo de la mitad de la pantalla, a la altura de las piernas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Cada grupo de subtítulo aparece entero de golpe, sin animación palabra a palabra",
+      "tiempo_s": 0.13
+    },
+    {
+      "que": "Sin palabras clave de otro color, sin cajas en el subtítulo y sin color de acento",
+      "tiempo_s": null
+    },
+    {
+      "que": "Cortes duros, sin efectos de transición",
+      "tiempo_s": 5.2
+    },
+    {
+      "que": "Sin zooms de edición: el encuadre no salta dentro del plano",
+      "tiempo_s": null
+    },
+    {
+      "que": "Vídeo a pantalla completa, sin franjas, degradado ni viñeta",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción ni caja de comentario al final",
+      "tiempo_s": 81.5
+    },
+    {
+      "que": "Sin barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 27.29 s (2 duro)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1.3, contraste 1.24 y saturación 1 (look.video)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido medidos: 8 impact, 5 pop, 4 whoosh, en los mismos tipos de momento (con sonidos propios de licencia libre)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra del subtítulo, una sans geométrica redondeada",
+      "tiempo_s": null,
+      "como": "Montserrat 500, la más parecida a la vista; la letra original no está identificada"
+    },
+    {
+      "que": "Letra del rótulo, una sans humanista en negrita",
+      "tiempo_s": 0,
+      "como": "Figtree como letra de título; la letra original no está identificada"
+    },
+    {
+      "que": "Subtítulos por frases, de 2 a 11 palabras y en una o dos líneas",
+      "tiempo_s": 8.88,
+      "como": "Grupos de hasta 6 palabras, el máximo de reelkit"
+    },
+    {
+      "que": "Caja del rótulo con esquinas redondeadas que se ajusta al ancho de cada línea",
+      "tiempo_s": 0,
+      "como": "Rótulo con fondo de caja negra; el recorte escalonado por línea puede no salir igual"
+    },
+    {
+      "que": "Ritmo muy lento, con solo dos cortes en 82 segundos",
+      "tiempo_s": null,
+      "como": "Zoom automático a 1.0 cada 6 grupos, para que no se note ningún salto; los cortes reales dependen del clip"
+    },
+    {
+      "que": "Golpes de sonido medidos, que no coinciden con los dos cortes y caen a menudo sobre palabras",
+      "tiempo_s": null,
+      "como": "Efectos propios a volumen bajo (0.3) y sin sonidos automáticos; podrían ser golpes de la voz o del ambiente"
+    },
+    {
+      "que": "Música: sin pulso claro que medir",
+      "como": "la pista se elige por la energía del vídeo o la de tu marca",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "Texto del rótulo y su emoji de la bolsa de dinero",
+      "tiempo_s": 0,
+      "por_que": "Es contenido del Reel; el texto lo pone el gancho de cada clip"
+    },
+    {
+      "que": "Subtítulos en minúsculas y sin signos de puntuación",
+      "tiempo_s": 2,
+      "por_que": "El vocabulario no tiene una clave para forzar minúsculas ni quitar la puntuación"
+    },
+    {
+      "que": "Movimiento suave de la cámara durante los planos",
+      "tiempo_s": null,
+      "por_que": "Parece de la grabación, no de la edición; depende de cómo se grabe cada clip"
+    },
+    {
+      "que": "Escena con dos personas, el coche morado y la casa",
+      "tiempo_s": null,
+      "por_que": "Es contenido del vídeo original"
+    },
+    {
+      "que": "Sonido exacto del Reel",
+      "tiempo_s": null,
+      "por_que": "No se copia el audio original; reelkit usa sus propios efectos"
+    }
+  ],
+  "parecido": {
+    "nota": 55,
+    "por_aspecto": {
+      "ritmo": 19,
+      "subtitulos": 52,
+      "color": 33,
+      "sonidos": 71,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "subtitulos",
+      "color"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 81.8,
+        "ritmo": {
+          "cortes": 2,
+          "plano_medio_s": 27.27,
+          "variacion": 0.67
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.392,
+          "alto": 0.102,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.528,
+          "saturacion": 0.169
+        },
+        "sonidos": {
+          "golpes_min": 22.7,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 8,
+          "plano_medio_s": 1.29,
+          "variacion": 0.39
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.237,
+          "alto": 0.033,
+          "palabras": 2,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.436,
+          "saturacion": 0.398
+        },
+        "sonidos": {
+          "golpes_min": 15.5,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:37:07Z"
+  }
+}

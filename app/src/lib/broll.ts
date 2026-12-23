@@ -15,7 +15,7 @@ import { leerSecreto, simulando } from "./conexiones";
 import { crearClientePexels } from "@/integraciones/pexels/cliente";
 import { crearClientePixabay } from "@/integraciones/pixabay/cliente";
 import { limpiarBrollClip, validarBrollEstilo, type PlanoBroll } from "./broll-reglas";
-import { DUR_APOYO } from "./edicion-cambios";
+import { DUR_APOYO, numeroLibre, REF_STOCK } from "./edicion-cambios";
 import { finDelGanchoEnClip } from "./graficos";
 import { leerPaginas, rutaCapturaPagina } from "./paginas";
 
@@ -73,7 +73,7 @@ export function promptBroll(g: { cada_s: number; fuentes: string[] }, palabras: 
   ].join("\n");
 }
 
-async function duracionDe(archivo: string): Promise<number | null> {
+export async function duracionDe(archivo: string): Promise<number | null> {
   try {
     const { stdout } = await ejecutar("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", archivo], { timeout: 30_000 });
     const d = Number(stdout.trim());
@@ -152,37 +152,63 @@ function capturasDelClip(clip_id: string | null): (CapturaCandidata & { ruta: st
 }
 
 /** Qué banco de stock se usa: Pixabay si está conectado, si no Pexels; en simulación, las grabadas de Pexels. */
-function bancoDeStock(db: Database.Database, marca_id: string): "pixabay" | "pexels" | null {
+export function bancoDeStock(db: Database.Database, marca_id: string): "pixabay" | "pexels" | null {
   if (simulando()) return "pexels";
   if (leerSecreto(db, marca_id, "pixabay")) return "pixabay";
   if (leerSecreto(db, marca_id, "pexels")) return "pexels";
   return null;
 }
 
-/** Un vídeo de stock en la caché (datos/broll/<banco>/<id>.mp4). En simulación, un vídeo de prueba local. */
-async function videoDeStock(db: Database.Database, marca_id: string, buscar: string, usados: Set<string>): Promise<string | null> {
+/** El archivo en la caché (datos/broll/<banco>/<id>.mp4) de un vídeo de stock `<banco>:<id>`, o null si no vale o no está. */
+export function rutaDeStock(ref: string): string | null {
+  const m = REF_STOCK.exec(ref);
+  const archivo = m && path.join(carpetaDatos(), "broll", m[1], `${m[2]}.mp4`);
+  return archivo && fs.existsSync(archivo) ? archivo : null;
+}
+
+export interface StockEncontrado {
+  /** `<banco>:<id>`. */
+  id: string;
+  duracion: number;
+  enlace: string;
+}
+/** Vídeos del banco conectado para una búsqueda en inglés; null sin banco. En simulación, los grabados. */
+export async function buscarStock(db: Database.Database, marca_id: string, buscar: string): Promise<StockEncontrado[] | null> {
   const simular = simulando();
   const banco = bancoDeStock(db, marca_id);
   if (!banco) return null;
   const clave = () => leerSecreto(db, marca_id, banco);
   const cliente = banco === "pixabay" ? crearClientePixabay({ simular, clave }) : crearClientePexels({ simular, clave });
-  const elegido = (await cliente.buscarVideos(buscar)).find((v) => !usados.has(`${banco}:${v.id}`));
-  if (!elegido) return null;
-  usados.add(`${banco}:${elegido.id}`);
-  const cache = path.join(carpetaDatos(), "broll", banco);
+  return (await cliente.buscarVideos(buscar)).map((v) => ({ id: `${banco}:${v.id}`, duracion: v.duracion, enlace: v.enlace }));
+}
+
+/** Deja el vídeo en la caché y devuelve su archivo. En simulación, un vídeo de prueba local. */
+export async function bajarStock(v: StockEncontrado): Promise<string | null> {
+  const hecho = rutaDeStock(v.id);
+  if (hecho) return hecho;
+  const m = REF_STOCK.exec(v.id);
+  if (!m) return null;
+  const cache = path.join(carpetaDatos(), "broll", m[1]);
   fs.mkdirSync(cache, { recursive: true });
-  const archivo = path.join(cache, `${elegido.id}.mp4`);
-  if (fs.existsSync(archivo)) return archivo;
+  const archivo = path.join(cache, `${m[2]}.mp4`);
   const temporal = `${archivo}.${process.pid}.tmp`;
-  if (simular) {
+  if (simulando()) {
     await ejecutar("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1080x1920:duration=4:rate=30", "-pix_fmt", "yuv420p", "-f", "mp4", temporal], { timeout: 120_000 });
   } else {
-    const r = await fetch(elegido.enlace, { signal: AbortSignal.timeout(180_000) });
+    const r = await fetch(v.enlace, { signal: AbortSignal.timeout(180_000) });
     if (!r.ok) return null;
     fs.writeFileSync(temporal, Buffer.from(await r.arrayBuffer()));
   }
   fs.renameSync(temporal, archivo);
   return archivo;
+}
+
+/** El primer vídeo de stock de una búsqueda que no se haya usado ya, en la caché. */
+async function videoDeStock(db: Database.Database, marca_id: string, buscar: string, usados: Set<string>): Promise<string | null> {
+  const elegido = (await buscarStock(db, marca_id, buscar))?.find((v) => !usados.has(v.id));
+  if (!elegido) return null;
+  usados.add(elegido.id);
+  return bajarStock(elegido);
 }
 
 /**
@@ -202,8 +228,8 @@ function entradasYaHechas(planos: unknown[]): Record<string, string> {
 }
 
 /**
- * Planos cambiados desde el chat (22-dic, `cambiar_apoyo`): llevan `bruto_id` y `desde` pero aún no `origen`. Se cortan del
- * bruto y se guardan en la carpeta de la edición; el spec queda con su `origen` para las ediciones que salgan de esta.
+ * Planos cambiados o añadidos desde el chat (22 y 23-dic): llevan `bruto_id` o `stock` y `desde`, pero aún no `origen`. Se
+ * cortan de ese vídeo y se guardan en la carpeta de la edición; el spec queda con su `origen` para las ediciones que salgan de esta.
  */
 async function cortarCambiados(db: Database.Database, marca_id: string, rutaSpec: string, spec: Obj, planos: unknown[]): Promise<{ planos: unknown[]; aviso: string | null }> {
   let fallos = 0;
@@ -211,16 +237,18 @@ async function cortarCambiados(db: Database.Database, marca_id: string, rutaSpec
   const out: unknown[] = [];
   for (const p of planos) {
     const m = objeto(p) && typeof p.archivo === "string" ? /^assets\/broll\/(broll_\d{1,2}\.mp4)$/.exec(p.archivo) : null;
-    if (!objeto(p) || !m || p.origen !== undefined || typeof p.bruto_id !== "string" || !numero(p.desde)) {
+    if (!objeto(p) || !m || p.origen !== undefined || (typeof p.bruto_id !== "string" && typeof p.stock !== "string") || !numero(p.desde)) {
       out.push(p);
       continue;
     }
-    const b = db.prepare("SELECT ruta FROM bruto WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL AND ruta IS NOT NULL AND origen IN ('archivo','grabacion')").get(p.bruto_id, marca_id) as { ruta: string } | undefined;
+    const deStock = typeof p.stock === "string";
+    const b = deStock ? undefined : db.prepare("SELECT ruta FROM bruto WHERE id = ? AND marca_id = ? AND eliminado_en IS NULL AND ruta IS NOT NULL AND origen IN ('archivo','grabacion')").get(p.bruto_id, marca_id) as { ruta: string } | undefined;
     const destino = path.join(path.dirname(rutaSpec), "broll", m[1]);
     try {
-      if (!b) throw new Error("el vídeo ya no está");
+      const video = deStock ? rutaDeStock(p.stock as string) : b && path.join(carpetaDatos(), b.ruta);
+      if (!video) throw new Error("el vídeo ya no está");
       fs.mkdirSync(path.dirname(destino), { recursive: true });
-      await vertical(path.join(carpetaDatos(), b.ruta), p.desde, numero(p.dur) ? p.dur : DUR_APOYO, destino);
+      await vertical(video, p.desde, numero(p.dur) ? p.dur : DUR_APOYO, destino);
       out.push({ ...p, origen: destino });
       hechos++;
     } catch {
@@ -244,7 +272,8 @@ function leerPalabras(ruta: string): Palabra[] {
 /**
  * Antes del render (trabajo reelkit): si el spec trae `broll` y aún no `broll_clip`, Claude elige los planos, la app los
  * resuelve y los deja en <carpeta del spec>/broll/. Devuelve las entradas `broll_<n>` para el motor y un aviso si no se
- * pudo (el reel sale sin B-roll; la edición no falla).
+ * pudo (el reel sale sin B-roll; la edición no falla). Si `broll_clip` solo trae planos añadidos en el chat antes de que
+ * se eligieran los del estilo (`antes_del_estilo`), los del estilo se eligen ahora, alrededor de ellos.
  */
 export async function planificarBroll(
   db: Database.Database,
@@ -264,8 +293,25 @@ export async function planificarBroll(
   }
   if (Array.isArray(spec.broll_clip)) {
     const r = await cortarCambiados(db, ids.marca_id, rutaSpec, spec, spec.broll_clip);
-    return { entradas: entradasYaHechas(r.planos), aviso: r.aviso };
+    const entradas = entradasYaHechas(r.planos);
+    if (!r.planos.some((p) => objeto(p) && p.antes_del_estilo)) return { entradas, aviso: r.aviso };
+    const estilo = await planificarDelEstilo(db, ids, rutaSpec, { ...spec, broll_clip: r.planos }, rutaTranscripcion, brutoDelClip, clipId);
+    return { entradas: { ...entradas, ...estilo.entradas }, aviso: [r.aviso, estilo.aviso].filter(Boolean).join(" ") || null };
   }
+  return planificarDelEstilo(db, ids, rutaSpec, spec, rutaTranscripcion, brutoDelClip, clipId);
+}
+
+/** Claude elige los planos que pide el estilo (`spec.broll`) y la app los resuelve; se suman a los que ya haya en `broll_clip`. */
+async function planificarDelEstilo(
+  db: Database.Database,
+  ids: { marca_id: string; persona_id: string },
+  rutaSpec: string,
+  spec: Obj,
+  rutaTranscripcion: string | undefined,
+  brutoDelClip: string | null,
+  clipId: string | null,
+): Promise<{ entradas: Record<string, string>; aviso: string | null }> {
+  const nada = { entradas: {}, aviso: null };
   if (!objeto(spec.broll)) return nada;
   const e: string[] = [];
   validarBrollEstilo(spec.broll, e);
@@ -311,9 +357,13 @@ export async function planificarBroll(
   fs.mkdirSync(dir, { recursive: true });
   const usados = new Set<string>();
   const entradas: Record<string, string> = {};
+  const previos = (Array.isArray(spec.broll_clip) ? spec.broll_clip : []).filter(objeto).map(({ antes_del_estilo: _, ...p }): Obj => p);
   const broll_clip: Obj[] = [];
+  // Reloj del clip: un segundo del Reel son hasta 1,25 del clip (la velocidad), y entre dos planos van 0,3 s.
+  const pisa = (a: Obj, b: Obj) => numero(a.t) && numero(b.t) && a.t < b.t + (numero(b.dur) ? b.dur : DUR_APOYO) * 1.25 + 0.4;
   for (const p of lista) {
-    const n = broll_clip.length;
+    if (previos.some((x) => pisa(p, x) && pisa(x, p))) continue; // manda el que pidió la persona
+    const n = numeroLibre([...previos, ...broll_clip]);
     const ext = p.fuente === "captura" ? "jpg" : "mp4";
     const destino = path.join(dir, `broll_${n}.${ext}`);
     try {
@@ -337,6 +387,6 @@ export async function planificarBroll(
     broll_clip.push({ t: p.t, dur: p.dur, archivo: `assets/broll/broll_${n}.${ext}`, mov: n % 2 ? "out" : "in", origen: destino });
   }
   if (!broll_clip.length) return { entradas: {}, aviso: "No se pudo bajar ni cortar ningún plano de B-roll: el reel sale sin él." };
-  fs.writeFileSync(rutaSpec, JSON.stringify({ ...spec, broll_clip }, null, 2));
+  fs.writeFileSync(rutaSpec, JSON.stringify({ ...spec, broll_clip: [...previos, ...broll_clip] }, null, 2));
   return { entradas, aviso: null };
 }

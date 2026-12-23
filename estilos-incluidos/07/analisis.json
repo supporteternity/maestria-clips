@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/Df5TpoCMNfI/",
+  "creado_en": "2026-12-22T09:07:40Z",
+  "duracion_s": 8.88,
+  "copiado": [
+    {
+      "que": "Texto fijo en pantalla desde el primer fotograma hasta el final, sin animación",
+      "tiempo_s": 0
+    },
+    {
+      "que": "El vídeo empieza en negro con el texto ya visible y la imagen aparece poco a poco en algo más de 1 s",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto blanco, centrado, en minúsculas normales, sin caja ni contorno, en el tercio superior",
+      "tiempo_s": null
+    },
+    {
+      "que": "Texto pequeño, de unos 52 px, repartido en hasta 4 líneas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Un único plano a pantalla completa, sin cortes, transiciones ni zooms",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin voz ni subtítulos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin color de acento: todo el texto es blanco",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 8.88 s",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 0.55, contraste 0.64 y saturación 0.75 (look.video)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra del texto: sans semigruesa, parecida a Proxima Nova o TikTok Sans",
+      "tiempo_s": null,
+      "como": "Se usa TikTok Sans con grosor 600, la más parecida de la lista a simple vista; la letra exacta no se puede confirmar con los fotogramas"
+    },
+    {
+      "que": "Imagen muy oscurecida de forma uniforme para que se lea el texto",
+      "tiempo_s": null,
+      "como": "La app ajusta brillo, contraste y saturación con lo medido en el Reel, sin degradado, viñeta ni grano"
+    },
+    {
+      "que": "Sombra muy leve alrededor de las letras",
+      "tiempo_s": null,
+      "como": "rotulo.sombra «suave»; el halo apenas se aprecia en los fotogramas"
+    },
+    {
+      "que": "El Reel no tiene sonido",
+      "tiempo_s": null,
+      "como": "El formato texto_musica silencia la voz del clip, pero lleva la pista de música que elija la app; sin pista, se mantiene la voz"
+    },
+    {
+      "que": "Sonidos y música: el reel no tiene audio",
+      "como": "sin efectos medidos; la música la eliges tú",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "Línea en blanco que separa el planteamiento de la frase de remate",
+      "tiempo_s": null,
+      "por_que": "El rótulo es un solo bloque y no permite fijar un hueco entre frases"
+    },
+    {
+      "que": "El texto concreto del Reel",
+      "tiempo_s": null,
+      "por_que": "Es contenido del original; cada vídeo pone su propio gancho"
+    },
+    {
+      "que": "El plano de la persona sentada de noche junto a un ventanal",
+      "tiempo_s": null,
+      "por_que": "Es contenido del original; se usa el clip de cada persona"
+    }
+  ],
+  "parecido": {
+    "nota": 56,
+    "por_aspecto": {
+      "ritmo": 16,
+      "subtitulos": 62,
+      "color": 48,
+      "sonidos": null,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "subtitulos",
+      "color"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 8.8,
+        "ritmo": {
+          "cortes": 0,
+          "plano_medio_s": 8.8,
+          "variacion": 0
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.349,
+          "alto": 0.085,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.15,
+          "saturacion": 0.299
+        },
+        "sonidos": null
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 4,
+          "plano_medio_s": 2.32,
+          "variacion": 0.75
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.186,
+          "alto": 0.031,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.232,
+          "saturacion": 0.137
+        },
+        "sonidos": {
+          "golpes_min": 20.6,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:46:22Z"
+  }
+}

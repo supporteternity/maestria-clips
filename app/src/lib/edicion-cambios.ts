@@ -33,8 +33,9 @@
 // - `audio.sfx: null` quita solo `sfx`: `sfx_gain` y los interruptores (whoosh, pop…) se quedan.
 // - Un grupo que queda vacío y no estaba en la base se quita (crear y quitar en el mismo lote no cambia nada).
 import { relojReelAClip, type PalabraReel, type Segmentos } from "./reloj-edicion";
-import { validarAudioReplica, validarReplica } from "./replica";
+import { letraParecida, ponerPropio, PROPIOS, validarAudioReplica, validarReplica, valePropio, type ClavePropia } from "./replica";
 import { OBJETOS_3D } from "./graficos-reglas";
+import { conIdsDeGraficos, DUR_MAX, DUR_MIN, MAX_GRAFICOS, siguienteIdDeGrafico } from "./graficos-edicion";
 
 export const MAX_CAMBIOS = 20;
 export const MAX_RESPUESTA = 600;
@@ -51,6 +52,8 @@ export const CLAVES_PONER = [
   "audio.sfx", "audio.whoosh", "audio.pop", "audio.impact", "audio.riser",
   // 22-dic: el título fijo de arriba y el logo del cierre (solo en una edición).
   "rotulo.texto", "cta.logo",
+  // 23-dic: color y letra propios de la edición, y alejar el vídeo (lib/replica.ts, PROPIOS).
+  "captions.color", "captions.color_resaltado", "captions.letra", "rotulo.letra", "presenter.alejar",
   // Música de la marca (diseño 2026-12-14 f11-chat-y-musica, parte B).
   "musica.pista", "musica.volumen",
 ] as const;
@@ -73,10 +76,22 @@ export type Cambio =
   | { op: "quitar_tramo"; desde_s: number; hasta_s: number }
   | { op: "recuperar_tramo"; id: string }
   | { op: "recorte"; inicio_s: number; fin_s: number }
-  // 22-dic: planos de apoyo (B-roll). `buscar_apoyo` solo lo manda el chat: la app lo sustituye por los otros dos.
-  | { op: "cambiar_apoyo"; id: string; bruto_id: string; desde_s: number }
+  // 22 y 23-dic: planos de apoyo (B-roll). `buscar_apoyo` solo lo manda el chat: la app lo sustituye por los otros.
+  | ({ op: "cambiar_apoyo"; id: string } & FuenteApoyo)
+  | ({ op: "anadir_apoyo"; t_s: number; dur_s: number } & FuenteApoyo)
   | { op: "quitar_apoyo"; id: string }
-  | { op: "buscar_apoyo"; pide: string };
+  | { op: "buscar_apoyo"; pide: string }
+  // 23-dic: objetos 3D e imágenes en cualquier momento, y quitar cualquier gráfico. `t_s` en el reloj del Reel.
+  | { op: "anadir_objeto"; t_s: number; dur_s: number; objeto: string; texto?: string | null }
+  | { op: "anadir_imagen"; t_s: number; dur_s: number; imagen: string; texto?: string | null }
+  | { op: "quitar_grafico"; id: string };
+
+/** De dónde sale un plano de apoyo: un trozo de un vídeo propio o un vídeo de stock ya bajado (`<banco>:<id>`). */
+export type FuenteApoyo = { bruto_id: string; desde_s: number; stock?: undefined } | { stock: string; desde_s?: number; bruto_id?: undefined };
+/** Nunca una URL ni una ruta: solo el banco y el número del vídeo. */
+export const REF_STOCK = /^(pixabay|pexels):(\d{1,15})$/;
+/** Los planos que lee el motor (broll.py). */
+export const MAX_APOYOS = 30;
 
 /** Valor de «poner»: texto o número; en las claves de F11 también null (quitar), true/false o una lista de textos. */
 export type ValorPoner = string | number | boolean | null | string[];
@@ -121,6 +136,10 @@ export interface ContextoCambios {
   pistas?: readonly { id: string; nombre: string }[];
   /** Brutos propios de la persona: los únicos de los que puede salir un plano de apoyo. */
   brutos?: readonly { id: string; duracion: number }[];
+  /** Vídeos de stock que ya están bajados (`<banco>:<id>`): los únicos que se pueden poner. */
+  stock?: readonly { id: string; duracion: number }[];
+  /** Imágenes que se pueden poner (lib/imagenes-edicion.ts): lista cerrada de la app. */
+  imagenes?: readonly { id: string }[];
 }
 /** Un motivo en los dos idiomas de la app: `motivo` (español) y `motivo_en` (inglés). La pantalla enseña el del idioma activo. */
 export interface Motivo {
@@ -131,7 +150,8 @@ export interface ErrorCambio extends Motivo {
   indice: number;
 }
 const mot = (motivo: string, motivo_en: string): Motivo => ({ motivo, motivo_en });
-export type ResultadoCambios = { ok: true; resultado: EstadoEdicion; cambiado: boolean } | { ok: false; errores: ErrorCambio[] };
+/** `graficos_nuevos`: id de cada gráfico que añade el lote → índice de su cambio. */
+export type ResultadoCambios = { ok: true; resultado: EstadoEdicion; cambiado: boolean; graficos_nuevos: Map<string, number> } | { ok: false; errores: ErrorCambio[] };
 
 const EPS = 1e-6;
 const objeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -152,9 +172,17 @@ const CAMPOS: Record<Cambio["op"], Record<string, (v: unknown) => boolean>> = {
   recuperar_tramo: { id: texto },
   recorte: { inicio_s: numero, fin_s: numero },
   cambiar_apoyo: { id: texto, bruto_id: texto, desde_s: numero },
+  anadir_apoyo: { t_s: numero, dur_s: numero, bruto_id: texto, desde_s: numero },
   quitar_apoyo: { id: texto },
   buscar_apoyo: { pide: (v) => texto(v) && v.trim() !== "" && v.length <= 300 },
+  anadir_objeto: { t_s: numero, dur_s: numero, objeto: texto, texto: (v) => v === undefined || v === null || texto(v) },
+  anadir_imagen: { t_s: numero, dur_s: numero, imagen: texto, texto: (v) => v === undefined || v === null || texto(v) },
+  quitar_grafico: { id: texto },
 };
+
+/** Las mismas operaciones con `stock` en lugar de `bruto_id`; ahí `desde_s` es opcional. */
+const DE_STOCK = { stock: (v: unknown) => texto(v) && REF_STOCK.test(v), desde_s: (v: unknown) => v === undefined || numero(v) };
+const CAMPOS_STOCK: Partial<typeof CAMPOS> = { cambiar_apoyo: { id: texto, ...DE_STOCK }, anadir_apoyo: { t_s: numero, dur_s: numero, ...DE_STOCK } };
 
 /** Id de un plano de `broll_clip` para el chat: «b<n>», el número de su archivo (no cambia al quitar otros). */
 export function idDeApoyo(plano: unknown): string | null {
@@ -163,6 +191,16 @@ export function idDeApoyo(plano: unknown): string | null {
 }
 /** Lo que dura un plano sin `dur`, como el motor (broll.py). */
 export const DUR_APOYO = 1.5;
+/** Donde empieza un vídeo de stock si no se dice. */
+const DESDE_STOCK = 0.5;
+
+/** El número del plano nuevo: el siguiente al más alto usado (el motor admite hasta 99); si no queda, el primero libre. */
+export function numeroLibre(planos: readonly unknown[]): number {
+  const usados = new Set(planos.flatMap((p) => idDeApoyo(p)?.slice(1) ?? []).map(Number));
+  let n = Math.max(-1, ...usados) + 1;
+  if (n > 99) for (n = 0; usados.has(n); ) n++;
+  return n;
+}
 
 /** null si el cambio tiene la forma de una operación del §4; si no, el motivo en palabras. */
 function revisarForma(c: unknown): Motivo | null {
@@ -172,7 +210,7 @@ function revisarForma(c: unknown): Motivo | null {
     const hay = Object.keys(CAMPOS).join(", ");
     return mot(`La operación «${String(op)}» no existe. Las que hay: ${hay}.`, `The operation "${String(op)}" does not exist. Available: ${hay}.`);
   }
-  const campos = CAMPOS[op as Cambio["op"]];
+  const campos = ("stock" in c && CAMPOS_STOCK[op as Cambio["op"]]) || CAMPOS[op as Cambio["op"]];
   for (const [k, ok] of Object.entries(campos)) if (!ok(c[k])) return mot(`«${op}» necesita «${k}» con el tipo correcto.`, `"${op}" needs "${k}" with the right type.`);
   for (const k of Object.keys(c)) if (k !== "op" && !(k in campos)) return mot(`«${op}» no lleva el campo «${k}».`, `"${op}" has no field "${k}".`);
   return null;
@@ -239,7 +277,7 @@ const clavePalabra = (w: string) => limpia(w).toLowerCase();
 const PROHIBIDAS: [RegExp, string, string][] = [
   [/^brand(\.|$)/, "los colores son de la marca y se cambian en Marca", "the colours belong to the brand and are changed in Brand"],
   [/^captions\.size$/, "el tamaño va en look.caption.size", "the size goes in look.caption.size"],
-  [/^presenter(\.|$)/, "del encuadre solo presenter.face_y y presenter.auto.*", "of the framing only presenter.face_y and presenter.auto.*"],
+  [/^presenter(\.|$)/, "del encuadre solo presenter.face_y, presenter.alejar y presenter.auto.*", "of the framing only presenter.face_y, presenter.alejar and presenter.auto.*"],
   [/^audio(\.|$)/, "del sonido solo audio.sfx y sus interruptores (whoosh, pop, impact, riser)", "of the sound only audio.sfx and its switches (whoosh, pop, impact, riser)"],
   [/^(scenes|footage|segments|transcript)(\.|$)/, "es parte del estilo o del montaje", "it is part of the style or the assembly"],
   [/^teaser\.html$/, "el HTML lo arma la app: usa teaser.texto", "the app builds the HTML: use teaser.texto"],
@@ -327,6 +365,15 @@ function ponerReplica(spec: Obj, clave: string, valor: unknown): Motivo | null {
     if (!objeto(spec.cta)) return null; // sin cierre no hay logo
     if (valor) delete spec.cta.logo;
     else spec.cta.logo = false;
+    return null;
+  }
+  if (Object.hasOwn(PROPIOS, clave)) {
+    const k = clave as ClavePropia;
+    if (valor !== null && !valePropio(k, valor)) {
+      const parecida = k.endsWith(".letra") && texto(valor) ? letraParecida(valor) : null;
+      return mot(`«${k}» tiene que ser ${PROPIOS[k].es}.${parecida ? ` La más parecida es ${parecida}.` : ""}`, `"${k}" must be ${PROPIOS[k].en}.${parecida ? ` The closest one is ${parecida}.` : ""}`);
+    }
+    ponerPropio(spec, k, valor);
     return null;
   }
   if (clave === "presenter.face_y") {
@@ -425,6 +472,7 @@ export function aplicarCambios(base: EstadoEdicion, cambios: readonly unknown[],
   let musicaVolumen: number | undefined;
   let quitadoReel = 0;
   const quitadosClip: [number, number][] = [];
+  const graficosNuevos = new Map<string, number>();
   const siguienteId = () => `c${cortes.reduce((m, c) => Math.max(m, /^c(\d+)$/.exec(c.id) ? Number(c.id.slice(1)) : 0), 0) + 1}`;
   // Formas de cada palabra del Reel, por su clave sin mayúsculas.
   const formas = new Map<string, string[]>();
@@ -436,7 +484,22 @@ export function aplicarCambios(base: EstadoEdicion, cambios: readonly unknown[],
     formas.set(w.toLowerCase(), l);
   }
 
-  const aplicarUno = (c: Cambio): Motivo | null => {
+  /** De dónde sale el plano, comprobado: solo vídeos propios y stock ya bajado, y un trozo que quepa en el vídeo. */
+  const trozoDeApoyo = (c: FuenteApoyo, dur: number): Motivo | { bruto_id?: string; stock?: string; desde: number } => {
+    const deStock = c.stock !== undefined;
+    const video = deStock ? contexto.stock?.find((x) => x.id === c.stock) : contexto.brutos?.find((b) => b.id === c.bruto_id);
+    if (!video) {
+      return deStock
+        ? mot(`El vídeo de stock «${c.stock}» no está bajado: pide el cambio en el chat para que la app lo busque.`, `The stock video "${c.stock}" is not downloaded: ask for the change in the chat so the app looks for it.`)
+        : mot(`«bruto_id» tiene que ser uno de los vídeos propios de la persona (no vale «${c.bruto_id}»).`, `"bruto_id" must be one of the person's own videos ("${c.bruto_id}" is not).`);
+    }
+    const tope = r3(video.duracion - dur);
+    const desde = c.desde_s ?? Math.max(0, Math.min(DESDE_STOCK, tope));
+    if (desde < 0 || desde > tope) return mot(`«desde_s» tiene que ser un segundo de ese vídeo (0 a ${tope}).`, `"desde_s" must be a second of that video (0 to ${tope}).`);
+    return deStock ? { stock: c.stock, desde } : { bruto_id: c.bruto_id, desde };
+  };
+
+  const aplicarUno = (c: Cambio, indice: number): Motivo | null => {
     switch (c.op) {
       case "poner": {
         const { clave, valor } = c;
@@ -574,25 +637,75 @@ export function aplicarCambios(base: EstadoEdicion, cambios: readonly unknown[],
         recorte = { inicio_s, fin_s };
         return null;
       }
+      case "anadir_objeto":
+      case "anadir_imagen": {
+        const { t_s, dur_s } = c;
+        if (t_s < 0 || t_s > contexto.duracion_reel_s + EPS) return mot(`«t_s» tiene que ser un segundo del Reel (0 a ${r3(contexto.duracion_reel_s)}).`, `"t_s" must be a second of the Reel (0 to ${r3(contexto.duracion_reel_s)}).`);
+        if (dur_s < DUR_MIN - EPS || dur_s > DUR_MAX + EPS) return mot("«dur_s» tiene que ser un número de 1,2 a 5 (segundos).", '"dur_s" must be a number from 1.2 to 5 (seconds).');
+        const max = c.op === "anadir_objeto" ? 24 : 40;
+        const rotulo = (c.texto ?? "").trim();
+        if (!una_linea(rotulo, max)) return mot(`«texto» tiene que ser un texto de una línea de hasta ${max} caracteres.`, `"texto" must be one line of text of up to ${max} characters.`);
+        if (c.op === "anadir_objeto" && !(OBJETOS_3D as readonly string[]).includes(c.objeto)) return mot(`«objeto» tiene que ser uno de: ${OBJETOS_3D.join(", ")}.`, `"objeto" must be one of: ${OBJETOS_3D.join(", ")}.`);
+        if (c.op === "anadir_imagen" && !contexto.imagenes?.some((x) => x.id === c.imagen)) {
+          return contexto.imagenes?.length
+            ? mot(`«imagen» tiene que ser el id de una imagen de la marca o de este clip (no existe «${c.imagen}»).`, `"imagen" must be the id of an image of the brand or of this clip ("${c.imagen}" does not exist).`)
+            : mot("No hay ninguna imagen que poner: sube una foto o el logo en Mi marca.", "There is no image to show: upload a photo or the logo in My brand.");
+        }
+        const t = relojReelAClip(contexto.segments, Math.min(t_s, contexto.duracion_reel_s), "inicio");
+        if (t === null) return mot("Ese segundo no está en el Reel.", "That second is not in the Reel.");
+        const hay = conIdsDeGraficos(spec).graficos_clip;
+        const lista = Array.isArray(hay) ? (hay as unknown[]) : [];
+        if (lista.length >= MAX_GRAFICOS) return mot(`Este Reel ya lleva ${MAX_GRAFICOS} gráficos: quita antes alguno.`, `This Reel already has ${MAX_GRAFICOS} graphics: remove one first.`);
+        // Sin lista, el render aún tiene que elegir los que pide el estilo: que estos no se lo salten.
+        if (!Array.isArray(hay) && objeto(spec.graficos)) spec.graficos_por_elegir = true;
+        const id = siguienteIdDeGrafico(lista, conIdsDeGraficos(base.spec).graficos_clip);
+        const que = c.op === "anadir_objeto" ? { tipo: "objeto3d", objeto: c.objeto } : { tipo: "imagen", imagen: c.imagen };
+        spec.graficos_clip = [...lista, { id, ...que, t, dur: r3(dur_s), ...(rotulo ? { texto: rotulo } : {}) }];
+        graficosNuevos.set(id, indice);
+        return null;
+      }
+      case "quitar_grafico": {
+        const hay = conIdsDeGraficos(spec).graficos_clip;
+        const lista = Array.isArray(hay) ? (hay as unknown[]) : [];
+        const quedan = lista.filter((g) => !(objeto(g) && g.id === c.id));
+        if (quedan.length === lista.length) return mot(`No hay ningún gráfico con el id «${c.id}».`, `There is no graphic with the id "${c.id}".`);
+        spec.graficos_clip = quedan;
+        return null;
+      }
       case "buscar_apoyo":
-        return mot("«buscar_apoyo» solo vale en el chat: aquí usa cambiar_apoyo o quitar_apoyo.", '"buscar_apoyo" only works in the chat: use cambiar_apoyo or quitar_apoyo here.');
+        return mot("«buscar_apoyo» solo vale en el chat: aquí usa cambiar_apoyo, anadir_apoyo o quitar_apoyo.", '"buscar_apoyo" only works in the chat: use cambiar_apoyo, anadir_apoyo or quitar_apoyo here.');
       case "cambiar_apoyo":
       case "quitar_apoyo": {
         const planos = Array.isArray(spec.broll_clip) ? (spec.broll_clip as unknown[]) : [];
         const i = planos.findIndex((p) => idDeApoyo(p) === c.id);
         if (i < 0) return mot(`No hay ningún vídeo de apoyo con el id «${c.id}».`, `There is no support shot with the id "${c.id}".`);
         if (c.op === "quitar_apoyo") {
-          spec.broll_clip = planos.filter((_, j) => j !== i);
+          const quedan = planos.filter((_, j) => j !== i);
+          // Sin planos y con los del estilo aún por elegir: una lista vacía impediría elegirlos.
+          if (!quedan.length && (planos[i] as Obj).antes_del_estilo) delete spec.broll_clip;
+          else spec.broll_clip = quedan;
           return null;
         }
-        const bruto = contexto.brutos?.find((b) => b.id === c.bruto_id);
-        if (!bruto) return mot(`«bruto_id» tiene que ser uno de los vídeos propios de la persona (no vale «${c.bruto_id}»).`, `"bruto_id" must be one of the person's own videos ("${c.bruto_id}" is not).`);
-        const { origen: _origen, ...plano } = planos[i] as Obj;
-        const tope = r3(bruto.duracion - (numero(plano.dur) ? plano.dur : DUR_APOYO));
-        if (c.desde_s < 0 || c.desde_s > tope) return mot(`«desde_s» tiene que ser un segundo de ese vídeo (0 a ${tope}).`, `"desde_s" must be a second of that video (0 to ${tope}).`);
-        if (plano.bruto_id === c.bruto_id && plano.desde === c.desde_s) return null;
+        const { origen: _origen, bruto_id, stock, desde, ...plano } = planos[i] as Obj;
+        const trozo = trozoDeApoyo(c, numero(plano.dur) ? plano.dur : DUR_APOYO);
+        if ("motivo" in trozo) return trozo;
+        if (bruto_id === trozo.bruto_id && stock === trozo.stock && desde === trozo.desde) return null;
         // Sin `origen`: el corte lo hace el trabajo de render (lib/broll.ts).
-        spec.broll_clip = planos.map((p, j) => (j === i ? { ...plano, archivo: `assets/broll/broll_${c.id.slice(1)}.mp4`, bruto_id: c.bruto_id, desde: c.desde_s } : p));
+        spec.broll_clip = planos.map((p, j) => (j === i ? { ...plano, archivo: `assets/broll/broll_${c.id.slice(1)}.mp4`, ...trozo } : p));
+        return null;
+      }
+      case "anadir_apoyo": {
+        const { t_s, dur_s } = c;
+        if (dur_s < 0.8 - EPS || dur_s > 4 + EPS) return mot("«dur_s» tiene que ser un número de 0,8 a 4 (segundos).", '"dur_s" must be a number from 0.8 to 4 (seconds).');
+        const t = t_s < 0 || t_s + dur_s > contexto.duracion_reel_s + EPS ? null : relojReelAClip(contexto.segments, t_s, "inicio");
+        if (t === null) return mot(`El vídeo de apoyo tiene que caber en el Reel (0 a ${r3(contexto.duracion_reel_s)} s).`, `The support shot must fit inside the Reel (0 to ${r3(contexto.duracion_reel_s)} s).`);
+        const planos = Array.isArray(spec.broll_clip) ? (spec.broll_clip as unknown[]) : [];
+        if (planos.length >= MAX_APOYOS) return mot(`El Reel ya lleva ${MAX_APOYOS} vídeos de apoyo, el máximo: quita alguno.`, `The Reel already has ${MAX_APOYOS} support shots, the maximum: remove one.`);
+        const trozo = trozoDeApoyo(c, dur_s);
+        if ("motivo" in trozo) return trozo;
+        // El estilo lleva B-roll y no se llegó a elegir: la marca hace que el render lo elija alrededor de este plano.
+        const pendiente = objeto(spec.broll) && (!Array.isArray(spec.broll_clip) || planos.some((p) => objeto(p) && p.antes_del_estilo));
+        spec.broll_clip = [...planos, { t, dur: dur_s, archivo: `assets/broll/broll_${numeroLibre([...(Array.isArray(base.spec.broll_clip) ? base.spec.broll_clip : []), ...planos])}.mp4`, mov: planos.length % 2 ? "out" : "in", ...trozo, ...(pendiente ? { antes_del_estilo: true } : {}) }];
         return null;
       }
     }
@@ -600,7 +713,7 @@ export function aplicarCambios(base: EstadoEdicion, cambios: readonly unknown[],
 
   cambios.forEach((c, indice) => {
     const forma = revisarForma(c);
-    const motivo = forma ?? aplicarUno(c as Cambio);
+    const motivo = forma ?? aplicarUno(c as Cambio, indice);
     if (motivo) errores.push({ indice, ...motivo });
   });
 
@@ -646,5 +759,5 @@ export function aplicarCambios(base: EstadoEdicion, cambios: readonly unknown[],
 
   if (errores.length) return { ok: false, errores };
   const resultado: EstadoEdicion = { spec, cortes, recorte, velocidad };
-  return { ok: true, resultado, cambiado: canonico(resultado) !== canonico(base) };
+  return { ok: true, resultado, cambiado: canonico(resultado) !== canonico(base), graficos_nuevos: graficosNuevos };
 }

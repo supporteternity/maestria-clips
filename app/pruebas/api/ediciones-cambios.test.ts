@@ -199,6 +199,11 @@ describe("GET /api/ediciones/:id", () => {
       "audio.riser": null,
       "rotulo.texto": null,
       "cta.logo": true,
+      "captions.color": null,
+      "captions.color_resaltado": null,
+      "captions.letra": null,
+      "rotulo.letra": null,
+      "presenter.alejar": null,
       "musica.pista": null,
       "musica.volumen": null,
     });
@@ -807,5 +812,109 @@ describe("POST /api/ediciones/:id/cambios", () => {
     expect(c.status).toBe(202);
     await colaDeLaApp(db).esperarVacia();
     expect(fila(c.cuerpo.edicion_id)).toMatchObject({ estado: "hecha", padre_id: edicion_id, numero: 2 });
+  });
+});
+
+describe("anadir_apoyo por /cambios (23-dic)", () => {
+  const anadir = (o: object) => ({ op: "anadir_apoyo", dur_s: 1.5, ...o });
+  function preparar(spec: object = {}) {
+    const { clip, bruto } = brutoYClip({ video: largo });
+    const e = edicionHecha(clip);
+    escribirJson(`ediciones/${e.id}/spec.json`, { ...specBase(), ...spec });
+    return { id: e.id, bruto };
+  }
+  const mandar = async (id: string, cambios: unknown[]) => {
+    const r = await cambiosRuta.POST(peticion("POST", `/api/ediciones/${id}/cambios`, { cookie, cuerpo: { cambios } }), params({ id }));
+    return { status: r.status, cuerpo: await r.json() };
+  };
+
+  it("stock: solo si ese vídeo ya está en la caché", async () => {
+    const { id } = preparar();
+    const c = anadir({ t_s: 5, stock: "pixabay:77" });
+    const sin = await mandar(id, [c]);
+    expect(sin.status).toBe(422);
+    expect(sin.cuerpo.error.motivos[0].motivo).toContain("no está bajado");
+    ponerArchivo("broll/pixabay/77.mp4", muestra);
+    const con = await mandar(id, [c]);
+    expect(con.status, JSON.stringify(con.cuerpo)).toBe(202);
+    await colaDeLaApp(db).esperarVacia();
+    const [p] = leerJsonDatos(`ediciones/${con.cuerpo.edicion_id}/spec.json`).broll_clip;
+    expect(p).toMatchObject({ t: 6, stock: "pixabay:77", desde: 0.5 });
+    expect(fs.existsSync(p.origen)).toBe(true);
+  });
+
+  it("en el gancho, en el cierre o sobre un gráfico lleno: 422 con el sitio libre; cuenta el gancho del mismo lote", async () => {
+    const { id, bruto } = preparar({ hook: undefined, graficos_clip: [{ tipo: "golpe", palabra: "YA", t: 7, dur: 2 }] });
+    const en = (t_s: number, antes: unknown[] = []) => mandar(id, [...antes, anadir({ t_s, bruto_id: bruto, desde_s: 1 })]);
+    for (const [r, por_que, indice] of [
+      [await en(6.5), "gráfico a pantalla completa", 0],
+      [await en(13), "cierre", 0],
+      [await en(2, [{ op: "poner", clave: "hook.dur", valor: 3 }]), "gancho", 1],
+    ] as const) {
+      expect(r.status, por_que).toBe(422);
+      expect(r.cuerpo.error.motivos).toHaveLength(1);
+      expect(r.cuerpo.error.motivos[0]).toMatchObject({ indice, motivo: expect.stringContaining(por_que) });
+      expect(r.cuerpo.error.motivos[0].motivo).toContain("Huecos libres: de ");
+    }
+  });
+});
+
+describe("objetos 3D, imágenes y quitar gráficos (diseño 2026-12-23, trozo 3)", () => {
+  const conLogo = () => {
+    const logo = ponerArchivo("marca/logo-x.limpio.png", videoDePrueba(["-f", "lavfi", "-i", "color=c=red:s=300x100", "-frames:v", "1"], { extension: "png" }));
+    fijarLogo(db, ids.marca_id, logo);
+  };
+  const specDe = (id: string) => leerJsonDatos(`ediciones/${id}/spec.json`);
+
+  it("GET enseña los gráficos con su id, sus segundos y lo que se dice, y las imágenes que hay, sin rutas", async () => {
+    conLogo();
+    const ed = edicionHecha(brutoYClip().clip);
+    escribirJson(`ediciones/${ed.id}/spec.json`, { ...specBase(), graficos_clip: [{ tipo: "nota", t: 6, dur: 2, texto: "Ojo" }] });
+    const { cuerpo } = await leer(ed.id);
+    expect(cuerpo.graficos).toEqual([{ id: "g1", desde_reel: 5, hasta_reel: 7, tipo: "nota", texto: "Ojo", dice: "hoy" }]);
+    expect(cuerpo.imagenes).toEqual([{ id: "logo", nombre: "Logo de la marca", de: "Mi marca" }]);
+    expect(JSON.stringify(cuerpo)).not.toContain(datos);
+  });
+
+  it("añade el logo y quita la nota: la hija lo copia a su carpeta y el motor lo recibe; una nieta lo reutiliza", async () => {
+    conLogo();
+    const ed = edicionHecha(brutoYClip().clip);
+    escribirJson(`ediciones/${ed.id}/spec.json`, { ...specBase(), graficos_clip: [{ tipo: "nota", t: 6, dur: 2, texto: "Ojo" }] });
+    const r = await cambiar(ed.id, { cambios: [{ op: "quitar_grafico", id: "g1" }, { op: "anadir_imagen", t_s: 5, dur_s: 2, imagen: "logo", texto: "Marca" }] });
+    expect(r.status, JSON.stringify(r.cuerpo)).toBe(202);
+    await colaDeLaApp(db).esperarVacia();
+    expect(fila(r.cuerpo.edicion_id).estado).toBe("hecha");
+    const [g] = specDe(r.cuerpo.edicion_id).graficos_clip;
+    const copia = path.join(datos, "ediciones", r.cuerpo.edicion_id, "imagenes", "imagen_0.png");
+    expect(g).toEqual({ id: "g2", tipo: "imagen", imagen: "logo", t: 6, dur: 2, texto: "Marca", archivo: "assets/imagenes/imagen_0.png", origen: copia });
+    expect(fs.existsSync(copia)).toBe(true);
+
+    fijarLogo(db, ids.marca_id, null);
+    const n = await cambiar(r.cuerpo.edicion_id, { cambios: [{ op: "poner", clave: "captions.max_words", valor: 2 }] });
+    expect(n.status, JSON.stringify(n.cuerpo)).toBe(202);
+    await colaDeLaApp(db).esperarVacia();
+    expect(specDe(n.cuerpo.edicion_id).graficos_clip).toEqual([g]);
+  });
+
+  it("422 con motivo y segundos libres si choca con el gancho, el cierre, otro gráfico o un vídeo de apoyo; no crea nada", async () => {
+    conLogo();
+    const ed = edicionHecha(brutoYClip().clip, { velocidad: 1 });
+    // Reel de 15 s: gancho 0,5–2,5; nota 5–7; apoyo 8–9,5; cierre 5 s antes del final de la voz (10 s).
+    escribirJson(`ediciones/${ed.id}/spec.json`, {
+      ...specBase(), hook: { words: 3, dur: 2 }, graficos_clip: [{ tipo: "nota", t: 6, dur: 2, texto: "Ojo" }],
+      broll_clip: [{ t: 9, dur: 1.5, archivo: "assets/broll/broll_0.mp4", origen: "/x/broll_0.mp4" }],
+    });
+    const antes = cuantas();
+    for (const [t_s, porque] of [[1, /gancho \(hasta el 2,5 s\)/], [6, /otro gráfico \(g1, 5–7 s\)/], [7.4, /vídeo de apoyo \(b0, 8–9,5 s\)/], [11, /cierre/]] as const) {
+      const r = await cambiar(ed.id, { cambios: [{ op: "poner", clave: "captions.max_words", valor: 2 }, { op: "anadir_imagen", t_s, dur_s: 1.2, imagen: "logo" }] });
+      expect(r.status, String(t_s)).toBe(422);
+      expect(r.cuerpo.error.motivos).toHaveLength(1);
+      expect(r.cuerpo.error.motivos[0]).toMatchObject({ indice: 1, motivo: expect.stringMatching(porque) });
+      expect(r.cuerpo.error.motivos[0].motivo).toMatch(/Segundos libres: 2,5–4,7/);
+    }
+    expect(cuantas()).toBe(antes);
+    const bien = await cambiar(ed.id, { cambios: [{ op: "anadir_imagen", t_s: 2.6, dur_s: 2, imagen: "logo" }] });
+    expect(bien.status, JSON.stringify(bien.cuerpo)).toBe(202);
+    await colaDeLaApp(db).esperarVacia();
   });
 });

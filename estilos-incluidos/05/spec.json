@@ -1,0 +1,113 @@
+{
+  "_nota": "Texto fijo pequeño en serif blanca, centrado, sobre planos oscuros con cortes duros y música tranquila. Sin voz, subtítulos, efectos ni llamada a la acción.",
+  "brand": {
+    "accent": null,
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 5,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [],
+    "break_before": []
+  },
+  "presenter": {
+    "auto": {
+      "every": 1,
+      "zoom": 1
+    }
+  },
+  "scenes": [],
+  "cta": {
+    "activo": false,
+    "desde_el_final": 3,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "box_at": 0.4,
+    "type_at": 1,
+    "punch_at": 1.4,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0,
+    "voz": "silenciar",
+    "musica": {
+      "bpm": 84.8,
+      "energia": "baja",
+      "claridad": 0.39,
+      "fase_s": 0.058
+    }
+  },
+  "look": {
+    "progress": false,
+    "font": "Tinos",
+    "caption": {
+      "size": 46,
+      "weight": 400,
+      "upper": false,
+      "italic": false,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "none",
+      "y": 900,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "resaltado_frecuencia": 0
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 1.03,
+      "contrast": 0.88,
+      "saturation": 0.71
+    }
+  },
+  "broll": {
+    "cada_s": 3,
+    "fuentes": [
+      "stock",
+      "bruto"
+    ]
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 900,
+    "size": 44,
+    "lineas": 2,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 0,
+    "sombra": "ninguna",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "formato": "texto_musica",
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 1.27,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 1
+    }
+  },
+  "montaje": {
+    "variar": false,
+    "efectos_cortes": "todos",
+    "adelanto_ms": 40
+  }
+}

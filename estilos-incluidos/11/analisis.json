@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/Det5zdwI9h9/",
+  "creado_en": "2026-12-22T09:11:47Z",
+  "duracion_s": 18.25,
+  "copiado": [
+    {
+      "que": "Vídeo cuadrado (1:1) centrado, con franjas negras lisas arriba y abajo",
+      "tiempo_s": null
+    },
+    {
+      "que": "Rótulo fijo en la franja de arriba, centrado, en dos líneas y visible desde el primer fotograma",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto blanco pequeño, sin caja, contorno ni sombra apreciables, en minúsculas normales",
+      "tiempo_s": null
+    },
+    {
+      "que": "Formato de texto y música: nadie habla y no hay subtítulos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Cortes duros entre planos, sin efectos de transición",
+      "tiempo_s": 6.1
+    },
+    {
+      "que": "Sin color de acento: todo el texto va en blanco",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción ni pantalla de cierre",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin barra de progreso, gráficos animados ni zooms de edición",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 3.03 s (5 duro)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 0.99, contraste 0.85 y saturación 0.48 (look.video)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido medidos: 3 impact, en los mismos tipos de momento (con sonidos propios de licencia libre)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra del rótulo: parece la de TikTok, en grosor semigrueso",
+      "tiempo_s": null,
+      "como": "look.font TikTok Sans con peso 600; el tamaño (44 px) y la altura están estimados a partir de los fotogramas"
+    },
+    {
+      "que": "El rótulo desaparece de golpe justo antes de acabar: se ve a los 17,63 s y ya no está a los 18 s",
+      "tiempo_s": 18,
+      "como": "rotulo.hasta «final»: se queda hasta el último fotograma, porque la duración de cada clip cambia"
+    },
+    {
+      "que": "Los planos se acortan hacia el final: de unos 5–6 s a unos 3,4 s",
+      "tiempo_s": 11.43,
+      "como": "ritmo.acelera_final 0,4"
+    },
+    {
+      "que": "Ritmo pausado de cortes, sin cambio de tamaño del encuadre",
+      "tiempo_s": null,
+      "como": "presenter.auto cada 4 grupos con zoom 1.0; los cortes medidos en 0,35 s y 17,47 s no muestran un cambio de escena en las ráfagas"
+    },
+    {
+      "que": "Imagen nocturna, oscura y poco saturada",
+      "tiempo_s": null,
+      "como": "La app ajusta brillo, contraste y saturación con lo medido; sin degradado, viñeta ni grano añadidos"
+    },
+    {
+      "que": "Golpes medidos en el tramo final, separados unos 0,66 s como el pulso de la música (90,2 bpm)",
+      "tiempo_s": 15.46,
+      "como": "Se tratan como parte de la música: la pista elegida lleva el pulso y los efectos de sonido propios quedan apagados"
+    },
+    {
+      "que": "Música: 90.2 bpm, energía baja",
+      "como": "se elige una pista propia o libre de ritmo parecido; la del reel no se copia",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "El texto del rótulo original",
+      "tiempo_s": 0,
+      "por_que": "Es contenido del Reel; cada clip pone su propio gancho"
+    },
+    {
+      "que": "Los planos concretos: coches, avión privado y aparcamiento",
+      "tiempo_s": null,
+      "por_que": "Son material de otro vídeo; se usan los clips de cada persona"
+    },
+    {
+      "que": "El montaje de escenas grabadas en lugares distintos",
+      "tiempo_s": 6.1,
+      "por_que": "Depende de que la persona tenga varias tomas; con un solo clip, los cortes caen dentro de la misma grabación"
+    },
+    {
+      "que": "El movimiento de cámara en mano dentro de los planos",
+      "tiempo_s": null,
+      "por_que": "Viene de la grabación, no de la edición"
+    },
+    {
+      "que": "La canción exacta del Reel",
+      "tiempo_s": null,
+      "por_que": "La música del original no se copia; la app elige una pista con el tempo y la energía medidos"
+    }
+  ],
+  "parecido": {
+    "nota": 79,
+    "por_aspecto": {
+      "ritmo": 65,
+      "subtitulos": 94,
+      "color": 69,
+      "sonidos": 68,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "color",
+      "sonidos"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 18.2,
+        "ritmo": {
+          "cortes": 5,
+          "plano_medio_s": 3.03,
+          "variacion": 0.68
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.174,
+          "alto": 0.056,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.146,
+          "saturacion": 0.113
+        },
+        "sonidos": {
+          "golpes_min": 9.9,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 4,
+          "plano_medio_s": 2.32,
+          "variacion": 1.08
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.142,
+          "alto": 0.054,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.247,
+          "saturacion": 0.075
+        },
+        "sonidos": {
+          "golpes_min": 15.5,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:58:20Z"
+  }
+}

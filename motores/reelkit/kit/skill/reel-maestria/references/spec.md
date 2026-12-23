@@ -65,6 +65,10 @@ reel looks exactly as before. The brand (`brand.accent/good/bad/ink`, `brand.fon
 | `cta.activo` | (P6) bool: false = the Reel shows no call to action, so the video has no CTA (no box, no keyword, no `teaser`) and runs to the end |
 | `cta.logo` | false = the brand logo does not show in the CTA (only an edit sets it, from the chat; never a copied style) |
 | `rotulo.propio` | one line of 1–80 characters the person writes in the chat; it replaces the hook in the `rotulo` (only in an edit, never a copied style) |
+| `look.caption.color_propio`, `look.caption.resaltado_propio` | #RRGGBB the person asks for in the chat: captions colour and highlighted/active word colour (only in an edit, never a copied style). They win over the brand, `modo` and the style, turn `mezcla` off and change nothing else (a `look` or `look.caption` with only these counts as absent) |
+| `look.font_propia`, `look.titular_propia` | same, for the font: captions / `rotulo`, `hook` and CTA (one of the `look.font` list) |
+| `presenter.alejar` | 0.5–0.95 (only in an edit): the whole video at that scale, centred over itself blurred and darkened. `presenter.face` and `cta.cara` stay in original-video coordinates; the engine maps them |
+| `graficos_clip[]` `objeto3d` / `imagen` | graphics of THIS clip that an edit adds from the chat (never a copied style). `objeto3d`: `objeto`, `texto` ≤ 24, `archivo` "assets/3d/obj3d_<n>.webm" (Blender). `imagen`: a photo, an official page capture or the logo in a card above the head, `texto` ≤ 40, `archivo` "assets/imagenes/imagen_<n>.png" (made by the engine from the input `imagen_<n>`); it keeps its proportions and avoids captions, `rotulo` and `teaser`. Both: `t` in clip seconds, `dur` 1.2–5 s; the app also keeps `id`, `imagen` and `origen`, which the engine ignores |
 | `captions.upper_clave` | (P7) bool: only the highlighted word in CAPITALS (all of it in capitals is `look.caption.upper`) |
 | `look.entrada_negro_s` | (P2) 0–1.5 s: the first frame is black and the picture fades in (texts stay above the black) |
 | `look.salida_negro_s` | (P2) 0–2 s: the reel ends fading to black |

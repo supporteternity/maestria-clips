@@ -224,3 +224,91 @@ def test_sin_gancho_la_primera_palabra_resaltada_sigue_sonando(tmp_path):
                          palabras=palabras, con_sfx=True)
     audios = re.findall(r'<audio [^>]*data-start="([\d.]+)"[^>]*src="assets/sfx/([a-z_0-9]+\.wav)"', index)
     assert [src for st, src in audios if float(st) < 0.5] == ["pop.wav"]
+
+
+# Imágenes que pone la persona desde el chat (docs/superpowers/specs/2026-12-23-chat-lo-que-faltaba-design.md, trozo 3).
+def _png(ruta, ancho, alto):
+    from PIL import Image
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (ancho, alto), (200, 80, 40)).save(ruta)
+
+
+def _tarjeta(html):
+    """(top, alto total con marco, ancho de la foto, alto de la foto) de la tarjeta de imagen."""
+    top = int(re.search(r"#im \{[^}]*top:(\d+)px", html).group(1))
+    w, h = (int(re.search(rf"#ft \{{[^}}]*\b{k}:(\d+)px", html).group(1)) for k in ("width", "height"))
+    return top, h + 2 * graficos.MARCO_IMAGEN, w, h
+
+
+IMG = "assets/imagenes/imagen_0.png"
+
+
+def test_imagen_vertical_y_horizontal_sin_deformar_y_con_el_texto_escapado(tmp_path):
+    _png(tmp_path / IMG, 900, 1600)
+    _png(tmp_path / "assets" / "imagenes" / "imagen_1.png", 1600, 900)
+    lista = [{"tipo": "imagen", "t": 4, "dur": 3, "imagen": "logo", "texto": "Mi <foto>", "archivo": IMG},
+             {"tipo": "imagen", "t": 12, "dur": 3, "archivo": "assets/imagenes/imagen_1.png"},
+             {"tipo": "imagen", "t": 18, "dur": 3, "archivo": "assets/imagenes/imagen_7.png"},   # no existe
+             {"tipo": "imagen", "t": 24, "dur": 3, "archivo": "../../x.png"}]
+    index, _ = construir(tmp_path, {"brand": MARCA, "graficos_clip": lista})
+    assert re.findall(r'<div id="(g\d+)" data-composition-id', index) == ["g0", "g1"]
+    vertical, horizontal = ((tmp_path / "compositions" / f"g{i}.html").read_text(encoding="utf-8") for i in (0, 1))
+    assert "Mi &lt;foto&gt;" in vertical and 'src="assets/imagenes/imagen_0.png"' in vertical
+    for html, proporcion in ((vertical, 9 / 16), (horizontal, 16 / 9)):
+        top, alto, w, h = _tarjeta(html)
+        assert abs(w / h - proporcion) < 0.01
+        assert top >= 280 and w + 2 * graficos.MARCO_IMAGEN <= 960  # debajo de la barra de progreso (262–270)
+        assert top + alto <= 1012  # por encima del subtítulo
+
+
+def test_imagen_no_pisa_el_subtitulo_ni_el_rotulo(tmp_path):
+    import json
+    import estilo
+    from core import Ctx as CtxReal
+    for i, extra in enumerate([{"look": {"caption": {"y": 320, "size": 90}}},                                  # subtítulo arriba
+                               {"rotulo": {"y": 300, "size": 64}},                                               # título fijo
+                               {"rotulo": {"y": 140}, "marco": {"tipo": "franjas", "alto": 0.5625}},              # entre franjas
+                               {"rotulo": {"y": 130, "lineas": 1}, "look": {"caption": {"y": 700, "size": 80}}}]):
+        p = tmp_path / str(i)
+        _png(p / IMG, 900, 1600)
+        construir(p, {"brand": MARCA, "graficos_clip": [{"tipo": "imagen", "t": 8, "dur": 3, "archivo": IMG, "texto": "Hola"}], **extra})
+        spec = json.loads((p / "spec.json").read_text(encoding="utf-8"))
+        E, ctx = estilo.leer(spec), CtxReal(str(p / "spec.json"))
+        ctx.solo = True
+        top, alto, *_ = _tarjeta((p / "compositions" / "g0.html").read_text(encoding="utf-8"))
+        ocupadas = [estilo.zona_subtitulos(E, ctx)]
+        if E.get("rotulo"):
+            R, y = estilo.sitio_del_rotulo(E, ctx, E["rotulo"])
+            ocupadas.append((y, y + estilo.alto_rotulo(R)))
+        fin = top + alto + graficos.ALTO_TEXTO_IMAGEN
+        assert top >= 140 and fin <= estilo.ZONA_SEGURA, (i, top, fin)
+        for a, b in ocupadas:
+            assert fin <= a or top >= b, (i, top, fin, a, b)
+
+
+def test_ejecutar_prepara_las_imagenes(tmp_path):
+    from PIL import Image
+    from reelkit import ejecutar
+    foto = Image.new("RGB", (3000, 2000), (10, 20, 30))
+    exif = foto.getexif()
+    exif[0x0112] = 6  # foto de móvil girada 90°
+    foto.save(tmp_path / "foto.jpg", exif=exif)
+    blanco = Image.new("RGBA", (300, 100), (0, 0, 0, 0))
+    blanco.paste((255, 255, 255, 255), (50, 20, 250, 80))
+    blanco.save(tmp_path / "blanco.png")
+    negro = Image.new("RGBA", (300, 100), (0, 0, 0, 0))
+    negro.paste((0, 0, 0, 255), (50, 20, 250, 80))
+    negro.save(tmp_path / "negro.webp", lossless=True)
+    (tmp_path / "rota.png").write_bytes(b"no soy una imagen")
+    avisos = []
+    ejecutar.copiar_imagenes({"imagen_0": tmp_path / "foto.jpg", "imagen_1": tmp_path / "blanco.png", "imagen_2": tmp_path / "negro.webp",
+                              "imagen_3": tmp_path / "rota.png", "imagen_x": tmp_path / "foto.jpg"}, tmp_path / "p", avisos.append)
+    d = tmp_path / "p" / "assets" / "imagenes"
+    assert sorted(x.name for x in d.iterdir()) == ["imagen_0.png", "imagen_1.png", "imagen_2.png"]
+    assert len(avisos) == 1
+    with Image.open(d / "imagen_0.png") as im:
+        assert im.height > im.width and max(im.size) <= 1600
+    # Un logo con transparencia se lee: el blanco va sobre placa oscura y el negro sobre blanca.
+    for n, oscura in ((1, True), (2, False)):
+        with Image.open(d / f"imagen_{n}.png") as im:
+            assert im.mode == "RGB" and (sum(im.getpixel((1, 1))) < 200) is oscura

@@ -1,0 +1,211 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DcEBSYzqz2J/",
+  "creado_en": "2026-12-22T09:15:03Z",
+  "duracion_s": 12.47,
+  "copiado": [
+    {
+      "que": "Vídeo en una banda centrada que ocupa cerca del 48 % de la altura, con franjas negras lisas arriba y abajo",
+      "tiempo_s": null
+    },
+    {
+      "que": "Título fijo de dos líneas, blanco, centrado y pegado al borde superior del vídeo, sin caja, contorno ni sombra",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Sin subtítulos: lo que suena no se escribe en pantalla",
+      "tiempo_s": null
+    },
+    {
+      "que": "La mayoría de los cambios de plano son cortes duros, sin efecto",
+      "tiempo_s": 4.83
+    },
+    {
+      "que": "Alterna planos en color con otros en blanco y negro (unos 2 de cada 6)",
+      "tiempo_s": 8.5
+    },
+    {
+      "que": "El final baja a negro en alrededor de medio segundo y el título se desvanece a la vez",
+      "tiempo_s": 12.08
+    },
+    {
+      "que": "Sin barra de progreso, caja de comentario ni llamada a la acción",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin zooms añadidos dentro de los planos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin golpes de sonido en los cortes, según lo medido",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 1.76 s (5 duro, 1 fundido)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 0.92, contraste 0.63 (look.video)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra geométrica sans de grosor medio",
+      "tiempo_s": 0,
+      "como": "Letra parecida a Gotham → Montserrat; el rótulo no permite fijar su grosor"
+    },
+    {
+      "que": "El título cambia a una segunda frase, algo más grande, hacia la mitad del Reel",
+      "tiempo_s": 8.5,
+      "como": "Un solo rótulo con el gancho del clip, fijo hasta el final"
+    },
+    {
+      "que": "El primer plano se oscurece hasta casi negro y el siguiente entra de golpe",
+      "tiempo_s": 2.93,
+      "como": "Transición fundido_negro en uno de cada 5 cortes; en reelkit el plano nuevo también sube desde negro"
+    },
+    {
+      "que": "Abre con la persona a cámara y después encadena planos de recurso",
+      "tiempo_s": 2.93,
+      "como": "broll cada 3 s con material bruto propio y stock"
+    },
+    {
+      "que": "Un icono a color aparece en el centro sobre los planos en blanco y negro",
+      "tiempo_s": 8.5,
+      "como": "Gráfico de tipo icono cada 6 s, elegido según el clip y sin sincronizarlo con el blanco y negro"
+    },
+    {
+      "que": "Reel llevado por la música y el texto; la transcripción parece letra de canción, aunque al inicio la persona mueve la boca",
+      "tiempo_s": 0,
+      "como": "Formato texto_musica con la pista de la marca y la voz del clip silenciada"
+    },
+    {
+      "que": "B-roll cada 3 s (bruto, stock)",
+      "como": "los planos se eligen al editar cada clip con lo que dice esa persona; los del Reel no se copian",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido: no se oyó ninguno claro",
+      "como": "el estilo va sin efectos medidos; Claude decide por los fotogramas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: 107.1 bpm, energía media",
+      "como": "se elige una pista propia o libre de ritmo parecido; la del reel no se copia",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "Palabra clave del título en verde, cursiva y mayúsculas",
+      "tiempo_s": 0,
+      "por_que": "El rótulo tiene un solo color y estilo para todo el texto; el verde queda como acento de la marca"
+    },
+    {
+      "que": "Imagen congelada al pasar a blanco y negro, con el mismo encuadre que el plano anterior",
+      "tiempo_s": 10.85,
+      "por_que": "El vocabulario no tiene congelado de imagen; solo se copia la proporción de planos en blanco y negro"
+    },
+    {
+      "que": "Textos concretos del título",
+      "tiempo_s": null,
+      "por_que": "Son contenido del Reel original; cada clip pone su propio gancho"
+    },
+    {
+      "que": "Logotipo concreto de la bolsa verde",
+      "tiempo_s": 8.5,
+      "por_que": "Es una marca ajena y contenido del original"
+    },
+    {
+      "que": "Marca de agua con el nombre de la cuenta en la parte baja del vídeo",
+      "tiempo_s": null,
+      "por_que": "Identifica a la cuenta original"
+    },
+    {
+      "que": "Planos concretos del reloj, el coche y el avión",
+      "tiempo_s": 2.93,
+      "por_que": "Son B-roll de otro vídeo"
+    },
+    {
+      "que": "La canción del Reel",
+      "tiempo_s": null,
+      "por_que": "La música no se copia; la app elige una pista con lo medido"
+    }
+  ],
+  "parecido": {
+    "nota": 58,
+    "por_aspecto": {
+      "ritmo": 65,
+      "subtitulos": 68,
+      "color": 26,
+      "sonidos": 31,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "subtitulos",
+      "color",
+      "sonidos"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 12.4,
+        "ritmo": {
+          "cortes": 6,
+          "plano_medio_s": 1.77,
+          "variacion": 0.57
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.97,
+          "y": 0.221,
+          "alto": 0.067,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.155,
+          "saturacion": 0.674
+        },
+        "sonidos": {
+          "golpes_min": 0,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 8,
+          "plano_medio_s": 1.29,
+          "variacion": 0.84
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.143,
+          "alto": 0.04,
+          "palabras": 2,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.313,
+          "saturacion": 0.171
+        },
+        "sonidos": {
+          "golpes_min": 20.6,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T10:04:51Z"
+  }
+}

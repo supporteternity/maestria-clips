@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/Dfv5zLVNfaY/",
+  "creado_en": "2026-12-22T09:17:48Z",
+  "duracion_s": 10.17,
+  "copiado": [
+    {
+      "que": "Formato sin voz: solo música y texto en pantalla, sin subtítulos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Texto fijo, pequeño y blanco, centrado a media altura, en minúsculas normales y sin caja",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Borde negro fino y sombra suave en las letras",
+      "tiempo_s": 0
+    },
+    {
+      "que": "El texto está desde el primer fotograma, sin animación de entrada",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Final que baja a negro poco a poco",
+      "tiempo_s": 8.9
+    },
+    {
+      "que": "Vídeo a pantalla completa, sin marco ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin color de acento: todo el texto es blanco",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 2.01 s (4 duro), un zoom cada 10.03 s",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 0.87, contraste 0.72 y saturación 1.27 (look.video)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido medidos: 5 impact, 1 pop, en los mismos tipos de momento (con sonidos propios de licencia libre)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra tipo Helvetica Neue del texto",
+      "tiempo_s": 0,
+      "como": "Letra Helvetica Neue (parecido a ojo) → Inter Tight"
+    },
+    {
+      "que": "El segundo texto parece llevar otra letra, con la «t» de forma peculiar",
+      "tiempo_s": 3,
+      "como": "Un solo rótulo con Inter Tight para todo el vídeo"
+    },
+    {
+      "que": "El primer plano baja a negro y el siguiente entra de golpe",
+      "tiempo_s": 2.5,
+      "como": "Transición fundido_negro cada 3 cortes; en reelkit el plano nuevo también sube desde negro"
+    },
+    {
+      "que": "Los demás cambios de plano son cortes duros",
+      "tiempo_s": 4.83,
+      "como": "Cortes sin zoom y sin transición en los que no toca el fundido a negro"
+    },
+    {
+      "que": "Montaje de planos distintos, de unos 2 a 3 s cada uno",
+      "tiempo_s": null,
+      "como": "broll cada 3 s con brutos de la propia persona y stock"
+    },
+    {
+      "que": "Golpes graves medidos antes del segundo plano",
+      "tiempo_s": 1.72,
+      "como": "Impacto propio de reelkit a volumen bajo; no cae en los mismos segundos"
+    },
+    {
+      "que": "B-roll cada 3 s (bruto, stock)",
+      "como": "los planos se eligen al editar cada clip con lo que dice esa persona; los del Reel no se copian",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: 123.3 bpm, energía alta",
+      "como": "se elige una pista propia o libre de ritmo parecido; la del reel no se copia",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "Dos textos seguidos: el primero plantea y el segundo remata tras el negro",
+      "tiempo_s": 3,
+      "por_que": "El rótulo solo admite un texto por vídeo"
+    },
+    {
+      "que": "Las frases del Reel",
+      "tiempo_s": null,
+      "por_que": "Son contenido del original; cada clip pone su gancho"
+    },
+    {
+      "que": "Los planos concretos del coche, el reloj y la ciudad",
+      "tiempo_s": null,
+      "por_que": "Son de otro vídeo; se eligen para cada clip"
+    },
+    {
+      "que": "La canción y sus golpes exactos",
+      "tiempo_s": null,
+      "por_que": "La música es del original; la app elige la pista con lo medido"
+    },
+    {
+      "que": "Movimiento de cámara en mano, medido como zoom en 3.47 s",
+      "tiempo_s": 3.47,
+      "por_que": "Es movimiento de la grabación, no un zoom de edición"
+    },
+    {
+      "que": "Cambio medido en 7.70 s",
+      "tiempo_s": 7.7,
+      "por_que": "En la ráfaga el plano sigue sin cortar: es un paneo rápido de la cámara siguiendo al coche"
+    }
+  ],
+  "parecido": {
+    "nota": 53,
+    "por_aspecto": {
+      "ritmo": 77,
+      "subtitulos": 86,
+      "color": 47,
+      "sonidos": 51,
+      "zooms": 6
+    },
+    "afinable": [
+      "color",
+      "sonidos",
+      "zooms"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 10,
+        "ritmo": {
+          "cortes": 4,
+          "plano_medio_s": 2,
+          "variacion": 0.38
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.94,
+          "y": 0.507,
+          "alto": 0.056,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.335,
+          "saturacion": 0.347
+        },
+        "sonidos": {
+          "golpes_min": 35.8,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 6,
+          "plano_medio_s": 1.66,
+          "variacion": 0.58
+        },
+        "zooms": {
+          "zooms": 1,
+          "zooms_min": 5.2
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.443,
+          "alto": 0.048,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.37,
+          "saturacion": 0.303
+        },
+        "sonidos": {
+          "golpes_min": 15.5,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T10:09:06Z"
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "_nota": "Reel sin voz: montaje de planos cortos a corte seco, con música y una frase fija, blanca y pequeña, en el centro de la pantalla. Sin subtítulos, sin acento y sin cierre.",
+  "brand": {
+    "accent": null,
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 4,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [],
+    "break_before": []
+  },
+  "look": {
+    "progress": false,
+    "font": "Rubik",
+    "caption": {
+      "size": 44,
+      "weight": 500,
+      "upper": false,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "soft",
+      "y": 930,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "italic": false,
+      "resaltado_frecuencia": 0
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 1.22,
+      "contrast": 1.22,
+      "saturation": 1.58
+    }
+  },
+  "presenter": {
+    "auto": {
+      "every": 1,
+      "zoom": 1.1
+    }
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 930,
+    "size": 52,
+    "lineas": 2,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 0,
+    "sombra": "suave",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "formato": "texto_musica",
+  "broll": {
+    "cada_s": 3,
+    "fuentes": [
+      "bruto",
+      "stock"
+    ]
+  },
+  "ritmo": {
+    "plano_medio_s": 1.24,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 1
+    },
+    "acelera_final": 0.45
+  },
+  "scenes": [],
+  "cta": {
+    "activo": false,
+    "desde_el_final": 3,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "box_at": 0.4,
+    "type_at": 1,
+    "punch_at": 1.4,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0,
+    "voz": "silenciar",
+    "sfx": "propios",
+    "sfx_eventos": [
+      {
+        "tipo": "pop",
+        "en": "corte",
+        "frecuencia": 0.22,
+        "ganancia_db": 6
+      },
+      {
+        "tipo": "pop",
+        "en": "palabra_resaltada",
+        "frecuencia": 1,
+        "ganancia_db": -6
+      }
+    ],
+    "whoosh": false,
+    "pop": true,
+    "impact": false,
+    "riser": false,
+    "musica": {
+      "bpm": 77.9,
+      "energia": "baja",
+      "claridad": 0.32,
+      "fase_s": 0.36
+    }
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "montaje": {
+    "variar": false,
+    "efectos_cortes": "todos",
+    "adelanto_ms": 40
+  }
+}

@@ -42,7 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from comun import color, letras, motor  # noqa: E402
 from reelkit import calidad  # noqa: E402
 from reelkit import ritmo, sfx  # noqa: E402
-from reelkit.kit.engine import estilo, sonido  # noqa: E402
+from reelkit.kit.engine import core, estilo, sonido  # noqa: E402
 
 VELOCIDAD = 1.08
 VELOCIDAD_MIN, VELOCIDAD_MAX = 0.5, 100.0  # lo que acepta el filtro atempo de ffmpeg
@@ -499,14 +499,22 @@ def normalizar_medido(medidas: dict | None) -> str:
             "linear=true,aresample=48000")
 
 
+def filtro_alejar(f: float) -> str:
+    """El fondo se difumina en pequeño (más rápido, y al ampliarlo queda igual de suave)."""
+    ancho, alto = 2 * round(540 * f), 2 * round(960 * f)
+    return (",format=yuv420p,split[cerca][fondo];[fondo]scale=270:480,gblur=sigma=10,lutyuv=y='16+(val-16)*0.5',"
+            f"scale=1080:1920[detras];[cerca]scale={ancho}:{alto}[delante];"
+            "[detras][delante]overlay=(W-w)/2:(H-h)/2,format=yuv420p")
+
+
 def preparar_video(rk, crudo: Path, proyecto: Path, velocidad: float, ctx: motor.Contexto | None = None,
                    cortes: list[list[float]] | None = None, ruido: int | None = None, volumen: bool = False,
-                   limpiar: bool = False) -> int:
+                   limpiar: bool = False, alejar: float | None = None) -> int:
     """Lo mismo que `reelkit prep` (cortar silencios y acelerar) pero sin volver a transcribir.
 
     `cortes` (reloj del clip) se restan de los tramos de voz antes de unirlos. `ruido` (Q4) es el umbral de silencio
     de este clip (sin él, el del kit, −35 dB). `volumen` (Q6) normaliza a −14 LUFS con pico −1 dB (D3: en dos pasadas, tras montar el audio). `limpiar` (D3)
-    quita el ruido de fondo. detect_speech mide la voz en el audio: si el audio sigue después de la última imagen, los tramos se cortan donde
+    quita el ruido de fondo. `alejar` (23-dic): el vídeo a esa escala, centrado sobre él mismo difuminado y oscurecido. detect_speech mide la voz en el audio: si el audio sigue después de la última imagen, los tramos se cortan donde
     acaba la imagen (si no, el reel tendría voz sin fotogramas) y se avisa."""
     segs = rk.detect_speech(str(crudo)) if ruido is None else rk.detect_speech(str(crudo), noise=ruido)
     imagen = motor.duracion_imagen_s(crudo)
@@ -527,7 +535,7 @@ def preparar_video(rk, crudo: Path, proyecto: Path, velocidad: float, ctx: motor
         # 23-dic: en HDR, HyperFrames renderiza en HDR y las mezclas (subtítulos «diferencia») no actúan sobre el vídeo
         a_normal = color.filtro_a_normal(crudo, Path(tmp))
         fc.append(f"[v]setpts=PTS/{velocidad},scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30"
-                  f"{',' + a_normal if a_normal else ''}[vo];[a]atempo={velocidad}{LIMPIAR if limpiar else ''}[ao]")
+                  f"{',' + a_normal if a_normal else ''}{filtro_alejar(alejar) if alejar else ''}[vo];[a]atempo={velocidad}{LIMPIAR if limpiar else ''}[ao]")
         motor.correr(["ffmpeg", "-v", "error", "-y", "-i", str(crudo), "-filter_complex", ";".join(fc), "-map", "[vo]",
                       "-map", "[ao]", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
                       str(proyecto / "assets" / "talk_tight.mp4")],
@@ -578,6 +586,39 @@ def copiar_objetos3d(entradas: dict, proyecto: Path) -> None:
     for clave, origen in entradas.items():
         if OBJ3D.match(clave) and Path(origen).suffix.lower() == ".webm":
             shutil.copyfile(origen, destino / f"{clave}.webm")
+
+
+IMAGEN = re.compile(r"^imagen_\d{1,2}$")
+LADO_IMAGEN = 1600
+
+
+def copiar_imagenes(entradas: dict, proyecto: Path, aviso) -> None:
+    """Imágenes que pone la persona desde el chat (23-dic): `imagen_<n>` va a assets/imagenes/imagen_<n>.png, derecha (EXIF),
+    como mucho a 1600 px y sin transparencia: un logo va sobre una placa clara u oscura, la que haga que se lea.
+    La que no se puede leer no para el render: el reel sale sin ella."""
+    if not entradas:
+        return
+    from PIL import Image, ImageOps, ImageStat
+    destino = proyecto / "assets" / "imagenes"
+    destino.mkdir(parents=True, exist_ok=True)
+    for clave, origen in entradas.items():
+        if not IMAGEN.match(clave):
+            continue
+        try:
+            with Image.open(origen) as abierta:
+                im = ImageOps.exif_transpose(abierta)
+                im.thumbnail((LADO_IMAGEN, LADO_IMAGEN))
+                im = im.convert("RGBA")
+            alfa = im.getchannel("A")
+            if alfa.getextrema()[0] < 250:
+                claro = ImageStat.Stat(im.convert("L"), alfa.point(lambda a: 255 if a > 40 else 0)).mean[0] > 150
+                margen = max(im.size) // 12
+                placa = Image.new("RGB", (im.width + 2 * margen, im.height + 2 * margen), "#16181d" if claro else "#ffffff")
+                placa.paste(im, (margen, margen), alfa)
+                im = placa
+            im.convert("RGB").save(destino / f"{clave}.png")
+        except Exception:  # noqa: BLE001 - cualquier fallo al leerla es una imagen ilegible
+            aviso("No se pudo leer una de las imágenes: el reel sale sin ella. Súbela de nuevo en JPG o PNG.")
 
 
 def preparar_efectos(spec: dict, proyecto: Path) -> None:
@@ -881,12 +922,13 @@ def trabajo(ctx: motor.Contexto) -> None:
             copiar_captura(ctx.ruta_entrada(clave), proyecto / "assets" / "shots" / f"{nombre}.jpg")
     copiar_broll({c: ctx.ruta_entrada(c) for c in ctx.entrada["entradas"] if c.startswith("broll_")}, proyecto)
     copiar_objetos3d({c: ctx.ruta_entrada(c) for c in ctx.entrada["entradas"] if c.startswith("obj3d_")}, proyecto)
+    copiar_imagenes({c: ctx.ruta_entrada(c) for c in ctx.entrada["entradas"] if c.startswith("imagen_")}, proyecto, ctx.aviso)
     transcript = {"words": [{"text": p["texto"], "start": p["inicio"], "end": p["fin"]} for p in palabras]}
     (proyecto / "transcript.json").write_text(json.dumps(transcript, ensure_ascii=False), encoding="utf-8")
 
     ctx.progreso(0.15, "cortando silencios")
     segmentos = preparar_video(rk, video, proyecto, velocidad, ctx, cortes, ruido, mejoras["volumen"],
-                               limpiar_audio(spec))
+                               limpiar_audio(spec), core.alejar(spec))
     tramos = json.loads((proyecto / "segments.json").read_text(encoding="utf-8"))["segments"]
     fin_voz = tramos[-1][1]
     # Solo las palabras que suenan en el reel: una que cae en el silencio entre tramos (no en un corte) salía igual como

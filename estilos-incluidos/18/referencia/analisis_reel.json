@@ -1,0 +1,54 @@
+{
+  "duracion_s": 9.5,
+  "fps": 30.0,
+  "cortes": [],
+  "zooms": [],
+  "flashes": [],
+  "ritmo": {
+    "plano_medio_s": 9.5,
+    "cortes_al_ritmo": false
+  },
+  "resaltado_frecuencia": 0.0,
+  "imagen": {
+    "brillo": 0.481,
+    "contraste": 0.506,
+    "saturacion": 0.085
+  },
+  "audio": {
+    "referencia_db": -11.6,
+    "golpes": [],
+    "sfx_eventos": [],
+    "musica": {
+      "bpm": 67.5,
+      "energia": "baja",
+      "claridad": 0.71,
+      "fase_s": 0.093
+    }
+  },
+  "rafagas": [
+    {
+      "archivo": "tira_00_0.10s_subtitulo.jpg",
+      "t": 0.1,
+      "motivo": "subtitulo",
+      "tiempos": [
+        -0.067,
+        0.017,
+        0.1,
+        0.183,
+        0.267
+      ]
+    },
+    {
+      "archivo": "tira_01_1.38s_subtitulo.jpg",
+      "t": 1.38,
+      "motivo": "subtitulo",
+      "tiempos": [
+        1.213,
+        1.297,
+        1.38,
+        1.463,
+        1.547
+      ]
+    }
+  ]
+}

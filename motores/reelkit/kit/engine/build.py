@@ -2,7 +2,7 @@
 import html, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from core import Ctx, W, H, scene_html, pop, shake, html_limitado, logo_cierre, luminancia, cara_en_pantalla, desplazar
+from core import Ctx, W, H, scene_html, pop, shake, html_limitado, logo_cierre, luminancia, cara_en_pantalla, desplazar, en_lo_alejado
 from layers import LAYERS, CARD_TYPES, cursor_path
 import bg as bgmod
 import estilo  # PARCHE Maestria Clips: vocabulario de réplica (2026-12-14)
@@ -123,13 +123,14 @@ def caption_scene(ctx, groups, t_cta):
         full = any(a - 0.05 <= start and end <= b + 0.12 for a, b in ctx.fulls) or solo
         spans = []
         # Color de la palabra cuando deja de estar activa: el que le da el CSS de abajo a este grupo.
-        base = "#fff" if cta else (estilo.color_texto(E, ctx) if E["caption"] else "#fff" if solo else ctx.INK)
+        base = "#fff" if cta else (estilo.color_texto(E, ctx, propio=False) if E["caption"] else "#fff" if solo else ctx.INK)
         acento = estilo.acento_subtitulo(E, ctx)  # PARCHE R4 (20-dic): resaltado_color del estilo o el acento de la marca
         inicios = [max(start, w[1]) for w in g]
         # K2: el acento como color de letra solo si contrasta ≥ 3:1 con lo que hay detrás: el #ECECEA de las escenas (también
         # bajo una ventana a pantalla completa, .full con escenas), o el vídeo (cierre y sin escenas; oscuro bajo texto
         # blanco con sombra). Texto oscuro sobre el vídeo no tiene fondo fiable: caja del acento.
         fondo = "#ECECEA" if not (cta or solo) else "#000000" if base == "#fff" else None
+        base = E.get("color_propio") or base  # tras elegir el fondo: el color propio no cambia cómo se enciende la activa
         la, lb = sorted((luminancia(acento), luminancia(fondo or acento)))
         if fondo and (lb + 0.05) / (la + 0.05) >= 3:
             encender, apagar = f'color:"{acento}"', f'color:"{base}"'
@@ -146,7 +147,8 @@ def caption_scene(ctx, groups, t_cta):
             if anim not in (None, "pop"):
                 hasta = inicios[wi + 1] if wi + 1 < len(g) else end  # PARCHE R6: cuándo deja de decirse
                 js.append(estilo.js_palabra(anim, wid, ws, wi == 0, gi + wi, hasta, len(word),
-                                            (E["caption"] or {}).get("fundido_s", 0.2)))
+                                            (E["caption"] or {}).get("fundido_s", 0.2),
+                                            E.get("color_propio") or "#1C1E1D"))
             elif wi > 0:
                 js.append(f'tl.fromTo("#{wid}",{{opacity:0,y:14}},{{opacity:1,y:0,duration:.08,ease:"power2.out"}},{ws:.3f});')
             if "hl" in cls and anim not in estilo.CON_ESCALA:  # PARCHE T7d/R6: golpe, crece y rebote ya llevan su escala
@@ -180,7 +182,7 @@ def caption_scene(ctx, groups, t_cta):
   .cap.cta .in {{ color:#fff; font-size:96px; text-shadow:0 4px 0 #000, 0 0 24px rgba(0,0,0,.75); }}
   .cap.cta .hl {{ text-shadow:none; }}
   .cap.solo .in {{ color:#fff; text-shadow:0 4px 0 #000, 0 0 24px rgba(0,0,0,.75); }}
-  .cap.solo .hl {{ text-shadow:none; }}{estilo.css_subtitulos(E, ctx)}{estilo.css_subtitulos_en_franja(E, ctx)}{estilo.css_identica(E)}
+  .cap.solo .hl {{ text-shadow:none; }}{estilo.css_subtitulos(E, ctx)}{estilo.css_subtitulos_en_franja(E, ctx)}{estilo.css_identica(E)}{estilo.css_propios(E, ctx)}
   </style>
   <div id="root" data-composition-id="captions" data-width="{W}" data-height="{H}">
     {nl.join(items)}
@@ -439,7 +441,7 @@ def build(spec_path):
         E["sin_subtitulos"] = True  # PARCHE (P5, 22-dic): texto y música sin subtítulos; sin pista, la voz y sus subtítulos
 
     P = S.get("presenter", {})
-    FACE = P.get("face", [540, 560])
+    FACE = en_lo_alejado(S, *P.get("face", [540, 560]))
     BT = 1140
     tf_split = lambda z: "{x:%.1f,y:%.1f,scale:%.4f" % (540 - .85 * z * FACE[0], 1500 - .85 * z * FACE[1], .85 * z)
     # PARCHE Maestria Clips: el vídeo siempre cubre la pantalla; con la cara lejos del centro el encuadre se quedaba

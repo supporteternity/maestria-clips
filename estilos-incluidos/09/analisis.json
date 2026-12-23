@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DgC01OyNbKU/",
+  "creado_en": "2026-12-22T09:09:54Z",
+  "duracion_s": 13.3,
+  "copiado": [
+    {
+      "que": "Vídeo casi cuadrado (1:1) centrado entre dos franjas negras lisas",
+      "tiempo_s": null
+    },
+    {
+      "que": "Rótulo fijo de dos líneas en la franja de arriba, pegado al vídeo, desde el primer fotograma hasta el final",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Texto blanco en minúsculas normales, sin caja, contorno ni sombra",
+      "tiempo_s": null
+    },
+    {
+      "que": "Formato de texto y música: lo transcrito parece la letra de la canción y no hay subtítulos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Fundido a negro entre el primer plano y el del coche; el rótulo sigue visible",
+      "tiempo_s": 1.68
+    },
+    {
+      "que": "El plano del móvil sube desde negro",
+      "tiempo_s": 4.97
+    },
+    {
+      "que": "Sin color de acento: todo el texto es blanco",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin zooms de edición: el movimiento es de la propia cámara",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 1.46 s (1 fundido, 7 duro)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 0.82, contraste 0.6 (look.video)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido medidos: 1 pop, 1 impact, en los mismos tipos de momento (con sonidos propios de licencia libre)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra del rótulo, sans redondeada de grosor medio",
+      "tiempo_s": null,
+      "como": "TikTok Sans, la más parecida a la vista de la lista; el grosor 600 está puesto en look.caption"
+    },
+    {
+      "que": "El plano de la mesa baja a negro y el del coche entra de golpe",
+      "tiempo_s": 7.52,
+      "como": "fundido_negro, que baja a negro y también sube desde negro"
+    },
+    {
+      "que": "Mezcla de fundidos a negro y cortes secos, como el de la bolsa",
+      "tiempo_s": 11.53,
+      "como": "fundido_negro en todos los cortes, porque el vocabulario no alterna con cortes secos"
+    },
+    {
+      "que": "La imagen se queda oscura y casi sin color en mitad del plano del coche",
+      "tiempo_s": 10.5,
+      "como": "look.planos_bn 0,25: una parte de los planos va en blanco y negro"
+    },
+    {
+      "que": "El color se apaga también en el plano final de la bolsa",
+      "tiempo_s": 13,
+      "como": "look.planos_bn, por planos enteros y no a mitad de plano"
+    },
+    {
+      "que": "Montaje de planos propios variados: terraza, coche, móvil, mesa y compras",
+      "tiempo_s": null,
+      "como": "broll cada 3 s con brutos de la persona y stock libre"
+    },
+    {
+      "que": "Ritmo de cambios de plano",
+      "tiempo_s": null,
+      "como": "presenter.auto cada 2 grupos de palabras con zoom 1,0, más el ritmo medido que pone la app"
+    },
+    {
+      "que": "Golpe de sonido junto al corte",
+      "tiempo_s": 7.48,
+      "como": "efectos propios a volumen bajo, solo con impact"
+    },
+    {
+      "que": "B-roll cada 3 s (bruto, stock)",
+      "como": "los planos se eligen al editar cada clip con lo que dice esa persona; los del Reel no se copian",
+      "tiempo_s": null
+    },
+    {
+      "que": "Música: sin pulso claro que medir",
+      "como": "la pista se elige por la energía del vídeo o la de tu marca",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "El texto del rótulo original",
+      "tiempo_s": 0,
+      "por_que": "Es contenido del Reel; se usa el gancho de cada clip"
+    },
+    {
+      "que": "La canción original",
+      "tiempo_s": null,
+      "por_que": "La música la elige la app entre las pistas de la marca"
+    },
+    {
+      "que": "Los planos concretos del coche, la terraza, el móvil y la bolsa",
+      "tiempo_s": null,
+      "por_que": "Son material de otro vídeo"
+    },
+    {
+      "que": "Imagen congelada mientras está sin color",
+      "tiempo_s": 10.5,
+      "por_que": "El vocabulario no tiene congelado de fotograma"
+    },
+    {
+      "que": "El sonido exacto de los golpes medidos",
+      "tiempo_s": 4.93,
+      "por_que": "Solo se usan efectos propios, y pueden ser parte de la canción"
+    }
+  ],
+  "parecido": {
+    "nota": 72,
+    "por_aspecto": {
+      "ritmo": 68,
+      "subtitulos": 94,
+      "color": 36,
+      "sonidos": 64,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "color",
+      "sonidos"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 13.2,
+        "ritmo": {
+          "cortes": 8,
+          "plano_medio_s": 1.47,
+          "variacion": 0.69
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.183,
+          "alto": 0.058,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.171,
+          "saturacion": 0.636
+        },
+        "sonidos": {
+          "golpes_min": 9.1,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 5,
+          "plano_medio_s": 1.93,
+          "variacion": 0.96
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 1,
+          "y": 0.142,
+          "alto": 0.058,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.315,
+          "saturacion": 0.173
+        },
+        "sonidos": {
+          "golpes_min": 15.5,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:55:01Z"
+  }
+}

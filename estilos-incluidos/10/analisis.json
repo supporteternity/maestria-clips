@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "url": "https://www.instagram.com/reel/DZVLgz1NX-a/",
+  "creado_en": "2026-12-22T09:10:49Z",
+  "duracion_s": 8.66,
+  "copiado": [
+    {
+      "que": "Rótulo fijo que está desde el primer fotograma hasta el final, sin animación de entrada ni de salida",
+      "tiempo_s": 0
+    },
+    {
+      "que": "Rótulo pequeño y centrado, en tres líneas, casi a media altura de la pantalla",
+      "tiempo_s": null
+    },
+    {
+      "que": "Texto blanco con borde negro fino, sin caja y sin palabras de otro color",
+      "tiempo_s": null
+    },
+    {
+      "que": "Texto en minúsculas normales, con mayúscula solo al empezar la frase",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin subtítulos: la letra de la canción no se escribe en pantalla",
+      "tiempo_s": null
+    },
+    {
+      "que": "Un solo plano continuo, sin cortes, transiciones ni zooms de edición",
+      "tiempo_s": null
+    },
+    {
+      "que": "Vídeo a pantalla completa, sin franjas, degradado, viñeta ni grano añadidos",
+      "tiempo_s": null
+    },
+    {
+      "que": "Formato de texto y música, sin nadie hablando a cámara",
+      "tiempo_s": null
+    },
+    {
+      "que": "Sin llamada a la acción ni barra de progreso",
+      "tiempo_s": null
+    },
+    {
+      "que": "Ritmo medido: un plano cada 8.57 s",
+      "tiempo_s": null
+    },
+    {
+      "que": "Imagen medida: brillo 1.3, contraste 1.11 y saturación 1.16 (look.video)",
+      "tiempo_s": null
+    },
+    {
+      "que": "Efectos de sonido medidos: 4 pop, en los mismos tipos de momento (con sonidos propios de licencia libre)",
+      "tiempo_s": null
+    }
+  ],
+  "aproximado": [
+    {
+      "que": "Letra del rótulo, de tipo Helvetica Neue",
+      "tiempo_s": null,
+      "como": "letra Helvetica Neue → Inter Tight, la libre más parecida de la lista; la original se ha identificado a ojo"
+    },
+    {
+      "que": "Tamaño, altura y grosor del borde del rótulo",
+      "tiempo_s": null,
+      "como": "Estimados sobre los fotogramas: 38 px de letra, y 896 y contorno de 4 px"
+    },
+    {
+      "que": "Reparto del texto en tres líneas estrechas, de algo menos de la mitad del ancho",
+      "tiempo_s": null,
+      "como": "rotulo con lineas 3; el ancho y los saltos de línea dependen del gancho de cada clip"
+    },
+    {
+      "que": "Luz y color naturales de la toma",
+      "tiempo_s": null,
+      "como": "La app ajusta brillo, contraste y saturación con lo medido en el Reel"
+    },
+    {
+      "que": "Música: 142.6 bpm, energía alta",
+      "como": "se elige una pista propia o libre de ritmo parecido; la del reel no se copia",
+      "tiempo_s": null
+    }
+  ],
+  "no_copiado": [
+    {
+      "que": "El texto del rótulo",
+      "tiempo_s": 0,
+      "por_que": "Es contenido del Reel; cada clip pone su propio gancho"
+    },
+    {
+      "que": "La canción del Reel",
+      "tiempo_s": null,
+      "por_que": "La música no va en el spec; la app usa la pista de la marca según lo medido"
+    },
+    {
+      "que": "Los cuatro golpes de sonido medidos",
+      "tiempo_s": 2.01,
+      "por_que": "No coinciden con ningún cambio en pantalla y parecen parte de la música, así que no se añaden efectos"
+    },
+    {
+      "que": "El giro de la cámara en mano, que se aparta de la persona y vuelve a ella",
+      "tiempo_s": 2.5,
+      "por_que": "Es movimiento de la grabación, no de la edición"
+    },
+    {
+      "que": "La escena del barco, el mar y la ciudad",
+      "tiempo_s": null,
+      "por_que": "Es contenido del vídeo original; el estilo se usa con otros clips"
+    }
+  ],
+  "parecido": {
+    "nota": 53,
+    "por_aspecto": {
+      "ritmo": 10,
+      "subtitulos": 69,
+      "color": 26,
+      "sonidos": 60,
+      "zooms": 100
+    },
+    "afinable": [
+      "ritmo",
+      "subtitulos",
+      "color",
+      "sonidos"
+    ],
+    "cuenta_color": true,
+    "medidas": {
+      "referencia": {
+        "duracion_s": 8.6,
+        "ritmo": {
+          "cortes": 0,
+          "plano_medio_s": 8.6,
+          "variacion": 0
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.86,
+          "y": 0.481,
+          "alto": 0.115,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.572,
+          "saturacion": 0.169
+        },
+        "sonidos": {
+          "golpes_min": 28.1,
+          "subidas_min": 0
+        }
+      },
+      "render": {
+        "duracion_s": 11.6,
+        "ritmo": {
+          "cortes": 8,
+          "plano_medio_s": 1.29,
+          "variacion": 0.77
+        },
+        "zooms": {
+          "zooms": 0,
+          "zooms_min": 0
+        },
+        "subtitulos": {
+          "presencia": 0.4,
+          "y": 0.433,
+          "alto": 0.048,
+          "palabras": 1,
+          "mayusculas": false
+        },
+        "color": {
+          "brillo": 0.483,
+          "saturacion": 0.426
+        },
+        "sonidos": {
+          "golpes_min": 15.5,
+          "subidas_min": 0
+        }
+      }
+    },
+    "desde": "video",
+    "calculado_en": "2026-12-22T09:57:03Z"
+  }
+}

@@ -371,8 +371,8 @@ export function asegurarEstiloDeSerie(db: Database.Database, ids: { marca_id: st
 }
 
 /**
- * Dueño, 22-dic: el zip de entrega lleva los estilos del equipo en <raíz>/estilos-incluidos/<carpeta>/ (fuera de git: GitHub
- * nunca los tiene), cada uno con su estilo.json { nombre, carpeta_menu?, cancion_original? }. Se cargan una vez por marca,
+ * Dueño, 22-dic: el zip de entrega lleva los estilos del equipo en <raíz>/estilos-incluidos/<carpeta>/ (fuera de git en
+ * este repo; el público de GitHub los lleva sin foto desde el 23-dic), cada uno con su estilo.json { nombre, carpeta_menu?, cancion_original? }. Se cargan una vez por marca,
  * validados, al abrir Estilos; se mira por nombre sin distinguir mayúsculas y los borrados cuentan (uno borrado no vuelve).
  * Uno que no vale (sin estilo.json, sin nombre o con la carpeta rota) se salta y los demás se cargan.
  */

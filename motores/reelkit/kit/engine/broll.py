@@ -6,6 +6,7 @@ pone la app (entradas `broll_<n>`, que ejecutar.py copia a assets/broll/), ya en
 segundo (HyperFrames congela vídeos con claves muy separadas). Se sanea todo: solo archivos que existen dentro de
 assets/broll, duraciones acotadas, movimientos de una lista cerrada; lo que se pisa o cae en el gancho, en el cierre o
 encima de un gráfico a pantalla completa se descarta.
+Los márgenes de `leer` tienen su espejo en app/src/lib/apoyo-sitio.ts: si cambian aquí, también allí.
 """
 import os
 import re

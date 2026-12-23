@@ -670,3 +670,62 @@ describe("aplicarCambios: vídeos de apoyo (22-dic)", () => {
     expect(mal([{ op: "quitar_apoyo", id: "b0" }])).toHaveLength(1); // sin planos
   });
 });
+
+describe("aplicarCambios: vídeos de apoyo nuevos y de stock (23-dic)", () => {
+  const ctx: ContextoCambios = { ...CTX, brutos: [{ id: "B1", duracion: 30 }], stock: [{ id: "pixabay:77", duracion: 6 }] };
+  const plano = (n: number, resto = {}) => ({ t: n, dur: 1, archivo: `assets/broll/broll_${n}.mp4`, mov: "in", origen: `/x/broll_${n}.mp4`, ...resto });
+  const con = (planos: unknown[] | undefined, extra = {}) => {
+    const b = base();
+    Object.assign(b.spec, extra);
+    if (planos) b.spec.broll_clip = planos;
+    return congelar(b);
+  };
+  const planos = (r: ReturnType<typeof bien>) => r.resultado.spec.broll_clip as Record<string, unknown>[];
+
+  it("anadir_apoyo crea la lista si el estilo no la trae y guarda el segundo en el reloj del clip", () => {
+    const r = bien([{ op: "anadir_apoyo", t_s: 12, dur_s: 1.5, bruto_id: "B1", desde_s: 4 }, { op: "anadir_apoyo", t_s: 15, dur_s: 2, stock: "pixabay:77" }], con(undefined), ctx);
+    expect(planos(r)).toEqual([
+      { t: 14, dur: 1.5, archivo: "assets/broll/broll_0.mp4", mov: "in", bruto_id: "B1", desde: 4 },
+      { t: 17, dur: 2, archivo: "assets/broll/broll_1.mp4", mov: "out", stock: "pixabay:77", desde: 0.5 },
+    ]);
+  });
+  it("el id sigue al más alto, también si ese se quita en el mismo lote; pasado el 99, el primero libre", () => {
+    const nuevo = { op: "anadir_apoyo", t_s: 12, dur_s: 1, bruto_id: "B1", desde_s: 0 };
+    expect(planos(bien([{ op: "quitar_apoyo", id: "b5" }, nuevo], con([plano(2), plano(5)]), ctx)).map((p) => p.archivo)).toEqual(["assets/broll/broll_2.mp4", "assets/broll/broll_6.mp4"]);
+    expect(planos(bien([nuevo], con([plano(0), plano(99)]), ctx)).at(-1)!.archivo).toBe("assets/broll/broll_1.mp4");
+  });
+  it("con el B-roll del estilo aún sin planificar, el plano lo dice para no perder los del estilo", () => {
+    const sinPlanificar = con(undefined, { broll: { cada_s: 5, fuentes: ["stock"] } });
+    const nuevo = { op: "anadir_apoyo", t_s: 12, dur_s: 1, bruto_id: "B1", desde_s: 0 };
+    const r = bien([nuevo], sinPlanificar, ctx);
+    expect(planos(r)[0].antes_del_estilo).toBe(true);
+    expect(bien([{ op: "quitar_apoyo", id: "b0" }], r.resultado, ctx).resultado.spec.broll_clip).toBeUndefined();
+    expect(planos(bien([nuevo], con([], { broll: { cada_s: 5, fuentes: ["stock"] } }), ctx))[0].antes_del_estilo).toBeUndefined();
+  });
+  it("cambiar_apoyo por stock y de vuelta a uno propio no deja restos del anterior", () => {
+    const r = bien([{ op: "cambiar_apoyo", id: "b3", stock: "pixabay:77", desde_s: 1 }], con([plano(3, { bruto_id: "B1", desde: 9 })]), ctx);
+    expect(planos(r)).toEqual([{ t: 3, dur: 1, archivo: "assets/broll/broll_3.mp4", mov: "in", stock: "pixabay:77", desde: 1 }]);
+    const v = bien([{ op: "cambiar_apoyo", id: "b3", bruto_id: "B1", desde_s: 1 }], r.resultado, ctx);
+    expect(planos(v)).toEqual([{ t: 3, dur: 1, archivo: "assets/broll/broll_3.mp4", mov: "in", bruto_id: "B1", desde: 1 }]);
+  });
+  it("no vale: stock mal escrito o sin bajar, una ruta o un enlace, dos fuentes, ninguna, fuera de tiempo o ajeno", () => {
+    const a = { op: "anadir_apoyo", t_s: 12, dur_s: 1 };
+    for (const c of [
+      { ...a, stock: "pixabay:78" },
+      ...["pixabay:../77", "pixabay:77\n", "https://pixabay.com/77", "youtube:77", "/etc/passwd", "pixabay:77.mp4", 77].map((stock) => ({ ...a, stock })),
+      { ...a, stock: "pixabay:77", bruto_id: "B1", desde_s: 1 },
+      a,
+      { ...a, stock: "pixabay:77", desde_s: 5.5 },
+      { ...a, stock: "pixabay:77", desde_s: "1" },
+      { ...a, bruto_id: "AJENO", desde_s: 0 },
+      { ...a, dur_s: 0.5, bruto_id: "B1", desde_s: 0 },
+      { ...a, dur_s: 4.5, bruto_id: "B1", desde_s: 0 },
+      { ...a, t_s: -1, bruto_id: "B1", desde_s: 0 },
+      { ...a, t_s: 19.5, bruto_id: "B1", desde_s: 0 },
+    ]) expect(mal([c], con([plano(3)]), ctx), JSON.stringify(c)).toHaveLength(1);
+  });
+  it("como mucho 30 planos", () => {
+    const muchos = Array.from({ length: 30 }, (_, i) => plano(i));
+    expect(mal([{ op: "anadir_apoyo", t_s: 12, dur_s: 1, bruto_id: "B1", desde_s: 0 }], con(muchos), ctx)[0].motivo).toContain("30");
+  });
+});

@@ -1,0 +1,105 @@
+{
+  "_nota": "Reel sin voz: un solo plano continuo a pantalla completa, texto blanco fijo con borde negro fino y centrado durante todo el vídeo, y música tranquila. Sin subtítulos, cortes, zooms, efectos ni cierre.",
+  "brand": {
+    "accent": null,
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 4,
+    "highlight": [],
+    "green": []
+  },
+  "look": {
+    "progress": false,
+    "font": "TikTok Sans",
+    "caption": {
+      "size": 50,
+      "weight": 600,
+      "upper": false,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 4,
+      "shadow": "none",
+      "y": 584,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "italic": false,
+      "resaltado_frecuencia": 0
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 1.3,
+      "contrast": 1.12,
+      "saturation": 1.55
+    }
+  },
+  "presenter": {
+    "auto": {
+      "every": 6,
+      "zoom": 1
+    }
+  },
+  "scenes": [],
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 584,
+    "size": 48,
+    "lineas": 4,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 4,
+    "contorno_color": "#000000",
+    "sombra": "ninguna",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "formato": "texto_musica",
+  "cta": {
+    "activo": false,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "desde_el_final": 3,
+    "box_at": 0.4,
+    "type_at": 1,
+    "punch_at": 1.4,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0,
+    "whoosh": false,
+    "pop": false,
+    "impact": false,
+    "riser": false,
+    "voz": "silenciar",
+    "musica": {
+      "bpm": 67.5,
+      "energia": "baja",
+      "claridad": 0.71,
+      "fase_s": 0.093
+    }
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 9.5,
+    "cortes_al_ritmo": false
+  },
+  "montaje": {
+    "variar": false,
+    "efectos_cortes": "todos",
+    "adelanto_ms": 40
+  }
+}

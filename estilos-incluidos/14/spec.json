@@ -1,0 +1,143 @@
+{
+  "_nota": "Vídeo en banda casi cuadrada sobre negro, título fijo arriba en vez de subtítulos, planos de recurso, momentos en blanco y negro con un icono en el centro y final a negro. Sin llamada a la acción.",
+  "brand": {
+    "accent": "#22FF2E",
+    "good": "#22FF2E",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 4,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [],
+    "break_before": [],
+    "upper_clave": true
+  },
+  "look": {
+    "progress": false,
+    "font": "Montserrat",
+    "caption": {
+      "size": 68,
+      "weight": 500,
+      "weight_clave": 600,
+      "upper": false,
+      "color": "#FFFFFF",
+      "resaltado_color": "#22FF2E",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "none",
+      "y": 1100,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "italic": false,
+      "resaltado_frecuencia": 0.19
+    },
+    "video": {
+      "saturation": 1,
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 0.92,
+      "contrast": 0.63
+    },
+    "salida_negro_s": 0.5,
+    "planos_bn": 0.33,
+    "oscurecer_antes_corte": false
+  },
+  "presenter": {
+    "auto": {
+      "every": 2,
+      "zoom": 1
+    }
+  },
+  "transitions": {
+    "kinds": [
+      "fundido_negro"
+    ],
+    "intro": null,
+    "every": 5
+  },
+  "graficos": {
+    "cada_s": 6,
+    "tipos": [
+      "icono"
+    ]
+  },
+  "broll": {
+    "cada_s": 3,
+    "fuentes": [
+      "bruto",
+      "stock"
+    ]
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 360,
+    "size": 64,
+    "lineas": 2,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 0,
+    "sombra": "ninguna",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0.4
+  },
+  "marco": {
+    "tipo": "franjas",
+    "alto": 0.48,
+    "color": "#000000"
+  },
+  "formato": "texto_musica",
+  "scenes": [],
+  "cta": {
+    "activo": false,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "desde_el_final": 3,
+    "box_at": 0.4,
+    "type_at": 1,
+    "punch_at": 1.4,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0,
+    "sfx": "propios",
+    "whoosh": false,
+    "pop": false,
+    "impact": false,
+    "riser": false,
+    "voz": "silenciar",
+    "musica": {
+      "bpm": 107.1,
+      "energia": "media",
+      "claridad": 0.4,
+      "fase_s": 0.023
+    }
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 1.76,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 0.83,
+      "fundido": 0.17
+    }
+  },
+  "montaje": {
+    "variar": false,
+    "efectos_cortes": "todos",
+    "adelanto_ms": 40
+  }
+}

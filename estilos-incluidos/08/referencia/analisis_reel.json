@@ -1,0 +1,299 @@
+{
+  "duracion_s": 14.833,
+  "fps": 30.0,
+  "cortes": [
+    {
+      "t": 0.5,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 1.033,
+      "tipo": "duro",
+      "dur_s": 0.167,
+      "flash": false
+    },
+    {
+      "t": 1.833,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 2.667,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 3.433,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 4.233,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 5.133,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 6.033,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 6.417,
+      "tipo": "duro",
+      "dur_s": 0.2,
+      "flash": false
+    },
+    {
+      "t": 6.867,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 7.7,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 8.133,
+      "tipo": "duro",
+      "dur_s": 0.3,
+      "flash": false
+    },
+    {
+      "t": 8.6,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 9.517,
+      "tipo": "duro",
+      "dur_s": 0.067,
+      "flash": false
+    },
+    {
+      "t": 10.4,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 11.017,
+      "tipo": "duro",
+      "dur_s": 0.267,
+      "flash": false
+    },
+    {
+      "t": 11.233,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 12.1,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    },
+    {
+      "t": 13.333,
+      "tipo": "duro",
+      "dur_s": 0.633,
+      "flash": false
+    },
+    {
+      "t": 13.9,
+      "tipo": "duro",
+      "dur_s": 0.033,
+      "flash": false
+    }
+  ],
+  "zooms": [],
+  "flashes": [],
+  "ritmo": {
+    "plano_medio_s": 0.71,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 1.0
+    },
+    "cortes_en_pulso": 0.2
+  },
+  "resaltado_frecuencia": 0.73,
+  "imagen": {
+    "brillo": 0.298,
+    "contraste": 0.604,
+    "saturacion": 0.054
+  },
+  "audio": {
+    "referencia_db": -16.6,
+    "golpes": [],
+    "sfx_eventos": [],
+    "musica": {
+      "bpm": 93.9,
+      "energia": "baja",
+      "claridad": 0.29,
+      "fase_s": 0.058
+    }
+  },
+  "rafagas": [
+    {
+      "archivo": "tira_00_0.07s_subtitulo.jpg",
+      "t": 0.07,
+      "motivo": "subtitulo",
+      "tiempos": [
+        -0.097,
+        -0.013,
+        0.07,
+        0.153,
+        0.237
+      ]
+    },
+    {
+      "archivo": "tira_01_0.50s_corte.jpg",
+      "t": 0.5,
+      "motivo": "corte",
+      "tiempos": [
+        0.333,
+        0.417,
+        0.5,
+        0.583,
+        0.667
+      ]
+    },
+    {
+      "archivo": "tira_02_1.83s_corte.jpg",
+      "t": 1.833,
+      "motivo": "corte",
+      "tiempos": [
+        1.666,
+        1.75,
+        1.833,
+        1.916,
+        2.0
+      ]
+    },
+    {
+      "archivo": "tira_03_3.43s_corte.jpg",
+      "t": 3.433,
+      "motivo": "corte",
+      "tiempos": [
+        3.266,
+        3.35,
+        3.433,
+        3.516,
+        3.6
+      ]
+    },
+    {
+      "archivo": "tira_04_5.13s_corte.jpg",
+      "t": 5.133,
+      "motivo": "corte",
+      "tiempos": [
+        4.966,
+        5.05,
+        5.133,
+        5.216,
+        5.3
+      ]
+    },
+    {
+      "archivo": "tira_05_6.42s_corte.jpg",
+      "t": 6.417,
+      "motivo": "corte",
+      "tiempos": [
+        6.25,
+        6.334,
+        6.417,
+        6.5,
+        6.584
+      ]
+    },
+    {
+      "archivo": "tira_06_7.70s_corte.jpg",
+      "t": 7.7,
+      "motivo": "corte",
+      "tiempos": [
+        7.533,
+        7.617,
+        7.7,
+        7.783,
+        7.867
+      ]
+    },
+    {
+      "archivo": "tira_07_8.13s_corte.jpg",
+      "t": 8.133,
+      "motivo": "corte",
+      "tiempos": [
+        7.966,
+        8.05,
+        8.133,
+        8.216,
+        8.3
+      ]
+    },
+    {
+      "archivo": "tira_08_9.52s_corte.jpg",
+      "t": 9.517,
+      "motivo": "corte",
+      "tiempos": [
+        9.35,
+        9.434,
+        9.517,
+        9.6,
+        9.684
+      ]
+    },
+    {
+      "archivo": "tira_09_11.02s_corte.jpg",
+      "t": 11.017,
+      "motivo": "corte",
+      "tiempos": [
+        10.85,
+        10.934,
+        11.017,
+        11.1,
+        11.184
+      ]
+    },
+    {
+      "archivo": "tira_10_12.10s_corte.jpg",
+      "t": 12.1,
+      "motivo": "corte",
+      "tiempos": [
+        11.933,
+        12.017,
+        12.1,
+        12.183,
+        12.267
+      ]
+    },
+    {
+      "archivo": "tira_11_13.90s_corte.jpg",
+      "t": 13.9,
+      "motivo": "corte",
+      "tiempos": [
+        13.733,
+        13.817,
+        13.9,
+        13.983,
+        14.067
+      ]
+    }
+  ]
+}

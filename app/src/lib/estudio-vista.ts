@@ -482,7 +482,7 @@ const OBJETOS_3D_EN: Record<string, string> = {
 function valorReplica(clave: string, v: ValorPoner, idioma: IdiomaInterfaz): string {
   const t = (k: string) => traducir(idioma, `v2.cambio.v.${k}` as ClaveTexto);
   const uno = (x: unknown) => (typeof x === "string" && VALORES_CON_NOMBRE.has(x) ? t(x) : String(x));
-  if (v === null) return t("null");
+  if (v === null) return t(/^captions\.(color|letra)|^rotulo\.letra$/.test(clave) ? "del_estilo" : "null");
   // Objeto 3D del gancho: el nombre en el idioma de la interfaz (en español, tal cual).
   if (clave === "hook.objeto" && typeof v === "string") return idioma === "en" ? (OBJETOS_3D_EN[v] ?? v) : v;
   if (typeof v === "boolean") return t(v ? "si" : "no");
@@ -490,6 +490,7 @@ function valorReplica(clave: string, v: ValorPoner, idioma: IdiomaInterfaz): str
   if (typeof v === "number") {
     if (clave === "hook.dur") return `${numeroCorto(v, idioma)} s`;
     if (clave === "presenter.auto.zoom") return `${numeroCorto(v, idioma)}×`;
+    if (clave === "presenter.alejar") return `${Math.round(v * 100)}${idioma === "en" ? "%" : " %"}`;
     if (["look.caption.size", "look.caption.y", "presenter.face_y"].includes(clave)) return `${numeroCorto(v, idioma)} px`;
     return numeroCorto(v, idioma);
   }
@@ -521,8 +522,17 @@ export function describirCambio(c: Cambio, idioma: IdiomaInterfaz, pistas: reado
     case "recuperar_tramo":
       return { clave: "v2.cambio.recuperar_tramo", valor: "" };
     case "cambiar_apoyo":
+      return { clave: c.stock ? "v2.cambio.cambiar_apoyo_stock" : "v2.cambio.cambiar_apoyo", valor: "" };
+    case "anadir_apoyo":
+      return { clave: c.stock ? "v2.cambio.anadir_apoyo_stock" : "v2.cambio.anadir_apoyo", valor: `${n(c.t_s)} s` };
     case "quitar_apoyo":
-      return { clave: `v2.cambio.${c.op}`, valor: "" };
+      return { clave: "v2.cambio.quitar_apoyo", valor: "" };
+    case "anadir_objeto":
+      return { clave: "v2.cambio.anadir_objeto", valor: `${idioma === "en" ? (OBJETOS_3D_EN[c.objeto] ?? c.objeto) : c.objeto} · ${n(c.t_s)} s` };
+    case "anadir_imagen":
+      return { clave: "v2.cambio.anadir_imagen", valor: `${n(c.t_s)} s` };
+    case "quitar_grafico":
+      return { clave: "v2.cambio.quitar_grafico", valor: "" };
     case "recorte":
       return { clave: "v2.cambio.recorte", valor: `${minutosSegundos(c.inicio_s)} → ${minutosSegundos(c.fin_s)}` };
     case "poner_par":

@@ -26,7 +26,7 @@ En vez del `.zip`, puedes bajar Maestria Clips del repositorio público (no hace
 
 3. Sigue con el paso 1: abre la carpeta `mac` y haz doble clic en **`Instalar Maestria Clips.command`**.
 
-Lo de GitHub llega sin estilos y sin vídeos: la app empieza vacía. Tu primer estilo lo copias tú en **Estilos**, pegando el enlace de un reel. Para actualizar no hace falta ningún `.bundle`: haz doble clic en **`Actualizar Maestria Clips.command`** y baja solo la versión nueva de GitHub.
+Lo de GitHub llega con los estilos del equipo y sin vídeos. Para añadir un estilo tuyo, pega el enlace de un reel en **Estilos**. Para actualizar no hace falta ningún `.bundle`: haz doble clic en **`Actualizar Maestria Clips.command`** y baja solo la versión nueva de GitHub.
 
 ## 1. Instalar
 
@@ -119,7 +119,7 @@ Consejo: arrastra `Abrir Maestria Clips.command` al Dock (a la derecha de la lí
 
 ### Los estilos del equipo
 
-El `.zip` trae los estilos de edición que ha preparado el equipo (están en la carpeta `estilos-incluidos`). Cuando crees tu cuenta en la bienvenida de la app (`/bienvenida`) y entres en **Estilos**, aparecen solos. La primera vez puede tardar unos segundos. Si borras uno, no vuelve. Las actualizaciones (`.bundle`) no traen estilos nuevos. Si lo instalaste desde GitHub no hay estilos del equipo: copia el primero desde un enlace en **Estilos**.
+El `.zip` y la copia de GitHub traen los estilos de edición que ha preparado el equipo (están en la carpeta `estilos-incluidos`). Cuando crees tu cuenta en la bienvenida de la app (`/bienvenida`) y entres en **Estilos**, aparecen solos. La primera vez puede tardar unos segundos. Si borras uno, no vuelve. Las actualizaciones (`.bundle`) no traen estilos nuevos. En la copia de GitHub vienen sin la foto de portada.
 
 ## 4. Conectar Claude Code (MCP)
 
@@ -223,7 +223,7 @@ mac/empaquetar.sh ~/Desktop/entrega
 
 Deja en esa carpeta el `.zip` (instalación nueva) y el `.bundle` (actualización) de hoy. Solo lleva lo guardado en git: nunca `datos/`, claves ni cambios sin guardar. Para ver qué haría sin crear nada: `mac/empaquetar.sh --simular ~/Desktop/entrega`.
 
-Para que el `.zip` lleve los estilos validados del equipo, expórtalos antes y pásaselos (el `.bundle` y GitHub nunca los llevan):
+Para que el `.zip` lleve los estilos validados del equipo, expórtalos antes y pásaselos (el `.bundle` nunca los lleva):
 
 ```
 mac/exportar-estilos.sh <carpeta de datos> ~/Desktop/estilos

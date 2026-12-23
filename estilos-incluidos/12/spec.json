@@ -1,0 +1,120 @@
+{
+  "_nota": "Montaje de planos variados a corte seco con un título fijo arriba toda la pieza y subtítulos palabra a palabra en el centro, en mayúsculas blancas que se invierten con el fondo. Sin acento, sin transiciones y sin cierre.",
+  "brand": {
+    "accent": null,
+    "good": "#FFFFFF",
+    "bad": "#FFFFFF",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 1,
+    "highlight": [],
+    "green": [],
+    "join_next": [],
+    "no_break_after": [],
+    "break_before": []
+  },
+  "look": {
+    "progress": false,
+    "font": "Outfit",
+    "font_titulo": "Inter",
+    "caption": {
+      "size": 100,
+      "weight": 800,
+      "upper": true,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "none",
+      "y": 905,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "italic": false,
+      "mezcla": "diferencia",
+      "resaltado_frecuencia": 0
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 1.05,
+      "contrast": 0.99,
+      "saturation": 1.18
+    }
+  },
+  "presenter": {
+    "auto": {
+      "every": 4,
+      "zoom": 1.06
+    },
+    "zooms": [
+      {
+        "en_frac": 0.86,
+        "zoom": 1.06
+      }
+    ]
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 300,
+    "size": 56,
+    "lineas": 2,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 0,
+    "sombra": "dura",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "broll": {
+    "cada_s": 3,
+    "fuentes": [
+      "bruto",
+      "stock"
+    ]
+  },
+  "ritmo": {
+    "plano_medio_s": 1.46,
+    "zoom_cada_s": 23.3,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 0.93,
+      "fundido": 0.07
+    },
+    "acelera_final": 0.4
+  },
+  "scenes": [],
+  "cta": {
+    "activo": false,
+    "desde_el_final": 3,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "box_at": 0.4,
+    "type_at": 1,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0.4,
+    "sfx": "propios",
+    "whoosh": false,
+    "pop": false,
+    "impact": false,
+    "riser": false
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "montaje": {
+    "variar": false,
+    "efectos_cortes": "todos",
+    "adelanto_ms": 40
+  }
+}

@@ -418,6 +418,78 @@ export function videoMedido(m: { brillo: number; contraste: number; saturacion: 
   return { brightness: r("brightness", m.brillo, IMAGEN_NEUTRA.brillo), contrast: r("contrast", m.contraste, IMAGEN_NEUTRA.contraste), saturation: r("saturation", m.saturacion, IMAGEN_NEUTRA.saturacion) };
 }
 
+// ── Campos propios de una edición (diseño 2026-12-23 chat-lo-que-faltaba, trozo 1). Espejo de estilo.separar_propios y
+// core.alejar. Los pone el chat y mandan sobre la marca y el estilo; validarReplica no los admite en un estilo copiado. ──
+interface Propio {
+  ruta: readonly [string, ...string[]];
+  regla: Regla;
+  es: string;
+  en: string;
+}
+const UN_COLOR = { regla: hex(), es: "un color #RRGGBB, o null (el del estilo)", en: "a #RRGGBB colour, or null (the style's own)" };
+const UNA_LETRA = { regla: uno(...FUENTES), es: `una de: ${FUENTES.join(", ")}; o null (la del estilo)`, en: `one of: ${FUENTES.join(", ")}; or null (the style's own)` };
+export const PROPIOS = {
+  "captions.color": { ruta: ["look", "caption", "color_propio"], ...UN_COLOR },
+  "captions.color_resaltado": { ruta: ["look", "caption", "resaltado_propio"], ...UN_COLOR },
+  "captions.letra": { ruta: ["look", "font_propia"], ...UNA_LETRA },
+  "rotulo.letra": { ruta: ["look", "titular_propia"], ...UNA_LETRA },
+  "presenter.alejar": { ruta: ["presenter", "alejar"], regla: num(0.5, 0.95), es: "un número de 0,5 a 0,95 (0,7 = el vídeo al 70 %), o null (a pantalla completa)", en: "a number from 0.5 to 0.95 (0.7 = the video at 70%), or null (full screen)" },
+} as const satisfies Record<string, Propio>;
+export type ClavePropia = keyof typeof PROPIOS;
+export const CLAVES_PROPIAS = Object.keys(PROPIOS) as ClavePropia[];
+export const valePropio = (clave: ClavePropia, v: unknown): boolean => cumple(v, PROPIOS[clave].regla);
+
+export function leerPropio(spec: Obj, clave: ClavePropia): unknown {
+  return PROPIOS[clave].ruta.reduce<unknown>((o, k) => (objeto(o) ? o[k] : undefined), spec);
+}
+/** Pone el campo (null lo quita, con los grupos que queden vacíos: un look.caption vacío no es lo mismo que ninguno).
+ * Cambia el spec que recibe. */
+export function ponerPropio(spec: Obj, clave: ClavePropia, valor: unknown): void {
+  const [k, ...resto] = PROPIOS[clave].ruta;
+  const poner = (o: Obj, k: string, resto: readonly string[]): void => {
+    if (!resto.length) {
+      if (valor === null) delete o[k];
+      else o[k] = valor;
+      return;
+    }
+    if (!objeto(o[k])) o[k] = {};
+    poner(o[k] as Obj, resto[0], resto.slice(1));
+    if (valor === null && !Object.keys(o[k] as Obj).length) delete o[k];
+  };
+  if (valor === null && leerPropio(spec, clave) === undefined) return;
+  poner(spec, k, resto);
+}
+
+/** Al guardar una edición como estilo, el color y la letra propios pasan a las claves del estilo (ahí la marca vuelve a
+ * mandar, como en cualquier estilo). `presenter.alejar` se quita: es del encuadre de ese vídeo. Cambia el spec que recibe. */
+export function propiosAEstilo(spec: Obj): void {
+  const v = Object.fromEntries(CLAVES_PROPIAS.map((k) => [k, leerPropio(spec, k)]).filter(([k, x]) => valePropio(k as ClavePropia, x))) as Partial<Record<ClavePropia, string>>;
+  for (const k of CLAVES_PROPIAS) ponerPropio(spec, k, null);
+  const { "captions.color": color, "captions.color_resaltado": resaltado, "captions.letra": letra, "rotulo.letra": titulo } = v;
+  if (!color && !resaltado && !letra && !titulo) return;
+  // Sin look (o sin look.caption), se escribe lo que el motor hace de serie: si no, cambiarían la barra, la altura y la sombra.
+  if (!objeto(spec.look)) spec.look = { progress: true };
+  const look = spec.look as Obj;
+  if (letra || titulo) {
+    const marca = objeto(spec.brand) && (FUENTES as readonly unknown[]).includes(spec.brand.font) ? spec.brand.font : undefined;
+    const deTitulo = titulo ?? marca ?? look.font_titulo ?? look.font ?? "Inter";
+    const deSubtitulo = letra ?? marca ?? look.font;
+    if (marca) delete (spec.brand as Obj).font; // en el motor gana a la del estilo
+    if (deSubtitulo) look.font = deSubtitulo;
+    look.font_titulo = deTitulo;
+  }
+  if (color || resaltado) {
+    if (!objeto(look.caption)) look.caption = Array.isArray(spec.scenes) && spec.scenes.length ? {} : { shadow: "hard", y: 1227 };
+    const c = look.caption as Obj;
+    const mezcla = c.mezcla !== undefined;
+    delete c.mezcla;
+    if (mezcla || (modoDeSpec(spec) === "identico" && resaltado && c.resaltado_color === undefined)) c.activa = false;
+    if (mezcla) c.hl = "text";
+    if (color || mezcla) c.color = color ?? "#FFFFFF";
+    if (resaltado || mezcla) c.resaltado_color = resaltado ?? color;
+  }
+}
+
 /** Ejemplo que va en el prompt: los nombres y valores exactos (Claude se inventaba claves sin él, prueba real 14-dic). */
 export const EJEMPLO_REPLICA = {
   look: {

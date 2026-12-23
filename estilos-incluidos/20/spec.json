@@ -1,0 +1,115 @@
+{
+  "_nota": "Montaje rápido sin voz: música, un plano nuevo cada medio segundo a corte seco y una frase corta, pequeña y blanca, fija en el centro de principio a fin. Sin subtítulos, sin color de acento y sin cierre.",
+  "brand": {
+    "accent": null,
+    "good": "#16A34A",
+    "bad": "#E5322D",
+    "ink": "#111111"
+  },
+  "captions": {
+    "max_words": 3,
+    "highlight": [],
+    "green": []
+  },
+  "look": {
+    "progress": false,
+    "font": "Inter",
+    "caption": {
+      "size": 44,
+      "weight": 500,
+      "upper": false,
+      "color": "#FFFFFF",
+      "hl": "text",
+      "stroke": 0,
+      "shadow": "soft",
+      "y": 910,
+      "lines": 1,
+      "anim": "none",
+      "activa": false,
+      "italic": false,
+      "resaltado_frecuencia": 0
+    },
+    "video": {
+      "gradient": 0,
+      "vignette": 0,
+      "grain": 0,
+      "brightness": 1.1,
+      "contrast": 1.29,
+      "saturation": 0.96
+    }
+  },
+  "presenter": {
+    "auto": {
+      "every": 1,
+      "zoom": 1.12
+    }
+  },
+  "broll": {
+    "cada_s": 3,
+    "fuentes": [
+      "bruto",
+      "stock"
+    ]
+  },
+  "rotulo": {
+    "texto": "gancho",
+    "desde_s": 0,
+    "hasta": "final",
+    "y": 910,
+    "size": 36,
+    "lineas": 2,
+    "color": "#FFFFFF",
+    "fondo": "ninguno",
+    "contorno": 0,
+    "sombra": "suave",
+    "upper": false,
+    "italic": false,
+    "salida_s": 0
+  },
+  "formato": "texto_musica",
+  "scenes": [],
+  "cta": {
+    "activo": false,
+    "keyword": "PALABRA",
+    "label": "Comenta:",
+    "desde_el_final": 5,
+    "box_at": 0.4,
+    "type_at": 1,
+    "punch_at": 1.4,
+    "dm_at": 1.6,
+    "dm_text": "y te mando el link por DM",
+    "style": "texto",
+    "t": 0
+  },
+  "audio": {
+    "sfx_gain": 0,
+    "whoosh": false,
+    "pop": false,
+    "impact": false,
+    "riser": false,
+    "voz": "silenciar",
+    "musica": {
+      "bpm": 160.9,
+      "energia": "alta",
+      "claridad": 0.43,
+      "fase_s": 0.197
+    }
+  },
+  "footage": "assets/talk_tight.mp4",
+  "segments": "segments.json",
+  "transcript": "transcript.json",
+  "modo": "identico",
+  "ritmo": {
+    "plano_medio_s": 0.53,
+    "cortes_al_ritmo": false,
+    "tipos_corte": {
+      "duro": 0.94,
+      "fundido": 0.06
+    }
+  },
+  "montaje": {
+    "variar": false,
+    "efectos_cortes": "todos",
+    "adelanto_ms": 40
+  }
+}

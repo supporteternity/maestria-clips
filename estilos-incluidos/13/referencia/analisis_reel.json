@@ -1,0 +1,169 @@
+{
+  "duracion_s": 9.8,
+  "fps": 30.0,
+  "cortes": [],
+  "zooms": [],
+  "flashes": [],
+  "ritmo": {
+    "plano_medio_s": 9.8,
+    "cortes_al_ritmo": false
+  },
+  "resaltado_frecuencia": 0.09,
+  "imagen": {
+    "brillo": 0.148,
+    "contraste": 0.271,
+    "saturacion": 0.095
+  },
+  "audio": {
+    "referencia_db": -16.8,
+    "golpes": [],
+    "sfx_eventos": [],
+    "musica": null
+  },
+  "rafagas": [
+    {
+      "archivo": "tira_00_0.00s_subtitulo.jpg",
+      "t": 0.0,
+      "motivo": "subtitulo",
+      "tiempos": [
+        -0.167,
+        -0.083,
+        0.0,
+        0.083,
+        0.167
+      ]
+    },
+    {
+      "archivo": "tira_01_0.11s_subtitulo.jpg",
+      "t": 0.11,
+      "motivo": "subtitulo",
+      "tiempos": [
+        -0.057,
+        0.027,
+        0.11,
+        0.193,
+        0.277
+      ]
+    },
+    {
+      "archivo": "tira_02_0.95s_subtitulo.jpg",
+      "t": 0.95,
+      "motivo": "subtitulo",
+      "tiempos": [
+        0.783,
+        0.867,
+        0.95,
+        1.033,
+        1.117
+      ]
+    },
+    {
+      "archivo": "tira_03_1.06s_subtitulo.jpg",
+      "t": 1.06,
+      "motivo": "subtitulo",
+      "tiempos": [
+        0.893,
+        0.977,
+        1.06,
+        1.143,
+        1.227
+      ]
+    },
+    {
+      "archivo": "tira_04_1.17s_subtitulo.jpg",
+      "t": 1.17,
+      "motivo": "subtitulo",
+      "tiempos": [
+        1.003,
+        1.087,
+        1.17,
+        1.253,
+        1.337
+      ]
+    },
+    {
+      "archivo": "tira_05_2.00s_subtitulo.jpg",
+      "t": 2.0,
+      "motivo": "subtitulo",
+      "tiempos": [
+        1.833,
+        1.917,
+        2.0,
+        2.083,
+        2.167
+      ]
+    },
+    {
+      "archivo": "tira_06_2.22s_subtitulo.jpg",
+      "t": 2.22,
+      "motivo": "subtitulo",
+      "tiempos": [
+        2.053,
+        2.137,
+        2.22,
+        2.303,
+        2.387
+      ]
+    },
+    {
+      "archivo": "tira_07_3.10s_subtitulo.jpg",
+      "t": 3.1,
+      "motivo": "subtitulo",
+      "tiempos": [
+        2.933,
+        3.017,
+        3.1,
+        3.183,
+        3.267
+      ]
+    },
+    {
+      "archivo": "tira_08_4.00s_subtitulo.jpg",
+      "t": 4.0,
+      "motivo": "subtitulo",
+      "tiempos": [
+        3.833,
+        3.917,
+        4.0,
+        4.083,
+        4.167
+      ]
+    },
+    {
+      "archivo": "tira_09_7.04s_subtitulo.jpg",
+      "t": 7.04,
+      "motivo": "subtitulo",
+      "tiempos": [
+        6.873,
+        6.957,
+        7.04,
+        7.123,
+        7.207
+      ]
+    },
+    {
+      "archivo": "tira_10_8.00s_subtitulo.jpg",
+      "t": 8.0,
+      "motivo": "subtitulo",
+      "tiempos": [
+        7.833,
+        7.917,
+        8.0,
+        8.083,
+        8.167
+      ]
+    },
+    {
+      "archivo": "tira_11_8.72s_subtitulo.jpg",
+      "t": 8.72,
+      "motivo": "subtitulo",
+      "tiempos": [
+        8.553,
+        8.637,
+        8.72,
+        8.803,
+        8.887
+      ]
+    }
+  ]
+}
