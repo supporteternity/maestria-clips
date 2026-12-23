@@ -361,6 +361,8 @@ def escena(x, cid, ctx, E):
               f'tl.to("#ic",{{opacity:0,scale:.8,duration:.3,ease:"power2.in"}},{fin:.3f});')
     elif t == "objeto3d":
         top, lado = (x["top"], x["lado"]) if x.get("gancho") else (80, 600)  # más grandes (dueño, 14-dic; antes 120, 520)
+        if E and E.get("rotulo") and not x.get("gancho"):  # tapaba el título fijo (prueba real, 23-dic)
+            top, lado, _ = sitio_de_la_imagen({**x, "medidas": (1, 1)}, ctx, E)
         css = f"""
   #ob {{ position:absolute; left:0; right:0; top:{top}px; text-align:center; font-family:{F}; }}
   #vw {{ display:inline-block; width:{lado}px; height:{lado}px; }}

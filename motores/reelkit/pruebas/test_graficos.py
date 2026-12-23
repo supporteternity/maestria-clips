@@ -261,6 +261,23 @@ def test_imagen_vertical_y_horizontal_sin_deformar_y_con_el_texto_escapado(tmp_p
         assert top + alto <= 1012  # por encima del subtítulo
 
 
+def test_objeto3d_no_tapa_el_titulo_fijo(tmp_path):
+    import json
+    import estilo
+    from core import Ctx as CtxReal
+    (tmp_path / "assets" / "3d").mkdir(parents=True)
+    (tmp_path / "assets" / "3d" / "obj3d_0.webm").write_bytes(b"x")
+    construir(tmp_path, {"brand": MARCA, "rotulo": {"y": 140}, "marco": {"tipo": "franjas", "alto": 0.5625},
+                         "graficos_clip": [{"tipo": "objeto3d", "t": 8, "dur": 3, "objeto": "bombilla", "archivo": "assets/3d/obj3d_0.webm"}]})
+    spec = json.loads((tmp_path / "spec.json").read_text(encoding="utf-8"))
+    E, ctx = estilo.leer(spec), CtxReal(str(tmp_path / "spec.json"))
+    ctx.solo = True
+    R, y = estilo.sitio_del_rotulo(E, ctx, E["rotulo"])
+    g = (tmp_path / "compositions" / "g0.html").read_text(encoding="utf-8")
+    top, lado = (int(re.search(rx, g).group(1)) for rx in (r"#ob \{[^}]*?top:(\d+)px", r"#vw \{[^}]*?width:(\d+)px"))
+    assert lado >= 300 and (top + lado <= y or top >= y + estilo.alto_rotulo(R))
+
+
 def test_imagen_no_pisa_el_subtitulo_ni_el_rotulo(tmp_path):
     import json
     import estilo
