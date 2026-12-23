@@ -233,8 +233,9 @@ def test_es_hdr_lee_la_transferencia_del_bruto(tmp_path, trc, hdr):
     assert rec.es_hdr(video_con_transferencia(tmp_path, f"{trc}.mp4", trc)) is hdr
 
 
-def test_un_bruto_hdr_avisa_y_se_corta_igual(tmp_path):
+def test_un_bruto_hdr_sale_en_color_normal_y_avisa(tmp_path):
     hace_falta("ffmpeg", "ffprobe")
+    from recortar import ejecutar as rec  # noqa: PLC0415
     video = video_con_transferencia(tmp_path, "hlg.mp4", "arib-std-b67")
     tr = tmp_path / "transcripcion.json"
     tr.write_text(json.dumps(transcripcion_de(20)), encoding="utf-8")
@@ -242,7 +243,10 @@ def test_un_bruto_hdr_avisa_y_se_corta_igual(tmp_path):
     proc, res = ejecutar_motor("recortar", entrada, {"MCLIPS_YUNET_MODELO": str(tmp_path / "no-existe.onnx")})
     assert proc.returncode == 0, proc.stderr
     assert res["estado"] == "ok"
-    assert any("HDR" in a and "lavados" in a for a in res["avisos"])
+    assert any("HDR" in a and "color normal" in a for a in res["avisos"])
+    clip = entrada.parent / res["archivos"][0]["ruta"]
+    assert rec.color.transferencia(clip) == "bt709"
+    assert tamano(clip) == (1080, 1920)
 
 
 def test_un_bruto_normal_no_avisa_de_hdr(resultado):

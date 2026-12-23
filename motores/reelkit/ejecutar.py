@@ -33,12 +33,13 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from comun import letras, motor  # noqa: E402
+from comun import color, letras, motor  # noqa: E402
 from reelkit import calidad  # noqa: E402
 from reelkit import ritmo, sfx  # noqa: E402
 from reelkit.kit.engine import estilo, sonido  # noqa: E402
@@ -522,12 +523,15 @@ def preparar_video(rk, crudo: Path, proyecto: Path, velocidad: float, ctx: motor
         fc.append(f"[0:v]trim={a}:{b},setpts=PTS-STARTPTS[v{i}];[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS[a{i}]")
         partes.append(f"[v{i}][a{i}]")
     fc.append(f"{''.join(partes)}concat=n={len(segs)}:v=1:a=1[v][a]")
-    fc.append(f"[v]setpts=PTS/{velocidad},scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30[vo];"
-              f"[a]atempo={velocidad}{LIMPIAR if limpiar else ''}[ao]")
-    motor.correr(["ffmpeg", "-v", "error", "-y", "-i", str(crudo), "-filter_complex", ";".join(fc), "-map", "[vo]",
-                  "-map", "[ao]", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
-                  str(proyecto / "assets" / "talk_tight.mp4")],
-                 "preparacion_fallida", "No se pudo preparar el clip (cortar silencios).")
+    with tempfile.TemporaryDirectory() as tmp:
+        # 23-dic: en HDR, HyperFrames renderiza en HDR y las mezclas (subtítulos «diferencia») no actúan sobre el vídeo
+        a_normal = color.filtro_a_normal(crudo, Path(tmp))
+        fc.append(f"[v]setpts=PTS/{velocidad},scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30"
+                  f"{',' + a_normal if a_normal else ''}[vo];[a]atempo={velocidad}{LIMPIAR if limpiar else ''}[ao]")
+        motor.correr(["ffmpeg", "-v", "error", "-y", "-i", str(crudo), "-filter_complex", ";".join(fc), "-map", "[vo]",
+                      "-map", "[ao]", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                      str(proyecto / "assets" / "talk_tight.mp4")],
+                     "preparacion_fallida", "No se pudo preparar el clip (cortar silencios).")
     if volumen:
         limitar_pico(proyecto / "assets" / "talk_tight.mp4")
     return len(segs)
@@ -547,7 +551,19 @@ def copiar_broll(entradas: dict, proyecto: Path) -> None:
     for clave, origen in entradas.items():
         ext = Path(origen).suffix.lower()
         if BROLL.match(clave) and ext in EXT_BROLL:
-            shutil.copyfile(origen, destino / f"{clave}{ext}")
+            copiar_en_normal(Path(origen), destino / f"{clave}{ext}")
+
+
+def copiar_en_normal(origen: Path, destino: Path) -> None:
+    """Copia el plano; si es un vídeo HDR (un trozo de un bruto del iPhone), lo pasa a color normal, como el clip."""
+    with tempfile.TemporaryDirectory() as tmp:
+        a_normal = color.filtro_a_normal(origen, Path(tmp)) if origen.suffix.lower() in (".mp4", ".mov") else ""
+        if not a_normal:
+            shutil.copyfile(origen, destino)
+            return
+        motor.correr(["ffmpeg", "-v", "error", "-y", "-i", str(origen), "-an", "-vf", a_normal, "-g", "30", "-c:v",
+                      "libx264", "-crf", "16", "-pix_fmt", "yuv420p", str(destino)],
+                     "preparacion_fallida", "No se pudo preparar uno de los vídeos de apoyo.")
 
 
 OBJ3D = re.compile(r"^obj3d_\d{1,2}$")
